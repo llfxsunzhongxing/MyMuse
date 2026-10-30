@@ -27,7 +27,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { Section, Workspace } from "../../packages/domain/src";
 import { AgentActivityScreen, AgentStatus } from "./src/agent-ui";
 import { AgentWorkspaceProvider, useAgentWorkspace } from "./src/agent-workspace";
-import { API_URL, createSession, MuseApi } from "./src/api";
+import { API_URL, createSession, getPublicHealth, MuseApi } from "./src/api";
 import { ChatScreen, WorkspaceTools } from "./src/chat";
 import { ComputerEntry } from "./src/computer";
 import { ComputerDraftProvider } from "./src/computer-drafts";
@@ -84,9 +84,24 @@ export default function App() {
       setBusy(false);
     }
   }, []);
-  useEffect(() => {
-    void connect();
+  const bootstrap = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const health = await getPublicHealth();
+      if (health.mode === "sample") {
+        await connect();
+        return;
+      }
+      setBusy(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
   }, [connect]);
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />

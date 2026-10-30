@@ -64,6 +64,14 @@ export class MuseApi {
   }
 }
 
+export async function getPublicHealth(): Promise<{ ok: true; mode: "sample" | "live" }> {
+  const response = await fetch(`${API_URL}/api/health`);
+  return readApiPayload<{ ok: true; mode: "sample" | "live" }>(
+    response,
+    "Could not connect to MyMuse.",
+  );
+}
+
 export async function createSession(
   accessKey?: string,
 ): Promise<{ token: string; mode: "sample" | "live" }> {

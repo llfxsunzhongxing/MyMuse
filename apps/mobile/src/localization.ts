@@ -2,7 +2,9 @@ const cjk = /[\u3400-\u9fff]/;
 
 const exactMessages: Record<string, string> = {
   "Sign in to MyMuse": "请先登录 MyMuse。",
+  "Access key is incorrect": "工作区访问码不正确，请检查后重试。",
   "Request failed": "请求失败，请检查服务状态后重试。",
+  "Could not connect to MyMuse.": "无法连接 MyMuse，请确认服务正在运行。",
   "Could not open your workspace.": "无法打开工作区，请检查服务状态。",
   "Could not search the web": "无法搜索网页，请稍后重试。",
   "Could not read the page": "无法读取网页内容，请稍后重试。",
