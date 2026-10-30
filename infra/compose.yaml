@@ -14,9 +14,6 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
-    ports:
-      - "127.0.0.1:5432:5432"
-
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.139.0
     command: ["--config=/etc/otelcol/config.yaml"]
@@ -53,6 +50,7 @@ services:
     env_file: ../.env
     environment:
       HOST: 0.0.0.0
+      MYMUSE_ALLOW_CONTAINER_BIND: "true"
       PORT: 8792
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on:
@@ -91,6 +89,7 @@ services:
     env_file: ../.env
     environment:
       HOST: 0.0.0.0
+      MYMUSE_ALLOW_CONTAINER_BIND: "true"
       PUBLIC_API_URL: http://localhost:8787
       DATABASE_URL: postgresql://mymuse:mymuse@postgres:5432/mymuse
       DATA_DIR: /data
@@ -111,7 +110,7 @@ services:
       browser:
         condition: service_started
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8787:8787"
 
   web:
     build:
@@ -120,7 +119,7 @@ services:
     depends_on:
       - api
     ports:
-      - "8081:80"
+      - "127.0.0.1:8081:80"
 
 volumes:
   postgres-data:

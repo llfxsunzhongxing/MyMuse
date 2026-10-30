@@ -192,7 +192,11 @@ export function readConfig(): Config {
     throw new Error(
       "Live mode requires MYMUSE_ACCESS_KEY (24+ characters) and MYMUSE_ENCRYPTION_KEY (32-byte base64)",
     );
-  if (mode === "sample" && !["127.0.0.1", "localhost", "::1"].includes(config.host))
+  if (
+    mode === "sample" &&
+    !["127.0.0.1", "localhost", "::1"].includes(config.host) &&
+    !(process.env.MYMUSE_ALLOW_CONTAINER_BIND === "true" && config.host === "0.0.0.0")
+  )
     throw new Error("Sample workspace is local-only. HOST must be a loopback address.");
   return config;
 }
