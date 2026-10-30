@@ -62,6 +62,23 @@ test("web search is enabled by default with an explicit opt-out", (t) => {
   assert.equal(readConfig().webSearchEnabled, false);
 });
 
+test("live mode uses the documented 600 request default and accepts an override", (t) => {
+  const previous = { ...process.env };
+  t.after(() => {
+    process.env = previous;
+  });
+  process.env.WORKSPACE_MODE = "live";
+  process.env.AGENT_BACKEND = "model";
+  process.env.DATABASE_URL = "postgresql://mymuse:test@localhost/mymuse";
+  process.env.MYMUSE_ACCESS_KEY = "a".repeat(32);
+  process.env.MYMUSE_ENCRYPTION_KEY = "fixture-encryption-key";
+  process.env.HOST = "127.0.0.1";
+  delete process.env.RATE_LIMIT_MAX;
+  assert.equal(readConfig().rateLimitMax, 600);
+  process.env.RATE_LIMIT_MAX = "321";
+  assert.equal(readConfig().rateLimitMax, 321);
+});
+
 test("machine provider defaults to fake and rejects unknown providers", async () => {
   const { readConfig } = await import("../apps/server/src/config.ts");
   const old = process.env.MACHINE_PROVIDER;

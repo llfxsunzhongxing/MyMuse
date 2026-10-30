@@ -185,7 +185,7 @@ export function readConfig(): Config {
     agentCoreUrl: process.env.AGENT_CORE_URL,
     machineProvider: machineProvider as MachineProvider,
     otelEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-    rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? (mode === "sample" ? "600" : "120")),
+    rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? "600"),
   };
   if (
     mode === "live" &&
