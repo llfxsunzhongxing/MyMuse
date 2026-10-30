@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,16 @@ import { PlatformService } from "../apps/server/src/platform.ts";
 let directory = "";
 let store: Store;
 let platform: PlatformService;
+
+async function addThread(owner: string, agentId: string) {
+  const id = randomUUID();
+  await store.query(
+    `INSERT INTO conversation_threads(owner,agent_id,id,name,is_main,archived)
+     VALUES($1,$2,$3,'主对话',true,false)`,
+    [owner, agentId, id],
+  );
+  return id;
+}
 
 const config: Config = {
   mode: "sample",
@@ -111,11 +122,14 @@ test("contaminated external content revokes autonomous egress", async () => {
   assert.equal((await platform.autonomy("owner-a")).egressRevoked, false);
 });
 
-test("memory and handoffs are scoped by agent", async () => {
+test("memory and handoffs are scoped by agent and thread", async () => {
+  const alphaThread = await addThread("owner-a", "alpha");
+  const betaThread = await addThread("owner-a", "beta");
   await platform.addMemory(
     "owner-a",
     {
       agentId: "alpha",
+      scope: "shared",
       layer: "background",
       text: "Prefers concise reports",
       source: "Human",
@@ -127,6 +141,7 @@ test("memory and handoffs are scoped by agent", async () => {
     "owner-a",
     {
       agentId: "beta",
+      scope: "shared",
       layer: "background",
       text: "Unrelated beta memory",
       source: "Human",
@@ -134,13 +149,36 @@ test("memory and handoffs are scoped by agent", async () => {
     },
     "8".repeat(32),
   );
-  const alpha = await platform.listMemories("owner-a", "alpha");
-  assert.equal(alpha.length, 1);
-  assert.equal(alpha[0]?.text, "Prefers concise reports");
+  await platform.addMemory(
+    "owner-a",
+    {
+      agentId: "alpha",
+      scope: "thread",
+      threadId: alphaThread,
+      layer: "task",
+      text: "Only for alpha conversation",
+      source: "Human",
+      status: "observed",
+    },
+    "a".repeat(32),
+  );
+  const alpha = await platform.listMemories("owner-a", "alpha", { scope: "all" });
+  assert.equal(alpha.length, 2);
+  assert.ok(alpha.some((memory) => memory.text === "Prefers concise reports"));
+  assert.ok(alpha.some((memory) => memory.threadId === alphaThread));
+  const alphaThreadOnly = await platform.listMemories("owner-a", "alpha", {
+    scope: "thread",
+    threadId: alphaThread,
+  });
+  assert.deepEqual(
+    alphaThreadOnly.map((memory) => memory.text),
+    ["Only for alpha conversation"],
+  );
   const handoff = await platform.updateHandoff(
     "owner-a",
     {
       agentId: "alpha",
+      threadId: alphaThread,
       lastProcessed: "Read context",
       filesChanged: ["README.md"],
       unfinished: ["Run tests"],
@@ -149,7 +187,7 @@ test("memory and handoffs are scoped by agent", async () => {
     "9".repeat(32),
   );
   assert.deepEqual(handoff.unfinished, ["Run tests"]);
-  assert.equal((await platform.handoff("owner-a", "beta")).lastProcessed, "");
+  assert.equal((await platform.handoff("owner-a", "beta", betaThread)).lastProcessed, "");
 });
 
 test("sync events resume after a cursor", async () => {

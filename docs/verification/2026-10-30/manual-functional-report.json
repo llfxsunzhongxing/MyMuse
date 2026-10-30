@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-30T04:38:53.628Z",
+  "generatedAt": "2026-10-30T09:07:39.108Z",
   "baseUrl": "http://127.0.0.1:8081",
   "mode": "sample",
   "machineProvider": "docker",
@@ -11,10 +11,22 @@
       "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\01-中文主界面.png"
     },
     {
+      "feature": "多会话隔离与恢复",
+      "status": "passed",
+      "detail": "两个侧边会话自动命名、切换后恢复各自消息，并安全返回主对话",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\02A-多会话.png"
+    },
+    {
       "feature": "示例对话",
       "status": "passed",
       "detail": "示例 Agent 返回中文回复",
       "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\02-示例对话.png"
+    },
+    {
+      "feature": "多标签会话消息同步",
+      "status": "passed",
+      "detail": "第二个标签页无需刷新即可收到同一会话的新消息",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\02B-多标签会话.png"
     },
     {
       "feature": "后台任务创建",
@@ -43,7 +55,7 @@
     {
       "feature": "记忆",
       "status": "passed",
-      "detail": "记忆保存并显示来源",
+      "detail": "线程记忆与共享背景分别保存，并能按范围筛选",
       "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\07-记忆.png"
     },
     {

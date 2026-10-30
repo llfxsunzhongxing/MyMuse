@@ -1,17 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
-import type {
-  AgentIdentity,
-  AgentMemory,
-  AgentNotification,
-} from "../../../../packages/domain/src/agent.ts";
+import type { AgentIdentity, AgentNotification } from "../../../../packages/domain/src/agent.ts";
 import { createTaskSchema } from "../../../../packages/domain/src/agent.ts";
 import { AppError } from "../errors.ts";
 import type { AgentService } from "./service.ts";
 
 const text = z.string().trim().min(1).max(4000);
-const memorySchema = z.object({ text, source: z.string().trim().min(1).max(200).optional() });
+const memorySchema = z.object({
+  text,
+  source: z.string().trim().min(1).max(200).optional(),
+  scope: z.enum(["shared", "thread"]).default("thread"),
+  threadId: z.uuid().optional(),
+});
 const goalPatchSchema = z.object({
   status: z.enum(["active", "paused", "completed"]).optional(),
   milestones: z
@@ -98,29 +99,53 @@ export function agentRoutes(service: AgentService): Hono<{ Variables: { owner: s
   });
   app.post("/memories", async (c) => {
     const body = memorySchema.parse(await c.req.json());
-    const memory: AgentMemory = {
-      id: randomUUID(),
-      text: body.text,
-      source: body.source ?? "You",
-      createdAt: new Date().toISOString(),
-    };
-    return c.json(await service.db.put(c.get("owner"), "memories", memory), 201);
+    const owner = c.get("owner");
+    const threadId =
+      body.scope === "shared"
+        ? undefined
+        : (body.threadId ??
+          (
+            await service.db.query<{ id: string }>(
+              `SELECT id FROM conversation_threads
+               WHERE owner=$1 AND agent_id='default' AND is_main`,
+              [owner],
+            )
+          ).rows[0]?.id);
+    if (body.scope === "thread" && !threadId) throw new AppError("请先创建主对话。", 409);
+    if (!service.platform) throw new AppError("记忆服务暂不可用。", 503);
+    return c.json(
+      await service.platform.addMemory(
+        owner,
+        {
+          agentId: "default",
+          scope: body.scope,
+          threadId,
+          layer: body.scope === "shared" ? "background" : "task",
+          text: body.text,
+          source: body.source ?? "You",
+          status: "observed",
+        },
+        randomUUID(),
+      ),
+      201,
+    );
   });
   app.post("/memories/:id", async (c) => {
     const body = memorySchema.parse(await c.req.json());
-    const memory = await service.db.compareAndSwap<AgentMemory>(
-      c.get("owner"),
-      "memories",
-      c.req.param("id"),
-      {},
-      body,
+    if (!service.platform) throw new AppError("记忆服务暂不可用。", 503);
+    return c.json(
+      await service.platform.updateMemory(
+        c.get("owner"),
+        "default",
+        c.req.param("id"),
+        body,
+        randomUUID(),
+      ),
     );
-    if (!memory) throw new AppError("Memory not found", 404);
-    return c.json(memory);
   });
   app.post("/memories/:id/forget", async (c) => {
-    if (!(await service.db.take(c.get("owner"), "memories", c.req.param("id"))))
-      throw new AppError("Memory not found", 404);
+    if (!service.platform) throw new AppError("记忆服务暂不可用。", 503);
+    await service.platform.forgetMemory(c.get("owner"), "default", c.req.param("id"), randomUUID());
     return c.json({ ok: true });
   });
   app.post("/identity", async (c) => {

@@ -15,6 +15,7 @@ import {
 } from "../../../packages/domain/src/index.ts";
 import type { Config } from "./config.ts";
 import type { Store } from "./db.ts";
+import { AppError } from "./errors.ts";
 import { agentSpiffeId, internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 type CalendarRow = {
@@ -36,6 +37,8 @@ type SyncRow = {
 type MemoryRow = {
   id: string;
   agent_id: string;
+  scope: "shared" | "thread";
+  thread_id: string | null;
   layer: "background" | "task" | "history";
   text: string;
   source: string;
@@ -117,6 +120,10 @@ export class PlatformService {
       traceId,
       createdAt: iso(row?.created_at ?? new Date()),
     } satisfies SyncEvent;
+  }
+
+  publishSync(owner: string, type: string, payload: Record<string, unknown>, traceId: string) {
+    return this.publish(owner, type, payload, traceId);
   }
 
   async syncSince(owner: string, after: number, limit = 200): Promise<SyncEvent[]> {
@@ -302,15 +309,29 @@ export class PlatformService {
     ].join("\r\n");
   }
 
-  async listMemories(owner: string, agentId: string) {
+  async listMemories(
+    owner: string,
+    agentId: string,
+    options: { scope?: "shared" | "thread" | "all"; threadId?: string } = {},
+  ) {
+    const scope = options.scope ?? "all";
+    if (scope === "thread" && !options.threadId)
+      throw new AppError("查看线程记忆时必须指定会话。", 422);
+    if (options.threadId) await this.assertThread(owner, agentId, options.threadId);
     const result = await this.db.query<MemoryRow>(
-      `SELECT id,agent_id,layer,text,source,status,created_at,updated_at
-       FROM memories WHERE owner=$1 AND agent_id=$2 ORDER BY updated_at DESC LIMIT 500`,
-      [owner, agentId],
+      `SELECT id,agent_id,scope,thread_id,layer,text,source,status,created_at,updated_at
+       FROM thread_memories
+       WHERE owner=$1 AND agent_id=$2
+         AND ($3='all' OR scope=$3)
+         AND ($3 <> 'thread' OR thread_id=$4::uuid)
+       ORDER BY updated_at DESC LIMIT 500`,
+      [owner, agentId, scope, options.threadId ?? null],
     );
     return result.rows.map((row) => ({
       id: row.id,
       agentId: row.agent_id,
+      scope: row.scope,
+      threadId: row.thread_id ?? undefined,
       layer: row.layer,
       text: row.text,
       source: row.source,
@@ -322,18 +343,103 @@ export class PlatformService {
 
   async addMemory(owner: string, input: unknown, traceId: string) {
     const value = memoryInputSchema.parse(input);
+    if (value.scope === "thread")
+      await this.assertThread(owner, value.agentId, value.threadId as string);
     const id = randomUUID();
     const result = await this.db.query<MemoryRow>(
-      `INSERT INTO memories(owner,agent_id,id,layer,text,source,status)
-       VALUES($1,$2,$3,$4,$5,$6,$7)
-       RETURNING id,agent_id,layer,text,source,status,created_at,updated_at`,
-      [owner, value.agentId, id, value.layer, value.text, value.source, value.status],
+      `INSERT INTO thread_memories(owner,agent_id,id,scope,thread_id,layer,text,source,status)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       RETURNING id,agent_id,scope,thread_id,layer,text,source,status,created_at,updated_at`,
+      [
+        owner,
+        value.agentId,
+        id,
+        value.scope,
+        value.threadId ?? null,
+        value.layer,
+        value.text,
+        value.source,
+        value.status,
+      ],
     );
-    await this.publish(owner, "memory.created", { id, agentId: value.agentId }, traceId);
-    return result.rows[0];
+    await this.publish(
+      owner,
+      "memory.created",
+      { id, agentId: value.agentId, scope: value.scope, threadId: value.threadId ?? null },
+      traceId,
+    );
+    const row = result.rows[0];
+    if (!row) throw new AppError("记忆未能保存。", 500);
+    return {
+      id: row.id,
+      agentId: row.agent_id,
+      scope: row.scope,
+      threadId: row.thread_id ?? undefined,
+      layer: row.layer,
+      text: row.text,
+      source: row.source,
+      status: row.status,
+      createdAt: iso(row.created_at),
+      updatedAt: iso(row.updated_at),
+    };
   }
 
-  async handoff(owner: string, agentId: string): Promise<HandoffState> {
+  async updateMemory(owner: string, agentId: string, id: string, input: unknown, traceId: string) {
+    if (!z.uuid().safeParse(id).success) throw new AppError("未找到该记忆。", 404);
+    const value = z
+      .object({
+        text: z.string().trim().min(1).max(20000),
+        source: z.string().trim().min(1).max(2048).optional(),
+      })
+      .parse(input);
+    const result = await this.db.query<MemoryRow>(
+      `UPDATE thread_memories
+       SET text=$4,source=COALESCE($5,source),updated_at=now()
+       WHERE owner=$1 AND agent_id=$2 AND id=$3
+       RETURNING id,agent_id,scope,thread_id,layer,text,source,status,created_at,updated_at`,
+      [owner, agentId, id, value.text, value.source ?? null],
+    );
+    const row = result.rows[0];
+    if (!row) throw new AppError("未找到该记忆。", 404);
+    await this.publish(
+      owner,
+      "memory.created",
+      { id, agentId, scope: row.scope, threadId: row.thread_id, updated: true },
+      traceId,
+    );
+    return {
+      id: row.id,
+      agentId: row.agent_id,
+      scope: row.scope,
+      threadId: row.thread_id ?? undefined,
+      layer: row.layer,
+      text: row.text,
+      source: row.source,
+      status: row.status,
+      createdAt: iso(row.created_at),
+      updatedAt: iso(row.updated_at),
+    };
+  }
+
+  async forgetMemory(owner: string, agentId: string, id: string, traceId: string) {
+    if (!z.uuid().safeParse(id).success) throw new AppError("未找到该记忆。", 404);
+    const result = await this.db.query<{ id: string; scope: string; thread_id: string | null }>(
+      `DELETE FROM thread_memories WHERE owner=$1 AND agent_id=$2 AND id=$3
+       RETURNING id,scope,thread_id`,
+      [owner, agentId, id],
+    );
+    const row = result.rows[0];
+    if (!row) throw new AppError("未找到该记忆。", 404);
+    await this.publish(
+      owner,
+      "memory.created",
+      { id, agentId, scope: row.scope, threadId: row.thread_id, forgotten: true },
+      traceId,
+    );
+  }
+
+  async handoff(owner: string, agentId: string, threadId: string): Promise<HandoffState> {
+    await this.assertThread(owner, agentId, threadId);
     const result = await this.db.query<{
       last_processed: string;
       files_changed: string[];
@@ -342,8 +448,8 @@ export class PlatformService {
       updated_at: string | Date;
     }>(
       `SELECT last_processed,files_changed,unfinished,open_conclusions,updated_at
-       FROM handoffs WHERE owner=$1 AND agent_id=$2`,
-      [owner, agentId],
+       FROM thread_handoffs WHERE owner=$1 AND agent_id=$2 AND thread_id=$3`,
+      [owner, agentId, threadId],
     );
     const row = result.rows[0];
     return handoffStateSchema.parse({
@@ -357,7 +463,7 @@ export class PlatformService {
 
   async updateHandoff(owner: string, input: unknown, traceId: string) {
     const value = handoffPatchSchema.parse(input);
-    const prior = await this.handoff(owner, value.agentId);
+    const prior = await this.handoff(owner, value.agentId, value.threadId);
     const next = {
       lastProcessed: value.lastProcessed ?? prior.lastProcessed,
       filesChanged: value.filesChanged ?? prior.filesChanged,
@@ -365,9 +471,9 @@ export class PlatformService {
       openConclusions: value.openConclusions ?? prior.openConclusions,
     };
     const result = await this.db.query(
-      `INSERT INTO handoffs(owner,agent_id,last_processed,files_changed,unfinished,open_conclusions,updated_at)
-       VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,now())
-       ON CONFLICT(owner,agent_id) DO UPDATE SET
+      `INSERT INTO thread_handoffs(owner,agent_id,thread_id,last_processed,files_changed,unfinished,open_conclusions,updated_at)
+       VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,now())
+       ON CONFLICT(owner,agent_id,thread_id) DO UPDATE SET
          last_processed=excluded.last_processed,
          files_changed=excluded.files_changed,
          unfinished=excluded.unfinished,
@@ -376,6 +482,7 @@ export class PlatformService {
       [
         owner,
         value.agentId,
+        value.threadId,
         next.lastProcessed,
         JSON.stringify(next.filesChanged),
         JSON.stringify(next.unfinished),
@@ -383,8 +490,56 @@ export class PlatformService {
       ],
     );
     void result;
-    await this.publish(owner, "handoff.updated", { agentId: value.agentId, ...next }, traceId);
-    return this.handoff(owner, value.agentId);
+    await this.publish(
+      owner,
+      "handoff.updated",
+      { agentId: value.agentId, threadId: value.threadId, ...next },
+      traceId,
+    );
+    return this.handoff(owner, value.agentId, value.threadId);
+  }
+
+  async threadContext(owner: string, agentId: string, threadId: string) {
+    await this.assertThread(owner, agentId, threadId);
+    const [memories, handoff] = await Promise.all([
+      this.db.query<{
+        scope: "shared" | "thread";
+        thread_id: string | null;
+        layer: "background" | "task" | "history";
+        text: string;
+        source: string;
+        status: "observed" | "inferred" | "stale";
+      }>(
+        `SELECT scope,thread_id,layer,text,source,status
+         FROM thread_memories
+         WHERE owner=$1 AND agent_id=$2
+           AND status <> 'stale'
+           AND (scope='shared' OR thread_id=$3)
+         ORDER BY CASE scope WHEN 'shared' THEN 0 ELSE 1 END, updated_at DESC
+         LIMIT 300`,
+        [owner, agentId, threadId],
+      ),
+      this.handoff(owner, agentId, threadId),
+    ]);
+    return {
+      memories: memories.rows.map((row) => ({
+        scope: row.scope,
+        threadId: row.thread_id ?? undefined,
+        layer: row.layer,
+        text: row.text,
+        source: row.source,
+        status: row.status,
+      })),
+      handoff,
+    };
+  }
+
+  private async assertThread(owner: string, agentId: string, threadId: string) {
+    const thread = await this.db.query<{ id: string }>(
+      `SELECT id FROM conversation_threads WHERE owner=$1 AND agent_id=$2 AND id=$3`,
+      [owner, agentId, threadId],
+    );
+    if (!thread.rows[0]) throw new AppError("未找到该会话。", 404);
   }
 
   async evaluateRisk(owner: string, input: unknown) {

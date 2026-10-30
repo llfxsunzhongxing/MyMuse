@@ -25,6 +25,7 @@ export interface TaskStep {
 }
 export interface AgentTask {
   id: string;
+  originThreadId?: string;
   title: string;
   prompt: string;
   kind: "agent" | "document" | "monitor" | "finance" | "plan";
@@ -94,9 +95,15 @@ export interface Idea {
 }
 export interface AgentMemory {
   id: string;
+  agentId?: string;
+  scope?: "shared" | "thread";
+  threadId?: string;
+  layer?: "background" | "task" | "history";
   text: string;
   source: string;
+  status?: "observed" | "inferred" | "stale";
   createdAt: string;
+  updatedAt?: string;
 }
 export interface AgentArtifact {
   id: string;

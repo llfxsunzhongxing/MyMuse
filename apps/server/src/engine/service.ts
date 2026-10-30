@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   type AgentArtifact,
   type AgentIdentity,
-  type AgentMemory,
   type AgentNotification,
   type AgentTask,
   type AgentWorkspace,
@@ -150,24 +149,22 @@ export class AgentService {
   }
   async snapshot(owner: string): Promise<AgentWorkspace> {
     await this.ensure(owner);
-    const [tasks, goals, monitors, ideas, memories, artifacts, notifications, identity] =
-      await Promise.all([
-        this.db.list<AgentTask>(owner, "tasks"),
-        this.db.list<Goal>(owner, "goals"),
-        this.db.list<Monitor>(owner, "monitors"),
-        this.db.list<Idea>(owner, "ideas"),
-        this.db.list<AgentMemory>(owner, "memories"),
-        this.db.list<AgentArtifact>(owner, "agent-artifacts"),
-        this.db.list<AgentNotification>(owner, "notifications"),
-        this.db.get<AgentIdentity>(owner, "agent-settings", "identity"),
-      ]);
+    const [tasks, goals, monitors, ideas, artifacts, notifications, identity] = await Promise.all([
+      this.db.list<AgentTask>(owner, "tasks"),
+      this.db.list<Goal>(owner, "goals"),
+      this.db.list<Monitor>(owner, "monitors"),
+      this.db.list<Idea>(owner, "ideas"),
+      this.db.list<AgentArtifact>(owner, "agent-artifacts"),
+      this.db.list<AgentNotification>(owner, "notifications"),
+      this.db.get<AgentIdentity>(owner, "agent-settings", "identity"),
+    ]);
     const heartbeat = await this.db.get<{ lastTickAt: string }>("system", "worker-status", "tasks");
     return {
       tasks,
       goals,
       monitors,
       ideas,
-      memories,
+      memories: [],
       artifacts,
       notifications,
       identity: identity ?? { name: "MyMuse", tone: "warm" },
@@ -178,6 +175,116 @@ export class AgentService {
         lastTickAt: heartbeat?.lastTickAt ?? this.worker.lastTickAt,
       },
     };
+  }
+
+  async snapshotForThread(owner: string, threadId: string): Promise<AgentWorkspace> {
+    const workspace = await this.snapshot(owner);
+    const thread = await this.db.query<{ is_main: boolean }>(
+      `SELECT is_main FROM conversation_threads
+       WHERE owner=$1 AND agent_id='default' AND id=$2`,
+      [owner, threadId],
+    );
+    if (!thread.rows[0]) throw new AppError("未找到该会话。", 404);
+    const isMain = thread.rows[0].is_main;
+    return {
+      ...workspace,
+      tasks: workspace.tasks.filter(
+        (task) => task.originThreadId === threadId || (isMain && task.originThreadId === undefined),
+      ),
+      memories: [],
+    };
+  }
+
+  async threadContext(owner: string, threadId: string) {
+    const thread = await this.db.query<{ archived: boolean }>(
+      `SELECT archived FROM conversation_threads
+       WHERE owner=$1 AND agent_id='default' AND id=$2`,
+      [owner, threadId],
+    );
+    if (!thread.rows[0]) throw new AppError("未找到该会话。", 404);
+    if (thread.rows[0].archived) throw new AppError("归档会话不能继续运行。", 409);
+    if (!this.platform)
+      return {
+        memories: [],
+        handoff: {
+          lastProcessed: "",
+          filesChanged: [],
+          unfinished: [],
+          openConclusions: [],
+          updatedAt: new Date(0).toISOString(),
+        },
+      };
+    return this.platform.threadContext(owner, "default", threadId);
+  }
+
+  async contextForRun(owner: string, rawThreadId: string) {
+    const parsed = z.uuid().safeParse(rawThreadId);
+    if (!parsed.success)
+      return { threadId: undefined, isMain: false, context: await this.sharedContext(owner) };
+    const thread = await this.db.query<{ archived: boolean; is_main: boolean }>(
+      `SELECT archived,is_main FROM conversation_threads
+       WHERE owner=$1 AND agent_id='default' AND id=$2`,
+      [owner, parsed.data],
+    );
+    const row = thread.rows[0];
+    if (!row)
+      return { threadId: undefined, isMain: false, context: await this.sharedContext(owner) };
+    if (row.archived) throw new AppError("归档会话不能继续运行。", 409);
+    return {
+      threadId: parsed.data,
+      isMain: row.is_main,
+      context: this.platform
+        ? await this.platform.threadContext(owner, "default", parsed.data)
+        : await this.sharedContext(owner),
+    };
+  }
+
+  async sharedContext(owner: string) {
+    if (!this.platform)
+      return {
+        memories: [],
+        handoff: {
+          lastProcessed: "",
+          filesChanged: [],
+          unfinished: [],
+          openConclusions: [],
+          updatedAt: new Date(0).toISOString(),
+        },
+      };
+    const memories = await this.platform.listMemories(owner, "default", { scope: "shared" });
+    return {
+      memories: memories.filter((memory) => memory.status !== "stale"),
+      handoff: {
+        lastProcessed: "",
+        filesChanged: [],
+        unfinished: [],
+        openConclusions: [],
+        updatedAt: new Date(0).toISOString(),
+      },
+    };
+  }
+
+  async remember(
+    owner: string,
+    threadId: string | undefined,
+    text: string,
+    scope: "shared" | "thread" = "thread",
+  ) {
+    if (!this.platform) throw new AppError("记忆服务暂不可用。", 503);
+    const effectiveScope = threadId ? scope : "shared";
+    return this.platform.addMemory(
+      owner,
+      {
+        agentId: "default",
+        scope: effectiveScope,
+        threadId: effectiveScope === "thread" ? threadId : undefined,
+        layer: effectiveScope === "shared" ? "background" : "task",
+        text,
+        source: "用户在对话中确认",
+        status: "observed",
+      },
+      randomUUID(),
+    );
   }
   async getTask(owner: string, id: string) {
     const task = await this.db.get<AgentTask>(owner, "tasks", id);
@@ -205,8 +312,23 @@ export class AgentService {
       artifacts,
     };
   }
-  async createTask(owner: string, raw: unknown, idempotencyKey?: string, held = false) {
+  async createTask(
+    owner: string,
+    raw: unknown,
+    idempotencyKey?: string,
+    held = false,
+    originThreadId?: string,
+  ) {
     const input = createTaskSchema.parse(raw);
+    if (originThreadId) {
+      const thread = await this.db.query<{ archived: boolean }>(
+        `SELECT archived FROM conversation_threads
+         WHERE owner=$1 AND agent_id='default' AND id=$2`,
+        [owner, originThreadId],
+      );
+      if (!thread.rows[0]) throw new AppError("未找到任务来源会话。", 404);
+      if (thread.rows[0].archived) throw new AppError("归档会话不能委派新任务。", 409);
+    }
     const id = idempotencyKey ? hash(`task:${idempotencyKey}`) : randomUUID();
     const existing = await this.db.get<AgentTask>(owner, "tasks", id);
     if (existing) return existing;
@@ -230,6 +352,7 @@ export class AgentService {
             : ["理解目标", "制定计划", "使用已连接工具", "返回结果"];
     const task: AgentTask = {
       id,
+      originThreadId,
       title: input.title ?? input.prompt.slice(0, 90),
       prompt: input.prompt,
       kind: input.kind,

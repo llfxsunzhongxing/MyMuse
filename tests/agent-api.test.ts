@@ -186,6 +186,8 @@ test("goal updates validate milestones and pausing a goal pauses its task", asyn
 });
 
 test("memories can be edited and forgotten while identity changes persist", async () => {
+  const main = await server.app.request("/api/main-thread", { headers: headers() });
+  const mainId = (await main.json()).threadId as string;
   const memory = await read<AgentMemory>(
     "/memories",
     { text: "I prefer morning meetings", source: "You" },
@@ -216,10 +218,22 @@ test("memories can be edited and forgotten while identity changes persist", asyn
     (await request("/identity", { name: "Nova", tone: "warm", avatar: "invalid" })).status,
     422,
   );
-  assert.equal(snapshot.memories.find((item) => item.id === memory.id)?.text, updated.text);
+  const memoriesResponse = await server.app.request(
+    `/api/memory?agentId=default&scope=thread&threadId=${mainId}`,
+    { headers: headers() },
+  );
+  const threadMemories = (await memoriesResponse.json()).memories as AgentMemory[];
+  assert.equal(threadMemories.find((item) => item.id === memory.id)?.text, updated.text);
+  assert.equal(snapshot.memories.length, 0);
   assert.deepEqual(await db.get("other-user", "agent-settings", "identity"), privateIdentity);
   assert.deepEqual(await read(`/memories/${memory.id}/forget`, {}), { ok: true });
-  assert.ok(!(await read<AgentWorkspace>("")).memories.some((item) => item.id === memory.id));
+  const after = await server.app.request(
+    `/api/memory?agentId=default&scope=thread&threadId=${mainId}`,
+    { headers: headers() },
+  );
+  assert.ok(
+    !((await after.json()).memories as AgentMemory[]).some((item) => item.id === memory.id),
+  );
   assert.ok(await db.get("other-user", "memories", "private-memory"));
 });
 

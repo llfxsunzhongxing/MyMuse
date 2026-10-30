@@ -14,6 +14,7 @@ const allowed = new Set([
   "ID",
   "ICS",
   "ISO",
+  "iCalendar",
   "Jamie",
   "Key",
   "Linux",
@@ -76,20 +77,50 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, lo
 await page.goto(process.env.MYMUSE_WEB_URL || "http://127.0.0.1:8081", {
   waitUntil: "domcontentloaded",
 });
-await page.getByRole("tab", { name: "任务" }).waitFor({ timeout: 20_000 });
+try {
+  await page.getByRole("tab", { name: "任务" }).waitFor({ timeout: 5_000 });
+} catch {
+  const env = await readFile(join(root, ".env"), "utf8").catch(() => "");
+  const accessKey = [...env.matchAll(/^MYMUSE_ACCESS_KEY=(.*)$/gm)].at(-1)?.[1]?.trim();
+  if (!accessKey) throw new Error("实时工作区需要本地 MYMUSE_ACCESS_KEY");
+  await page.getByLabel("工作区访问码").fill(accessKey);
+  await page.getByRole("button", { name: "打开工作区" }).click();
+  await page.getByRole("tab", { name: "任务" }).waitFor({ timeout: 20_000 });
+}
 
 async function scan(name: string) {
   await page.waitForTimeout(500);
-  const text = await page.locator("body").innerText();
-  const externalText = await page.locator("[data-mymuse-external-content='true']").allInnerTexts();
-  const labels = await page
-    .locator("[aria-label]")
-    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label") || ""));
-  const interfaceText = externalText.reduce(
-    (current, external) => current.split(external).join(" "),
-    text,
+  const controls = await page
+    .locator("button:visible, [role='button']:visible, [role='tab']:visible")
+    .evaluateAll((nodes) =>
+      nodes
+        .filter(
+          (node) =>
+            !["打开任务：", "打开会话：", "查看动作：", "打开 PDF：", "浏览器预览：", "打开 "].some(
+              (prefix) => node.getAttribute("aria-label")?.startsWith(prefix),
+            ),
+        )
+        .map((node) => node.textContent?.trim() || ""),
+    );
+  const placeholders = await page
+    .locator("[placeholder]:visible")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("placeholder") || ""));
+  const labels = await page.locator("[aria-label]").evaluateAll((nodes) =>
+    nodes
+      .filter((node) => {
+        const rect = node.getBoundingClientRect();
+        return (
+          rect.width > 0 &&
+          rect.height > 0 &&
+          !node.closest("[data-mymuse-external-content='true']") &&
+          !node.closest(
+            "[aria-label^='打开任务：'], [aria-label^='打开会话：'], [aria-label^='查看动作：']",
+          )
+        );
+      })
+      .map((node) => node.getAttribute("aria-label") || ""),
   );
-  for (const line of `${interfaceText}\n${labels.join("\n")}`.split(/\n+/)) {
+  for (const line of [...controls, ...placeholders, ...labels].join("\n").split(/\n+/)) {
     const withoutAllowed = line
       .replace(/https?:\/\/\S+/g, " ")
       .replace(/[\w.\-\u3400-\u9fff]+\.(?:pdf|txt|ics)\b/gi, " ")

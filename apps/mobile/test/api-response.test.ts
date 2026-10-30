@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readApiPayload } from "../src/api-response.ts";
+import { ApiResponseError, readApiPayload } from "../src/api-response.ts";
 
 test("JSON responses pass through and server errors keep their message", async () => {
   assert.deepEqual(
@@ -13,6 +13,16 @@ test("JSON responses pass through and server errors keep their message", async (
     ),
     /Access key is incorrect/,
   );
+});
+
+test("structured API errors retain status and payload for revision conflicts", async () => {
+  const error = await readApiPayload(
+    new Response(JSON.stringify({ error: "conflict", revision: 7 }), { status: 409 }),
+  ).catch((cause: unknown) => cause);
+  assert.ok(error instanceof ApiResponseError);
+  assert.equal(error.status, 409);
+  assert.equal(error.message, "conflict");
+  assert.deepEqual(error.payload, { error: "conflict", revision: 7 });
 });
 
 test("plain-text and HTML failures stay readable instead of a JSON parse error", async () => {

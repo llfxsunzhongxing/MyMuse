@@ -7,9 +7,10 @@ MyMuse 是一个面向跨小时个人任务的 Personal Agent 与云电脑平台
 ## 已实现
 
 - **常驻任务**：持久任务、计划检查、暂停、恢复、取消、重试和 SQL 租约恢复。
+- **本地多会话**：固定主对话、新建/切换/重命名/归档/恢复、分页和消息 revision 冲突保护，不依赖云端线程供应商。
 - **双模云电脑**：`fake` 完整状态演示、严格 Docker 终端，以及 Linux/KVM 上的 Cloud Hypervisor 适配器。
 - **浏览器**：Playwright 持久 Chromium、ARIA 快照、稳定 `mN` 元素引用、Canvas/PDF 截图降级。
-- **上下文与记忆**：背景/任务/历史三层记忆，四字段 Agent 交接，来源与推断状态可见。
+- **上下文与记忆**：每个会话独立消息、任务/历史记忆和四字段交接；稳定偏好作为显式共享背景。
 - **身份和归因**：SPIFFE 身份格式、主体/来源/动作/资源/策略版本/Trace ID 审计；支持 SPIFFE mTLS 证书。
 - **风险与出口**：只读放行、私有写入合批、对外动作审批、不可逆操作拒绝；污染内容撤销自主外网。
 - **凭据治理**：Go 服务使用 AES-256-GCM 保存 API Key/OAuth/Bearer 凭据，并签发 60 秒一次性出口能力令牌。
@@ -19,7 +20,7 @@ MyMuse 是一个面向跨小时个人任务的 Personal Agent 与云电脑平台
 
 环境要求：Node 24、pnpm 11、Python 3.12+、Docker Desktop。当前机器还需要启动 Docker 引擎。
 
-```powershell
+```Shell
 cd E:\Deepseek\work\MyMuse
 .\scripts\bootstrap.ps1
 pnpm install
@@ -73,27 +74,3 @@ go -C services/infra test ./...
 ```
 
 本机已验证 8,000 条归因写入、2,400 条合成风险样例、12 类故障契约、120 个 fake 实例生命周期，以及合成长页从约 19,223 token 压缩到 419 token 的上下文预算。Cloud Hypervisor 容量、400ms 恢复和 500 轮缓存指标没有在这台 Windows 机器上实测，不能视为已达成。结果和复现命令见 [docs/BENCHMARKS.md](docs/BENCHMARKS.md)。
-
-## 源码交付
-
-生成不含密钥、依赖、数据库、浏览器 profile 和运行数据的源码 ZIP：
-
-```powershell
-pnpm package:source
-```
-
-脚本会执行密钥模式扫描，并在输出中给出 ZIP 路径、大小、SHA-256 和文件清单。接收者只需解压即可阅读源码，不需要安装 Node.js、Python、Docker 或 PostgreSQL。
-
-## 文档
-
-- [手动功能验收](docs/MANUAL_TEST_zh.md)
-- [源码阅读指南](docs/SOURCE_REVIEW_zh.md)
-- [安装与配置](docs/SETUP.md)
-- [架构与接口](docs/ARCHITECTURE.md)
-- [安全模型](docs/SECURITY.md)
-- [运维与恢复](docs/OPERATIONS.md)
-- [Benchmark 与结果口径](docs/BENCHMARKS.md)
-
-## 许可证
-
-代码遵循 [MIT License](LICENSE)。上游版权和衍生关系保留在 [NOTICE](NOTICE)；依赖与素材各自保留原许可证。

@@ -38,6 +38,12 @@ OPENAI_CHAT_COMPLETIONS=true
 
 无密钥时使用 `WORKSPACE_MODE=sample` 和 `AGENT_BACKEND=sample`。不要把密钥写入前端 `EXPO_PUBLIC_*` 变量。
 
+## 多会话与记忆范围
+
+启动后主对话自动创建并固定保留。侧边会话可以新建、重命名、归档和恢复，但不提供永久删除。旧单会话消息、旧记忆和旧交接不会自动迁移或注入新模型上下文。
+
+记忆页默认显示当前会话；可以切换到“共享背景”或“全部”。共享范围只保存稳定偏好，线程范围保存任务和历史事实。多标签页编辑同一会话时使用 revision 检测，冲突会重新加载并暂停待发消息。
+
 ### Credential Broker 环境变量
 
 页面上的 Credential broker 是可选的手动导入方式。环境变量方式适合由 Docker Compose、systemd 或秘密管理器注入：

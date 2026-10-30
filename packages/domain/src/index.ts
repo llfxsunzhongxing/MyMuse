@@ -201,7 +201,7 @@ export interface Workspace {
     provider: "sample" | "model" | "openbot";
     configured: boolean;
     openbotConfigured: boolean;
-    richThreads?: boolean;
+    chatThreads: "local";
   };
 }
 
@@ -212,5 +212,6 @@ export interface ExecutionBackend {
   health(): Promise<{ available: boolean; detail: string }>;
 }
 
+export * from "./chat.ts";
 export type { ComputerCommand, ComputerDirectory, ComputerSnapshot } from "./computer.ts";
 export * from "./platform.ts";

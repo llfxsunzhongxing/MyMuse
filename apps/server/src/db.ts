@@ -264,6 +264,61 @@ export async function createStore(
       updated_at timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY(owner, agent_id)
     );
+    CREATE TABLE IF NOT EXISTS conversation_threads(
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      id uuid NOT NULL,
+      name text NOT NULL,
+      is_main boolean NOT NULL DEFAULT false,
+      archived boolean NOT NULL DEFAULT false,
+      revision bigint NOT NULL DEFAULT 0 CHECK(revision >= 0),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner, agent_id, id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS conversation_threads_one_main
+      ON conversation_threads(owner, agent_id) WHERE is_main;
+    CREATE INDEX IF NOT EXISTS conversation_threads_page
+      ON conversation_threads(owner, agent_id, archived, updated_at DESC, id DESC);
+    CREATE TABLE IF NOT EXISTS conversation_snapshots(
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      thread_id uuid NOT NULL,
+      messages jsonb NOT NULL DEFAULT '[]'::jsonb,
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner, agent_id, thread_id)
+    );
+    CREATE TABLE IF NOT EXISTS thread_memories(
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      id uuid NOT NULL,
+      scope text NOT NULL CHECK(scope IN ('shared','thread')),
+      thread_id uuid,
+      layer text NOT NULL CHECK(layer IN ('background','task','history')),
+      text text NOT NULL,
+      source text NOT NULL,
+      status text NOT NULL CHECK(status IN ('observed','inferred','stale')),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner, agent_id, id),
+      CHECK(
+        (scope='shared' AND thread_id IS NULL AND layer='background')
+        OR (scope='thread' AND thread_id IS NOT NULL AND layer IN ('task','history'))
+      )
+    );
+    CREATE INDEX IF NOT EXISTS thread_memories_scope
+      ON thread_memories(owner, agent_id, scope, thread_id, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS thread_handoffs(
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      thread_id uuid NOT NULL,
+      last_processed text NOT NULL DEFAULT '',
+      files_changed jsonb NOT NULL DEFAULT '[]'::jsonb,
+      unfinished jsonb NOT NULL DEFAULT '[]'::jsonb,
+      open_conclusions jsonb NOT NULL DEFAULT '[]'::jsonb,
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner, agent_id, thread_id)
+    );
     CREATE TABLE IF NOT EXISTS policy_decisions(
       id uuid PRIMARY KEY,
       owner text NOT NULL,

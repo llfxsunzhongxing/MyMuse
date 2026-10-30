@@ -4,7 +4,7 @@
 
 ### sample + fake
 
-- 生成时间：2026/10/30 12:39:24
+- 生成时间：2026/10/30 17:05:45
 - 测试地址：http://127.0.0.1:8081
 - 工作区模式：sample
 - 电脑执行器：fake
@@ -13,12 +13,14 @@
 | 功能 | 操作步骤 | 预期结果 | 实际结果 | 状态 | 截图 / API 证据 |
 | --- | --- | --- | --- | --- | --- |
 | 登录与中文主界面 | 打开 Web，等待自动建立本地示例会话，检查六个导航。 | 进入 MyMuse，六个中文入口可见。 | 自动进入示例会话，六个中文导航存在 | 通过 | [截图](fake-01-中文主界面.png)<br>POST /api/session；GET /api/workspace、/api/state。 |
+| 多会话隔离与恢复 | 新建两个侧边会话，分别发送唯一消息，再切换并恢复各自内容。 | 会话独立命名、独立保存消息，切换后不串入另一会话正文。 | 两个侧边会话自动命名、切换后恢复各自消息，并安全返回主对话 | 通过 | [截图](fake-02A-多会话.png)<br>POST /api/chat/threads；PUT/GET /api/chat/threads/:id/messages。 |
 | 示例对话 | 在对话页输入“你好”并发送。 | 示例 Agent 返回简体中文引导，不创建无意义的模型任务。 | 示例 Agent 返回中文回复 | 通过 | [截图](fake-02-示例对话.png)<br>POST /api/copilotkit；GET /api/conversation。 |
+| 多标签会话消息同步 | 两个标签页打开同一侧边会话，在第一个标签页继续发送消息。 | 第二个标签页通过 SSE 和 revision 校验自动显示新消息。 | 第二个标签页无需刷新即可收到同一会话的新消息 | 通过 | [截图](fake-02B-多标签会话.png)<br>GET /api/sync；GET /api/chat/threads/:id/messages。 |
 | 后台任务创建 | 发送“帮我整理一份本周计划”，切换任务页检查持久任务。 | 任务写入 PostgreSQL，并在刷新后的任务页可见。 | 对话创建了持久任务并显示在任务页 | 通过 | [截图](fake-03-后台任务.png)<br>POST /api/agent/tasks；GET /api/agent/tasks/:id。 |
 | 真实浏览器读取 | 在电脑页输入本轮唯一的 example.com 地址并打开会话。 | Playwright worker 创建可接管会话并返回页面标题。 | Playwright 成功打开 example.com 会话 | 通过 | [截图](fake-04-浏览器.png)<br>POST /api/browsers；GET /api/browsers/:id。 |
 | 文件导入 | 生成不含个人数据的中文 PDF，通过文件按钮导入。 | PDF 保存到工作区文件列表，文件名和来源显示正确。 | 中文测试 PDF 已导入文件列表 | 通过 | [截图](fake-05-文件.png)<br>POST /api/files；GET /api/workspace。 |
 | 本地日历 | 在日历页填写标题，创建本轮日程并等待页面刷新。 | 日历事件写入 PostgreSQL，并在当前列表新增一条。 | 创建并显示本地日程 | 通过 | [截图](fake-06-日历.png)<br>POST /api/calendar/events；GET /api/calendar/events。 |
-| 记忆 | 在记忆页保存一条带本轮唯一标记的事实。 | 记忆显示文本、来源、层级和观察状态。 | 记忆保存并显示来源 | 通过 | [截图](fake-07-记忆.png)<br>POST /api/memory；GET /api/memory；sync_events.memory.created。 |
+| 记忆 | 在记忆页保存一条带本轮唯一标记的事实。 | 记忆显示文本、来源、层级和观察状态。 | 线程记忆与共享背景分别保存，并能按范围筛选 | 通过 | [截图](fake-07-记忆.png)<br>POST /api/memory；GET /api/memory；sync_events.memory.created。 |
 | 安全与风险审批 | 在安全页评估一个对外 POST 示例动作。 | 服务端判定为对外写入并要求逐条审批。 | 对外动作被判定为需要审批 | 通过 | [截图](fake-08-安全.png)<br>POST /api/security/risk；policy_decisions 与审计记录。 |
 | 凭据加密写入 | 输入测试用假 Token，保存后确认页面只显示凭据 ID。 | Go 凭据服务加密保存，密钥不回显。 | Go 服务返回凭据 ID，页面未回显密钥 | 通过 | [截图](fake-09-凭据.png)<br>POST /api/security/credentials；POST /v1/credentials。 |
 | fake 隔离终端 | 启动 fake 电脑，在终端运行 pwd。 | 返回 fake 回执，不在 Windows 宿主机执行命令。 | fake 终端返回模拟回执，未在宿主机执行命令 | 通过 | [截图](fake-10-隔离终端.png)<br>POST /api/platform/machines/default/start|exec。 |
@@ -27,7 +29,7 @@
 
 ### sample + Docker
 
-- 生成时间：2026/10/30 12:38:53
+- 生成时间：2026/10/30 17:07:39
 - 测试地址：http://127.0.0.1:8081
 - 工作区模式：sample
 - 电脑执行器：Docker
@@ -36,24 +38,31 @@
 | 功能 | 操作步骤 | 预期结果 | 实际结果 | 状态 | 截图 / API 证据 |
 | --- | --- | --- | --- | --- | --- |
 | 登录与中文主界面 | 打开 Web，等待自动建立本地示例会话，检查六个导航。 | 进入 MyMuse，六个中文入口可见。 | 自动进入示例会话，六个中文导航存在 | 通过 | [截图](01-中文主界面.png)<br>POST /api/session；GET /api/workspace、/api/state。 |
+| 多会话隔离与恢复 | 新建两个侧边会话，分别发送唯一消息，再切换并恢复各自内容。 | 会话独立命名、独立保存消息，切换后不串入另一会话正文。 | 两个侧边会话自动命名、切换后恢复各自消息，并安全返回主对话 | 通过 | [截图](02A-多会话.png)<br>POST /api/chat/threads；PUT/GET /api/chat/threads/:id/messages。 |
 | 示例对话 | 在对话页输入“你好”并发送。 | 示例 Agent 返回简体中文引导，不创建无意义的模型任务。 | 示例 Agent 返回中文回复 | 通过 | [截图](02-示例对话.png)<br>POST /api/copilotkit；GET /api/conversation。 |
+| 多标签会话消息同步 | 两个标签页打开同一侧边会话，在第一个标签页继续发送消息。 | 第二个标签页通过 SSE 和 revision 校验自动显示新消息。 | 第二个标签页无需刷新即可收到同一会话的新消息 | 通过 | [截图](02B-多标签会话.png)<br>GET /api/sync；GET /api/chat/threads/:id/messages。 |
 | 后台任务创建 | 发送“帮我整理一份本周计划”，切换任务页检查持久任务。 | 任务写入 PostgreSQL，并在刷新后的任务页可见。 | 对话创建了持久任务并显示在任务页 | 通过 | [截图](03-后台任务.png)<br>POST /api/agent/tasks；GET /api/agent/tasks/:id。 |
 | 真实浏览器读取 | 在电脑页输入本轮唯一的 example.com 地址并打开会话。 | Playwright worker 创建可接管会话并返回页面标题。 | Playwright 成功打开 example.com 会话 | 通过 | [截图](04-浏览器.png)<br>POST /api/browsers；GET /api/browsers/:id。 |
 | 文件导入 | 生成不含个人数据的中文 PDF，通过文件按钮导入。 | PDF 保存到工作区文件列表，文件名和来源显示正确。 | 中文测试 PDF 已导入文件列表 | 通过 | [截图](05-文件.png)<br>POST /api/files；GET /api/workspace。 |
 | 本地日历 | 在日历页填写标题，创建本轮日程并等待页面刷新。 | 日历事件写入 PostgreSQL，并在当前列表新增一条。 | 创建并显示本地日程 | 通过 | [截图](06-日历.png)<br>POST /api/calendar/events；GET /api/calendar/events。 |
-| 记忆 | 在记忆页保存一条带本轮唯一标记的事实。 | 记忆显示文本、来源、层级和观察状态。 | 记忆保存并显示来源 | 通过 | [截图](07-记忆.png)<br>POST /api/memory；GET /api/memory；sync_events.memory.created。 |
+| 记忆 | 在记忆页保存一条带本轮唯一标记的事实。 | 记忆显示文本、来源、层级和观察状态。 | 线程记忆与共享背景分别保存，并能按范围筛选 | 通过 | [截图](07-记忆.png)<br>POST /api/memory；GET /api/memory；sync_events.memory.created。 |
 | 安全与风险审批 | 在安全页评估一个对外 POST 示例动作。 | 服务端判定为对外写入并要求逐条审批。 | 对外动作被判定为需要审批 | 通过 | [截图](08-安全.png)<br>POST /api/security/risk；policy_decisions 与审计记录。 |
 | 凭据加密写入 | 输入测试用假 Token，保存后确认页面只显示凭据 ID。 | Go 凭据服务加密保存，密钥不回显。 | Go 服务返回凭据 ID，页面未回显密钥 | 通过 | [截图](09-凭据.png)<br>POST /api/security/credentials；POST /v1/credentials。 |
-| Docker 隔离终端 | 启动 Docker 电脑，在终端运行 pwd。 | 非 root 容器返回 /workspace。 | Docker 终端实际返回 /workspace | 通过 | [截图](10-隔离终端.png)<br>POST /api/platform/machines/default/exec。 |
+| Docker 隔离终端 | 启动 Docker 电脑，在终端运行 pwd。 | 隔离容器返回 /workspace。 | Docker 终端实际返回 /workspace | 通过 | [截图](10-隔离终端.png)<br>POST /api/platform/machines/default/exec。 |
 | Docker 终端超时、截断与文件持久化 | 写入中文文件并停止/启动；执行短超时命令和大输出命令。 | 文件跨重启保留；超时退出码 124；输出截断为 131072 字节。 | 文件跨重启保留；timeout=124；输出截断为 131072 字节 | 通过 | [截图](10B-Docker终端边界.png)<br>POST /api/platform/machines/default/exec|stop|start。 |
 | 多标签页同步 | 打开第二个标签页，在第一个标签页新增唯一记忆。 | 第二个标签页通过增量 sync 自动显示新记忆。 | 第二个浏览器标签自动收到新记忆 | 通过 | [截图](11-多标签同步.png)<br>GET /api/sync?after=；GET /api/state；GET /api/memory。 |
+
+## DeepSeek 实时模型
+
+| 功能 | 状态 | 实际结果 | 证据 |
+| --- | --- | --- | --- |
+| DeepSeek 实时模型对话 | 通过 | 2135ms；MyMuse 实时模型验收成功。请求编号 1793351087810 | [截图](12-live-DeepSeek.png) |
+| 实时后台研究与审批专项 | 未纳入本轮 | 实时模型基础对话已通过；相关工具链由 sample/fixture 自动化覆盖。 | 自动化测试 |
 
 ## 等待配置的阻塞项
 
 | 功能 | 状态 | 原因 |
 | --- | --- | --- |
-| DeepSeek 实时模型对话 | 阻塞 | 当前 `DEEPSEEK_API_KEY` 未配置 |
-| 实时后台任务与浏览器研究 | 阻塞 | 等待 DeepSeek 模型验收 |
 | 真实第三方出口 | 阻塞 | 未授权真实第三方 API 凭据 |
 
 ## 当前机器边界

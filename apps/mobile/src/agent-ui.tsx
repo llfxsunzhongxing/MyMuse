@@ -42,6 +42,7 @@ import {
   CheckRow,
   Chip,
   colors,
+  DynamicContent,
   Empty,
   ErrorNotice,
   Field,
@@ -169,6 +170,7 @@ export function TaskCard({
             <Text style={s.small}>
               {statusLabel(task.status)}
               {task.plan.length ? ` · ${done}/${task.plan.length} 个步骤` : ""}
+              {task.originThreadId ? " · 来自会话" : " · 工作区任务"}
             </Text>
           </View>
           <ChevronRight size={17} color={colors.muted} />
@@ -420,7 +422,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       {!task ? (
         <ActivityIndicator color={colors.blueDark} />
       ) : (
-        <View style={{ gap: 20 }}>
+        <DynamicContent style={{ gap: 20 }}>
           <Text selectable style={s.text}>
             {task.prompt}
           </Text>
@@ -650,7 +652,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
             </View>
           ))}
           {!detail?.events.length && <Text style={s.muted}>执行器会在这里记录每个步骤。</Text>}
-        </View>
+        </DynamicContent>
       )}
     </Sheet>
   );
@@ -1685,20 +1687,19 @@ export function NotificationsSheet() {
       <View style={{ gap: 14 }}>
         <ErrorNotice error={error} />
         {data?.notifications.map((item) => (
-          <Card
-            key={item.id}
-            style={{ gap: 8, backgroundColor: item.read ? colors.card : colors.sky }}
-          >
-            <View style={s.between}>
-              <Text style={s.heading}>{localizeError(item.title)}</Text>
-              {!item.read && <Chip>新</Chip>}
-            </View>
-            <Text style={s.muted}>{localizeError(item.body)}</Text>
-            <Text style={s.small}>{stamp(item.createdAt)}</Text>
-            <Button small onPress={() => void read(item.id, item.taskId)}>
-              {item.taskId ? "查看任务" : item.read ? "已读" : "标为已读"}
-            </Button>
-          </Card>
+          <DynamicContent key={item.id}>
+            <Card style={{ gap: 8, backgroundColor: item.read ? colors.card : colors.sky }}>
+              <View style={s.between}>
+                <Text style={s.heading}>{localizeError(item.title)}</Text>
+                {!item.read && <Chip>新</Chip>}
+              </View>
+              <Text style={s.muted}>{localizeError(item.body)}</Text>
+              <Text style={s.small}>{stamp(item.createdAt)}</Text>
+              <Button small onPress={() => void read(item.id, item.taskId)}>
+                {item.taskId ? "查看任务" : item.read ? "已读" : "标为已读"}
+              </Button>
+            </Card>
+          </DynamicContent>
         ))}
         {!data?.notifications.length && (
           <Empty

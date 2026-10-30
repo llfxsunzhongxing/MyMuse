@@ -20,7 +20,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react-native";
-import { type ComponentProps, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -47,6 +47,7 @@ import {
   Card,
   Chip,
   colors,
+  DynamicContent,
   dateLabel,
   Empty,
   ErrorNotice,
@@ -61,10 +62,6 @@ import {
   timeLabel,
 } from "./ui";
 import { useWorkspace } from "./workspace";
-
-const externalContentMarker = {
-  dataSet: { mymuseExternalContent: "true" },
-} as unknown as ComponentProps<typeof Text>;
 
 function todayDate() {
   return localDateTime(new Date().toISOString(), Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -907,9 +904,9 @@ export function BrowserScreen() {
                   <Globe2 size={20} color={colors.blueDark} />
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text {...externalContentMarker} style={s.heading}>
-                    {b.title || "浏览会话"}
-                  </Text>
+                  <DynamicContent>
+                    <Text style={s.heading}>{b.title || "浏览会话"}</Text>
+                  </DynamicContent>
                   <Text style={s.muted} numberOfLines={1}>
                     {b.url}
                   </Text>
@@ -1100,6 +1097,8 @@ export function ActivityScreen() {
           {actions.map((a) => (
             <Pressable
               key={a.id}
+              accessibilityRole="button"
+              accessibilityLabel={`查看动作：${a.title}`}
               onPress={() => open({ type: "review", action: a })}
               style={[
                 s.row,
@@ -1152,7 +1151,7 @@ export function ActivityScreen() {
           <SectionHeading title="工作区时间线" />
           {w.activity.length ? (
             w.activity.map((a, i) => (
-              <View
+              <DynamicContent
                 key={a.id}
                 style={[
                   s.row,
@@ -1186,7 +1185,7 @@ export function ActivityScreen() {
                         ? "失败"
                         : "已结束"}
                 </Chip>
-              </View>
+              </DynamicContent>
             ))
           ) : (
             <Empty icon={Clock3} title="还没有操作记录" detail="你的动作和结果会记录在这里。" />
@@ -1384,10 +1383,7 @@ export function ConnectionsScreen({ query = "" }: { query?: string }) {
                       : "Model not configured"
                 }
               />
-              <SettingsLine
-                label="Rich Threads"
-                value={w.runtime.richThreads ? "Managed threads" : "Local PostgreSQL threads"}
-              />
+              <SettingsLine label="会话存储" value="本地 PostgreSQL" />
               <Button
                 small
                 icon={ArrowDownToLine}

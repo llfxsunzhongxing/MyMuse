@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useAgentWorkspace } from "./agent-workspace";
 import { localizeError } from "./localization";
-import { Button, Card, colors, ErrorNotice, resultSummary, s } from "./ui";
+import { Button, Card, colors, DynamicContent, ErrorNotice, resultSummary, s } from "./ui";
 import { useWorkspace } from "./workspace";
 
 export function BackgroundUpdates() {
@@ -27,40 +27,42 @@ export function BackgroundUpdates() {
     }
   }
   return (
-    <Card style={{ backgroundColor: colors.sky, padding: 16, gap: 10 }}>
-      <View style={[s.between, { gap: 12 }]}>
-        <View style={[s.row, { gap: 7 }]}>
-          <Bell size={14} color={colors.blueDark} />
-          <Text style={s.small}>有一条新进展</Text>
+    <DynamicContent>
+      <Card style={{ backgroundColor: colors.sky, padding: 16, gap: 10 }}>
+        <View style={[s.between, { gap: 12 }]}>
+          <View style={[s.row, { gap: 7 }]}>
+            <Bell size={14} color={colors.blueDark} />
+            <Text style={s.small}>有一条新进展</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="关闭后台进展提示"
+            disabled={busy}
+            onPress={() => void dismiss()}
+            hitSlop={10}
+            style={{ padding: 6 }}
+          >
+            <X size={16} color={colors.muted} />
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="关闭后台进展提示"
-          disabled={busy}
-          onPress={() => void dismiss()}
-          hitSlop={10}
-          style={{ padding: 6 }}
-        >
-          <X size={16} color={colors.muted} />
-        </Pressable>
-      </View>
-      <Text style={s.heading}>{localizeError(update.title)}</Text>
-      <Text style={s.text}>{localizeError(resultSummary(update.body))}</Text>
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        <Button
-          small
-          icon={ArrowRight}
-          onPress={() => update.taskId && open({ type: "task", taskId: update.taskId })}
-        >
-          查看任务
-        </Button>
-        {updates.length > 1 && (
-          <Button small onPress={() => open({ type: "notifications" })}>
-            还有 {updates.length - 1} 条进展
+        <Text style={s.heading}>{localizeError(update.title)}</Text>
+        <Text style={s.text}>{localizeError(resultSummary(update.body))}</Text>
+        <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+          <Button
+            small
+            icon={ArrowRight}
+            onPress={() => update.taskId && open({ type: "task", taskId: update.taskId })}
+          >
+            查看任务
           </Button>
-        )}
-      </View>
-      <ErrorNotice error={error} />
-    </Card>
+          {updates.length > 1 && (
+            <Button small onPress={() => open({ type: "notifications" })}>
+              还有 {updates.length - 1} 条进展
+            </Button>
+          )}
+        </View>
+        <ErrorNotice error={error} />
+      </Card>
+    </DynamicContent>
   );
 }

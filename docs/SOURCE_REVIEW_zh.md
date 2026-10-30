@@ -1,6 +1,6 @@
-# MyMuse 源码阅读指南
+# MyMuse
 
-MyMuse 是一个单所有者、自托管的 Personal Agent 与个人云电脑最小实现。阅读源码不需要安装 Node.js、Python、Docker 或数据库；本指南用于理解代码结构和真实能力边界。
+MyMuse 是一个单所有者、自托管的 Personal Agent 与个人云电脑最小实现。
 
 ## 五分钟架构
 
@@ -27,27 +27,11 @@ MyMuse 是一个单所有者、自托管的 Personal Agent 与个人云电脑最
 
 - PostgreSQL 持久任务、计划、审批、同步游标和四字段 Agent 交接。
 - 本地日历 CRUD 与 ICS 导入导出。
+- 本地多会话、固定主对话、分页、归档/恢复、消息乐观锁和多标签同步。
 - Playwright 持久 Chromium、页面读取、结构化引用和浏览器会话。
 - fake、Docker、Cloud Hypervisor 三种执行器接口；Docker 终端已实际运行验证。
 - 凭据环境变量/界面导入、AES-GCM 加密和一次性出口能力令牌。
 - Python 风险分级、内容污染撤销自主外网、上下文 token 预算。
+- 线程级任务/历史记忆与四字段交接，稳定偏好作为显式共享背景。
 - OpenTelemetry Trace、SPIFFE URI 与可选 mTLS 证书校验。
 - 中文桌面 UI 与多标签页增量同步。
-
-## 仍需真实环境验证
-
-- Cloud Hypervisor 的启动、RAM/磁盘联合快照和恢复需要 Linux `/dev/kvm`，当前 Windows 主机不能真机验收。
-- Cloud Hypervisor guest 内的浏览器/终端 vsock agent 仍需 Linux guest 镜像联调。
-- DeepSeek 实时模型、实时后台任务和外部出口需用户配置密钥后验收。
-- 120 实例与 400ms 恢复是 benchmark 目标，不是本机实测承诺。
-
-## 数据与安全
-
-- `.env`、`.data`、数据库、浏览器 profile、虚拟环境和依赖不会进入源码 ZIP。
-- 生产环境不要把 Docker socket、PostgreSQL 或内部服务暴露给不受信网络。
-- 网页、终端输出、文件和第三方内容都是不可信数据。
-- 外部写入不自动重试；`outcome_unknown` 必须人工核对。
-
-## 学习建议
-
-先沿一次“用户消息 → AG-UI 事件 → 任务/工具 → 审计记录”的路径阅读，再分别沿 Docker 终端和浏览器页面读取路径阅读。不要把 fake provider、模拟快照或 benchmark 目标误认为 Cloud Hypervisor 真机能力。

@@ -16,6 +16,8 @@
 前端只访问 BFF：
 
 - `GET /api/sync?after=<seq>`：从同步游标恢复 SSE。
+- `GET/POST /api/chat/threads`、`GET/PATCH /api/chat/threads/:id`：本地会话列表和元数据。
+- `GET/PUT /api/chat/threads/:id/messages`：会话消息快照和乐观锁 revision。
 - `GET/POST/PUT/DELETE /api/calendar/events`：本地日历。
 - `GET/POST /api/memory`、`PATCH /api/memory/handoff`：分层记忆和交接。
 - `POST /api/security/risk`、`POST /api/security/content`：风险与污染。
@@ -40,6 +42,12 @@ Python 内部接口：
 ## 统一状态
 
 `HandoffState` 固定为 `lastProcessed`、`filesChanged`、`unfinished`、`openConclusions`。`Provenance` 固定记录来源、抓取时间、SHA-256 和 `untrusted=true`。每个风险/审计记录包含 actor SPIFFE ID、人类/Agent/计划来源、原始请求 ID、动作、资源、policy version 和 Trace ID。
+
+## 本地会话
+
+`conversation_threads` 保存固定主会话和侧边会话元数据，`conversation_snapshots` 保存每个线程的 AG-UI 消息快照。消息写入必须携带 `expectedRevision`；并发冲突返回 409，不能覆盖另一标签页的更新。旧 `conversations/default` 记录保留但不再读取。
+
+`thread_memories` 是新的唯一记忆来源：`shared/background` 对全部会话可见，`thread/task` 与 `thread/history` 只进入所属会话。`thread_handoffs` 按 owner、agent 和 thread 隔离。旧记忆与旧交接保留但不再查询或注入模型。
 
 ## Cloud Hypervisor
 

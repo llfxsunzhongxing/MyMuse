@@ -63,6 +63,49 @@ async function resetUI() {
   await page.getByRole("tab", { name: "任务" }).waitFor({ timeout: 20_000 });
 }
 
+function chatInput() {
+  return page.locator('textarea[placeholder="输入消息…"]:visible');
+}
+
+async function sendChat(text: string) {
+  await chatInput().fill(text);
+  await page.locator('button[aria-label="发送消息"]:visible').click();
+}
+
+async function waitForVisibleText(text: string) {
+  await page.waitForFunction(
+    (value) =>
+      [...document.querySelectorAll<HTMLElement>("*")].some((element) => {
+        const rect = element.getBoundingClientRect();
+        return (
+          element.textContent?.trim() === value &&
+          rect.width > 0 &&
+          rect.height > 0 &&
+          getComputedStyle(element).visibility !== "hidden"
+        );
+      }),
+    text,
+    { timeout: 15_000 },
+  );
+}
+
+async function waitForVisibleContaining(text: string) {
+  await page.waitForFunction(
+    (value) =>
+      [...document.querySelectorAll<HTMLElement>("*")].some((element) => {
+        const rect = element.getBoundingClientRect();
+        return (
+          element.textContent?.includes(value) &&
+          rect.width > 0 &&
+          rect.height > 0 &&
+          getComputedStyle(element).visibility !== "hidden"
+        );
+      }),
+    text,
+    { timeout: 30_000 },
+  );
+}
+
 async function check(
   feature: string,
   operation: () => Promise<string | undefined>,
@@ -101,11 +144,44 @@ await check(
 );
 
 await check(
+  "多会话隔离与恢复",
+  async () => {
+    const work = `工作会话-${runId}`;
+    const travel = `旅行会话-${runId}`;
+    await page.getByRole("button", { name: "打开会话和菜单" }).click();
+    await page.getByRole("button", { name: "新建侧边会话" }).click();
+    await chatInput().waitFor({ timeout: 15_000 });
+    await sendChat(work);
+    await page.getByText(`已将“${work}”保存到任务页`).last().waitFor({ timeout: 30_000 });
+
+    await page.getByRole("button", { name: "打开会话和菜单" }).click();
+    await page.getByRole("button", { name: "新建侧边会话" }).click();
+    await chatInput().waitFor({ timeout: 15_000 });
+    await sendChat(travel);
+    await page.getByText(`已将“${travel}”保存到任务页`).last().waitFor({ timeout: 30_000 });
+
+    await page.getByRole("button", { name: "打开会话和菜单" }).click();
+    const workThread = page.getByRole("button", { name: `打开会话：${work}` });
+    const travelThread = page.getByRole("button", { name: `打开会话：${travel}` });
+    await workThread.waitFor({ timeout: 15_000 });
+    await travelThread.waitFor({ timeout: 15_000 });
+    await workThread.click();
+    await waitForVisibleText(work);
+    await page.getByRole("button", { name: "打开会话和菜单" }).click();
+    await travelThread.click();
+    await waitForVisibleText(travel);
+    await page.getByRole("button", { name: "打开会话和菜单" }).click();
+    await page.getByText("主对话", { exact: true }).click();
+    return "两个侧边会话自动命名、切换后恢复各自消息，并安全返回主对话";
+  },
+  "02A-多会话.png",
+);
+
+await check(
   "示例对话",
   async () => {
     await tab("对话");
-    await page.getByPlaceholder("输入消息…").fill("你好");
-    await page.getByRole("button", { name: "发送消息", exact: true }).click();
+    await sendChat("你好");
     await page
       .getByText(/你希望我先处理什么/)
       .last()
@@ -116,16 +192,48 @@ await check(
 );
 
 await check(
+  "多标签会话消息同步",
+  async () => {
+    const initial = `同步初稿-${runId}`;
+    const live = `同步更新-${runId}`;
+    await page.getByRole("button", { name: "打开会话和菜单" }).click();
+    await page.getByRole("button", { name: "新建侧边会话" }).click();
+    await sendChat(initial);
+    await page.getByText(`已将“${initial}”保存到任务页`).last().waitFor({ timeout: 30_000 });
+
+    const second = await context.newPage();
+    await second.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    await second.getByRole("tab", { name: "任务" }).waitFor({ timeout: 20_000 });
+    await second.getByRole("button", { name: "打开会话和菜单" }).click();
+    await second.getByRole("button", { name: `打开会话：${initial}` }).click();
+    await second.locator('textarea[placeholder="输入消息…"]:visible').waitFor();
+
+    await sendChat(live);
+    await page.getByText(`已将“${live}”保存到任务页`).last().waitFor({ timeout: 30_000 });
+    await second.waitForFunction(
+      (value) =>
+        [...document.querySelectorAll<HTMLElement>("*")].some((element) => {
+          const rect = element.getBoundingClientRect();
+          return element.textContent?.trim() === value && rect.width > 0 && rect.height > 0;
+        }),
+      live,
+      { timeout: 15_000 },
+    );
+    await second.close();
+    await page.getByRole("button", { name: "打开会话和菜单" }).click();
+    await page.getByText("主对话", { exact: true }).click();
+    return "第二个标签页无需刷新即可收到同一会话的新消息";
+  },
+  "02B-多标签会话.png",
+);
+
+await check(
   "后台任务创建",
   async () => {
-    await page.getByPlaceholder("输入消息…").fill("帮我整理一份本周计划");
-    await page.getByRole("button", { name: "发送消息", exact: true }).click();
-    await page.getByText(/已将/).last().waitFor({ timeout: 30_000 });
+    await sendChat("帮我整理一份本周计划");
+    await waitForVisibleContaining("已将“帮我整理一份本周计划”");
     await tab("任务");
-    await page
-      .getByText(/帮我整理一份本周计划/)
-      .first()
-      .waitFor({ timeout: 10_000 });
+    await waitForVisibleContaining("帮我整理一份本周计划");
     return "对话创建了持久任务并显示在任务页";
   },
   "03-后台任务.png",
@@ -197,10 +305,18 @@ await check(
   async () => {
     await tab("记忆");
     const marker = `中文界面验收记忆-${runId}`;
+    const shared = `共享背景验收-${runId}`;
     await page.getByLabel("事实或偏好").fill(marker);
     await page.getByRole("button", { name: "保存记忆" }).click();
     await page.getByText(marker).waitFor({ timeout: 10_000 });
-    return "记忆保存并显示来源";
+    await page.getByRole("button", { name: "共享背景" }).first().click();
+    await page.getByLabel("事实或偏好").fill(shared);
+    await page.getByRole("button", { name: "保存记忆" }).click();
+    await page.getByRole("button", { name: "共享背景" }).last().click();
+    await page.getByText(shared).waitFor({ timeout: 10_000 });
+    await page.getByRole("button", { name: "当前会话" }).last().click();
+    await page.getByText(marker).waitFor({ timeout: 10_000 });
+    return "线程记忆与共享背景分别保存，并能按范围筛选";
   },
   "07-记忆.png",
 );

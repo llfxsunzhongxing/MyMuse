@@ -1,5 +1,4 @@
 import {
-  type Message,
   type ToolMessage,
   useAgent,
   useAgentContext,
@@ -21,8 +20,13 @@ import {
   View,
 } from "react-native";
 import { z } from "zod";
+import type {
+  ConversationThread,
+  ThreadConversationSnapshot,
+} from "../../../packages/domain/src/chat";
 import { ArtifactCard } from "./agent-ui";
 import { useAgentWorkspace } from "./agent-workspace";
+import { ApiResponseError } from "./api-response";
 import { AssistantResponse } from "./assistant-response";
 import { BackgroundUpdates } from "./background-updates";
 import { BrowserRunContext, BrowserToolCard } from "./browser-tool-card";
@@ -30,7 +34,6 @@ import { BrowserThreadCard } from "./computer";
 import { ConversationQueue, type QueuedMessage } from "./conversation-queue";
 import {
   ConversationTurnError,
-  replayedRunError,
   runConversationTurn,
   showsRunError,
   threadLocked,
@@ -41,8 +44,8 @@ import { JevInteractionContext, JevToolCard } from "./jev-tool-card";
 import { MailToolCard } from "./mail-tool-card";
 import { SearchToolCard } from "./search-tool-card";
 import { FileThreadCard, TaskThreadCard } from "./thread-artifacts";
-import { type Selection, useMuseThread } from "./threads";
-import { Button, Card, CheckRow, colors, ErrorNotice, s } from "./ui";
+import { useMuseThread } from "./threads";
+import { Button, Card, CheckRow, colors, DynamicContent, ErrorNotice, s } from "./ui";
 import { useWorkspace } from "./workspace";
 
 const displayParameters = z.record(z.string(), z.unknown());
@@ -207,14 +210,13 @@ export function ChatScreen({
   active = true,
 }: {
   prompt?: { id: number; text: string };
-  thread?: Selection;
+  thread: ConversationThread;
   active?: boolean;
 }) {
   const { api, workspace: w, refresh, navigate } = useWorkspace();
   const { data: agentWorkspace, refresh: refreshAgent } = useAgentWorkspace();
-  const { enabled: richThreads, mainId, claimPrompt } = useMuseThread();
-  const selection = thread || { id: "local", existing: false };
-  const threadId = richThreads ? selection.id : "local-main";
+  const { claimPrompt, updateThread } = useMuseThread();
+  const threadId = thread.id;
   const agentId = `mymuse-${threadId}`;
   const { agent, isReady } = useAgent({ agentId, runtimeAgentId: "default", threadId });
   const { copilotkit } = useCopilotKit();
@@ -242,8 +244,9 @@ export function ChatScreen({
   const [saveError, setSaveError] = useState("");
   const [historyError, setHistoryError] = useState("");
   const [historyAttempt, setHistoryAttempt] = useState(0);
-  // Loads still replaying history. A count, so an old load finishing does not end a newer one.
-  const replaying = useRef(0);
+  const revision = useRef(thread.revision);
+  const loadVersion = useRef(0);
+  const pendingSync = useRef(false);
   // Set while a queued message is being sent, so a lock refusal holds it instead of failing.
   const queuedTurn = useRef(false);
   const [keyboardPadding, setKeyboardPadding] = useState(0);
@@ -262,62 +265,92 @@ export function ChatScreen({
       hideSub.remove();
     };
   }, []);
+  const loadSnapshot = useCallback(async () => {
+    const version = ++loadVersion.current;
+    setSyncing(true);
+    try {
+      const snapshot = await api.request<ThreadConversationSnapshot>(
+        `/api/chat/threads/${threadId}/messages`,
+      );
+      if (version !== loadVersion.current) return;
+      revision.current = snapshot.thread.revision;
+      agent.setMessages(snapshot.messages);
+      setLoaded(true);
+      setHistoryError("");
+      setSaveError("");
+      pendingSync.current = false;
+    } catch (cause) {
+      if (version !== loadVersion.current) return;
+      setLoaded(false);
+      console.error("[MyMuse] 会话加载失败", cause);
+      setHistoryError("无法加载会话，已保存的消息没有被修改。");
+      throw cause;
+    } finally {
+      if (version === loadVersion.current) setSyncing(false);
+    }
+  }, [agent, api, threadId]);
+
   useEffect(() => {
     if (!isReady) return;
-    let active = true;
-    setHistoryError("");
-    setLoaded(false);
-    setSyncing(false);
-    const replay = agent.subscribe({
-      onMessagesChanged: ({ messages }) => {
-        if (active && richThreads && messages.length) setLoaded(true);
-      },
-    });
-    async function hydrate() {
+    let mounted = true;
+    const hydrate = async () => {
       try {
-        if (richThreads) {
-          if (selection.existing) {
-            // Replaying history re-emits past RUN_ERROR events; only connection failures block loading.
-            // connectAgent returns once the thread is idle, so it also waits for a reply still
-            // running from before a reload. Sending earlier fails with a thread lock.
-            replaying.current += 1;
-            setSyncing(true);
-            try {
-              await runConversationTurn(
-                agentId,
-                () => copilotkit.connectAgent({ agent }),
-                (onError) => copilotkit.subscribe({ onError }),
-                [replayedRunError],
-              );
-            } finally {
-              replaying.current -= 1;
-              if (active) setSyncing(false);
-            }
-          }
-        } else {
-          const { messages } = await api.request<{ messages: Message[] }>("/api/conversation");
-          if (active) agent.setMessages(messages);
-        }
-        if (active) setLoaded(true);
-      } catch (e) {
-        if (active) {
-          setLoaded(false);
-          console.error("[MyMuse] 会话加载失败", e);
-          setHistoryError("无法加载会话，已保存的消息没有被修改。");
-        }
+        await loadSnapshot();
+      } catch {
+        // loadSnapshot exposes the localized retry state.
       }
-    }
-    void hydrate();
-    return () => {
-      active = false;
-      replay.unsubscribe();
-      if (richThreads) void agent.detachActiveRun().catch(() => {});
     };
-  }, [agent, agentId, api, copilotkit, isReady, historyAttempt, richThreads, selection.existing]);
+    void hydrate();
+    const listener = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          type?: string;
+          payload?: { id?: string; revision?: number };
+        }>
+      ).detail;
+      if (
+        detail?.type !== "chat.thread.messages" ||
+        detail.payload?.id !== threadId ||
+        typeof detail.payload.revision !== "number" ||
+        detail.payload.revision <= revision.current
+      )
+        return;
+      if (runLock.current || agent.isRunning || !mounted) {
+        pendingSync.current = true;
+        return;
+      }
+      void loadSnapshot().catch(() => {});
+    };
+    if (typeof window !== "undefined") window.addEventListener("mymuse:chat-thread", listener);
+    return () => {
+      mounted = false;
+      if (typeof window !== "undefined") window.removeEventListener("mymuse:chat-thread", listener);
+      void agent.detachActiveRun().catch(() => {});
+    };
+  }, [agent, historyAttempt, isReady, loadSnapshot, threadId]);
+
   const saveHistory = useCallback(async () => {
-    if (!richThreads) await api.request("/api/conversation", { messages: agent.messages }, "PUT");
-    setSaveError("");
-  }, [agent, api, richThreads]);
+    try {
+      const result = await api.request<{ ok: true; thread: ConversationThread }>(
+        `/api/chat/threads/${threadId}/messages`,
+        { messages: agent.messages, expectedRevision: revision.current },
+        "PUT",
+      );
+      revision.current = result.thread.revision;
+      updateThread(result.thread);
+      setSaveError("");
+    } catch (error) {
+      if (error instanceof ApiResponseError && error.status === 409) {
+        const latest = (error.payload as { revision?: unknown } | undefined)?.revision;
+        if (typeof latest === "number") revision.current = latest;
+        queue.pause();
+        await loadSnapshot().catch(() => {});
+        setSaveError("其他标签页更新了这个会话，已重新加载并暂停待发消息。");
+        return;
+      }
+      throw error;
+    }
+  }, [agent, api, loadSnapshot, queue, threadId, updateThread]);
   /** Runs one turn; "held" means a queued message was refused by a lock and put back on hold. */
   const run = useCallback(
     async (message?: QueuedMessage): Promise<"held" | undefined> => {
@@ -349,6 +382,7 @@ export function ChatScreen({
         queuedTurn.current = false;
         try {
           await saveHistory();
+          if (pendingSync.current) await loadSnapshot();
         } catch (e) {
           queue.pause();
           console.error("[MyMuse] 会话保存失败", e);
@@ -369,6 +403,7 @@ export function ChatScreen({
       refresh,
       refreshAgent,
       saveHistory,
+      loadSnapshot,
       queue,
     ],
   );
@@ -434,7 +469,7 @@ export function ChatScreen({
     const subscription = copilotkit.subscribe({
       onError: (event) => {
         if (event.context?.agentId && event.context.agentId !== agentId) return;
-        const during = { replaying: replaying.current > 0, queuedTurn: queuedTurn.current };
+        const during = { replaying: false, queuedTurn: queuedTurn.current };
         if (!showsRunError(event, during)) return;
         const failure = event.error instanceof Error ? event.error : new Error(String(event.error));
         setError(failure.message);
@@ -508,7 +543,7 @@ export function ChatScreen({
           <>
             <ErrorNotice error={historyError} />
             <Button onPress={() => setHistoryAttempt((attempt) => attempt + 1)}>
-              Retry loading conversation
+              重新加载会话
             </Button>
           </>
         )}
@@ -569,7 +604,7 @@ export function ChatScreen({
                 : "";
             const toolCalls = "toolCalls" in message ? message.toolCalls || [] : [];
             return (
-              <View
+              <DynamicContent
                 key={message.id}
                 style={{
                   alignSelf: user ? "flex-end" : "flex-start",
@@ -642,7 +677,7 @@ export function ChatScreen({
                     })}
                   </BrowserRunContext>
                 </JevInteractionContext.Provider>
-              </View>
+              </DynamicContent>
             );
           })
         )}
@@ -658,7 +693,7 @@ export function ChatScreen({
             loading={replying}
           />
         )}
-        {!richThreads && (
+        {thread.isMain && (
           <>
             {(w.files.some((file) => file.parentId) ||
               w.browsers.some((browser) => browser.status === "active") ||
@@ -702,7 +737,7 @@ export function ChatScreen({
             )}
           </>
         )}
-        {(!richThreads || selection.id === mainId) && <BackgroundUpdates />}
+        {thread.isMain && <BackgroundUpdates />}
         {(busy || agent.isRunning) && (
           <View
             accessibilityLabel="Agent 正在工作"

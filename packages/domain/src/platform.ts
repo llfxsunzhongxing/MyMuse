@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { memoryScopeSchema } from "./chat.ts";
 
 export const actorOriginSchema = z.enum(["human", "agent", "scheduled"]);
 export type ActorOrigin = z.infer<typeof actorOriginSchema>;
@@ -95,19 +96,45 @@ export const calendarInputSchema = z
   });
 export type CalendarInput = z.infer<typeof calendarInputSchema>;
 
-export const memoryInputSchema = z.object({
-  agentId: z.string().min(1).max(200).default("default"),
-  layer: z.enum(["background", "task", "history"]),
-  text: z.string().trim().min(1).max(20000),
-  source: z.string().trim().min(1).max(2048),
-  status: z.enum(["observed", "inferred", "stale"]).default("observed"),
-});
+export const memoryInputSchema = z
+  .object({
+    agentId: z.string().min(1).max(200).default("default"),
+    scope: memoryScopeSchema.default("shared"),
+    threadId: z.uuid().optional(),
+    layer: z.enum(["background", "task", "history"]),
+    text: z.string().trim().min(1).max(20000),
+    source: z.string().trim().min(1).max(2048),
+    status: z.enum(["observed", "inferred", "stale"]).default("observed"),
+  })
+  .superRefine((value, ctx) => {
+    if (value.scope === "shared" && (value.threadId || value.layer !== "background"))
+      ctx.addIssue({
+        code: "custom",
+        message: "共享记忆只能是无 threadId 的背景记忆",
+        path: ["scope"],
+      });
+    if (value.scope === "thread" && !value.threadId)
+      ctx.addIssue({
+        code: "custom",
+        message: "线程记忆必须引用 threadId",
+        path: ["threadId"],
+      });
+    if (value.scope === "thread" && value.layer === "background")
+      ctx.addIssue({
+        code: "custom",
+        message: "线程记忆必须使用 task 或 history 层",
+        path: ["layer"],
+      });
+  });
 export type MemoryInput = z.infer<typeof memoryInputSchema>;
 
 export const handoffPatchSchema = handoffStateSchema
   .omit({ updatedAt: true })
   .partial()
-  .extend({ agentId: z.string().min(1).max(200).default("default") });
+  .extend({
+    agentId: z.string().min(1).max(200).default("default"),
+    threadId: z.uuid(),
+  });
 export type HandoffPatch = z.infer<typeof handoffPatchSchema>;
 
 export const credentialInputSchema = z.object({

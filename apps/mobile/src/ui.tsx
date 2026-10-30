@@ -5,6 +5,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  type StyleProp,
   StyleSheet,
   Text,
   TextInput,
@@ -15,6 +16,15 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { localizeError } from "./localization";
+export function DynamicContent({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return <View style={style}>{children}</View>;
+}
 export const colors = {
   canvas: "#FCFCFC",
   card: "#FFFFFF",

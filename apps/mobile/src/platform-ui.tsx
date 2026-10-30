@@ -19,6 +19,7 @@ import { Platform, Text, TextInput, View } from "react-native";
 import type { CalendarEvent, HandoffState, PolicyDecision } from "../../../packages/domain/src";
 import { localizeError } from "./localization";
 import { BrowserScreen, FilesScreen } from "./screens";
+import { useMuseThread } from "./threads";
 import { Button, Card, colors, Empty, ErrorNotice, Field, s } from "./ui";
 import { useSyncRefresh } from "./use-sync-refresh";
 import { useWorkspace } from "./workspace";
@@ -396,6 +397,8 @@ export function LocalCalendarScreen() {
 
 type MemoryItem = {
   id: string;
+  scope: "shared" | "thread";
+  threadId?: string;
   layer: string;
   text: string;
   source: string;
@@ -413,15 +416,24 @@ const emptyHandoff: HandoffState = {
 
 export function MemoryScreen() {
   const { api, notify } = useWorkspace();
+  const { selection } = useMuseThread();
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [handoff, setHandoff] = useState<HandoffState>(emptyHandoff);
   const [text, setText] = useState("");
+  const [scope, setScope] = useState<"shared" | "thread" | "all">("thread");
+  const [writeScope, setWriteScope] = useState<"shared" | "thread">("thread");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
+    if (!selection) return;
     try {
+      const query = new URLSearchParams({
+        agentId: "default",
+        scope,
+        threadId: selection.id,
+      });
       const result = await api.request<{ memories: MemoryItem[]; handoff: HandoffState }>(
-        "/api/memory?agentId=default",
+        `/api/memory?${query.toString()}`,
       );
       setMemories(result.memories);
       setHandoff(result.handoff);
@@ -429,19 +441,23 @@ export function MemoryScreen() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [api]);
+  }, [api, scope, selection]);
   useEffect(() => {
     void load();
   }, [load]);
   useSyncRefresh(load, (type) => type === "memory.created" || type === "handoff.updated");
   async function remember() {
+    if (!selection) return;
     setBusy(true);
     try {
       await api.request("/api/memory", {
         agentId: "default",
-        layer: "background",
+        scope: writeScope,
+        threadId: writeScope === "thread" ? selection.id : undefined,
+        layer: writeScope === "shared" ? "background" : "task",
         text,
-        source: "用户在记忆页面手动添加",
+        source:
+          writeScope === "shared" ? "用户添加的共享背景" : `用户在会话“${selection.name}”中添加`,
         status: "observed",
       });
       setText("");
@@ -453,6 +469,8 @@ export function MemoryScreen() {
       setBusy(false);
     }
   }
+  if (!selection)
+    return <Empty icon={Brain} title="正在打开主对话" detail="记忆需要绑定到当前会话。" />;
   return (
     <View style={{ gap: 18 }}>
       <Card style={{ gap: 10 }}>
@@ -467,17 +485,42 @@ export function MemoryScreen() {
       </Card>
       <Card style={{ gap: 10 }}>
         <Text style={s.heading}>记住一条信息</Text>
+        <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+          <Button small primary={writeScope === "thread"} onPress={() => setWriteScope("thread")}>
+            当前会话
+          </Button>
+          <Button small primary={writeScope === "shared"} onPress={() => setWriteScope("shared")}>
+            共享背景
+          </Button>
+        </View>
+        <Text style={s.small}>
+          {writeScope === "shared"
+            ? "所有会话都可读取这条稳定偏好。"
+            : `只注入“${selection.name}”。`}
+        </Text>
         <Field label="事实或偏好" value={text} onChangeText={setText} multiline />
         <Button primary busy={busy} disabled={!text.trim()} onPress={() => void remember()}>
           保存记忆
         </Button>
         <ErrorNotice error={error} />
       </Card>
+      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+        <Button small primary={scope === "thread"} onPress={() => setScope("thread")}>
+          当前会话
+        </Button>
+        <Button small primary={scope === "shared"} onPress={() => setScope("shared")}>
+          共享背景
+        </Button>
+        <Button small primary={scope === "all"} onPress={() => setScope("all")}>
+          全部
+        </Button>
+      </View>
       {memories.map((memory) => (
         <Card key={memory.id} style={{ gap: 5 }}>
           <Text style={s.text}>{memory.text}</Text>
           <Text style={s.small}>
-            {memoryLayerLabel(memory.layer)} · {memoryStatusLabel(memory.status)} · {memory.source}
+            {memory.scope === "shared" ? "共享背景" : "当前会话"} · {memoryLayerLabel(memory.layer)}{" "}
+            · {memoryStatusLabel(memory.status)} · {memory.source}
           </Text>
         </Card>
       ))}

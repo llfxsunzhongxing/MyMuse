@@ -90,6 +90,8 @@ services:
     environment:
       HOST: 0.0.0.0
       MYMUSE_ALLOW_CONTAINER_BIND: "true"
+      WORKSPACE_MODE: ${WORKSPACE_MODE:-sample}
+      AGENT_BACKEND: ${AGENT_BACKEND:-sample}
       PUBLIC_API_URL: http://localhost:8787
       DATABASE_URL: postgresql://mymuse:mymuse@postgres:5432/mymuse
       DATA_DIR: /data

@@ -15,6 +15,8 @@ import { ActionService } from "./actions.ts";
 import { agentConfigured, makeRuntime } from "./agent.ts";
 import { createAuth } from "./auth.ts";
 import { BrowserService } from "./browser.ts";
+import { chatThreadRoutes } from "./chat-routes.ts";
+import { ChatThreadService, ThreadRevisionConflict } from "./chat-threads.ts";
 import { ComputerService, type DockerRunner, resolveComputerDeployment } from "./computer.ts";
 import { computerRoutes } from "./computer-routes.ts";
 import { assertApiDeploymentConfig, type Config } from "./config.ts";
@@ -49,6 +51,7 @@ export async function createApp(
   const browser = new BrowserService(db, config, auth, files);
   const computer = new ComputerService(db, config, options.docker);
   const platform = new PlatformService(db, config);
+  const threads = new ChatThreadService(db, platform.publishSync.bind(platform));
   const agent = new AgentService(
     db,
     config,
@@ -179,6 +182,7 @@ export async function createApp(
   });
   app.route("/api/agent", agentRoutes(agent));
   app.route("/api/computer", computerRoutes(computer, files));
+  app.route("/api/chat/threads", chatThreadRoutes(threads));
   app.get("/api/sync", async (c) => {
     const owner = c.get("owner");
     let cursor = Math.max(0, Number(c.req.query("after") ?? 0));
@@ -282,9 +286,29 @@ export async function createApp(
   });
   app.get("/api/memory", async (c) => {
     const agentId = z.string().min(1).default("default").parse(c.req.query("agentId"));
+    const scope = z.enum(["shared", "thread", "all"]).default("all").parse(c.req.query("scope"));
+    const threadId = z.uuid().optional().parse(c.req.query("threadId"));
+    const main =
+      scope === "thread" || scope === "all"
+        ? await threads.ensureMain(
+            c.get("owner"),
+            traceIdFrom(c.req.header("traceparent")),
+            agentId,
+            false,
+          )
+        : undefined;
+    const handoffThreadId = threadId ?? main?.id;
     return c.json({
-      memories: await platform.listMemories(c.get("owner"), agentId),
-      handoff: await platform.handoff(c.get("owner"), agentId),
+      memories: await platform.listMemories(c.get("owner"), agentId, { scope, threadId }),
+      handoff: handoffThreadId
+        ? await platform.handoff(c.get("owner"), agentId, handoffThreadId)
+        : {
+            lastProcessed: "",
+            filesChanged: [],
+            unfinished: [],
+            openConclusions: [],
+            updatedAt: new Date(0).toISOString(),
+          },
     });
   });
   app.post("/api/memory", async (c) => {
@@ -386,25 +410,37 @@ export async function createApp(
     );
   });
   app.get("/api/main-thread", async (c) => {
-    const owner = c.get("owner");
-    await db.insertIfAbsent(owner, "conversation-settings", {
-      id: "main",
-      threadId: randomUUID(),
-      existing: false,
-    });
-    const main = await db.get<{ threadId: string }>(owner, "conversation-settings", "main");
-    if (!main) throw new AppError("Main conversation could not be loaded", 503);
-    return c.json({ threadId: main.threadId, existing: true });
+    const main = await threads.ensureMain(c.get("owner"), traceIdFrom(c.req.header("traceparent")));
+    return c.json({ threadId: main.id, existing: true, thread: main });
   });
-  app.get("/api/conversation", async (c) =>
-    c.json((await db.get(c.get("owner"), "conversations", "default")) ?? { messages: [] }),
-  );
+  app.get("/api/conversation", async (c) => {
+    const main = await threads.ensureMain(c.get("owner"), traceIdFrom(c.req.header("traceparent")));
+    const snapshot = await threads.snapshot(c.get("owner"), main.id);
+    return c.json({ messages: snapshot.messages, revision: snapshot.thread.revision });
+  });
   app.put("/api/conversation", async (c) => {
     const body = await c.req.json();
     const messages = z.array(z.unknown()).max(1000).parse(body.messages);
     for (const message of messages) MessageSchema.parse(message);
-    await db.put(c.get("owner"), "conversations", { id: "default", messages });
-    return c.json({ ok: true });
+    const traceId = traceIdFrom(c.req.header("traceparent"));
+    const main = await threads.ensureMain(c.get("owner"), traceId);
+    const expectedRevision =
+      body.expectedRevision === undefined
+        ? (await threads.snapshot(c.get("owner"), main.id)).thread.revision
+        : z.number().int().nonnegative().parse(body.expectedRevision);
+    try {
+      const thread = await threads.saveMessages(
+        c.get("owner"),
+        main.id,
+        { messages, expectedRevision },
+        traceId,
+      );
+      return c.json({ ok: true, revision: thread.revision });
+    } catch (error) {
+      if (error instanceof ThreadRevisionConflict)
+        return c.json({ error: error.message, revision: error.currentRevision }, 409);
+      throw error;
+    }
   });
   app.post("/api/files", async (c) => {
     const data = await c.req.parseBody();
@@ -518,5 +554,9 @@ export async function createApp(
   app.get("/", (c) =>
     c.json({ name: "MyMuse", app: "http://localhost:8081", health: "/api/health" }),
   );
-  return { app, auth, files, actions, workspace, agent, computer };
+  return { app, auth, files, actions, workspace, agent, computer, threads };
+}
+
+function traceIdFrom(traceparent?: string) {
+  return traceparent?.split("-")[1] || randomUUID();
 }

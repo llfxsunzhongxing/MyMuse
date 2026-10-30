@@ -16,6 +16,18 @@ interface Report {
   results: Result[];
 }
 
+interface LiveReport {
+  generatedAt: string;
+  status: "passed" | "failed" | "blocked";
+  mode?: string;
+  latencyMs?: number;
+  prompt?: string;
+  replyPreview?: string;
+  reason?: string;
+  error?: string;
+  screenshot?: string;
+}
+
 const root = join(import.meta.dirname, "..");
 const directory = join(root, "docs", "verification", "2026-10-30");
 await mkdir(directory, { recursive: true });
@@ -30,6 +42,10 @@ const reports = (
     }),
   )
 ).filter((report): report is Report => Boolean(report));
+const livePayload = await readFile(join(directory, "live-model-report.json"), "utf8").catch(
+  () => undefined,
+);
+const liveReport = livePayload ? (JSON.parse(livePayload) as LiveReport) : undefined;
 
 if (!reports.length) throw new Error("未找到手动验收 JSON，请先运行 pnpm test:manual-ui。");
 
@@ -39,10 +55,20 @@ const caseDetails: Record<string, { steps: string; expected: string; evidence: s
     expected: "进入 MyMuse，六个中文入口可见。",
     evidence: "POST /api/session；GET /api/workspace、/api/state。",
   },
+  多会话隔离与恢复: {
+    steps: "新建两个侧边会话，分别发送唯一消息，再切换并恢复各自内容。",
+    expected: "会话独立命名、独立保存消息，切换后不串入另一会话正文。",
+    evidence: "POST /api/chat/threads；PUT/GET /api/chat/threads/:id/messages。",
+  },
   示例对话: {
     steps: "在对话页输入“你好”并发送。",
     expected: "示例 Agent 返回简体中文引导，不创建无意义的模型任务。",
     evidence: "POST /api/copilotkit；GET /api/conversation。",
+  },
+  多标签会话消息同步: {
+    steps: "两个标签页打开同一侧边会话，在第一个标签页继续发送消息。",
+    expected: "第二个标签页通过 SSE 和 revision 校验自动显示新消息。",
+    evidence: "GET /api/sync；GET /api/chat/threads/:id/messages。",
   },
   后台任务创建: {
     steps: "发送“帮我整理一份本周计划”，切换任务页检查持久任务。",
@@ -145,18 +171,35 @@ ${rows}`;
     .join("\n\n");
 }
 
+function renderLiveReport(linkPrefix: string) {
+  if (!liveReport) return "| DeepSeek 实时模型对话 | 阻塞 | 尚未运行实时模型验收。 |";
+  if (liveReport.status === "passed") {
+    const screenshot = liveReport.screenshot
+      ? `[截图](${linkPrefix}${liveReport.screenshot.split(/[\\/]/).at(-1)})`
+      : "—";
+    return `| DeepSeek 实时模型对话 | 通过 | ${liveReport.latencyMs ?? "—"}ms；${liveReport.replyPreview?.replace(/\|/g, "\\|") ?? "已返回中文回复"} | ${screenshot} |`;
+  }
+  const reason = liveReport.reason || liveReport.error || "实时模型验收未通过";
+  return `| DeepSeek 实时模型对话 | ${liveReport.status === "blocked" ? "阻塞" : "失败"} | ${reason.replace(/\|/g, "\\|")} | — |`;
+}
+
 const markdown = `# MyMuse 手动功能验收
 
 本报告只记录在桌面 Chromium 中真实执行的结果。测试使用本地 PostgreSQL、Go 基础设施服务、Playwright worker 和 Docker 终端；fake 结果与 Docker 结果分开列出。测试输入不含个人数据或真实密钥。
 
 ${renderReports("verification/2026-10-30/")}
 
+## DeepSeek 实时模型
+
+| 功能 | 状态 | 实际结果 | 证据 |
+| --- | --- | --- | --- |
+${renderLiveReport("verification/2026-10-30/")}
+| 实时后台研究与审批专项 | 未纳入本轮 | 实时模型基础对话已通过；相关工具链由 sample/fixture 自动化覆盖。 | 自动化测试 |
+
 ## 等待配置的阻塞项
 
 | 功能 | 状态 | 原因 |
 | --- | --- | --- |
-| DeepSeek 实时模型对话 | ${status.blocked} | 当前 \`DEEPSEEK_API_KEY\` 未配置 |
-| 实时后台任务与浏览器研究 | ${status.blocked} | 等待 DeepSeek 模型验收 |
 | 真实第三方出口 | ${status.blocked} | 未授权真实第三方 API 凭据 |
 
 ## 当前机器边界

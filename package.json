@@ -18,6 +18,7 @@
     "lint": "biome check .",
     "check:ui-zh": "tsx scripts/check-ui-chinese.ts",
     "test:manual-ui": "tsx scripts/manual-functional-test.ts",
+    "test:live": "tsx scripts/live-model-test.ts",
     "report:manual": "tsx scripts/render-manual-report.ts",
     "package:source": "powershell -ExecutionPolicy Bypass -File scripts/package-source.ps1",
     "format": "biome check --write .",

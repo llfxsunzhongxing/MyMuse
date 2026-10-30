@@ -1,4 +1,3 @@
-import { useThreads } from "@copilotkit/react-native/headless";
 import {
   Archive,
   CalendarDays,
@@ -9,68 +8,193 @@ import {
   RefreshCw,
   Settings2,
 } from "lucide-react-native";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { Button, colors, ErrorNotice, Field, LinkRow, Sheet, s } from "./ui";
+import type { ConversationThread, ConversationThreadPage } from "../../../packages/domain/src/chat";
+import { Button, colors, DynamicContent, ErrorNotice, Field, LinkRow, Sheet, s } from "./ui";
 import { useWorkspace } from "./workspace";
 
-function newThreadId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-export type Selection = { id: string; existing: boolean };
 const ThreadContext = createContext<{
-  enabled: boolean;
-  selection: Selection;
-  visited: Selection[];
-  mainId: string;
+  selection?: ConversationThread;
+  visited: ConversationThread[];
+  main?: ConversationThread;
+  threads: ConversationThread[];
+  archivedView: boolean;
   loading: boolean;
+  mutating: boolean;
   error: string;
-  retry: () => void;
-  select: (selection: Selection) => void;
-  start: () => void;
+  nextCursor?: string;
+  select: (thread: ConversationThread) => void;
+  updateThread: (thread: ConversationThread) => void;
+  start: () => Promise<ConversationThread | undefined>;
+  rename: (id: string, name: string) => Promise<void>;
+  archive: (id: string, archived: boolean) => Promise<void>;
+  setArchivedView: (archived: boolean) => void;
+  refresh: () => Promise<void>;
+  loadMore: () => Promise<void>;
   claimPrompt: (id: number) => boolean;
 } | null>(null);
+
 export function ThreadsProvider({ children }: { children: ReactNode }) {
-  const { workspace, navigate, api } = useWorkspace();
+  const { navigate, api } = useWorkspace();
   const handledPrompt = useRef(0);
-  const enabled = workspace.runtime.richThreads === true;
-  const [selection, setSelection] = useState<Selection>({ id: "local", existing: false });
-  const [visited, setVisited] = useState<Selection[]>([]);
-  const [mainId, setMainId] = useState("local");
-  const [loading, setLoading] = useState(enabled);
+  const [selection, setSelection] = useState<ConversationThread>();
+  const [visited, setVisited] = useState<ConversationThread[]>([]);
+  const [main, setMain] = useState<ConversationThread>();
+  const [threads, setThreads] = useState<ConversationThread[]>([]);
+  const [archivedView, setArchivedView] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [mutating, setMutating] = useState(false);
   const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string>();
+  const initialized = useRef(false);
+
+  const fetchPage = useCallback(
+    async (archived: boolean, cursor?: string, silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const query = new URLSearchParams({
+          archived: String(archived),
+          limit: "20",
+        });
+        if (cursor) query.set("cursor", cursor);
+        const page = await api.request<ConversationThreadPage>(
+          `/api/chat/threads?${query.toString()}`,
+        );
+        setMain(page.main);
+        setThreads((current) => (cursor ? [...current, ...page.threads] : page.threads));
+        setVisited((items) =>
+          items.map((item) => page.threads.find((thread) => thread.id === item.id) ?? item),
+        );
+        setNextCursor(page.nextCursor);
+        if (!initialized.current) {
+          initialized.current = true;
+          setSelection(page.main);
+          setVisited([page.main]);
+        } else if (!cursor) {
+          setSelection((current) => {
+            if (!current || current.isMain) return page.main;
+            return page.threads.find((thread) => thread.id === current.id) ?? current;
+          });
+        }
+        setError("");
+        return page;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        throw cause;
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [api],
+  );
+
   useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    setLoading(true);
-    setError("");
-    void api
-      .request<{ threadId: string; existing: boolean }>("/api/main-thread")
-      .then((main) => {
-        if (!active) return;
-        const next = { id: main.threadId, existing: main.existing };
-        setMainId(next.id);
-        setSelection(next);
-        setVisited([next]);
-        setLoading(false);
-      })
-      .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : String(e));
-      });
-    return () => {
-      active = false;
+    void fetchPage(archivedView).catch(() => {});
+  }, [archivedView, fetchPage]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent<{ type?: string }>).detail;
+      if (!detail?.type?.startsWith("chat.thread.")) return;
+      void fetchPage(archivedView, undefined, true).catch(() => {});
+      if (detail.type === "chat.thread.messages")
+        window.dispatchEvent(new CustomEvent("mymuse:chat-thread", { detail }));
     };
-  }, [api, enabled, attempt]);
-  function select(next: Selection) {
-    setSelection(next);
-    setVisited((items) => (items.some((item) => item.id === next.id) ? items : [...items, next]));
-    navigate("chat");
-  }
+    window.addEventListener("mymuse:sync", listener);
+    return () => window.removeEventListener("mymuse:sync", listener);
+  }, [archivedView, fetchPage]);
+
+  const select = useCallback(
+    (thread: ConversationThread) => {
+      setSelection(thread);
+      setVisited((items) =>
+        items.some((item) => item.id === thread.id)
+          ? items.map((item) => (item.id === thread.id ? thread : item))
+          : [...items, thread],
+      );
+      navigate("chat");
+    },
+    [navigate],
+  );
+
+  const replaceThread = useCallback((thread: ConversationThread) => {
+    setThreads((items) => items.map((item) => (item.id === thread.id ? thread : item)));
+    setVisited((items) => items.map((item) => (item.id === thread.id ? thread : item)));
+    setSelection((current) => (current?.id === thread.id ? thread : current));
+  }, []);
+
+  const start = useCallback(async () => {
+    setMutating(true);
+    setError("");
+    try {
+      const thread = await api.request<ConversationThread>("/api/chat/threads", {});
+      if (!archivedView) setThreads((items) => [thread, ...items]);
+      else setArchivedView(false);
+      select(thread);
+      return thread;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      return undefined;
+    } finally {
+      setMutating(false);
+    }
+  }, [api, archivedView, select]);
+
+  const rename = useCallback(
+    async (id: string, name: string) => {
+      setMutating(true);
+      setError("");
+      try {
+        replaceThread(
+          await api.request<ConversationThread>(`/api/chat/threads/${id}`, { name }, "PATCH"),
+        );
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        throw cause;
+      } finally {
+        setMutating(false);
+      }
+    },
+    [api, replaceThread],
+  );
+
+  const archive = useCallback(
+    async (id: string, archived: boolean) => {
+      setMutating(true);
+      setError("");
+      try {
+        await api.request<ConversationThread>(`/api/chat/threads/${id}`, { archived }, "PATCH");
+        setThreads((items) => items.filter((thread) => thread.id !== id));
+        if (selection?.id === id && main) select(main);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        throw cause;
+      } finally {
+        setMutating(false);
+      }
+    },
+    [api, main, select, selection?.id],
+  );
+
+  const refresh = useCallback(async () => {
+    await fetchPage(archivedView);
+  }, [archivedView, fetchPage]);
+
+  const loadMore = useCallback(async () => {
+    if (!nextCursor) return;
+    await fetchPage(archivedView, nextCursor, true);
+  }, [archivedView, fetchPage, nextCursor]);
+
   return (
     <ThreadContext.Provider
       value={{
@@ -79,57 +203,63 @@ export function ThreadsProvider({ children }: { children: ReactNode }) {
           handledPrompt.current = id;
           return true;
         },
-        enabled,
-        mainId,
-        visited,
-        loading,
-        error,
-        retry: () => setAttempt((n) => n + 1),
         selection,
+        visited,
+        main,
+        threads,
+        archivedView,
+        loading,
+        mutating,
+        error,
+        nextCursor,
         select,
-        start: () => select({ id: newThreadId(), existing: false }),
+        updateThread: replaceThread,
+        start,
+        rename,
+        archive,
+        setArchivedView,
+        refresh,
+        loadMore,
       }}
     >
       {children}
     </ThreadContext.Provider>
   );
 }
+
 export function useMuseThread() {
   const context = useContext(ThreadContext);
   if (!context) throw new Error("会话服务暂不可用");
   return context;
 }
+
 export function ThreadsSheet({ onClose }: { onClose: () => void }) {
   const {
-    enabled,
     selection,
-    visited,
-    mainId,
+    main,
+    threads,
+    archivedView,
     loading,
-    error: mainError,
-    retry,
+    mutating,
+    error,
+    nextCursor,
     select,
     start,
+    rename,
+    archive,
+    setArchivedView,
+    refresh,
+    loadMore,
   } = useMuseThread();
-  const { workspace, open, navigate, refresh } = useWorkspace();
-  const threads = useThreads({ agentId: "default", enabled, includeArchived: true, limit: 20 });
+  const { workspace, open, navigate } = useWorkspace();
   const [editing, setEditing] = useState<string>();
   const [name, setName] = useState("");
-  const [error, setError] = useState("");
-  const [archived, setArchived] = useState(false);
-  async function mutate(action: () => Promise<void>) {
-    setError("");
-    try {
-      await action();
-      setEditing(undefined);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
+
   function go(section: "calendar" | "files" | "apps") {
     onClose();
     navigate(section);
   }
+
   return (
     <Sheet
       title="MyMuse"
@@ -137,158 +267,107 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
       onClose={onClose}
     >
       <View style={{ gap: 14 }}>
-        {enabled && loading ? (
-          <>
-            <ErrorNotice error={mainError} />
-            {mainError ? (
-              <Button onPress={retry}>重试主对话</Button>
-            ) : (
-              <ActivityIndicator color={colors.blueDark} />
-            )}
-          </>
-        ) : enabled ? (
-          <>
-            <LinkRow
-              icon={MessageCircle}
-              title="主对话"
-              detail="持续保存的对话"
-              onPress={() => {
-                select({ id: mainId, existing: true });
-                onClose();
-              }}
-            />
-            <Button
-              primary
-              icon={Plus}
-              onPress={() => {
-                start();
-                onClose();
+        <LinkRow
+          icon={MessageCircle}
+          title="主对话"
+          detail="固定保存的总协调会话"
+          onPress={() => {
+            if (main) select(main);
+            onClose();
+          }}
+        />
+        <Button
+          primary
+          icon={Plus}
+          busy={mutating}
+          onPress={() => {
+            void start().then((thread) => {
+              if (thread) onClose();
+            });
+          }}
+        >
+          新建侧边会话
+        </Button>
+        <View style={[s.between, { marginTop: 12 }]}>
+          <Text style={s.heading}>侧边会话</Text>
+          <Button small onPress={() => setArchivedView(!archivedView)}>
+            {archivedView ? "显示进行中" : "已归档"}
+          </Button>
+        </View>
+        {loading && <ActivityIndicator color={colors.blueDark} />}
+        <ErrorNotice error={error} />
+        {!!error && (
+          <Button small onPress={() => void refresh().catch(() => {})}>
+            重试会话
+          </Button>
+        )}
+        {!loading &&
+          threads.map((thread) => (
+            <DynamicContent
+              key={thread.id}
+              style={{
+                paddingVertical: 12,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.line,
+                gap: 10,
               }}
             >
-              新建侧边会话
-            </Button>
-            <View style={[s.between, { marginTop: 12 }]}>
-              <Text style={s.heading}>侧边会话</Text>
-              <Button small onPress={() => setArchived(!archived)}>
-                {archived ? "显示进行中" : "已归档"}
-              </Button>
-            </View>
-            {threads.isLoading && <ActivityIndicator color={colors.blueDark} />}
-            <ErrorNotice error={error || threads.error?.message} />
-            {threads.error && (
-              <Button small onPress={threads.refetchThreads}>
-                重试会话
-              </Button>
-            )}
-            {!archived &&
-              visited
-                .filter(
-                  (item) =>
-                    item.id !== mainId && !threads.threads.some((saved) => saved.id === item.id),
-                )
-                .map((item, index) => (
-                  <LinkRow
-                    key={item.id}
-                    icon={MessageCircle}
-                    title={`侧边会话 ${index + 1}`}
-                    detail="在当前应用中打开"
-                    onPress={() => {
-                      select(item);
-                      onClose();
-                    }}
-                  />
-                ))}
-            {threads.threads
-              .filter((thread) => thread.id !== mainId && thread.archived === archived)
-              .map((thread) => (
-                <View
-                  key={thread.id}
-                  style={{
-                    paddingVertical: 12,
-                    borderBottomWidth: 1,
-                    borderBottomColor: colors.line,
-                    gap: 10,
-                  }}
-                >
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`打开会话：${thread.name || "未命名会话"}`}
-                    accessibilityState={{ selected: selection.id === thread.id }}
-                    onPress={() => {
-                      select({ id: thread.id, existing: true });
-                      onClose();
-                    }}
-                    style={[s.row, { gap: 10 }]}
-                  >
-                    <MessageCircle size={19} color={colors.text} />
-                    <Text style={[s.text, { flex: 1 }]}>{thread.name || "未命名会话"}</Text>
-                  </Pressable>
-                  {editing === thread.id && (
-                    <Field label="会话名称" value={name} onChangeText={setName} />
-                  )}
-                  <View style={[s.row, { gap: 8 }]}>
-                    <Button
-                      small
-                      disabled={threads.isMutating || (editing === thread.id && !name.trim())}
-                      onPress={() => {
-                        if (editing === thread.id)
-                          void mutate(() => threads.renameThread(thread.id, name.trim()));
-                        else {
-                          setEditing(thread.id);
-                          setName(thread.name || "");
-                        }
-                      }}
-                    >
-                      {editing === thread.id ? "保存名称" : "重命名"}
-                    </Button>
-                    <Button
-                      small
-                      icon={Archive}
-                      disabled={threads.isMutating}
-                      onPress={() =>
-                        void mutate(() =>
-                          thread.archived
-                            ? threads.unarchiveThread(thread.id)
-                            : threads.archiveThread(thread.id),
-                        )
-                      }
-                    >
-                      {thread.archived ? "恢复" : "归档"}
-                    </Button>
-                  </View>
-                </View>
-              ))}
-            {!threads.isLoading &&
-              !threads.error &&
-              !threads.threads.some(
-                (thread) => thread.id !== mainId && thread.archived === archived,
-              ) && (
-                <Text style={s.muted}>
-                  {archived ? "没有已归档的会话。" : "可以在这里保留单独的话题，主对话始终可用。"}
-                </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`打开会话：${thread.name}`}
+                accessibilityState={{ selected: selection?.id === thread.id }}
+                disabled={archivedView}
+                onPress={() => {
+                  select(thread);
+                  onClose();
+                }}
+                style={[s.row, { gap: 10 }]}
+              >
+                <MessageCircle size={19} color={colors.text} />
+                <Text style={[s.text, { flex: 1 }]}>{thread.name}</Text>
+              </Pressable>
+              {editing === thread.id && (
+                <Field label="会话名称" value={name} onChangeText={setName} />
               )}
-            <ErrorNotice error={threads.fetchMoreError?.message} />
-            {threads.hasMoreThreads && (
-              <Button small busy={threads.isFetchingMoreThreads} onPress={threads.fetchMoreThreads}>
-                加载更多会话
-              </Button>
-            )}
-            <Text style={s.small}>侧边会话各自保留对话上下文，但共享 Agent 已保存的记忆。</Text>
-          </>
-        ) : (
-          <>
-            <LinkRow
-              icon={MessageCircle}
-              title="主对话"
-              detail="保存在当前工作区"
-              onPress={() => {
-                navigate("chat");
-                onClose();
-              }}
-            />
-            <Text style={s.muted}>对话已保存在当前工作区。</Text>
-          </>
+              <View style={[s.row, { gap: 8 }]}>
+                {!archivedView && (
+                  <Button
+                    small
+                    disabled={mutating || (editing === thread.id && !name.trim())}
+                    onPress={() => {
+                      if (editing === thread.id) {
+                        void rename(thread.id, name.trim()).then(() => setEditing(undefined));
+                      } else {
+                        setEditing(thread.id);
+                        setName(thread.name);
+                      }
+                    }}
+                  >
+                    {editing === thread.id ? "保存名称" : "重命名"}
+                  </Button>
+                )}
+                <Button
+                  small
+                  icon={Archive}
+                  disabled={mutating}
+                  onPress={() => void archive(thread.id, !archivedView).catch(() => {})}
+                >
+                  {archivedView ? "恢复" : "归档"}
+                </Button>
+              </View>
+            </DynamicContent>
+          ))}
+        {!loading && !error && !threads.length && (
+          <Text style={s.muted}>
+            {archivedView ? "没有已归档的会话。" : "每个侧边会话保存独立消息、任务和历史记忆。"}
+          </Text>
         )}
+        {!!nextCursor && (
+          <Button small busy={loading} onPress={() => void loadMore().catch(() => {})}>
+            加载更多会话
+          </Button>
+        )}
+        <Text style={s.small}>稳定偏好作为共享背景；任务和历史记忆只进入所属会话。</Text>
         <View style={s.divider} />
         <LinkRow
           icon={Plus}
@@ -309,9 +388,9 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
           }}
         />
         <LinkRow icon={CalendarDays} title="日历" onPress={() => go("calendar")} />
-        <LinkRow icon={FileText} title="文件" onPress={() => go("files")} />
+        <LinkRow title="文件" icon={FileText} onPress={() => go("files")} />
         <LinkRow icon={Settings2} title="设置" onPress={() => go("apps")} />
-        <Button small icon={RefreshCw} onPress={() => void mutate(refresh)}>
+        <Button small icon={RefreshCw} onPress={() => void refresh().catch(() => {})}>
           刷新工作区
         </Button>
       </View>

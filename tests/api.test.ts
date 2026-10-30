@@ -350,13 +350,23 @@ function sampleRun(threadId: string, runId: string, messageId: string, content: 
     state: {},
   });
 }
+async function createChatThread() {
+  const id = randomUUID();
+  await db.query(
+    `INSERT INTO conversation_threads(owner,agent_id,id,name,is_main,archived)
+     VALUES('local-user','default',$1,'测试会话',false,false)`,
+    [id],
+  );
+  return id;
+}
 
 test("sample agent streams actual AG-UI events without a model key", async () => {
   const info = await app.request("/api/copilotkit/info", { headers: headers() });
   assert.equal(info.status, 200);
+  const threadId = await createChatThread();
   const stream = JSON.stringify(
     await lastValueFrom(
-      sampleRun("sample-test", "sample-run", "message1", "Show my calendar").pipe(toArray()),
+      sampleRun(threadId, "sample-run", "message1", "Show my calendar").pipe(toArray()),
     ),
   );
   assert.match(stream, /RUN_STARTED/);
@@ -366,13 +376,11 @@ test("sample agent streams actual AG-UI events without a model key", async () =>
 });
 
 test("guided document delegation streams a rich tool result bound to its saved task", async () => {
+  const threadId = await createChatThread();
   const events = await lastValueFrom(
-    sampleRun(
-      "document-thread",
-      "document-run",
-      "document-request",
-      "Complete the permission slip",
-    ).pipe(toArray()),
+    sampleRun(threadId, "document-run", "document-request", "Complete the permission slip").pipe(
+      toArray(),
+    ),
   );
   const start = events.find((event) => event.type === EventType.TOOL_CALL_START);
   const result = events.find((event) => event.type === EventType.TOOL_CALL_RESULT);
@@ -380,13 +388,14 @@ test("guided document delegation streams a rich tool result bound to its saved t
   assert.equal(result?.toolCallId, start?.toolCallId);
   assert.ok(result && typeof result.content === "string");
   const { id } = JSON.parse(result.content);
-  const task = await db.get<{ input: { messageId: string }; kind: string }>(
-    "local-user",
-    "tasks",
-    id,
-  );
+  const task = await db.get<{
+    input: { messageId: string };
+    kind: string;
+    originThreadId?: string;
+  }>("local-user", "tasks", id);
   assert.equal(task?.kind, "document");
   assert.equal(task?.input.messageId, "mail-fieldtrip");
+  assert.equal(task?.originThreadId, threadId);
 });
 
 test("signed links authorize only the requests their page makes", async () => {

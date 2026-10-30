@@ -39,7 +39,17 @@ import {
   SecurityScreen,
 } from "./src/platform-ui";
 import { ThreadsProvider, ThreadsSheet, useMuseThread } from "./src/threads";
-import { Button, Card, colors, ErrorNotice, Field, IconButton, Mascot, s } from "./src/ui";
+import {
+  Button,
+  Card,
+  colors,
+  DynamicContent,
+  ErrorNotice,
+  Field,
+  IconButton,
+  Mascot,
+  s,
+} from "./src/ui";
 import { type Detail, useWorkspace, WorkspaceContext } from "./src/workspace";
 
 const nav: { id: Section; label: string; icon: LucideIcon }[] = [
@@ -271,11 +281,10 @@ function WorkspaceShell({
   const {
     selection,
     visited,
-    mainId,
+    main,
     loading: threadsLoading,
     error: threadsError,
-    retry: retryThreads,
-    enabled: richThreads,
+    refresh: retryThreads,
   } = useMuseThread();
   const [threadsOpen, setThreadsOpen] = useState(false);
   const { width } = useWindowDimensions();
@@ -397,35 +406,31 @@ function WorkspaceShell({
               }}
             >
               <AgentStatus />
-              {richThreads ? (
-                <>
-                  <ErrorNotice error={threadsError} />
-                  {threadsError ? (
-                    <Button onPress={retryThreads}>重试主对话</Button>
-                  ) : threadsLoading ? (
-                    <ActivityIndicator color={colors.blueDark} />
-                  ) : null}
-                  {!threadsLoading && selection.id !== mainId && (
-                    <Text style={[s.small, { textAlign: "center", marginBottom: 8 }]}>
-                      侧边会话
-                    </Text>
-                  )}
-                  {visited.map((thread) => (
-                    <View
-                      key={thread.id}
-                      style={{ display: selection.id === thread.id ? "flex" : "none", flex: 1 }}
-                    >
-                      <ChatScreen
-                        thread={thread}
-                        active={section === "chat" && selection.id === thread.id}
-                        prompt={selection.id === thread.id ? prompt : undefined}
-                      />
-                    </View>
-                  ))}
-                </>
-              ) : (
-                <ChatScreen prompt={prompt} active={section === "chat"} />
+              <ErrorNotice error={threadsError} />
+              {threadsError ? (
+                <Button onPress={() => void retryThreads().catch(() => {})}>重试会话</Button>
+              ) : threadsLoading ? (
+                <ActivityIndicator color={colors.blueDark} />
+              ) : null}
+              {!threadsLoading && selection && selection.id !== main?.id && (
+                <DynamicContent>
+                  <Text style={[s.small, { textAlign: "center", marginBottom: 8 }]}>
+                    {selection.name}
+                  </Text>
+                </DynamicContent>
               )}
+              {visited.map((thread) => (
+                <View
+                  key={thread.id}
+                  style={{ display: selection?.id === thread.id ? "flex" : "none", flex: 1 }}
+                >
+                  <ChatScreen
+                    thread={thread}
+                    active={section === "chat" && selection?.id === thread.id}
+                    prompt={selection?.id === thread.id ? prompt : undefined}
+                  />
+                </View>
+              ))}
             </View>
           </View>
           <View
