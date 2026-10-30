@@ -1,0 +1,80 @@
+{
+  "generatedAt": "2026-10-30T04:38:53.628Z",
+  "baseUrl": "http://127.0.0.1:8081",
+  "mode": "sample",
+  "machineProvider": "docker",
+  "results": [
+    {
+      "feature": "登录与中文主界面",
+      "status": "passed",
+      "detail": "自动进入示例会话，六个中文导航存在",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\01-中文主界面.png"
+    },
+    {
+      "feature": "示例对话",
+      "status": "passed",
+      "detail": "示例 Agent 返回中文回复",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\02-示例对话.png"
+    },
+    {
+      "feature": "后台任务创建",
+      "status": "passed",
+      "detail": "对话创建了持久任务并显示在任务页",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\03-后台任务.png"
+    },
+    {
+      "feature": "真实浏览器读取",
+      "status": "passed",
+      "detail": "Playwright 成功打开 example.com 会话",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\04-浏览器.png"
+    },
+    {
+      "feature": "文件导入",
+      "status": "passed",
+      "detail": "中文测试 PDF 已导入文件列表",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\05-文件.png"
+    },
+    {
+      "feature": "本地日历",
+      "status": "passed",
+      "detail": "创建并显示本地日程",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\06-日历.png"
+    },
+    {
+      "feature": "记忆",
+      "status": "passed",
+      "detail": "记忆保存并显示来源",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\07-记忆.png"
+    },
+    {
+      "feature": "安全与风险审批",
+      "status": "passed",
+      "detail": "对外动作被判定为需要审批",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\08-安全.png"
+    },
+    {
+      "feature": "凭据加密写入",
+      "status": "passed",
+      "detail": "Go 服务返回凭据 ID，页面未回显密钥",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\09-凭据.png"
+    },
+    {
+      "feature": "Docker 隔离终端",
+      "status": "passed",
+      "detail": "Docker 终端实际返回 /workspace",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\10-隔离终端.png"
+    },
+    {
+      "feature": "Docker 终端超时、截断与文件持久化",
+      "status": "passed",
+      "detail": "文件跨重启保留；timeout=124；输出截断为 131072 字节",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\10B-Docker终端边界.png"
+    },
+    {
+      "feature": "多标签页同步",
+      "status": "passed",
+      "detail": "第二个浏览器标签自动收到新记忆",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\11-多标签同步.png"
+    }
+  ]
+}

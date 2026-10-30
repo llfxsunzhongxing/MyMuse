@@ -50,6 +50,19 @@ const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 type MonitorPage = { id: string; hash?: string; timelessHash?: string; lines: string[] };
 const date = () => new Date().toISOString();
 const terminal = new Set(["succeeded", "failed", "cancelled"]);
+const statusText = (status: string) =>
+  ({
+    queued: "排队中",
+    running: "运行中",
+    scheduled: "已计划",
+    waiting_input: "等待输入",
+    waiting_approval: "等待审批",
+    paused: "已暂停",
+    succeeded: "已完成",
+    failed: "失败",
+    cancelled: "已取消",
+    retry: "重试中",
+  })[status] || status;
 export class AgentService {
   readonly worker: TaskWorker;
   readonly search: SearchService;
@@ -103,8 +116,8 @@ export class AgentService {
             backgroundFailure("recover accepted idea", error);
             await this.notify(
               owner,
-              "Accepted idea needs attention",
-              "Open the idea again after making room for another task.",
+              "已接受的想法需要处理",
+              "请腾出任务名额后重新打开该想法。",
               undefined,
               `idea-recovery:${value.id}`,
             );
@@ -117,8 +130,8 @@ export class AgentService {
           await this.refreshIdeas(owner).catch(async () => {
             await this.notify(
               owner,
-              "Source refresh needs attention",
-              "Reconnect the source or refresh Ideas to see the error.",
+              "来源刷新需要处理",
+              "请重新连接来源或刷新建议以查看错误。",
               undefined,
               `source-error:${Math.floor(Date.now() / 3600000)}`,
             );
@@ -168,7 +181,7 @@ export class AgentService {
   }
   async getTask(owner: string, id: string) {
     const task = await this.db.get<AgentTask>(owner, "tasks", id);
-    if (!task) throw new AppError("Task not found", 404);
+    if (!task) throw new AppError("未找到任务。", 404);
     return task;
   }
   async detail(owner: string, id: string) {
@@ -197,30 +210,24 @@ export class AgentService {
     const id = idempotencyKey ? hash(`task:${idempotencyKey}`) : randomUUID();
     const existing = await this.db.get<AgentTask>(owner, "tasks", id);
     if (existing) return existing;
-    if (input.milestoneId && !input.goalId) throw new AppError("A milestone requires a goal", 422);
+    if (input.milestoneId && !input.goalId) throw new AppError("里程碑必须关联目标。", 422);
     const goal = input.goalId ? await this.db.get<Goal>(owner, "goals", input.goalId) : null;
-    if (input.goalId && !goal) throw new AppError("Goal not found", 404);
+    if (input.goalId && !goal) throw new AppError("未找到目标。", 404);
     if (input.milestoneId && !goal?.milestones.some((m) => m.id === input.milestoneId))
-      throw new AppError("Milestone not found in this goal", 404);
+      throw new AppError("该目标中未找到这个里程碑。", 404);
     if (
       (await this.db.list<AgentTask>(owner, "tasks")).filter((t) => !terminal.has(t.status))
         .length >= 100
     )
-      throw new AppError("Finish or cancel some tasks before adding more", 409);
+      throw new AppError("请先完成或取消一些任务，再添加新任务。", 409);
     const titles =
       input.kind === "document"
-        ? [
-            "Find the source document",
-            "Fill a new copy",
-            "Prepare a reply",
-            "Wait for your decision",
-            "Record the outcome",
-          ]
+        ? ["查找来源文档", "填写新副本", "准备回复", "等待你的决定", "记录结果"]
         : input.kind === "monitor"
-          ? ["Check the source", "Compare with the last observation", "Report a meaningful change"]
+          ? ["检查来源", "与上次观察比较", "报告有意义的变化"]
           : input.kind === "finance"
-            ? ["Validate transactions", "Calculate the summary", "Save your tracker"]
-            : ["Understand the outcome", "Plan the work", "Use connected tools", "Return a result"];
+            ? ["校验交易", "计算汇总", "保存分析结果"]
+            : ["理解目标", "制定计划", "使用已连接工具", "返回结果"];
     const task: AgentTask = {
       id,
       title: input.title ?? input.prompt.slice(0, 90),
@@ -250,11 +257,11 @@ export class AgentService {
   async control(owner: string, id: string, action: "pause" | "resume" | "cancel" | "retry") {
     const task = await this.getTask(owner, id);
     if (action === "cancel" && task.status === "succeeded")
-      throw new AppError("This task is already complete", 409);
+      throw new AppError("该任务已经完成。", 409);
     if (action === "retry" && task.status !== "failed")
-      throw new AppError("Only failed tasks can be retried", 409);
+      throw new AppError("只能重试失败任务。", 409);
     if (action === "resume" && task.status !== "paused")
-      throw new AppError("Only paused tasks can be resumed", 409);
+      throw new AppError("只能继续已暂停任务。", 409);
     if (action === "pause" && (terminal.has(task.status) || task.status === "paused")) return task;
     if (task.kind === "monitor" && action === "resume") {
       // Both UI entry points must activate the monitor before a worker can claim its task.
@@ -265,8 +272,8 @@ export class AgentService {
         taskId: id,
         kind: "status",
         date: date(),
-        title: `Task ${resumed.status}`,
-        detail: "Changed by you",
+        title: `任务${statusText(resumed.status)}`,
+        detail: "已由你控制",
       });
       return resumed;
     }
@@ -282,7 +289,7 @@ export class AgentService {
       const a = await this.db.get<ActionProposal>(owner, "actions", task.actionId);
       if (a && a.status !== "succeeded")
         throw new AppError(
-          "Check the reviewed action before retrying; its outcome may be uncertain. Start a new task when reconciled.",
+          "重试前请先核对已审批动作，执行结果可能不确定。确认后再创建新任务。",
           409,
         );
     }
@@ -299,13 +306,13 @@ export class AgentService {
         updatedAt: date(),
         result:
           action === "cancel"
-            ? "Stopped by you."
+            ? "已由你停止。"
             : action === "pause"
-              ? "Paused. Resume when you're ready."
+              ? "已暂停，准备好后可以继续。"
               : "",
       },
     );
-    if (!updated) throw new AppError("Task changed; refresh and try again", 409);
+    if (!updated) throw new AppError("任务已变化，请刷新后重试。", 409);
     this.worker.abort(id);
     if (task.kind === "monitor")
       await this.db.compareAndSwap(
@@ -330,8 +337,8 @@ export class AgentService {
       taskId: id,
       kind: "status",
       date: date(),
-      title: `Task ${status}`,
-      detail: "Changed by you",
+      title: `任务${statusText(status)}`,
+      detail: "已由你控制",
     });
     return updated;
   }
@@ -342,8 +349,7 @@ export class AgentService {
     fields?: Record<string, string | boolean>,
   ) {
     const task = await this.getTask(owner, id);
-    if (task.status !== "waiting_input")
-      throw new AppError("This task is not waiting for input", 409);
+    if (task.status !== "waiting_input") throw new AppError("该任务当前不需要输入。", 409);
     // Each run starts fresh, so keep every reply with its question, not just the latest.
     const { answer: _latest, ...state } = task.state;
     const answers = [
@@ -363,7 +369,7 @@ export class AgentService {
         updatedAt: date(),
       },
     );
-    if (!next) throw new AppError("Task changed; refresh and try again", 409);
+    if (!next) throw new AppError("任务已变化，请刷新后重试。", 409);
     return next;
   }
   async createGoal(owner: string, raw: unknown, id?: string) {
@@ -386,7 +392,7 @@ export class AgentService {
     patch: { status?: Goal["status"]; milestones?: Goal["milestones"] },
   ) {
     const saved = await this.db.compareAndSwap<Goal>(owner, "goals", id, {}, patch);
-    if (!saved) throw new AppError("Goal not found", 404);
+    if (!saved) throw new AppError("未找到目标。", 404);
     if (patch.status === "paused")
       for (const task of await this.db.listByGoalId<AgentTask>(owner, "tasks", id))
         if (!terminal.has(task.status) && task.status !== "paused")
@@ -395,18 +401,18 @@ export class AgentService {
   }
   async setMilestoneDone(owner: string, goalId: string, milestoneId: string, done: boolean) {
     const saved = await this.db.setMilestoneDone<Goal>(owner, goalId, milestoneId, done);
-    if (!saved) throw new AppError("Goal or milestone not found", 404);
+    if (!saved) throw new AppError("未找到目标或里程碑。", 404);
     return saved;
   }
   async createMonitor(owner: string, raw: unknown, idempotencyKey?: string) {
     const input = monitorInputSchema.parse(raw);
     const url = new URL(input.url);
     if (url.protocol === "sample:" && this.config.mode !== "sample")
-      throw new AppError("Sample sources are unavailable in live workspaces", 422);
+      throw new AppError("正式工作区不能使用示例来源。", 422);
     if (!["https:", "http:", "sample:"].includes(url.protocol) || url.username || url.password)
-      throw new AppError("Use a public HTTP(S) page", 422);
+      throw new AppError("请使用公开的 HTTP(S) 页面。", 422);
     if (url.protocol === "sample:" && input.url !== "sample://availability")
-      throw new AppError("Unknown sample source", 422);
+      throw new AppError("未知的示例来源。", 422);
     const id = idempotencyKey ? hash(`monitor:${idempotencyKey}`) : randomUUID();
     const existing = await this.db.get<Monitor>(owner, "monitors", id);
     if (existing) {
@@ -418,7 +424,7 @@ export class AgentService {
       {
         kind: "monitor",
         title: input.title,
-        prompt: `Watch ${input.url} for ${input.condition}${input.value ? `: ${input.value}` : ""}`,
+        prompt: `监控 ${input.url}：${input.condition}${input.value ? `，目标值 ${input.value}` : ""}`,
         input: { monitorId: id },
       },
       `monitor:${id}`,
@@ -469,9 +475,9 @@ export class AgentService {
   }
   async controlMonitor(owner: string, id: string, action: "pause" | "resume" | "stop" | "check") {
     const monitor = await this.db.get<Monitor>(owner, "monitors", id);
-    if (!monitor) throw new AppError("Monitor not found", 404);
+    if (!monitor) throw new AppError("未找到监控任务。", 404);
     if (monitor.status === "stopped" && action !== "stop")
-      throw new AppError("Create a new watch to restart this stopped monitor", 409);
+      throw new AppError("已停止的监控需要重新创建。", 409);
     if (action === "pause" || action === "stop") {
       const status = action === "pause" ? "paused" : "stopped";
       const saved = await this.db.compareAndSwap<Monitor>(
@@ -558,7 +564,7 @@ export class AgentService {
       );
       if (queued) return saved;
     }
-    throw new AppError("The watch changed while updating. Try again.", 409);
+    throw new AppError("监控在更新时发生变化，请重试。", 409);
   }
   async refreshIdeas(owner: string) {
     const w = await this.workspace.snapshot(owner);
@@ -589,16 +595,18 @@ export class AgentService {
         (m) =>
           !obsolete("document", m.id) &&
           m.attachments.length &&
-          /form|permission|complete|fill|sign/i.test(`${m.subject} ${m.body}`),
+          /form|permission|complete|fill|sign|表单|同意书|填写|签署/i.test(
+            `${m.subject} ${m.body}`,
+          ),
       )
       .slice(0, 5)) {
       const id = hash(`document:${mail.id}:${mail.body}`);
       const idea: Idea = {
         id,
-        title: `I can help with ${mail.subject}`,
-        reason: `${mail.sender} sent a document that may need your attention. I can prepare it and a reply for your review.`,
+        title: `我可以处理“${mail.subject}”`,
+        reason: `${mail.sender} 发来一份可能需要处理的文档。我可以准备副本和回复，供你审批。`,
         evidence: [this.mailEvidence(mail)],
-        prompt: `Help complete the PDF from “${mail.subject}” and prepare a reply for review.`,
+        prompt: `填写“${mail.subject}”中的 PDF，并准备一份回复供审批。`,
         kind: "document",
         input: { messageId: mail.id },
         status: "new",
@@ -610,15 +618,15 @@ export class AgentService {
       .filter(
         (m) =>
           !obsolete("agent", m.id) &&
-          /coffee|meet|available|schedule/i.test(`${m.subject} ${m.body}`),
+          /coffee|meet|available|schedule|咖啡|见面|有空|日程/i.test(`${m.subject} ${m.body}`),
       )
       .slice(0, 5)) {
       await this.db.insertIfAbsent(owner, "ideas", {
         id: hash(`coordination:${mail.id}`),
-        title: `I can help coordinate ${mail.subject}`,
-        reason: `${mail.sender} mentioned getting together. I can check your calendar and prepare a response for review.`,
+        title: `我可以协调“${mail.subject}”`,
+        reason: `${mail.sender} 提到了见面安排。我可以检查日历并准备一份回复供你审批。`,
         evidence: [this.mailEvidence(mail)],
-        prompt: `Review the email “${mail.subject}”, check my calendar, and propose a next step. Ask me about missing preferences before preparing a reply.`,
+        prompt: `查看邮件“${mail.subject}”，检查我的日历并建议下一步。缺少偏好信息时先询问我。`,
         kind: "agent",
         input: { messageId: mail.id },
         status: "new",
@@ -630,10 +638,10 @@ export class AgentService {
         const id = hash(`goal:${goal.id}:${goal.description}`);
         await this.db.insertIfAbsent(owner, "ideas", {
           id,
-          title: `Let's make a plan for ${goal.title}`,
-          reason: "This goal has no milestones yet. A concrete plan will give it a next step.",
+          title: `为“${goal.title}”制定计划`,
+          reason: "这个目标还没有里程碑，可以先制定具体计划。",
           evidence: [{ id: goal.id, kind: "user", title: goal.title, excerpt: goal.description }],
-          prompt: `Create an actionable plan for ${goal.title}. ${goal.description}`,
+          prompt: `为“${goal.title}”制定可执行计划。${goal.description}`,
           kind: "plan",
           input: { goalId: goal.id },
           status: "new",
@@ -646,7 +654,7 @@ export class AgentService {
   }
   async decideIdea(owner: string, id: string, action: "accept" | "dismiss", prompt?: string) {
     let idea = await this.db.get<Idea>(owner, "ideas", id);
-    if (!idea) throw new AppError("Idea not found", 404);
+    if (!idea) throw new AppError("未找到建议。", 404);
     if (idea.status === "dismissed" || (idea.status === "accepted" && action === "dismiss"))
       return idea;
     if (action === "dismiss")
@@ -796,7 +804,7 @@ export class AgentService {
       await context.event(
         "approval",
         proposal.title,
-        `Review prepared for ${proposal.account ?? "the connected account"}`,
+        `已为 ${proposal.account ?? "关联账号"} 准备审批`,
       );
     return proposal;
   }
@@ -805,26 +813,20 @@ export class AgentService {
     task: AgentTask,
     context: TaskContext,
   ): Promise<Partial<AgentTask>> {
-    await context.event(
-      "status",
-      task.attempts === 1 ? "Started working" : "Resumed work",
-      task.prompt,
-    );
+    await context.event("status", task.attempts === 1 ? "开始执行" : "继续执行", task.prompt);
     if (task.actionId) {
       const action = await this.db.get<ActionProposal>(owner, "actions", task.actionId);
-      if (!action) throw new Error("The linked review could not be found");
+      if (!action) throw new Error("未找到关联审批。");
       if (action.status === "succeeded") {
-        await context.event("result", "Approved action completed", action.result);
+        await context.event("result", "已批准动作执行完成", action.result);
         if (task.kind === "document")
-          return this.finish(task, context, action.result ?? "Reply completed");
+          return this.finish(task, context, action.result ?? "回复已完成");
         task = await context.checkpoint({
           state: { ...task.state, approvalResult: action.result },
           actionId: null,
         });
       } else if (action.status !== "awaiting_review" && action.status !== "executing")
-        throw new Error(
-          `Reviewed action ${action.status}: ${action.error ?? "No further action was taken"}`,
-        );
+        throw new Error(`已审批动作状态 ${action.status}：${action.error ?? "未继续执行其他动作"}`);
       else return { status: "waiting_approval" };
     }
     if (task.kind === "document") return this.document(owner, task, context);
@@ -850,7 +852,7 @@ export class AgentService {
         );
         await context.event(
           "error",
-          failures >= 5 ? "Watch paused after repeated failures" : "Check failed; retry scheduled",
+          failures >= 5 ? "连续失败，监控已暂停" : "检查失败，已安排重试",
           detail,
         );
         return {
@@ -863,7 +865,7 @@ export class AgentService {
             resumingMonitor: false,
             failureStreak,
             notice: {
-              title: "Watch needs attention",
+              title: "监控需要处理",
               body: detail,
               key: `watch-error:${task.id}:${failureStreak}:${failures >= 5 ? "paused" : "retry"}`,
             },
@@ -872,15 +874,15 @@ export class AgentService {
       }
     }
     if (task.kind === "finance") {
-      await context.event("step", "Analyzing the imported transactions");
+      await context.event("step", "正在分析导入的交易");
       const csv = z.string().parse(task.input.csv);
       const data = analyzeSpending(csv);
       const artifact = await this.artifact(
         owner,
         task,
         "finance",
-        "Spending tracker",
-        `${data.count} transactions · ${data.spending.toFixed(2)} spent`,
+        "支出概览",
+        `${data.count} 笔交易 · 支出 ${data.spending.toFixed(2)}`,
         data,
       );
       task = await context.checkpoint({
@@ -889,8 +891,8 @@ export class AgentService {
           {
             id: task.id,
             kind: "user",
-            title: "Your transaction CSV",
-            excerpt: `${data.count} rows; ${data.period.from} through ${data.period.to}`,
+            title: "你的交易 CSV",
+            excerpt: `${data.count} 行；${data.period.from} 至 ${data.period.to}`,
           },
         ],
       });
@@ -900,7 +902,7 @@ export class AgentService {
   }
   async finish(task: AgentTask, context: TaskContext, result: string) {
     await context.guard();
-    await context.event("result", "Work completed", result);
+    await context.event("result", "工作已完成", result);
     return {
       status: "succeeded" as const,
       result,
@@ -913,7 +915,7 @@ export class AgentService {
       await this.notify(
         owner,
         task.title,
-        task.result ?? "Work completed",
+        task.result ?? "工作已完成",
         task.id,
         `task-done:${task.id}`,
       );
@@ -938,7 +940,7 @@ export class AgentService {
     } else if (task.status === "failed") {
       await this.notify(
         owner,
-        "Task needs attention",
+        "任务需要处理",
         task.error ?? task.title,
         task.id,
         `task-error:${task.id}:${task.attempts}`,
@@ -946,19 +948,13 @@ export class AgentService {
     } else if (task.status === "waiting_input") {
       await this.notify(
         owner,
-        "Your details are needed",
+        "需要你补充信息",
         task.question ?? task.title,
         task.id,
         `input:${task.id}:${hash(task.question ?? "")}`,
       );
     } else if (task.status === "waiting_approval") {
-      await this.notify(
-        owner,
-        "Ready for your review",
-        task.title,
-        task.id,
-        `review:${task.actionId}`,
-      );
+      await this.notify(owner, "等待你的审批", task.title, task.id, `review:${task.actionId}`);
     }
     const notice = z
       .object({ title: z.string(), body: z.string(), key: z.string() })

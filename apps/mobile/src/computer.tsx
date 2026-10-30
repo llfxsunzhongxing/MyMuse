@@ -28,7 +28,7 @@ export function ComputerEntry() {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Agent computer — ${status}`}
+      accessibilityLabel={`Agent 电脑 — ${status}`}
       onPress={() => open({ type: "computer" })}
       style={[
         s.row,
@@ -43,7 +43,7 @@ export function ComputerEntry() {
       ]}
     >
       <Monitor size={13} color={colors.muted} />
-      <Text style={{ fontSize: 12, color: colors.muted }}>Computer · {status}</Text>
+      <Text style={{ fontSize: 12, color: colors.muted }}>电脑 · {status}</Text>
       <View
         style={{
           width: 5,
@@ -70,19 +70,19 @@ export function BrowserThreadCard({ browser }: { browser: BrowserSession }) {
           <Globe2 size={21} color={colors.blueDark} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[s.text, { fontWeight: "600" }]}>Browser</Text>
+          <Text style={[s.text, { fontWeight: "600" }]}>浏览器</Text>
           <Text numberOfLines={1} style={s.small}>
             {browser.status === "closed"
-              ? "Session saved"
+              ? "会话已保存"
               : browser.status === "error"
-                ? "Needs attention"
+                ? "需要处理"
                 : browser.title}
           </Text>
         </View>
       </View>
       {browser.previewUrl && browser.status === "active" && !failed ? (
         <Image
-          accessibilityLabel={`Browser preview: ${browser.title}`}
+          accessibilityLabel={`浏览器预览：${browser.title}`}
           source={{ uri: browser.previewUrl }}
           style={{ width: "100%", aspectRatio: 1.6, borderRadius: 11, backgroundColor: "#FFF" }}
           resizeMode="contain"
@@ -100,16 +100,16 @@ export function BrowserThreadCard({ browser }: { browser: BrowserSession }) {
         >
           <Globe2 size={30} color={colors.muted} />
           <Text numberOfLines={2} style={[s.muted, { textAlign: "center" }]}>
-            {failed ? "Preview unavailable. Open the browser to reconnect." : browser.url}
+            {failed ? "预览暂不可用，请打开浏览器重新连接。" : browser.url}
           </Text>
         </View>
       )}
       <Button onPress={() => open({ type: "browser", browser })}>
         {browser.status === "closed"
-          ? "Reopen browser"
+          ? "重新打开浏览器"
           : browser.status === "error"
-            ? "Reconnect browser"
-            : "Take control"}
+            ? "重新连接浏览器"
+            : "接管浏览器"}
       </Button>
     </Card>
   );
@@ -167,11 +167,7 @@ export function ComputerSheet() {
     }
   }
   return (
-    <Sheet
-      title="Agent computer"
-      subtitle="Your agent works here. Step in whenever you need."
-      onClose={close}
-    >
+    <Sheet title="Agent 电脑" subtitle="Agent 在这里执行工作，你可以随时接管。" onClose={close}>
       <View style={{ gap: 20 }}>
         {shown === "Browser" && (
           <View
@@ -179,11 +175,11 @@ export function ComputerSheet() {
           >
             <Monitor size={28} color={colors.blueDark} />
             <View style={{ flex: 1 }}>
-              <Text style={s.heading}>{available ? "Browser connected" : "Browser offline"}</Text>
+              <Text style={s.heading}>{available ? "浏览器已连接" : "浏览器离线"}</Text>
               <Text style={s.muted}>
                 {available
-                  ? "Your agent’s browser and documents, in one place."
-                  : "Start the browser worker to connect this computer."}
+                  ? "Agent 的浏览器和文档都在这里。"
+                  : "启动浏览器 Worker 后即可连接电脑。"}
               </Text>
             </View>
           </View>
@@ -196,7 +192,13 @@ export function ComputerSheet() {
               icon={tabIcons[item]}
               onPress={() => setTab(item)}
             >
-              {item}
+              {item === "Browser"
+                ? "浏览器"
+                : item === "Terminal"
+                  ? "终端"
+                  : item === "Files"
+                    ? "文件"
+                    : "桌面"}
             </Button>
           ))}
         </View>
@@ -208,7 +210,7 @@ export function ComputerSheet() {
           <>
             <View>
               <Field
-                label="Website address"
+                label="网页地址"
                 value={url}
                 onChangeText={setUrl}
                 placeholder="https://example.com"
@@ -223,7 +225,7 @@ export function ComputerSheet() {
                 disabled={!available || !url.trim()}
                 onPress={() => void create()}
               >
-                Open a browser session
+                打开浏览器会话
               </Button>
             </View>
             {[...workspace.browsers]
@@ -233,25 +235,23 @@ export function ComputerSheet() {
               ))}
             {!workspace.browsers.length && (
               <Text style={s.muted}>
-                Open a page here or ask your agent to research something. Its browsing sessions will
-                appear here.
+                可以在这里打开网页，或让 Agent 调研内容，浏览会话会显示在这里。
               </Text>
             )}
             <Text style={s.small}>
-              Browsing sessions keep their own logins and downloads. Open one to take over, then
-              return to your conversation.
+              每个浏览会话保留自己的登录和下载。打开会话即可接管，然后返回对话。
             </Text>
           </>
         ) : tab === "Files" ? (
           <>
-            <Text style={s.heading}>Documents</Text>
-            <Text style={s.small}>PDFs saved from mail, browser downloads, and your uploads.</Text>
+            <Text style={s.heading}>文档</Text>
+            <Text style={s.small}>来自浏览器下载和手动上传的 PDF 文件。</Text>
             {workspace.files.map((file) => (
               <LinkRow
                 key={file.id}
                 icon={FileText}
                 title={file.name}
-                detail={`${file.pageCount} pages · PDF`}
+                detail={`${file.pageCount} 页 · PDF`}
                 onPress={() => open({ type: "file", file })}
               />
             ))}
@@ -262,7 +262,7 @@ export function ComputerSheet() {
                 navigate("files");
               }}
             >
-              Import a document
+              导入文档
             </Button>
           </>
         ) : null}
@@ -275,7 +275,7 @@ export function ComputerSheet() {
               .catch((e) => setError(String(e)))
           }
         >
-          Refresh computer
+          刷新电脑状态
         </Button>
       </View>
     </Sheet>

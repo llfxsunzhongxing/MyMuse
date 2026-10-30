@@ -215,7 +215,7 @@ export class BrowserService {
     await this.db.put(owner, "browsers", {
       id,
       url,
-      title: "New browser session",
+      title: "新浏览会话",
       status: "idle",
       updatedAt: new Date().toISOString(),
     });

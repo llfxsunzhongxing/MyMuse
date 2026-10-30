@@ -72,11 +72,8 @@ test("wrong owner and stale hash cannot approve", async () => {
     connected: async () => true,
   });
   const proposal = await service.propose("private-user", email);
-  await assert.rejects(
-    service.decide("attacker", proposal.id, proposal.hash, "approve"),
-    /not found/i,
-  );
-  await assert.rejects(service.decide("private-user", proposal.id, "stale", "approve"), /changed/i);
+  await assert.rejects(service.decide("attacker", proposal.id, proposal.hash, "approve"), /未找到/);
+  await assert.rejects(service.decide("private-user", proposal.id, "stale", "approve"), /变化/);
 });
 test("expired and disconnected proposals never reach the provider", async () => {
   let now = Date.now();
@@ -92,16 +89,10 @@ test("expired and disconnected proposals never reach the provider", async () => 
   });
   const expired = await service.propose("expired-user", email);
   now += 31 * 60 * 1000;
-  await assert.rejects(
-    service.decide("expired-user", expired.id, expired.hash, "approve"),
-    /expired/i,
-  );
+  await assert.rejects(service.decide("expired-user", expired.id, expired.hash, "approve"), /过期/);
   const revoked = await service.propose("revoked-user", email);
   connected = false;
-  await assert.rejects(
-    service.decide("revoked-user", revoked.id, revoked.hash, "approve"),
-    /disconnected/i,
-  );
+  await assert.rejects(service.decide("revoked-user", revoked.id, revoked.hash, "approve"), /断开/);
   assert.equal(calls, 0);
 });
 test("uncertain writes retain uncertainty and cannot be retried", async () => {
@@ -152,12 +143,12 @@ test("account switching and reconnecting invalidate a prepared action", async ()
   connection = { id: "connection-b", account: "b@example.com" };
   await assert.rejects(
     service.decide("account-user", proposal.id, proposal.hash, "approve"),
-    /connection changed/i,
+    /连接已变化/,
   );
   connection = { id: "connection-new-a", account: "a@example.com" };
   await assert.rejects(
     service.decide("account-user", proposal.id, proposal.hash, "approve"),
-    /connection changed/i,
+    /连接已变化/,
   );
   assert.equal(calls, 0);
 });
@@ -201,7 +192,7 @@ test("review stores authoritative calendar details and binds execution to their 
     data: { eventId: target.id, calendarId: "primary", title: "Untrusted title" },
   };
   const proposal = await service.propose("review-owner", input);
-  assert.equal(proposal.title, "Delete Provider title");
+  assert.equal(proposal.title, "删除“Provider title”");
   assert.deepEqual(proposal.target, target);
   assert.equal(proposal.targetVersion, version);
   version = '"revision-2"';
@@ -279,7 +270,7 @@ test("an expired stale review cannot overwrite a concurrently executing action",
   await executing.promise;
   now += 31 * 60 * 1000;
   resumeRead.resolve();
-  await stale.catch((error) => assert.match(error.message, /expired/i));
+  await stale.catch((error) => assert.match(error.message, /过期/));
   const saved = await db.get<ActionProposal>("expiry-race", "actions", proposal.id);
   finishExecution.resolve("sent");
   await approval;
@@ -316,7 +307,7 @@ test("a task cancelled between claim and execution never reaches the provider", 
   });
   await assert.rejects(
     service.decide("cancel-race", proposal.id, proposal.hash, "approve"),
-    /resume the task/i,
+    /恢复任务/,
   );
   assert.equal(calls, 0);
   const saved = await db.get<ActionProposal>("cancel-race", "actions", proposal.id);

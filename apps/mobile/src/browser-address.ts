@@ -8,10 +8,10 @@ export function browserAddress(value: string): string {
       url.password ||
       /\s/.test(input)
     )
-      throw new Error("Invalid address");
+      throw new Error("网页地址无效，请检查后重试。");
     return url.href;
   } catch {
-    throw new Error("Enter a website address, like copilotkit.ai or https://news.ycombinator.com.");
+    throw new Error("请输入网页地址，例如 example.com 或 https://example.com。");
   }
 }
 

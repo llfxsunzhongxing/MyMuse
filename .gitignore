@@ -18,3 +18,4 @@ apps/mobile/ios/
 apps/mobile/android/
 .DS_Store
 *.tsbuildinfo
+MyMuse-source-*.zip

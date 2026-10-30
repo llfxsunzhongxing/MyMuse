@@ -108,8 +108,12 @@ export async function createBrowserManager(
     const list: PdfDownload[] = [];
     for (const name of await readdir(folder)) {
       if (!name.endsWith(".json")) continue;
-      const item = JSON.parse(await readFile(join(folder, name), "utf8")) as PdfDownload;
-      list.push(item);
+      try {
+        list.push(JSON.parse(await readFile(join(folder, name), "utf8")) as PdfDownload);
+      } catch (error) {
+        // A concurrently completed transfer may disappear between readdir and read.
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      }
     }
     return list;
   }
@@ -260,7 +264,7 @@ export async function createBrowserManager(
       });
       const initial: Session = {
         id,
-        title: previous?.title ?? "New session",
+        title: previous?.title ?? "新浏览会话",
         url,
         status: "active",
         updatedAt: new Date().toISOString(),

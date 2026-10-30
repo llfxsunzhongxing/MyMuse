@@ -12,6 +12,30 @@ import { createBrowserManager } from "../src/browser.ts";
 import { createBrowserFixture, fixtureOrigin, fixtureText, fixtureTitle } from "./fixtures.ts";
 import { checkBrowserWorker, type WorkerAddress } from "./worker-checks.ts";
 
+function assertPageRead(
+  actual: {
+    url: string;
+    title: string;
+    text: string;
+    truncated: boolean;
+    untrusted: boolean;
+    aria: string;
+    nodes: unknown[];
+    semantic: boolean;
+    pageContext: string;
+  },
+  expected: { url: string; title: string; text: string; truncated: boolean },
+) {
+  assert.equal(actual.url, expected.url);
+  assert.equal(actual.title, expected.title);
+  assert.equal(actual.text, expected.text);
+  assert.equal(actual.truncated, expected.truncated);
+  assert.equal(actual.untrusted, true);
+  assert.equal(typeof actual.aria, "string");
+  assert.equal(actual.semantic, actual.nodes.length > 0);
+  assert.equal(actual.pageContext, actual.semantic ? "aria" : "screenshot");
+}
+
 test("real Chromium cleans failed profiles and restores a saved UUID after worker restart", {
   timeout: 90_000,
 }, async (t) => {
@@ -65,7 +89,7 @@ test("real Chromium cleans failed profiles and restores a saved UUID after worke
     );
 
     await browser.create(id, `${fixtureOrigin}/page`);
-    assert.deepEqual(await browser.read(id), {
+    assertPageRead(await browser.read(id), {
       url: `${fixtureOrigin}/page`,
       title: fixtureTitle,
       text: fixtureText,
@@ -79,7 +103,7 @@ test("real Chromium cleans failed profiles and restores a saved UUID after worke
     const reopened = await browser.create(id, `${fixtureOrigin}/page`);
     assert.equal(reopened.id, id);
     assert.equal(reopened.title, fixtureTitle);
-    assert.deepEqual(await browser.read(id), {
+    assertPageRead(await browser.read(id), {
       url: `${fixtureOrigin}/page`,
       title: fixtureTitle,
       text: fixtureText,
@@ -92,11 +116,11 @@ test("real Chromium cleans failed profiles and restores a saved UUID after worke
     for (const size of [100_000, 100_001]) {
       const url = `${fixtureOrigin}/large?size=${size}`;
       await browser.navigate(id, url);
-      assert.deepEqual(await browser.read(id), {
+      assertPageRead(await browser.read(id), {
         url,
         title: fixtureTitle,
-        text: "x".repeat(100_000),
-        truncated: size > 100_000,
+        text: "x".repeat(8_000),
+        truncated: true,
       });
     }
     await browser.closeSession(id);

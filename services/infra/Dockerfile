@@ -5,6 +5,6 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/mymuse-infra ./cmd/infra
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM docker:28-cli
 COPY --from=build /out/mymuse-infra /mymuse-infra
 ENTRYPOINT ["/mymuse-infra"]

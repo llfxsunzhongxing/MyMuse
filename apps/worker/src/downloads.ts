@@ -22,6 +22,10 @@ export interface DownloadFailure {
 }
 type Outcome = DownloadFailure & { status: "pending" | "failed" };
 
+function isMissingFile(error: unknown) {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
 async function persist(path: string, value: unknown) {
   await writeFile(`${path}.tmp`, JSON.stringify(value), { mode: 0o600 });
   await rename(`${path}.tmp`, path);
@@ -34,11 +38,19 @@ export async function readDownloadFailures(directory: string, recoverInterrupted
   for (const name of await readdir(folder)) {
     if (!name.endsWith(".json")) continue;
     const path = join(folder, name);
-    const outcome = JSON.parse(await readFile(path, "utf8")) as Outcome;
+    let raw: string;
+    try {
+      raw = await readFile(path, "utf8");
+    } catch (error) {
+      // Completion removes the pending journal between readdir and read.
+      if (isMissingFile(error)) continue;
+      throw error;
+    }
+    const outcome = JSON.parse(raw) as Outcome;
     if (outcome.status === "pending" && recoverInterrupted) {
       const metadata = await stat(join(directory, "downloads", `${outcome.id}.json`)).catch(
         (error: unknown) => {
-          if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+          if (isMissingFile(error)) return null;
           throw error;
         },
       );

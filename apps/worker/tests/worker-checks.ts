@@ -4,6 +4,30 @@ import { fixtureOrigin, fixturePdf, fixtureText, fixtureTitle } from "./fixtures
 
 export type WorkerAddress = { base: string; fixtureBase: string };
 
+function assertPageRead(
+  actual: {
+    url: string;
+    title: string;
+    text: string;
+    truncated: boolean;
+    untrusted: boolean;
+    aria: string;
+    nodes: unknown[];
+    semantic: boolean;
+    pageContext: string;
+  },
+  expected: { url: string; title: string; text: string; truncated: boolean },
+) {
+  assert.equal(actual.url, expected.url);
+  assert.equal(actual.title, expected.title);
+  assert.equal(actual.text, expected.text);
+  assert.equal(actual.truncated, expected.truncated);
+  assert.equal(actual.untrusted, true);
+  assert.equal(typeof actual.aria, "string");
+  assert.equal(actual.semantic, actual.nodes.length > 0);
+  assert.equal(actual.pageContext, actual.semantic ? "aria" : "screenshot");
+}
+
 // Run the same API assertions against a local process and the disposable image.
 export async function checkBrowserWorker(
   token: string,
@@ -33,7 +57,7 @@ export async function checkBrowserWorker(
     const created = await (await api("/sessions", { id, url: `${fixtureOrigin}/page` })).json();
     assert.equal(created.status, "active");
     assert.equal(created.title, fixtureTitle);
-    assert.deepEqual(await (await api(`/sessions/${id}/read`)).json(), {
+    assertPageRead(await (await api(`/sessions/${id}/read`)).json(), {
       url: `${fixtureOrigin}/page`,
       title: fixtureTitle,
       text: fixtureText,

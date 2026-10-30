@@ -17,11 +17,60 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
 import type { CalendarEvent, HandoffState, PolicyDecision } from "../../../packages/domain/src";
+import { localizeError } from "./localization";
 import { BrowserScreen, FilesScreen } from "./screens";
 import { Button, Card, colors, Empty, ErrorNotice, Field, s } from "./ui";
+import { useSyncRefresh } from "./use-sync-refresh";
 import { useWorkspace } from "./workspace";
 
 const mono = Platform.OS === "ios" ? "Menlo" : "monospace";
+const machineStatusLabel = (value: unknown) =>
+  ({
+    running: "运行中",
+    stopped: "已停止",
+    missing: "尚未创建",
+    error: "异常",
+  })[String(value)] || String(value || "等待中");
+const providerLabel = (value: unknown) =>
+  ({ fake: "模拟", docker: "Docker", "cloud-hypervisor": "Cloud Hypervisor" })[String(value)] ||
+  String(value || "未知");
+const memoryLayerLabel = (value: string) =>
+  ({ background: "背景", task: "当前任务", history: "历史" })[value] || value;
+const memoryStatusLabel = (value: string) =>
+  ({ observed: "已观察", inferred: "推断", stale: "已过期" })[value] || value;
+const originLabel = (value: string) =>
+  ({ human: "人类", agent: "Agent", scheduled: "计划任务" })[value] || value;
+const resultLabel = (value: string) =>
+  ({
+    succeeded: "成功",
+    failed: "失败",
+    capability_issued: "已签发能力令牌",
+  })[value] || value;
+const levelLabel = (value: string) =>
+  ({
+    read: "只读",
+    private_write: "私有写入",
+    external_write: "对外写入",
+    irreversible: "不可逆",
+  })[value] || value;
+const decisionLabel = (value: string) =>
+  ({ allow: "允许", approve: "需要审批", deny: "拒绝" })[value] || value;
+const actionLabel = (value: string) =>
+  ({
+    "machine.start": "启动电脑",
+    "machine.stop": "停止电脑",
+    "machine.status": "查询电脑状态",
+    "machine.snapshot": "创建电脑快照",
+    "machine.restore": "恢复电脑快照",
+    "machine.exec": "运行终端命令",
+    "credential.save": "保存凭据",
+    "egress.get": "外部读取",
+    "egress.head": "外部读取",
+    "egress.post": "外部写入",
+    "egress.put": "外部写入",
+    "egress.patch": "外部写入",
+    "egress.delete": "外部删除",
+  })[value] || value;
 
 export function ComputerScreen() {
   const { api, notify } = useWorkspace();
@@ -45,6 +94,7 @@ export function ComputerScreen() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useSyncRefresh(refresh, (type) => type === "machine.updated");
 
   async function action(name: string, extra: Record<string, unknown> = {}) {
     setBusy(name);
@@ -58,7 +108,14 @@ export function ComputerScreen() {
         setOutput(String(result.output || ""));
       } else {
         setStatus(result);
-        notify(`Computer ${name} completed`);
+        notify(
+          {
+            start: "电脑已启动",
+            stop: "电脑已停止",
+            snapshot: "电脑快照已创建",
+            restore: "电脑已恢复",
+          }[name] || "电脑状态已更新",
+        );
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -73,19 +130,19 @@ export function ComputerScreen() {
         <View style={[s.row, { gap: 10 }]}>
           <HardDrive size={22} color={colors.blueDark} />
           <View style={{ flex: 1 }}>
-            <Text style={s.heading}>Personal cloud computer</Text>
+            <Text style={s.heading}>个人云电脑</Text>
             <Text style={s.small}>
-              {String(status?.provider || "checking provider")} ·{" "}
-              {String(status?.status || status?.detail || "waiting")}
+              {status?.provider ? providerLabel(status.provider) : "正在检查执行器"} ·{" "}
+              {machineStatusLabel(status?.status || status?.detail)}
             </Text>
           </View>
         </View>
         <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
           <Button small icon={Play} busy={busy === "start"} onPress={() => void action("start")}>
-            Start
+            启动
           </Button>
           <Button small icon={Power} busy={busy === "stop"} onPress={() => void action("stop")}>
-            Stop
+            停止
           </Button>
           <Button
             small
@@ -93,23 +150,23 @@ export function ComputerScreen() {
             busy={busy === "snapshot"}
             onPress={() => void action("snapshot")}
           >
-            Snapshot
+            创建快照
           </Button>
           <Button small icon={RotateCcw} onPress={() => void refresh()}>
-            Refresh
+            刷新
           </Button>
         </View>
         <ErrorNotice error={error} />
       </Card>
       <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
         <Button primary={tab === "Browser"} icon={Globe2} onPress={() => setTab("Browser")}>
-          Browser
+          浏览器
         </Button>
         <Button primary={tab === "Terminal"} icon={Terminal} onPress={() => setTab("Terminal")}>
-          Terminal
+          终端
         </Button>
         <Button primary={tab === "Files"} icon={FileText} onPress={() => setTab("Files")}>
-          Files
+          文件
         </Button>
       </View>
       {tab === "Browser" ? (
@@ -118,13 +175,12 @@ export function ComputerScreen() {
         <FilesScreen />
       ) : (
         <Card style={{ gap: 12 }}>
-          <Text style={s.heading}>Sandbox terminal</Text>
+          <Text style={s.heading}>沙箱终端</Text>
           <Text style={s.small}>
-            Commands run only in the configured isolated provider. Fake mode reports a simulation
-            and never executes on the host.
+            命令只在已配置的隔离执行器中运行。模拟模式只返回模拟结果，不会在宿主机执行。
           </Text>
           <Field
-            label="Command"
+            label="命令"
             value={command}
             onChangeText={setCommand}
             placeholder="pwd"
@@ -136,13 +192,13 @@ export function ComputerScreen() {
             disabled={!command.trim()}
             onPress={() => void action("exec", { command, timeoutMs: 30000 })}
           >
-            Run command
+            运行命令
           </Button>
           <TextInput
             editable={false}
             multiline
             value={output}
-            placeholder="Command output appears here."
+            placeholder="命令输出会显示在这里"
             style={{
               minHeight: 130,
               borderWidth: 1,
@@ -182,7 +238,7 @@ export function LocalCalendarScreen() {
   const load = useCallback(async () => {
     try {
       const timeMin = new Date(Date.now() - 30 * 86400_000).toISOString();
-      const timeMax = new Date(Date.now() + 366 * 86400_000).toISOString();
+      const timeMax = new Date(Date.now() + 330 * 86400_000).toISOString();
       setEvents(
         await api.request<CalendarEvent[]>(
           `/api/calendar/events?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}`,
@@ -196,8 +252,10 @@ export function LocalCalendarScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  useSyncRefresh(load, (type) => type.startsWith("calendar."));
   async function create() {
     setBusy(true);
+    setError("");
     try {
       await api.request("/api/calendar/events", {
         title,
@@ -210,7 +268,7 @@ export function LocalCalendarScreen() {
       setTitle("");
       setLocation("");
       await load();
-      notify("Calendar event saved");
+      notify("日程已保存");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -229,7 +287,7 @@ export function LocalCalendarScreen() {
       });
       setImportText("");
       await load();
-      notify(`${result.imported} calendar events imported`);
+      notify(`已导入 ${result.imported} 条日程`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -240,7 +298,7 @@ export function LocalCalendarScreen() {
     const response = await fetch(api.url("/api/calendar/export"), {
       headers: { Authorization: `Bearer ${api.token}` },
     });
-    if (!response.ok) throw new Error("Calendar export failed");
+    if (!response.ok) throw new Error("日历导出失败，请稍后重试。");
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
     link.href = url;
@@ -253,29 +311,29 @@ export function LocalCalendarScreen() {
       <Card style={{ gap: 12 }}>
         <View style={[s.row, { gap: 10 }]}>
           <CalendarDays size={21} color={colors.blueDark} />
-          <Text style={s.heading}>New local event</Text>
+          <Text style={s.heading}>新建本地日程</Text>
         </View>
         <Field
-          label="Title"
+          label="标题"
           value={title}
           onChangeText={setTitle}
-          placeholder="Plan the next task"
+          placeholder="例如：准备下一阶段计划"
         />
         <Field
-          label="Start (ISO with offset)"
+          label="开始时间（含时区的 ISO 格式）"
           value={start}
           onChangeText={setStart}
           autoCapitalize="none"
         />
         <Field
-          label="End (ISO with offset)"
+          label="结束时间（含时区的 ISO 格式）"
           value={end}
           onChangeText={setEnd}
           autoCapitalize="none"
         />
-        <Field label="Location" value={location} onChangeText={setLocation} />
+        <Field label="地点" value={location} onChangeText={setLocation} />
         <Button primary busy={busy} disabled={!title.trim()} onPress={() => void create()}>
-          Add event
+          添加日程
         </Button>
         <ErrorNotice error={error} />
       </Card>
@@ -286,34 +344,30 @@ export function LocalCalendarScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={s.heading}>{event.title}</Text>
                 <Text style={s.small}>
-                  {new Date(event.start).toLocaleString()} –{" "}
-                  {new Date(event.end).toLocaleTimeString()}
+                  {new Date(event.start).toLocaleString("zh-CN")} –{" "}
+                  {new Date(event.end).toLocaleTimeString("zh-CN")}
                 </Text>
                 {!!event.location && <Text style={s.small}>{event.location}</Text>}
               </View>
               <Button small icon={Trash2} onPress={() => void remove(event.id)}>
-                Delete
+                删除
               </Button>
             </View>
           </Card>
         ))
       ) : (
-        <Empty
-          icon={CalendarDays}
-          title="No events yet"
-          detail="Your local calendar is independent of third parties."
-        />
+        <Empty icon={CalendarDays} title="还没有日程" detail="本地日历不依赖第三方账号。" />
       )}
       <Card style={{ gap: 10 }}>
         <View style={[s.row, { gap: 10 }]}>
           <Upload size={19} color={colors.blueDark} />
-          <Text style={s.heading}>Import ICS</Text>
+          <Text style={s.heading}>导入 ICS</Text>
         </View>
         <TextInput
           multiline
           value={importText}
           onChangeText={setImportText}
-          placeholder="Paste an iCalendar document"
+          placeholder="粘贴 iCalendar 内容"
           style={{
             minHeight: 100,
             borderWidth: 1,
@@ -330,10 +384,10 @@ export function LocalCalendarScreen() {
           disabled={!importText}
           onPress={() => void importIcs()}
         >
-          Import events
+          导入日程
         </Button>
         <Button small icon={Download} onPress={() => void exportIcs()}>
-          Export calendar
+          导出日历
         </Button>
       </Card>
     </View>
@@ -379,6 +433,7 @@ export function MemoryScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  useSyncRefresh(load, (type) => type === "memory.created" || type === "handoff.updated");
   async function remember() {
     setBusy(true);
     try {
@@ -386,12 +441,12 @@ export function MemoryScreen() {
         agentId: "default",
         layer: "background",
         text,
-        source: "Human entered in Memory",
+        source: "用户在记忆页面手动添加",
         status: "observed",
       });
       setText("");
       await load();
-      notify("Memory saved with its source");
+      notify("记忆已保存，并记录了来源");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -403,22 +458,18 @@ export function MemoryScreen() {
       <Card style={{ gap: 10 }}>
         <View style={[s.row, { gap: 10 }]}>
           <Brain size={21} color={colors.blueDark} />
-          <Text style={s.heading}>Handoff before history</Text>
+          <Text style={s.heading}>先读交接，再查历史</Text>
         </View>
-        <Text style={s.small}>
-          Last processed: {handoff.lastProcessed || "No task handed off yet"}
-        </Text>
-        <Text style={s.small}>Files changed: {handoff.filesChanged.join(", ") || "None"}</Text>
-        <Text style={s.small}>Unfinished: {handoff.unfinished.join(" · ") || "None"}</Text>
-        <Text style={s.small}>
-          Open conclusions: {handoff.openConclusions.join(" · ") || "None"}
-        </Text>
+        <Text style={s.small}>最近处理：{handoff.lastProcessed || "暂无任务交接"}</Text>
+        <Text style={s.small}>文件变更：{handoff.filesChanged.join("、") || "无"}</Text>
+        <Text style={s.small}>未完成：{handoff.unfinished.join(" · ") || "无"}</Text>
+        <Text style={s.small}>未决结论：{handoff.openConclusions.join(" · ") || "无"}</Text>
       </Card>
       <Card style={{ gap: 10 }}>
-        <Text style={s.heading}>Remember a fact</Text>
-        <Field label="Fact or preference" value={text} onChangeText={setText} multiline />
+        <Text style={s.heading}>记住一条信息</Text>
+        <Field label="事实或偏好" value={text} onChangeText={setText} multiline />
         <Button primary busy={busy} disabled={!text.trim()} onPress={() => void remember()}>
-          Save memory
+          保存记忆
         </Button>
         <ErrorNotice error={error} />
       </Card>
@@ -426,16 +477,12 @@ export function MemoryScreen() {
         <Card key={memory.id} style={{ gap: 5 }}>
           <Text style={s.text}>{memory.text}</Text>
           <Text style={s.small}>
-            {memory.layer} · {memory.status} · {memory.source}
+            {memoryLayerLabel(memory.layer)} · {memoryStatusLabel(memory.status)} · {memory.source}
           </Text>
         </Card>
       ))}
       {!memories.length && (
-        <Empty
-          icon={Brain}
-          title="Nothing remembered yet"
-          detail="Facts keep their source and inference state."
-        />
+        <Empty icon={Brain} title="还没有记忆" detail="每条记忆都会保留来源，并区分观察与推断。" />
       )}
     </View>
   );
@@ -483,6 +530,7 @@ export function SecurityScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  useSyncRefresh(load, (type) => type === "audit.recorded" || type.startsWith("security."));
   async function evaluate() {
     setRisk(
       await api.request<PolicyDecision>("/api/security/risk", {
@@ -506,21 +554,22 @@ export function SecurityScreen() {
   async function restore() {
     await api.request("/api/security/autonomy/restore", {});
     await load();
-    notify("Autonomous egress restored by the human owner");
+    notify("已由人类所有者恢复自主外网权限");
   }
   async function saveCredential() {
     setBusy(true);
     try {
       const saved = await api.request<{ id: string }>("/api/security/credentials", {
         agentId: "default",
-        kind: "api_key",
+        kind: "bearer",
         target: credentialTarget,
         secret: credentialSecret,
         scopes: [],
       });
       setCredentialSecret("");
       setCredentialId(saved.id);
-      notify("Credential encrypted by the infrastructure service");
+      await load();
+      notify("凭据已由基础设施服务加密保存");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -533,53 +582,48 @@ export function SecurityScreen() {
         <View style={[s.row, { gap: 10 }]}>
           <ShieldCheck size={22} color={colors.blueDark} />
           <View style={{ flex: 1 }}>
-            <Text style={s.heading}>Policy and identity</Text>
+            <Text style={s.heading}>策略与身份</Text>
             <Text style={s.small}>
-              {policyVersion} · provider {provider}
+              {policyVersion} · 执行器 {providerLabel(provider)}
             </Text>
           </View>
         </View>
         <Text style={s.small}>
-          Read only: auto allow · Private write: batch · External: approve · Irreversible: forced
-          review
+          只读自动放行 · 私有写入合批 · 对外动作逐条审批 · 不可逆操作强制审批
         </Text>
         <Text style={s.small}>
-          Autonomous egress:{" "}
-          {autonomy.egressRevoked
-            ? "revoked because untrusted content influenced this Agent"
-            : "available"}
+          自主外网权限：{" "}
+          {autonomy.egressRevoked ? "已撤销，因为不可信内容影响了当前 Agent" : "可用"}
         </Text>
         <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
           <Button small onPress={() => void evaluate()}>
-            Evaluate demo action
+            评估示例动作
           </Button>
           {autonomy.egressRevoked ? (
             <Button small primary icon={Check} onPress={() => void restore()}>
-              Restore egress
+              恢复外网权限
             </Button>
           ) : null}
         </View>
         {risk && (
           <Text style={s.text}>
-            Decision: {risk.level} → {risk.decision} ({risk.reasons.join("; ")})
+            结论：{levelLabel(risk.level)} → {decisionLabel(risk.decision)}（
+            {risk.reasons.map(localizeError).join("；")}）
           </Text>
         )}
         <ErrorNotice error={error} />
       </Card>
       <Card style={{ gap: 10 }}>
-        <Text style={s.heading}>Credential broker</Text>
-        <Text style={s.small}>
-          Secrets are sent once to the Go service, encrypted at rest, and never returned to this
-          page.
-        </Text>
+        <Text style={s.heading}>凭据代理</Text>
+        <Text style={s.small}>密钥只发送一次到 Go 服务，加密保存，之后不会返回到此页面。</Text>
         <Field
-          label="Allowed origin"
+          label="允许的目标域名"
           value={credentialTarget}
           onChangeText={setCredentialTarget}
           autoCapitalize="none"
         />
         <Field
-          label="API key or bearer token"
+          label="API Key 或 Bearer Token"
           value={credentialSecret}
           onChangeText={setCredentialSecret}
           secureTextEntry
@@ -592,31 +636,34 @@ export function SecurityScreen() {
           disabled={!credentialTarget || !credentialSecret}
           onPress={() => void saveCredential()}
         >
-          Encrypt credential
+          加密保存凭据
         </Button>
         {!!credentialId && (
           <Text selectable style={s.small}>
-            Credential ID: {credentialId}
+            凭据 ID：{credentialId}
           </Text>
         )}
       </Card>
-      <Text style={s.heading}>Attribution audit</Text>
+      <Text style={s.heading}>操作归因审计</Text>
       {audit.map((item) => (
         <Card key={item.id} style={{ gap: 5 }}>
-          <Text style={s.text}>{item.action}</Text>
+          <Text style={s.text}>{actionLabel(item.action)}</Text>
           <Text style={s.small}>
-            {item.origin} · {item.result} · {item.resource}
+            {originLabel(item.origin)} · {resultLabel(item.result)} ·{" "}
+            {item.resource.startsWith("machine:")
+              ? `电脑（${item.resource.slice("machine:".length)}）`
+              : item.resource}
           </Text>
           <Text selectable style={s.small}>
-            trace {item.trace_id}
+            追踪 ID：{item.trace_id}
           </Text>
         </Card>
       ))}
       {!audit.length && (
         <Empty
           icon={ShieldCheck}
-          title="No attributed actions yet"
-          detail="Completed machine actions appear here."
+          title="还没有可归因操作"
+          detail="完成的电脑与出口动作会显示在这里。"
         />
       )}
     </View>

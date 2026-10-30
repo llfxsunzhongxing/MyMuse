@@ -71,6 +71,7 @@ export interface Config {
   agentCoreUrl?: string;
   machineProvider?: MachineProvider;
   otelEndpoint?: string;
+  rateLimitMax?: number;
 }
 
 export type ComputerProvider = "docker" | "e2b-desktop";
@@ -184,6 +185,7 @@ export function readConfig(): Config {
     agentCoreUrl: process.env.AGENT_CORE_URL,
     machineProvider: machineProvider as MachineProvider,
     otelEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
+    rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? (mode === "sample" ? "600" : "120")),
   };
   if (
     mode === "live" &&

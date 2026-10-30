@@ -2,6 +2,7 @@ import { ArrowRight, Bell, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useAgentWorkspace } from "./agent-workspace";
+import { localizeError } from "./localization";
 import { Button, Card, colors, ErrorNotice, resultSummary, s } from "./ui";
 import { useWorkspace } from "./workspace";
 
@@ -30,11 +31,11 @@ export function BackgroundUpdates() {
       <View style={[s.between, { gap: 12 }]}>
         <View style={[s.row, { gap: 7 }]}>
           <Bell size={14} color={colors.blueDark} />
-          <Text style={s.small}>An update for you</Text>
+          <Text style={s.small}>有一条新进展</Text>
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Dismiss background update"
+          accessibilityLabel="关闭后台进展提示"
           disabled={busy}
           onPress={() => void dismiss()}
           hitSlop={10}
@@ -43,19 +44,19 @@ export function BackgroundUpdates() {
           <X size={16} color={colors.muted} />
         </Pressable>
       </View>
-      <Text style={s.heading}>{update.title}</Text>
-      <Text style={s.text}>{resultSummary(update.body)}</Text>
+      <Text style={s.heading}>{localizeError(update.title)}</Text>
+      <Text style={s.text}>{localizeError(resultSummary(update.body))}</Text>
       <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
         <Button
           small
           icon={ArrowRight}
           onPress={() => update.taskId && open({ type: "task", taskId: update.taskId })}
         >
-          View task
+          查看任务
         </Button>
         {updates.length > 1 && (
           <Button small onPress={() => open({ type: "notifications" })}>
-            {updates.length - 1} more updates
+            还有 {updates.length - 1} 条进展
           </Button>
         )}
       </View>

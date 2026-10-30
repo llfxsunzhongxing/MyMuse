@@ -83,7 +83,7 @@ test("document job runs without a client, waits for review, and resumes from its
   await server.agent.control(owner, task.id, "pause");
   await assert.rejects(
     server.actions.decide(owner, action.id, action.hash, "approve"),
-    /Resume the task/,
+    /请先恢复任务/,
   );
   await server.agent.control(owner, task.id, "resume");
   const receipt = await server.actions.decide(owner, action.id, action.hash, "approve");
@@ -335,7 +335,7 @@ test("each failure streak of a watch raises its own alerts after it is resumed",
   };
   const alerts = async () =>
     (await db.list<AgentNotification>(owner, "notifications")).filter(
-      (n) => n.taskId === monitor.taskId && n.title === "Watch needs attention",
+      (n) => n.taskId === monitor.taskId && n.title === "监控需要处理",
     );
   await failUntilPaused();
   assert.equal((await alerts()).length, 2, "one retry alert and one paused alert");
@@ -461,7 +461,7 @@ test("failed, cancelled and review-blocked tasks do not complete milestones", as
   assert.ok(action);
   await assert.rejects(
     server.actions.decide(owner, action.id, action.hash, "approve"),
-    /Resume the task/,
+    /请先恢复任务/,
   );
   await server.agent.control(owner, document.id, "cancel");
   await reconcile();

@@ -362,7 +362,7 @@ test("sample agent streams actual AG-UI events without a model key", async () =>
   assert.match(stream, /RUN_STARTED/);
   assert.match(stream, /TEXT_MESSAGE_CONTENT/);
   assert.match(stream, /RUN_FINISHED/);
-  assert.match(stream, /Your local calendar has/);
+  assert.match(stream, /本地日历中有/);
 });
 
 test("guided document delegation streams a rich tool result bound to its saved task", async () => {

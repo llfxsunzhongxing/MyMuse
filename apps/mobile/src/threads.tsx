@@ -96,7 +96,7 @@ export function ThreadsProvider({ children }: { children: ReactNode }) {
 }
 export function useMuseThread() {
   const context = useContext(ThreadContext);
-  if (!context) throw new Error("Threads provider is unavailable");
+  if (!context) throw new Error("会话服务暂不可用");
   return context;
 }
 export function ThreadsSheet({ onClose }: { onClose: () => void }) {
@@ -133,7 +133,7 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet
       title="MyMuse"
-      subtitle={workspace.mode === "sample" ? "Your workspace" : workspace.profile.name}
+      subtitle={workspace.mode === "sample" ? "你的工作区" : workspace.profile.name}
       onClose={onClose}
     >
       <View style={{ gap: 14 }}>
@@ -141,7 +141,7 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
           <>
             <ErrorNotice error={mainError} />
             {mainError ? (
-              <Button onPress={retry}>Retry main chat</Button>
+              <Button onPress={retry}>重试主对话</Button>
             ) : (
               <ActivityIndicator color={colors.blueDark} />
             )}
@@ -150,8 +150,8 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
           <>
             <LinkRow
               icon={MessageCircle}
-              title="Main chat"
-              detail="Your ongoing conversation"
+              title="主对话"
+              detail="持续保存的对话"
               onPress={() => {
                 select({ id: mainId, existing: true });
                 onClose();
@@ -165,19 +165,19 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
                 onClose();
               }}
             >
-              New side chat
+              新建侧边会话
             </Button>
             <View style={[s.between, { marginTop: 12 }]}>
-              <Text style={s.heading}>Side chats</Text>
+              <Text style={s.heading}>侧边会话</Text>
               <Button small onPress={() => setArchived(!archived)}>
-                {archived ? "Show active" : "Archived"}
+                {archived ? "显示进行中" : "已归档"}
               </Button>
             </View>
             {threads.isLoading && <ActivityIndicator color={colors.blueDark} />}
             <ErrorNotice error={error || threads.error?.message} />
             {threads.error && (
               <Button small onPress={threads.refetchThreads}>
-                Retry conversations
+                重试会话
               </Button>
             )}
             {!archived &&
@@ -190,8 +190,8 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
                   <LinkRow
                     key={item.id}
                     icon={MessageCircle}
-                    title={`Side chat ${index + 1}`}
-                    detail="Open in this app"
+                    title={`侧边会话 ${index + 1}`}
+                    detail="在当前应用中打开"
                     onPress={() => {
                       select(item);
                       onClose();
@@ -212,7 +212,7 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
                 >
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Open conversation: ${thread.name || "Untitled conversation"}`}
+                    accessibilityLabel={`打开会话：${thread.name || "未命名会话"}`}
                     accessibilityState={{ selected: selection.id === thread.id }}
                     onPress={() => {
                       select({ id: thread.id, existing: true });
@@ -221,12 +221,10 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
                     style={[s.row, { gap: 10 }]}
                   >
                     <MessageCircle size={19} color={colors.text} />
-                    <Text style={[s.text, { flex: 1 }]}>
-                      {thread.name || "Untitled conversation"}
-                    </Text>
+                    <Text style={[s.text, { flex: 1 }]}>{thread.name || "未命名会话"}</Text>
                   </Pressable>
                   {editing === thread.id && (
-                    <Field label="Conversation name" value={name} onChangeText={setName} />
+                    <Field label="会话名称" value={name} onChangeText={setName} />
                   )}
                   <View style={[s.row, { gap: 8 }]}>
                     <Button
@@ -241,7 +239,7 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
                         }
                       }}
                     >
-                      {editing === thread.id ? "Save name" : "Rename"}
+                      {editing === thread.id ? "保存名称" : "重命名"}
                     </Button>
                     <Button
                       small
@@ -255,7 +253,7 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
                         )
                       }
                     >
-                      {thread.archived ? "Restore" : "Archive"}
+                      {thread.archived ? "恢复" : "归档"}
                     </Button>
                   </View>
                 </View>
@@ -266,42 +264,36 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
                 (thread) => thread.id !== mainId && thread.archived === archived,
               ) && (
                 <Text style={s.muted}>
-                  {archived
-                    ? "No archived conversations."
-                    : "Keep a separate topic here. Your main chat is always available."}
+                  {archived ? "没有已归档的会话。" : "可以在这里保留单独的话题，主对话始终可用。"}
                 </Text>
               )}
             <ErrorNotice error={threads.fetchMoreError?.message} />
             {threads.hasMoreThreads && (
               <Button small busy={threads.isFetchingMoreThreads} onPress={threads.fetchMoreThreads}>
-                Load more conversations
+                加载更多会话
               </Button>
             )}
-            <Text style={s.small}>
-              Side chats keep their own conversation context. Your agent’s saved memory is shared.
-            </Text>
+            <Text style={s.small}>侧边会话各自保留对话上下文，但共享 Agent 已保存的记忆。</Text>
           </>
         ) : (
           <>
             <LinkRow
               icon={MessageCircle}
-              title="Main chat"
-              detail="Saved in this workspace"
+              title="主对话"
+              detail="保存在当前工作区"
               onPress={() => {
                 navigate("chat");
                 onClose();
               }}
             />
-            <Text style={s.muted}>
-              Your conversation is saved in this workspace. You can manage connections in Apps.
-            </Text>
+            <Text style={s.muted}>对话已保存在当前工作区。</Text>
           </>
         )}
         <View style={s.divider} />
         <LinkRow
           icon={Plus}
-          title="Delegate task"
-          detail="A plan, document, or spending summary"
+          title="委派任务"
+          detail="计划、文档或后台工作"
           onPress={() => {
             onClose();
             open({ type: "delegate" });
@@ -309,18 +301,18 @@ export function ThreadsSheet({ onClose }: { onClose: () => void }) {
         />
         <LinkRow
           icon={Monitor}
-          title="Agent computer"
-          detail="Browser, sessions and documents"
+          title="Agent 电脑"
+          detail="浏览器、会话和文档"
           onPress={() => {
             onClose();
             open({ type: "computer" });
           }}
         />
-        <LinkRow icon={CalendarDays} title="Calendar" onPress={() => go("calendar")} />
-        <LinkRow icon={FileText} title="Files" onPress={() => go("files")} />
-        <LinkRow icon={Settings2} title="Apps & settings" onPress={() => go("apps")} />
+        <LinkRow icon={CalendarDays} title="日历" onPress={() => go("calendar")} />
+        <LinkRow icon={FileText} title="文件" onPress={() => go("files")} />
+        <LinkRow icon={Settings2} title="设置" onPress={() => go("apps")} />
         <Button small icon={RefreshCw} onPress={() => void mutate(refresh)}>
-          Refresh workspace
+          刷新工作区
         </Button>
       </View>
     </Sheet>

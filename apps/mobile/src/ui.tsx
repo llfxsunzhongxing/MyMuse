@@ -14,6 +14,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { localizeError } from "./localization";
 export const colors = {
   canvas: "#FCFCFC",
   card: "#FFFFFF",
@@ -236,9 +237,10 @@ export function Empty({
   );
 }
 export function ErrorNotice({ error }: { error?: string }) {
-  return error ? (
+  const message = localizeError(error);
+  return message ? (
     <View accessibilityRole="alert" style={s.error}>
-      <Text style={[s.text, { color: colors.danger }]}>{error}</Text>
+      <Text style={[s.text, { color: colors.danger }]}>{message}</Text>
     </View>
   ) : null;
 }
@@ -296,7 +298,7 @@ export function Sheet({
               <Text style={s.title}>{title}</Text>
               {!!subtitle && <Text style={s.muted}>{subtitle}</Text>}
             </View>
-            <IconButton icon={X} label="Close details" onPress={onClose} />
+            <IconButton icon={X} label="关闭详情" onPress={onClose} />
           </View>
           <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -446,13 +448,13 @@ export function dateLabel(value: string, options?: Intl.DateTimeFormatOptions) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
-    : date.toLocaleDateString("en-US", options || { month: "short", day: "numeric" });
+    : date.toLocaleDateString("zh-CN", options || { month: "short", day: "numeric" });
 }
 export function timeLabel(value: string, timeZone?: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
-    : date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+    : date.toLocaleTimeString("zh-CN", { hour: "numeric", minute: "2-digit", timeZone });
 }
 export { relativeDate } from "./relative-date";
 

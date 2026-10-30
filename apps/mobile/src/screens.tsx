@@ -20,7 +20,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -41,6 +41,7 @@ import type {
 import { API_URL } from "./api";
 import { browserAddress } from "./browser-address";
 import { localDateTime, startOfZonedDay, zonedInstant } from "./date-time";
+import { localizeError } from "./localization";
 import {
   Button,
   Card,
@@ -60,6 +61,10 @@ import {
   timeLabel,
 } from "./ui";
 import { useWorkspace } from "./workspace";
+
+const externalContentMarker = {
+  dataSet: { mymuseExternalContent: "true" },
+} as unknown as ComponentProps<typeof Text>;
 
 function todayDate() {
   return localDateTime(new Date().toISOString(), Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -496,7 +501,7 @@ export function MailScreen() {
         >
           <Search size={16} color={colors.muted} />
           <TextInput
-            accessibilityLabel="Search mail"
+            accessibilityLabel="搜索邮件"
             placeholder="Search your inbox"
             placeholderTextColor={colors.muted}
             value={query}
@@ -856,13 +861,13 @@ export function BrowserScreen() {
         <View style={[s.row, { gap: 12, marginBottom: 15 }]}>
           <Globe2 size={22} color={colors.blueDark} />
           <View>
-            <Text style={s.heading}>A place for your open tabs</Text>
-            <Text style={s.muted}>Browse in a private, persistent workspace session.</Text>
+            <Text style={s.heading}>浏览会话</Text>
+            <Text style={s.muted}>在私有、持久的工作区会话中浏览网页。</Text>
           </View>
         </View>
         <View style={[s.row, { gap: 10 }]}>
           <TextInput
-            accessibilityLabel="Website address"
+            accessibilityLabel="网页地址"
             value={url}
             onChangeText={setUrl}
             onSubmitEditing={() => void create()}
@@ -878,13 +883,13 @@ export function BrowserScreen() {
             disabled={!url.trim()}
             onPress={() => void create()}
           >
-            Open session
+            打开会话
           </Button>
         </View>
         <ErrorNotice error={error} />
       </Card>
       <Card>
-        <SectionHeading title="Browser sessions" />
+        <SectionHeading title="浏览会话" />
         {w.browsers.length ? (
           w.browsers.map((b) => (
             <Pressable
@@ -902,12 +907,22 @@ export function BrowserScreen() {
                   <Globe2 size={20} color={colors.blueDark} />
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.heading}>{b.title || "Browser session"}</Text>
+                  <Text {...externalContentMarker} style={s.heading}>
+                    {b.title || "浏览会话"}
+                  </Text>
                   <Text style={s.muted} numberOfLines={1}>
                     {b.url}
                   </Text>
                 </View>
-                <Chip tint={b.status === "active" ? colors.green : colors.canvas}>{b.status}</Chip>
+                <Chip tint={b.status === "active" ? colors.green : colors.canvas}>
+                  {b.status === "active"
+                    ? "运行中"
+                    : b.status === "closed"
+                      ? "已关闭"
+                      : b.status === "error"
+                        ? "错误"
+                        : "空闲"}
+                </Chip>
                 <ArrowUpRight size={17} color={colors.muted} />
               </View>
               {!!b.previewUrl && (
@@ -927,8 +942,8 @@ export function BrowserScreen() {
         ) : (
           <Empty
             icon={Globe2}
-            title="Start with a website"
-            detail="Open a session above to keep your browsing together. Live previews appear when the browser worker is configured."
+            title="从一个网页开始"
+            detail="在上方打开会话，浏览记录会集中保存。浏览器执行器可用时会显示实时预览。"
           />
         )}
       </Card>
@@ -952,8 +967,7 @@ export function FilesScreen() {
       let artifact: Artifact;
       if (Platform.OS === "web") {
         const form = new FormData();
-        if (!file.file)
-          throw new Error("The selected file could not be read. Please choose it again.");
+        if (!file.file) throw new Error("无法读取所选文件，请重新选择。");
         form.append("file", file.file, file.name);
         artifact = await api.request<Artifact>("/api/files", form);
       } else {
@@ -966,7 +980,7 @@ export function FilesScreen() {
         });
         const payload = JSON.parse(result.body);
         if (result.status < 200 || result.status >= 300)
-          throw new Error(payload.error || "Could not import this PDF.");
+          throw new Error(payload.error || "无法导入这个 PDF。");
         artifact = payload;
       }
       await refresh();
@@ -981,10 +995,10 @@ export function FilesScreen() {
     <View style={{ gap: 20 }}>
       <View style={s.between}>
         <Text style={[s.muted, { flex: 1, marginRight: 15 }]}>
-          Documents, with a little room to work.
+          存放文档，也保留继续处理的空间。
         </Text>
         <Button primary icon={Upload} busy={busy} onPress={() => void upload()}>
-          Import PDF
+          导入 PDF
         </Button>
       </View>
       <ErrorNotice error={error} />
@@ -1018,7 +1032,7 @@ export function FilesScreen() {
                 >
                   <View style={[s.row, { gap: 5, marginBottom: 15 }]}>
                     <FileText size={13} color={colors.blueDark} />
-                    <Text style={{ fontSize: 7, color: colors.blueDark }}>DOCUMENT</Text>
+                    <Text style={{ fontSize: 7, color: colors.blueDark }}>文档</Text>
                   </View>
                   {[100, 75, 90, 95, 60].map((width, i) => (
                     <View
@@ -1042,11 +1056,10 @@ export function FilesScreen() {
                   {f.name}
                 </Text>
                 <Text style={s.small}>
-                  {f.pageCount} {f.pageCount === 1 ? "page" : "pages"} ·{" "}
-                  {Math.max(1, Math.round(f.size / 1024))} KB
+                  {f.pageCount} 页 · {Math.max(1, Math.round(f.size / 1024))} KB
                 </Text>
                 <View style={[s.between, { marginTop: 9 }]}>
-                  <Chip>{f.source}</Chip>
+                  <Chip>{localizeError(f.source)}</Chip>
                   <Text style={s.small}>{dateLabel(f.createdAt)}</Text>
                 </View>
               </View>
@@ -1058,8 +1071,8 @@ export function FilesScreen() {
         <Card>
           <Empty
             icon={FileText}
-            title="Your documents live here"
-            detail="Import a PDF or open a mail attachment to read, fill supported form fields, and share a copy."
+            title="文档会保存在这里"
+            detail="导入 PDF 后可以阅读、填写支持的字段，并保存或分享副本。"
           />
         </Card>
       )}
@@ -1075,15 +1088,15 @@ export function ActivityScreen() {
     <View style={{ gap: 20 }}>
       <View style={[s.row, { gap: 10 }]}>
         <Button small primary={filter === "all"} onPress={() => setFilter("all")}>
-          All activity
+          全部记录
         </Button>
         <Button small primary={filter === "review"} onPress={() => setFilter("review")}>
-          Needs review · {pending.length}
+          等待审批 · {pending.length}
         </Button>
       </View>
       {actions.length > 0 && (
         <Card>
-          <SectionHeading title="Your actions" />
+          <SectionHeading title="你的动作" />
           {actions.map((a) => (
             <Pressable
               key={a.id}
@@ -1121,7 +1134,13 @@ export function ActivityScreen() {
                       : colors.canvas
                 }
               >
-                {a.status.replace(/_/g, " ")}
+                {a.status === "awaiting_review"
+                  ? "等待审批"
+                  : a.status === "succeeded"
+                    ? "已完成"
+                    : a.status === "failed"
+                      ? "失败"
+                      : "已结束"}
               </Chip>
               <ChevronRight size={16} color={colors.muted} />
             </Pressable>
@@ -1130,7 +1149,7 @@ export function ActivityScreen() {
       )}
       {filter === "all" && (
         <Card>
-          <SectionHeading title="Workspace timeline" />
+          <SectionHeading title="工作区时间线" />
           {w.activity.length ? (
             w.activity.map((a, i) => (
               <View
@@ -1158,15 +1177,19 @@ export function ActivityScreen() {
                     {dateLabel(a.date)} · {timeLabel(a.date)}
                   </Text>
                 </View>
-                <Chip>{a.status}</Chip>
+                <Chip>
+                  {a.status === "awaiting_review"
+                    ? "等待审批"
+                    : a.status === "succeeded"
+                      ? "已完成"
+                      : a.status === "failed"
+                        ? "失败"
+                        : "已结束"}
+                </Chip>
               </View>
             ))
           ) : (
-            <Empty
-              icon={Clock3}
-              title="The beginning of something lighter"
-              detail="Your actions and their results will be recorded here."
-            />
+            <Empty icon={Clock3} title="还没有操作记录" detail="你的动作和结果会记录在这里。" />
           )}
         </Card>
       )}
@@ -1174,8 +1197,8 @@ export function ActivityScreen() {
         <Card>
           <Empty
             icon={ShieldCheck}
-            title="You’re all caught up"
-            detail="When an email or calendar change needs your approval, it will appear here."
+            title="暂无待审批事项"
+            detail="需要你确认的邮件或日历变更会显示在这里。"
           />
         </Card>
       )}
@@ -1269,7 +1292,7 @@ export function ConnectionsScreen({ query = "" }: { query?: string }) {
                 <Pressable
                   key={row.id}
                   accessibilityRole="button"
-                  accessibilityLabel={`Manage ${row.name}`}
+                  accessibilityLabel={`管理${row.name}`}
                   onPress={() =>
                     row.group === "browser" ? open({ type: "computer" }) : setSelected(row.group)
                   }

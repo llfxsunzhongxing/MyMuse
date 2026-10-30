@@ -205,7 +205,7 @@ test("unsubscribing from chat aborts an in-flight computer command", async (t) =
 test("chat searches and reads actual owner mail without creating a task or sending", async (t) => {
   const { requests } = await modelFixture(t, (index) =>
     index === 0
-      ? { name: "search_mail", arguments: { query: "aquarium" } }
+      ? { name: "search_mail", arguments: { query: "水族馆" } }
       : index === 1
         ? { name: "read_mail_thread", arguments: { threadId: "trip-thread" } }
         : undefined,
@@ -233,9 +233,9 @@ test("chat searches and reads actual owner mail without creating a task or sendi
   assert.equal(search.matches.length, 1);
   assert.equal(search.matches[0].threadId, "trip-thread");
   assert.equal("body" in search.matches[0], false);
-  assert.match(read.messages[0].body, /8:15 AM/);
+  assert.match(read.messages[0].body, /8:15/);
   assert.equal(read.truncated, false);
-  assert.ok(requests[2].body.includes("8:15 AM"));
+  assert.ok(requests[2].body.includes("8:15"));
   assert.ok(!JSON.stringify(results).includes("PRIVATE FOREIGN"));
   assert.equal((await fixture.db.list("local-user", "tasks")).length, 0);
   assert.deepEqual(await fixture.db.list("local-user", "actions"), actionsBefore);
@@ -293,7 +293,7 @@ for (const missing of ["workerUrl", "workerToken", "both"] as const) {
         ),
       );
       assert.doesNotMatch(body, /call browse_web|read_web can read/);
-      assert.match(body, /Full-page browsing is not configured/);
+      assert.match(body, /未配置完整网页浏览/);
     }
   });
 }

@@ -1,0 +1,80 @@
+{
+  "generatedAt": "2026-10-30T04:39:24.521Z",
+  "baseUrl": "http://127.0.0.1:8081",
+  "mode": "sample",
+  "machineProvider": "fake",
+  "results": [
+    {
+      "feature": "登录与中文主界面",
+      "status": "passed",
+      "detail": "自动进入示例会话，六个中文导航存在",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-01-中文主界面.png"
+    },
+    {
+      "feature": "示例对话",
+      "status": "passed",
+      "detail": "示例 Agent 返回中文回复",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-02-示例对话.png"
+    },
+    {
+      "feature": "后台任务创建",
+      "status": "passed",
+      "detail": "对话创建了持久任务并显示在任务页",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-03-后台任务.png"
+    },
+    {
+      "feature": "真实浏览器读取",
+      "status": "passed",
+      "detail": "Playwright 成功打开 example.com 会话",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-04-浏览器.png"
+    },
+    {
+      "feature": "文件导入",
+      "status": "passed",
+      "detail": "中文测试 PDF 已导入文件列表",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-05-文件.png"
+    },
+    {
+      "feature": "本地日历",
+      "status": "passed",
+      "detail": "创建并显示本地日程",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-06-日历.png"
+    },
+    {
+      "feature": "记忆",
+      "status": "passed",
+      "detail": "记忆保存并显示来源",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-07-记忆.png"
+    },
+    {
+      "feature": "安全与风险审批",
+      "status": "passed",
+      "detail": "对外动作被判定为需要审批",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-08-安全.png"
+    },
+    {
+      "feature": "凭据加密写入",
+      "status": "passed",
+      "detail": "Go 服务返回凭据 ID，页面未回显密钥",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-09-凭据.png"
+    },
+    {
+      "feature": "fake 隔离终端",
+      "status": "passed",
+      "detail": "fake 终端返回模拟回执，未在宿主机执行命令",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-10-隔离终端.png"
+    },
+    {
+      "feature": "fake 云电脑状态与快照",
+      "status": "passed",
+      "detail": "启动、状态、快照和停止均由 fake provider 返回，未调用宿主命令",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-11-fake云电脑.png"
+    },
+    {
+      "feature": "多标签页同步",
+      "status": "passed",
+      "detail": "第二个浏览器标签自动收到新记忆",
+      "screenshot": "E:\\Deepseek\\work\\MyMuse\\docs\\verification\\2026-10-30\\fake-11-多标签同步.png"
+    }
+  ]
+}

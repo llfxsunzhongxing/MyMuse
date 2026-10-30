@@ -43,7 +43,7 @@ OPENAI_CHAT_COMPLETIONS=true
 页面上的 Credential broker 是可选的手动导入方式。环境变量方式适合由 Docker Compose、systemd 或秘密管理器注入：
 
 ```dotenv
-MYMUSE_CREDENTIAL_SECRET=实际密钥或 Bearer Token
+MYMUSE_CREDENTIAL_SECRET=
 MYMUSE_CREDENTIAL_TARGET=https://api.example.com
 MYMUSE_CREDENTIAL_KIND=bearer
 MYMUSE_CREDENTIAL_AGENT_ID=default

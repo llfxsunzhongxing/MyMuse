@@ -53,15 +53,15 @@ export class ActionService {
     const parsed = proposalSchema.parse(raw);
     const connection = await this.options.connection?.(owner);
     if (this.options.connection && !connection)
-      throw new AppError("Connect Google before preparing an action", 409);
+      throw new AppError("请先连接 Google，再准备外部动作。", 409);
     const prepared = await this.options.prepare?.(owner, parsed, connection?.id);
     const input = proposalSchema.parse(prepared?.input ?? parsed);
     const title =
       input.kind === "email.send"
-        ? `Send “${input.data.subject}”`
+        ? `发送“${input.data.subject}”`
         : input.kind === "calendar.delete"
-          ? `Delete ${input.data.title}`
-          : `${input.kind === "calendar.create" ? "Create" : "Update"} ${input.data.title}`;
+          ? `删除“${input.data.title}”`
+          : `${input.kind === "calendar.create" ? "创建" : "更新"}“${input.data.title}”`;
     const createdAt = new Date(this.now()).toISOString();
     const proposal: ActionProposal = {
       id,
@@ -93,10 +93,10 @@ export class ActionService {
         : await this.db.insertIfAbsent(owner, "actions", proposal);
     if (!saved) {
       const existing = await this.db.get<ActionProposal>(owner, "actions", id);
-      if (!existing) throw new AppError("Prepared action could not be loaded", 409);
+      if (!existing) throw new AppError("无法加载已准备的动作。", 409);
       return existing;
     }
-    await this.record(owner, saved, "Ready for your review");
+    await this.record(owner, saved, "等待你的审批");
     return saved;
   }
   async decide(
@@ -106,17 +106,13 @@ export class ActionService {
     decision: "approve" | "deny",
   ): Promise<ActionProposal> {
     const proposal = await this.db.get<ActionProposal>(owner, "actions", id);
-    if (!proposal) throw new AppError("Action not found", 404);
-    if (proposal.hash !== hash)
-      throw new AppError("This proposal changed. Open its latest review before deciding.", 409);
+    if (!proposal) throw new AppError("未找到该动作。", 404);
+    if (proposal.hash !== hash) throw new AppError("该动作已发生变化，请打开最新审批记录。", 409);
     if (proposal.status !== "awaiting_review") return proposal;
     if (decision === "approve" && proposal.taskId) {
       const task = await this.db.get<{ status: string }>(owner, "tasks", proposal.taskId);
       if (!task || !["running", "waiting_approval"].includes(task.status))
-        throw new AppError(
-          "Resume the task before approving this action. Cancelled tasks cannot execute.",
-          409,
-        );
+        throw new AppError("请先恢复任务再批准此动作。已取消任务不能执行。", 409);
     }
     if (Date.parse(proposal.expiresAt) <= this.now()) {
       const expired = await this.db.compareAndSwap<ActionProposal>(
@@ -128,13 +124,13 @@ export class ActionService {
       );
       if (!expired) {
         const current = await this.db.get<ActionProposal>(owner, "actions", id);
-        if (!current) throw new AppError("Action not found", 404);
+        if (!current) throw new AppError("未找到该动作。", 404);
         return current;
       }
-      throw new AppError("This review expired. Create a fresh proposal.", 409);
+      throw new AppError("审批已过期，请重新创建动作。", 409);
     }
     if (decision === "approve" && !(await this.options.connected(owner)))
-      throw new AppError("Google is disconnected. Reconnect before approving this action.", 409);
+      throw new AppError("Google 连接已断开，请重新连接后再批准。", 409);
     if (decision === "approve" && this.options.connection) {
       const connection = await this.options.connection(owner);
       if (
@@ -142,10 +138,7 @@ export class ActionService {
         connection.id !== proposal.connectionId ||
         connection.account !== proposal.account
       )
-        throw new AppError(
-          "Google account or connection changed. Prepare a new action for the connected account.",
-          409,
-        );
+        throw new AppError("Google 账号或连接已变化，请为当前账号重新准备动作。", 409);
     }
     const claimed = await this.db.claim<ActionProposal>(
       owner,
@@ -155,13 +148,13 @@ export class ActionService {
     );
     if (!claimed) {
       const current = await this.db.get<ActionProposal>(owner, "actions", id);
-      if (!current) throw new AppError("Action not found", 404);
+      if (!current) throw new AppError("未找到该动作。", 404);
       return current;
     }
     await this.record(
       owner,
       claimed,
-      decision === "deny" ? "Declined; no changes made" : "Approved; execution started",
+      decision === "deny" ? "已拒绝，未做任何修改" : "已批准，开始执行",
     );
     if (decision === "deny") return claimed;
     if (claimed.taskId) {
@@ -174,10 +167,7 @@ export class ActionService {
           { status: "executing" },
           { status: "awaiting_review" },
         );
-        throw new AppError(
-          "Resume the task before approving this action. Cancelled tasks cannot execute.",
-          409,
-        );
+        throw new AppError("请先恢复任务再批准此动作。已取消任务不能执行。", 409);
       }
     }
     let finished: ActionProposal;
@@ -198,7 +188,7 @@ export class ActionService {
       finished = {
         ...claimed,
         status: unknown ? "outcome_unknown" : "failed",
-        error: error instanceof Error ? error.message : "Execution failed",
+        error: error instanceof Error ? error.message : "执行失败",
       };
     }
     await this.db.put(owner, "actions", finished);

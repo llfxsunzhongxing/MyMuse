@@ -43,19 +43,19 @@ import { Button, Card, colors, ErrorNotice, Field, IconButton, Mascot, s } from 
 import { type Detail, useWorkspace, WorkspaceContext } from "./src/workspace";
 
 const nav: { id: Section; label: string; icon: LucideIcon }[] = [
-  { id: "chat", label: "Chat", icon: MessageCircle },
-  { id: "activity", label: "Activity", icon: PanelsTopLeft },
-  { id: "computer", label: "Computer", icon: Monitor },
-  { id: "calendar", label: "Calendar", icon: CalendarDays },
-  { id: "memory", label: "Memory", icon: Brain },
-  { id: "security", label: "Security", icon: ShieldCheck },
+  { id: "chat", label: "对话", icon: MessageCircle },
+  { id: "activity", label: "任务", icon: PanelsTopLeft },
+  { id: "computer", label: "电脑", icon: Monitor },
+  { id: "calendar", label: "日历", icon: CalendarDays },
+  { id: "memory", label: "记忆", icon: Brain },
+  { id: "security", label: "安全", icon: ShieldCheck },
 ];
 const titles: Partial<Record<Section, { title: string; subtitle: string }>> = {
-  activity: { title: "Activity", subtitle: "Plans, progress, decisions and results." },
-  computer: { title: "Computer", subtitle: "Browser, terminal and private files." },
-  calendar: { title: "Calendar", subtitle: "Local events and cross-hour plans." },
-  memory: { title: "Memory", subtitle: "Handoff state, sources and long-term context." },
-  security: { title: "Security", subtitle: "Identity, policy, approvals and attribution." },
+  activity: { title: "任务", subtitle: "查看计划、进度、审批和结果。" },
+  computer: { title: "电脑", subtitle: "浏览器、终端和私有文件。" },
+  calendar: { title: "日历", subtitle: "本地日程与跨小时任务安排。" },
+  memory: { title: "记忆", subtitle: "交接状态、来源与长期上下文。" },
+  security: { title: "安全", subtitle: "身份、策略、审批与操作归因。" },
 };
 export default function App() {
   const [token, setToken] = useState("");
@@ -102,27 +102,28 @@ export default function App() {
             <Text
               style={{ fontSize: 32, color: colors.text, letterSpacing: -1, fontWeight: "500" }}
             >
-              Welcome to MyMuse.
+              欢迎使用 MyMuse
             </Text>
-            <Text style={[s.muted, { textAlign: "center" }]}>A little room for your day.</Text>
+            <Text style={[s.muted, { textAlign: "center" }]}>
+              把对话、工具和长期任务放在一个工作区。
+            </Text>
             {busy ? (
               <ActivityIndicator color={colors.blueDark} />
             ) : (
               <Card style={{ width: "100%" }}>
                 <ErrorNotice error={error} />
                 <Field
-                  label="Workspace access key"
+                  label="工作区访问码"
                   value={accessKey}
                   onChangeText={setAccessKey}
                   secureTextEntry
-                  placeholder="Required for a live workspace"
+                  placeholder="正式工作区需要填写"
                 />
                 <Button primary onPress={() => void connect(accessKey || undefined)}>
-                  Open workspace
+                  打开工作区
                 </Button>
                 <Text style={[s.small, { marginTop: 15 }]}>
-                  Local workspaces open without a key. Make sure your MyMuse server is running at{" "}
-                  {API_URL}.
+                  演示工作区无需访问码。请确认 MyMuse 服务正在运行： {API_URL}.
                 </Text>
               </Card>
             )}
@@ -155,6 +156,7 @@ function WorkspaceApp({ token }: { token: string }) {
     const connect = async () => {
       try {
         await api.streamSync(cursor, controller.signal, (event) => {
+          if (event.sequence <= cursor) return;
           cursor = Math.max(cursor, event.sequence);
           void refresh().catch(() => {});
           if (typeof window !== "undefined")
@@ -164,7 +166,18 @@ function WorkspaceApp({ token }: { token: string }) {
         if (!controller.signal.aborted) retry = setTimeout(() => void connect(), 1200);
       }
     };
-    void connect();
+    const start = async () => {
+      try {
+        // Start at the server's current cursor. Replaying the full event history
+        // on every tab open would turn sync into a burst of redundant API calls.
+        const state = await api.request<{ cursor: number }>("/api/state");
+        cursor = Math.max(cursor, Number(state.cursor) || 0);
+        await connect();
+      } catch {
+        if (!controller.signal.aborted) retry = setTimeout(() => void start(), 1200);
+      }
+    };
+    void start();
     return () => {
       controller.abort();
       if (retry) clearTimeout(retry);
@@ -215,7 +228,7 @@ function WorkspaceApp({ token }: { token: string }) {
         ) : (
           <>
             <ActivityIndicator color={colors.blueDark} />
-            <Text style={s.muted}>Opening your workspace…</Text>
+            <Text style={s.muted}>正在打开工作区…</Text>
           </>
         )}
       </SafeAreaView>
@@ -277,13 +290,13 @@ function WorkspaceShell({
   const agentName = data?.identity.name || "MyMuse";
   const status = activeTask
     ? activeTask.status === "waiting_approval"
-      ? `Ready to review · ${activeTask.title}`
+      ? `等待审批 · ${activeTask.title}`
       : activeTask.status === "waiting_input"
-        ? `Needs your input · ${activeTask.title}`
+        ? `需要你的确认 · ${activeTask.title}`
         : activeTask.plan.find((step) => step.status === "running")?.title || activeTask.title
     : data?.tasks.some((task) => task.status === "queued")
-      ? "Picking up your next task…"
-      : "Here when you need me";
+      ? "正在领取下一项任务…"
+      : "随时可以开始";
   const title = titles[section] || titles.computer;
   const Screen =
     section === "calendar"
@@ -308,16 +321,12 @@ function WorkspaceShell({
             }}
           >
             <View style={{ position: "absolute", left: 0, top: 16 }}>
-              <IconButton
-                icon={Menu}
-                label="Open conversations and menu"
-                onPress={() => setThreadsOpen(true)}
-              />
+              <IconButton icon={Menu} label="打开会话和菜单" onPress={() => setThreadsOpen(true)} />
             </View>
             <View pointerEvents="box-none" style={{ alignItems: "center", gap: 1 }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Open ${agentName} activity and approvals`}
+                accessibilityLabel={`打开 ${agentName} 的任务和审批`}
                 onPress={() => navigate("activity")}
                 style={({ pressed }) => ({
                   alignItems: "center",
@@ -348,7 +357,7 @@ function WorkspaceShell({
             <View style={{ position: "absolute", right: 0, top: 16 }}>
               <IconButton
                 icon={Bell}
-                label={`Notifications, ${pending} unread or pending`}
+                label={`通知，${pending} 条未读或待处理`}
                 onPress={() => open({ type: "notifications" })}
               />
               {pending > 0 && (
@@ -392,13 +401,13 @@ function WorkspaceShell({
                 <>
                   <ErrorNotice error={threadsError} />
                   {threadsError ? (
-                    <Button onPress={retryThreads}>Retry main chat</Button>
+                    <Button onPress={retryThreads}>重试主对话</Button>
                   ) : threadsLoading ? (
                     <ActivityIndicator color={colors.blueDark} />
                   ) : null}
                   {!threadsLoading && selection.id !== mainId && (
                     <Text style={[s.small, { textAlign: "center", marginBottom: 8 }]}>
-                      Side chat
+                      侧边会话
                     </Text>
                   )}
                   {visited.map((thread) => (
@@ -490,7 +499,7 @@ function WorkspaceShell({
               <Text style={{ color: "#FFF", fontSize: 13, flexShrink: 1 }}>{toast}</Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Dismiss notification"
+                accessibilityLabel="关闭通知"
                 onPress={clearToast}
               >
                 <X size={16} color="#FFF" />

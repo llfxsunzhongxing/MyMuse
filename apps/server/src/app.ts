@@ -86,7 +86,7 @@ export async function createApp(
       onError: (c) => c.json({ error: "Request is too large; PDFs must be 10 MB or smaller" }, 413),
     }),
   );
-  app.use("/api/*", rateLimit(Boolean(config.trustProxy)));
+  app.use("/api/*", rateLimit(Boolean(config.trustProxy), { maxRequests: config.rateLimitMax }));
   app.onError((error, c) => {
     if (error instanceof z.ZodError)
       return c.json({ error: error.issues.map((i) => i.message).join("; ") }, 422);
@@ -415,7 +415,7 @@ export async function createApp(
         c.get("owner"),
         file.name,
         new Uint8Array(await file.arrayBuffer()),
-        "Uploaded by you",
+        "由你上传",
       ),
       201,
     );

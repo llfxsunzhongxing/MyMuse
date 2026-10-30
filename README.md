@@ -2,7 +2,7 @@
 
 MyMuse 是一个面向跨小时个人任务的 Personal Agent 与云电脑平台。首版把对话、浏览器、终端、文件、本地日历、后台任务、分层记忆、多标签页同步、身份归因和风险审批放进同一个桌面 Web 工作区。
 
-项目以 CopilotKit/openmuse 的 MIT 代码为起点，运行路径已经移除 CopilotKit Intelligence 项目密钥和第三方遥测依赖；会话、任务和记忆由本地 PostgreSQL 保存。来源说明见 [NOTICE](NOTICE)。
+项目以一份 MIT 许可的 Personal Agent 代码为起点，运行路径已移除上游 SaaS 项目密钥和第三方遥测依赖；会话、任务和记忆由本地 PostgreSQL 保存。来源与版权归因见 [NOTICE](NOTICE)。
 
 ## 已实现
 
@@ -42,7 +42,7 @@ python -m venv .venv
 编辑 `.env`：
 
 ```dotenv
-DEEPSEEK_API_KEY=你的服务端密钥
+DEEPSEEK_API_KEY=
 WORKSPACE_MODE=live
 AGENT_BACKEND=model
 MODEL=openai/deepseek-chat
@@ -52,7 +52,7 @@ OPENAI_CHAT_COMPLETIONS=true
 
 然后重启 Compose。没有密钥时可保持 `AGENT_BACKEND=sample`，界面、任务、浏览器和基础设施仍可运行。
 
-截图中的第三方 API 凭据也可以在 `.env` 中使用 `MYMUSE_CREDENTIAL_SECRET`、`MYMUSE_CREDENTIAL_TARGET` 和 `MYMUSE_CREDENTIAL_KIND` 配置，再重建 `infra` 服务。完整说明见 [docs/SETUP.md](docs/SETUP.md#credential-broker-环境变量)。
+第三方 API 凭据也可以在 `.env` 中使用 `MYMUSE_CREDENTIAL_SECRET`、`MYMUSE_CREDENTIAL_TARGET` 和 `MYMUSE_CREDENTIAL_KIND` 配置，再重建 `infra` 服务。完整说明见 [docs/SETUP.md](docs/SETUP.md#credential-broker-环境变量)。
 
 ## 双模边界
 
@@ -67,14 +67,27 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm --dir apps/worker typecheck
+pnpm check:ui-zh
 go -C services/infra test ./...
 .\.venv\Scripts\python.exe -m pytest services/agent_core/tests
 ```
 
 本机已验证 8,000 条归因写入、2,400 条合成风险样例、12 类故障契约、120 个 fake 实例生命周期，以及合成长页从约 19,223 token 压缩到 419 token 的上下文预算。Cloud Hypervisor 容量、400ms 恢复和 500 轮缓存指标没有在这台 Windows 机器上实测，不能视为已达成。结果和复现命令见 [docs/BENCHMARKS.md](docs/BENCHMARKS.md)。
 
+## 源码交付
+
+生成不含密钥、依赖、数据库、浏览器 profile 和运行数据的源码 ZIP：
+
+```powershell
+pnpm package:source
+```
+
+脚本会执行密钥模式扫描，并在输出中给出 ZIP 路径、大小、SHA-256 和文件清单。接收者只需解压即可阅读源码，不需要安装 Node.js、Python、Docker 或 PostgreSQL。
+
 ## 文档
 
+- [手动功能验收](docs/MANUAL_TEST_zh.md)
+- [源码阅读指南](docs/SOURCE_REVIEW_zh.md)
 - [安装与配置](docs/SETUP.md)
 - [架构与接口](docs/ARCHITECTURE.md)
 - [安全模型](docs/SECURITY.md)

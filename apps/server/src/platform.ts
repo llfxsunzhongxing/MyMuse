@@ -612,6 +612,15 @@ export class PlatformService {
       traceId,
       result: "succeeded",
     });
+    // Status polling must not publish a state-change event: doing so would make
+    // every open Computer screen refresh itself in an unbounded SSE loop.
+    if (action !== "status")
+      await this.publish(
+        owner,
+        "machine.updated",
+        { agentId, action, status: response.body.status ?? null },
+        traceId,
+      );
     return response.body;
   }
 
