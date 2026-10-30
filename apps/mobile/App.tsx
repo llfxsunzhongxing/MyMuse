@@ -175,21 +175,39 @@ function WorkspaceApp({ token }: { token: string }) {
     void refresh().catch((e) => setError(String(e)));
   }, [refresh]);
   useEffect(() => {
-    const controller = new AbortController();
+    let disposed = false;
+    let streamController = new AbortController();
     let cursor = 0;
+    let wasOffline = !navigator.onLine;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const connect = async () => {
+      if (disposed) return;
+      // A browser that goes Offline can leave the old fetch hanging. Replace it on recovery.
+      streamController.abort();
+      const active = new AbortController();
+      streamController = active;
       try {
-        await api.streamSync(cursor, controller.signal, (event) => {
+        await api.streamSync(cursor, active.signal, (event) => {
           if (event.sequence <= cursor) return;
           cursor = Math.max(cursor, event.sequence);
           void refresh().catch(() => {});
           if (typeof window !== "undefined")
             window.dispatchEvent(new CustomEvent("mymuse:sync", { detail: event }));
         });
+        if (!disposed && !active.signal.aborted) retry = setTimeout(() => void connect(), 1200);
       } catch {
-        if (!controller.signal.aborted) retry = setTimeout(() => void connect(), 1200);
+        if (!disposed && !active.signal.aborted) retry = setTimeout(() => void connect(), 1200);
       }
+    };
+    const reconnect = () => {
+      if (disposed) return;
+      if (retry) clearTimeout(retry);
+      void refresh().catch(() => {});
+      window.dispatchEvent(new CustomEvent("mymuse:resync"));
+      void connect();
+    };
+    const offline = () => {
+      wasOffline = true;
     };
     const start = async () => {
       try {
@@ -199,13 +217,43 @@ function WorkspaceApp({ token }: { token: string }) {
         cursor = Math.max(cursor, Number(state.cursor) || 0);
         await connect();
       } catch {
-        if (!controller.signal.aborted) retry = setTimeout(() => void start(), 1200);
+        if (!disposed) retry = setTimeout(() => void start(), 1200);
       }
     };
+    const visibility = () => {
+      if (!document.hidden) reconnect();
+    };
+    const checkCursor = async () => {
+      if (disposed) return;
+      if (!navigator.onLine) {
+        wasOffline = true;
+        return;
+      }
+      if (wasOffline) {
+        wasOffline = false;
+        reconnect();
+        return;
+      }
+      try {
+        const state = await api.request<{ cursor: number }>("/api/state");
+        if (Number(state.cursor) > cursor) reconnect();
+      } catch {
+        // The regular reconnect loop will retry when the service is reachable again.
+      }
+    };
+    const cursorTimer = setInterval(() => void checkCursor(), 4000);
+    window.addEventListener("online", reconnect);
+    window.addEventListener("offline", offline);
+    document.addEventListener("visibilitychange", visibility);
     void start();
     return () => {
-      controller.abort();
+      disposed = true;
+      streamController.abort();
       if (retry) clearTimeout(retry);
+      clearInterval(cursorTimer);
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("offline", offline);
+      document.removeEventListener("visibilitychange", visibility);
     };
   }, [api, refresh]);
   useEffect(() => {
