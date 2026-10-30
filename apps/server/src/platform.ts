@@ -824,7 +824,9 @@ export class PlatformService {
     if (!this.config.infraUrl) throw new Error("Go infrastructure service is not configured");
     const approval = await this.db.get<{ status: string }>(owner, "actions", input.approvalId);
     if (!approval || !["executing", "succeeded"].includes(approval.status))
-      throw new Error("A human-approved action is required before external egress");
+      throw new AppError("A human-approved action is required before external egress", 403);
+    if ((await this.autonomy(owner)).egressRevoked)
+      throw new AppError("Autonomous external egress is revoked until a human restores it", 403);
     const decision = await this.evaluateRisk(owner, {
       agentId: input.agentId,
       action: `egress.${input.method.toLowerCase()}`,
@@ -838,7 +840,7 @@ export class PlatformService {
       traceId: input.traceId,
     });
     if (decision.decision !== "approve")
-      throw new Error(`Policy denied external egress: ${decision.reasons.join("; ")}`);
+      throw new AppError(`Policy denied external egress: ${decision.reasons.join("; ")}`, 403);
     const response = await internalJson<Record<string, unknown>>(
       this.config.infraUrl,
       "/v1/egress/token",

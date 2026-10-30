@@ -358,7 +358,11 @@ export async function createApp(
         scopes: z.array(z.string()).default([]),
         actionHash: z.string().min(16),
         humanRequestId: z.string().min(1),
-        approvalId: z.string().uuid(),
+        approvalId: z
+          .string()
+          .regex(
+            /^(?:[a-f0-9]{64}|[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i,
+          ),
       })
       .parse(await c.req.json());
     return c.json(await platform.issueEgress(c.get("owner"), { ...input, traceId }), 201);
