@@ -34,7 +34,7 @@ import type {
   RunEvent,
 } from "../../../packages/domain/src/agent";
 import { useAgentWorkspace } from "./agent-workspace";
-import { localizeError } from "./localization";
+import { localizeError, localizeRunEventText } from "./localization";
 import { ActivityScreen, ConnectionsScreen } from "./screens";
 import {
   Button,
@@ -645,9 +645,9 @@ export function TaskDetail({ taskId }: { taskId: string }) {
               <Text style={s.small}>
                 {stamp(event.date)} · {statusLabel(event.kind)}
               </Text>
-              <Text style={s.text}>{localizeError(event.title)}</Text>
+              <Text style={s.text}>{localizeRunEventText(event.kind, event.title)}</Text>
               <Text selectable style={s.muted}>
-                {localizeError(event.detail)}
+                {localizeRunEventText(event.kind, event.detail)}
               </Text>
             </View>
           ))}
@@ -1690,10 +1690,10 @@ export function NotificationsSheet() {
           <DynamicContent key={item.id}>
             <Card style={{ gap: 8, backgroundColor: item.read ? colors.card : colors.sky }}>
               <View style={s.between}>
-                <Text style={s.heading}>{localizeError(item.title)}</Text>
+                <Text style={s.heading}>{item.title}</Text>
                 {!item.read && <Chip>新</Chip>}
               </View>
-              <Text style={s.muted}>{localizeError(item.body)}</Text>
+              <Text style={s.muted}>{item.body}</Text>
               <Text style={s.small}>{stamp(item.createdAt)}</Text>
               <Button small onPress={() => void read(item.id, item.taskId)}>
                 {item.taskId ? "查看任务" : item.read ? "已读" : "标为已读"}

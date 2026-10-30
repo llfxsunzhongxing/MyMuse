@@ -42,6 +42,11 @@ export function localizeError(value?: unknown): string {
   return "操作失败，请稍后重试。";
 }
 
+/** Task titles and results are content. Only actual error events use the error fallback. */
+export function localizeRunEventText(kind: string, value: string): string {
+  return kind === "error" ? localizeError(value) : value;
+}
+
 export function zhDateTime(value: string, options?: Intl.DateTimeFormatOptions): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;

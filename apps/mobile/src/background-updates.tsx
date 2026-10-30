@@ -2,7 +2,6 @@ import { ArrowRight, Bell, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useAgentWorkspace } from "./agent-workspace";
-import { localizeError } from "./localization";
 import { Button, Card, colors, DynamicContent, ErrorNotice, resultSummary, s } from "./ui";
 import { useWorkspace } from "./workspace";
 
@@ -45,8 +44,8 @@ export function BackgroundUpdates() {
             <X size={16} color={colors.muted} />
           </Pressable>
         </View>
-        <Text style={s.heading}>{localizeError(update.title)}</Text>
-        <Text style={s.text}>{localizeError(resultSummary(update.body))}</Text>
+        <Text style={s.heading}>{update.title}</Text>
+        <Text style={s.text}>{resultSummary(update.body)}</Text>
         <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
           <Button
             small
