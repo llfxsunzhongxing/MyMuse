@@ -52,6 +52,8 @@ OPENAI_CHAT_COMPLETIONS=true
 
 然后重启 Compose。没有密钥时可保持 `AGENT_BACKEND=sample`，界面、任务、浏览器和基础设施仍可运行。
 
+截图中的第三方 API 凭据也可以在 `.env` 中使用 `MYMUSE_CREDENTIAL_SECRET`、`MYMUSE_CREDENTIAL_TARGET` 和 `MYMUSE_CREDENTIAL_KIND` 配置，再重建 `infra` 服务。完整说明见 [docs/SETUP.md](docs/SETUP.md#credential-broker-环境变量)。
+
 ## 双模边界
 
 `fake` 只模拟机器生命周期、快照和命令回执，绝不在 Windows 宿主机执行命令。`docker` 使用非 root、只读根文件系统、无网络、无宿主目录挂载的 Linux 容器。Cloud Hypervisor 需要 Linux、`/dev/kvm`、内核、根盘和 `cloud-hypervisor` 二进制，不能在当前 Windows 主机上真实启动。

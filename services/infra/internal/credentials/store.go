@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -83,22 +85,41 @@ func (s *Store) Close() {
 }
 
 func (s *Store) Save(ctx context.Context, input SaveInput) (Credential, error) {
+	return s.saveWithID(ctx, uuid.New(), input)
+}
+
+// UpsertEnvironment imports one credential from process configuration. Its ID
+// is deterministic so restarting the service updates rather than duplicates the
+// same owner/agent/target/kind tuple.
+func (s *Store) UpsertEnvironment(ctx context.Context, input SaveInput) (Credential, error) {
+	name := strings.Join([]string{input.Owner, input.AgentID, input.Kind, input.Target}, "\x00")
+	id := uuid.NewSHA1(uuid.NameSpaceURL, []byte(name))
+	return s.saveWithID(ctx, id, input)
+}
+
+func (s *Store) saveWithID(ctx context.Context, id uuid.UUID, input SaveInput) (Credential, error) {
 	if input.Owner == "" || input.AgentID == "" || input.Secret == "" {
 		return Credential{}, errors.New("owner, agentId and secret are required")
 	}
 	if input.Kind != "api_key" && input.Kind != "oauth" && input.Kind != "bearer" {
 		return Credential{}, errors.New("credential kind must be api_key, oauth or bearer")
 	}
-	id := uuid.New()
+	target, err := url.Parse(input.Target)
+	if err != nil || (target.Scheme != "https" && target.Scheme != "http") || target.Host == "" {
+		return Credential{}, errors.New("credential target must be an absolute HTTP(S) URL")
+	}
 	created := time.Now().UTC()
 	nonce := make([]byte, s.aead.NonceSize())
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
 		return Credential{}, err
 	}
 	ciphertext := s.aead.Seal(nonce, nonce, []byte(input.Secret), []byte(id.String()))
-	_, err := s.db.Exec(ctx, `
+	_, err = s.db.Exec(ctx, `
 		INSERT INTO credentials(owner,agent_id,id,kind,target,ciphertext,scopes,expires_at,created_at,updated_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,now())`,
+		VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,now())
+		ON CONFLICT(owner,agent_id,id) DO UPDATE SET
+		  kind=excluded.kind,target=excluded.target,ciphertext=excluded.ciphertext,
+		  scopes=excluded.scopes,expires_at=excluded.expires_at,updated_at=now()`,
 		input.Owner, input.AgentID, id, input.Kind, input.Target, ciphertext, input.Scopes, input.ExpiresAt, created)
 	if err != nil {
 		return Credential{}, err
@@ -107,6 +128,40 @@ func (s *Store) Save(ctx context.Context, input SaveInput) (Credential, error) {
 		ID: id, Owner: input.Owner, AgentID: input.AgentID, Kind: input.Kind,
 		Target: input.Target, Scopes: input.Scopes, ExpiresAt: input.ExpiresAt, CreatedAt: created,
 	}, nil
+}
+
+func EnvironmentInput(getenv func(string) string) (SaveInput, bool, error) {
+	secret := getenv("MYMUSE_CREDENTIAL_SECRET")
+	if secret == "" {
+		return SaveInput{}, false, nil
+	}
+	target := getenv("MYMUSE_CREDENTIAL_TARGET")
+	if target == "" {
+		return SaveInput{}, true, errors.New("MYMUSE_CREDENTIAL_TARGET is required when MYMUSE_CREDENTIAL_SECRET is set")
+	}
+	kind := getenv("MYMUSE_CREDENTIAL_KIND")
+	if kind == "" {
+		kind = "bearer"
+	}
+	agentID := getenv("MYMUSE_CREDENTIAL_AGENT_ID")
+	if agentID == "" {
+		agentID = "default"
+	}
+	owner := getenv("MYMUSE_CREDENTIAL_OWNER")
+	if owner == "" {
+		owner = "local-user"
+	}
+	input := SaveInput{
+		Owner: owner, AgentID: agentID, Kind: kind, Target: target, Secret: secret,
+	}
+	if value := getenv("MYMUSE_CREDENTIAL_EXPIRES_AT"); value != "" {
+		expires, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			return SaveInput{}, true, errors.New("MYMUSE_CREDENTIAL_EXPIRES_AT must be RFC3339")
+		}
+		input.ExpiresAt = &expires
+	}
+	return input, true, nil
 }
 
 func (s *Store) Secret(ctx context.Context, owner, agentID, id string) (string, string, error) {

@@ -38,6 +38,27 @@ OPENAI_CHAT_COMPLETIONS=true
 
 无密钥时使用 `WORKSPACE_MODE=sample` 和 `AGENT_BACKEND=sample`。不要把密钥写入前端 `EXPO_PUBLIC_*` 变量。
 
+### Credential Broker 环境变量
+
+页面上的 Credential broker 是可选的手动导入方式。环境变量方式适合由 Docker Compose、systemd 或秘密管理器注入：
+
+```dotenv
+MYMUSE_CREDENTIAL_SECRET=实际密钥或 Bearer Token
+MYMUSE_CREDENTIAL_TARGET=https://api.example.com
+MYMUSE_CREDENTIAL_KIND=bearer
+MYMUSE_CREDENTIAL_AGENT_ID=default
+MYMUSE_CREDENTIAL_OWNER=local-user
+# MYMUSE_CREDENTIAL_EXPIRES_AT=2026-12-31T00:00:00Z
+```
+
+`MYMUSE_CREDENTIAL_KIND` 支持 `bearer`、`api_key`、`oauth`。目标必须是绝对 HTTP(S) URL；出口能力只允许同一 scheme 和 host。修改后执行：
+
+```powershell
+docker compose --env-file .env -f infra/compose.yaml up -d --force-recreate infra
+```
+
+服务启动时会 upsert 一条稳定 ID 的凭据，不会因重启产生重复记录；日志只输出凭据 ID 和目标，不输出密钥。生产环境应优先通过 Docker secrets、系统 secret store 或云 Secret Manager 注入，不要把真实密钥发给前端或提交到 Git。
+
 ## 机器 Provider
 
 - `MACHINE_PROVIDER=fake`：默认开发模式，验证状态和快照接口，不执行宿主机命令。

@@ -53,6 +53,15 @@ func main() {
 		log.Fatal(err)
 	}
 	defer credentialStore.Close()
+	if input, configured, err := credentials.EnvironmentInput(os.Getenv); err != nil {
+		log.Fatal(err)
+	} else if configured {
+		credential, err := credentialStore.UpsertEnvironment(ctx, input)
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("Imported environment credential %s for %s", credential.ID, credential.Target)
+	}
 
 	var provider machine.Provider
 	switch cfg.MachineProvider {
