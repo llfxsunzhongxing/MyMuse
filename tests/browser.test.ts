@@ -29,6 +29,7 @@ const savedSession: BrowserSession = {
 test("long page context is budgeted while preserving source and stable references", () => {
   const compact = compactBrowserObservation(
     {
+      sessionId,
       url: "https://example.com/long",
       title: "Long page",
       text: "evidence ".repeat(20_000),
@@ -48,6 +49,7 @@ test("long page context is budgeted while preserving source and stable reference
     },
     450,
   );
+  assert.equal(compact.sessionId, sessionId);
   assert.equal(compact.url, "https://example.com/long");
   assert.equal(compact.untrusted, true);
   assert.equal(compact.contextTruncated, true);

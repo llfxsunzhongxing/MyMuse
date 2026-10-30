@@ -48,6 +48,7 @@ const failureSchema = z.object({
 type ChatBrowser = { id: string; sessionId: string };
 
 export interface BrowserModelContext {
+  sessionId?: string;
   url: string;
   title: string;
   text: string;
@@ -68,10 +69,9 @@ export interface BrowserModelContext {
   contextBudgetExceeded?: boolean;
 }
 
-export function compactBrowserObservation<T extends z.infer<typeof readSchema>>(
-  page: T,
-  maxTokens = 450,
-): BrowserModelContext {
+export function compactBrowserObservation<
+  T extends z.infer<typeof readSchema> & { sessionId?: string },
+>(page: T, maxTokens = 450): BrowserModelContext {
   const originalEstimate = Math.ceil(JSON.stringify(page).length / 4);
   if (originalEstimate <= maxTokens)
     return { ...page, untrusted: true, contextEstimatedTokens: originalEstimate };
@@ -81,6 +81,7 @@ export function compactBrowserObservation<T extends z.infer<typeof readSchema>>(
   let compact: Record<string, unknown> = {};
   for (let attempt = 0; attempt < 16; attempt++) {
     compact = {
+      ...(page.sessionId ? { sessionId: page.sessionId } : {}),
       url: page.url,
       title: page.title.slice(0, 180),
       text: page.text.slice(0, textLength),

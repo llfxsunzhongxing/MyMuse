@@ -9,7 +9,8 @@ import { useWorkspace } from "./workspace";
 export const BrowserRunContext = createContext({ running: false, active: false });
 
 const observationSchema = z.object({
-  sessionId: z.string(),
+  // Older stored results predate retaining the session ID through context compaction.
+  sessionId: z.string().optional(),
   title: z.string(),
   url: z.url(),
 });
@@ -48,15 +49,24 @@ export function BrowserToolCard({
   const value = resultValue(result);
   const observation = observationSchema.safeParse(value);
   const toolError = z.object({ error: z.string() }).safeParse(value);
-  const sessionId = observation.success ? observation.data.sessionId : undefined;
+  const visited = observation.success ? observation.data : undefined;
+  const sessionId = visited?.sessionId;
   const current = workspace.browsers.find((browser) => browser.id === sessionId);
+  const matchingBrowser = visited
+    ? workspace.browsers.find(
+        (browser) => browser.status === "active" && browser.url === visited.url,
+      )
+    : undefined;
   const [browser, setBrowser] = useState<BrowserSession>();
   const [error, setError] = useState("");
   const [previewFailed, setPreviewFailed] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId) {
+      if (matchingBrowser) setBrowser(matchingBrowser);
+      return;
+    }
     let active = true;
     async function connect() {
       setError("");
@@ -78,9 +88,8 @@ export function BrowserToolCard({
       active = false;
       subscription.remove();
     };
-  }, [api, sessionId, current?.updatedAt, retry]);
+  }, [api, sessionId, current?.updatedAt, matchingBrowser?.id, matchingBrowser?.updatedAt, retry]);
 
-  const visited = observation.success ? observation.data : undefined;
   // A later turn can reuse the same browser. Never label that new page as an old source.
   const preview =
     browser?.status === "active" && browser.url === visited?.url && !previewFailed
