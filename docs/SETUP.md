@@ -17,6 +17,7 @@
 pnpm install
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e "services/agent_core[test]"
+pnpm build:web
 docker compose --env-file .env -f infra/compose.yaml up --build
 ```
 

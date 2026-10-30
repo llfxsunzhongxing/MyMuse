@@ -3,6 +3,9 @@
 node_modules
 **/node_modules
 **/dist
+!apps/mobile/dist
+!apps/mobile/dist/web
+!apps/mobile/dist/web/**
 **/.expo
 .env
 *.tsbuildinfo

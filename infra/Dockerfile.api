@@ -5,7 +5,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY patches patches
 COPY apps/mobile/package.json apps/mobile/package.json
 COPY apps/worker/package.json apps/worker/package.json
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=mymuse-pnpm-store,target=/root/.local/share/pnpm/store/v11 \
+    pnpm install --frozen-lockfile --filter mymuse
 COPY . .
 ENV NODE_ENV=development
 EXPOSE 8787

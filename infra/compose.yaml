@@ -117,8 +117,6 @@ services:
     build:
       context: ..
       dockerfile: infra/Dockerfile.web
-      args:
-        EXPO_PUBLIC_API_URL: http://localhost:8787
     depends_on:
       - api
     ports:
