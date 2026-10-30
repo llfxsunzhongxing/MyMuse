@@ -1,0 +1,522 @@
+import "./config.ts";
+import { randomUUID } from "node:crypto";
+import { MessageSchema } from "@ag-ui/core";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
+import { streamSSE } from "hono/streaming";
+import { z } from "zod";
+import {
+  calendarRangeSchema,
+  emailDraftSchema,
+  proposalSchema,
+} from "../../../packages/domain/src/index.ts";
+import { ActionService } from "./actions.ts";
+import { agentConfigured, makeRuntime } from "./agent.ts";
+import { createAuth } from "./auth.ts";
+import { BrowserService } from "./browser.ts";
+import { ComputerService, type DockerRunner, resolveComputerDeployment } from "./computer.ts";
+import { computerRoutes } from "./computer-routes.ts";
+import { assertApiDeploymentConfig, type Config } from "./config.ts";
+import type { Store } from "./db.ts";
+import { agentRoutes } from "./engine/routes.ts";
+import { AgentService } from "./engine/service.ts";
+import { AppError } from "./errors.ts";
+import { Files } from "./files.ts";
+import { GoogleAuth } from "./google-auth.ts";
+import { PlatformService } from "./platform.ts";
+import { rateLimit } from "./rate-limit.ts";
+import { WorkspaceService } from "./workspace.ts";
+
+export async function createApp(
+  db: Store,
+  config: Config,
+  options: { docker?: DockerRunner } = {},
+) {
+  assertApiDeploymentConfig(config);
+  await resolveComputerDeployment(config);
+  const auth = await createAuth(db, config),
+    files = new Files(db, config, auth),
+    google = new GoogleAuth(db, config),
+    workspace = new WorkspaceService(db, config, files, google);
+  const actions = new ActionService(db, {
+    execute: (owner, input, connectionId, targetVersion) =>
+      workspace.execute(owner, input, connectionId, targetVersion),
+    prepare: (owner, input, connectionId) => workspace.prepare(owner, input, connectionId),
+    connected: (owner) => workspace.connected(owner),
+    connection: (owner) => workspace.connection(owner),
+  });
+  const browser = new BrowserService(db, config, auth, files);
+  const computer = new ComputerService(db, config, options.docker);
+  const platform = new PlatformService(db, config);
+  const agent = new AgentService(
+    db,
+    config,
+    workspace,
+    files,
+    actions,
+    browser,
+    computer,
+    platform,
+  );
+  const runtime = makeRuntime(config, agent, auth);
+  const app = new Hono<{ Variables: { owner: string } }>();
+  const origins = new Set([...config.allowedOrigins, new URL(config.publicUrl).origin]);
+  app.use("*", async (c, next) => {
+    const origin = c.req.header("origin");
+    if (origin && !origins.has(origin)) return c.json({ error: "Origin is not allowed" }, 403);
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+  app.use(
+    "*",
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : undefined),
+      allowHeaders: ["Content-Type", "Authorization", "traceparent", "X-Trace-Id"],
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      credentials: true,
+    }),
+  );
+  app.use(
+    "*",
+    bodyLimit({
+      maxSize: 12 * 1024 * 1024,
+      onError: (c) => c.json({ error: "Request is too large; PDFs must be 10 MB or smaller" }, 413),
+    }),
+  );
+  app.use("/api/*", rateLimit(Boolean(config.trustProxy)));
+  app.onError((error, c) => {
+    if (error instanceof z.ZodError)
+      return c.json({ error: error.issues.map((i) => i.message).join("; ") }, 422);
+    if (error instanceof AppError) return c.json({ error: error.message }, error.status);
+    if (error.name === "PdfError" || error.name === "RecurringEventError")
+      return c.json({ error: error.message }, 422);
+    if (error instanceof SyntaxError) return c.json({ error: "Invalid request data" }, 400);
+    // Provider and document errors are useful, but raw stack traces and token-bearing responses are not.
+    console.error(`[MyMuse] ${error.name}`);
+    return c.json(
+      {
+        error:
+          error.name === "PdfError" || error.name === "GoogleApiError"
+            ? error.message
+            : "Request failed. Check the server setup and try again.",
+      },
+      502,
+    );
+  });
+  app.get("/api/health", (c) =>
+    c.json({
+      ok: true,
+      mode: config.mode,
+      agentConfigured: agentConfigured(config),
+      browserConfigured: Boolean(config.workerUrl && config.workerToken),
+      machineProvider: config.machineProvider,
+      infrastructureConfigured: Boolean(config.infraUrl),
+    }),
+  );
+  let loginWindow = 0,
+    loginAttempts = 0;
+  app.post("/api/session", async (c) => {
+    if (Date.now() - loginWindow > 60000) {
+      loginWindow = Date.now();
+      loginAttempts = 0;
+    }
+    if (++loginAttempts > 30)
+      throw new AppError("Too many sign-in attempts. Try again in a minute.", 429);
+    const body = z.object({ accessKey: z.string().optional() }).parse(await c.req.json());
+    const session = await auth.session(body.accessKey);
+    await workspace.ensureSample("local-user", actions);
+    await agent.ensure("local-user");
+    if (config.mode === "sample") await agent.refreshIdeas("local-user");
+    return c.json(session);
+  });
+  app.get("/api/google/callback", async (c) => {
+    if (c.req.query("error"))
+      return c.html("<h1>Google connection cancelled</h1><p>You can return to MyMuse.</p>", 400);
+    const state = c.req.query("state"),
+      code = c.req.query("code");
+    if (!state || !code) throw new AppError("Google callback is incomplete");
+    await google.callback(state, code);
+    return c.html(
+      "<h1>Google is connected</h1><p>Return to MyMuse and refresh your workspace.</p>",
+    );
+  });
+  app.use("/api/*", async (c, next) => {
+    // A signed URL grants only the requests its page makes: reads, and the console's input.
+    const method = c.req.method === "HEAD" ? "GET" : c.req.method;
+    const signedRoute =
+      (method === "GET" &&
+        /^\/api\/files\/[^/]+\/content$|^\/api\/browsers\/[^/]+\/(?:preview|console)$/.test(
+          c.req.path,
+        )) ||
+      (method === "POST" && /^\/api\/browsers\/[^/]+\/console$/.test(c.req.path));
+    const owner =
+      signedRoute && c.req.query("signature")
+        ? auth.verify(new URL(c.req.url))
+        : await auth.owner(c.req.header("authorization"));
+    c.set("owner", owner);
+    await next();
+  });
+  app.delete("/api/session", async (c) => {
+    await auth.revoke(c.req.header("authorization"));
+    return c.json({ ok: true });
+  });
+  app.get("/api/workspace", async (c) => {
+    const [snapshot, reachable] = await Promise.all([
+      workspace.snapshot(c.get("owner"), c.req.query("q")),
+      browser.reachable(),
+    ]);
+    snapshot.browsers = snapshot.browsers.map((s) => browser.decorate(c.get("owner"), s));
+    // A configured worker that does not answer is offline, not ready.
+    snapshot.connections = snapshot.connections.map((connection) =>
+      connection.id === "browser" && connection.status === "connected" && !reachable
+        ? { ...connection, status: "unavailable" }
+        : connection,
+    );
+    return c.json(snapshot);
+  });
+  app.route("/api/agent", agentRoutes(agent));
+  app.route("/api/computer", computerRoutes(computer, files));
+  app.get("/api/sync", async (c) => {
+    const owner = c.get("owner");
+    let cursor = Math.max(0, Number(c.req.query("after") ?? 0));
+    let heartbeat = 0;
+    return streamSSE(
+      c,
+      async (stream) => {
+        stream.onAbort(() => {
+          heartbeat = Date.now();
+        });
+        await stream.writeSSE({
+          event: "ready",
+          data: JSON.stringify({ cursor: await platform.currentSequence(owner) }),
+        });
+        while (!stream.aborted && !stream.closed) {
+          const events = await platform.syncSince(owner, cursor);
+          for (const event of events) {
+            cursor = event.sequence;
+            await stream.writeSSE({
+              event: "sync",
+              id: String(event.sequence),
+              data: JSON.stringify(event),
+            });
+          }
+          if (Date.now() - heartbeat >= 15000) {
+            heartbeat = Date.now();
+            await stream.writeSSE({
+              event: "heartbeat",
+              data: JSON.stringify({ cursor, at: new Date().toISOString() }),
+            });
+          }
+          await stream.sleep(1000);
+        }
+      },
+      async (_error, stream) => {
+        if (!stream.closed)
+          await stream.writeSSE({
+            event: "error",
+            data: JSON.stringify({ error: "Sync stream failed" }),
+          });
+      },
+    );
+  });
+  app.get("/api/state", async (c) => {
+    const owner = c.get("owner");
+    const [cursor, autonomy] = await Promise.all([
+      platform.currentSequence(owner),
+      platform.autonomy(owner),
+    ]);
+    return c.json({ cursor, autonomy });
+  });
+  app.get("/api/calendars", async (c) =>
+    c.json([
+      {
+        id: "primary",
+        summary: "MyMuse calendar",
+        timeZone: process.env.MYMUSE_TIME_ZONE || "Asia/Shanghai",
+        primary: true,
+      },
+    ]),
+  );
+  app.get("/api/calendar/events", async (c) => {
+    const query = z
+      .object({
+        timeMin: z.iso.datetime({ offset: true }).optional(),
+        timeMax: z.iso.datetime({ offset: true }).optional(),
+      })
+      .parse(c.req.query());
+    if (query.timeMin && query.timeMax) calendarRangeSchema.parse(query);
+    return c.json(await platform.listCalendar(c.get("owner"), query.timeMin, query.timeMax));
+  });
+  app.post("/api/calendar/events", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    return c.json(await platform.createCalendar(c.get("owner"), await c.req.json(), traceId), 201);
+  });
+  app.put("/api/calendar/events/:id", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    const event = await platform.updateCalendar(
+      c.get("owner"),
+      c.req.param("id"),
+      await c.req.json(),
+      traceId,
+    );
+    return event ? c.json(event) : c.json({ error: "Calendar event not found" }, 404);
+  });
+  app.delete("/api/calendar/events/:id", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    return (await platform.deleteCalendar(c.get("owner"), c.req.param("id"), traceId))
+      ? c.json({ ok: true })
+      : c.json({ error: "Calendar event not found" }, 404);
+  });
+  app.post("/api/calendar/import", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    const body = z.object({ ics: z.string().min(15).max(2_000_000) }).parse(await c.req.json());
+    return c.json({ imported: await platform.importCalendar(c.get("owner"), body.ics, traceId) });
+  });
+  app.get("/api/calendar/export", async (c) => {
+    c.header("Content-Type", "text/calendar; charset=utf-8");
+    c.header("Content-Disposition", 'attachment; filename="mymuse-calendar.ics"');
+    return c.body(await platform.exportCalendar(c.get("owner")));
+  });
+  app.get("/api/memory", async (c) => {
+    const agentId = z.string().min(1).default("default").parse(c.req.query("agentId"));
+    return c.json({
+      memories: await platform.listMemories(c.get("owner"), agentId),
+      handoff: await platform.handoff(c.get("owner"), agentId),
+    });
+  });
+  app.post("/api/memory", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    return c.json(await platform.addMemory(c.get("owner"), await c.req.json(), traceId), 201);
+  });
+  app.patch("/api/memory/handoff", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    return c.json(await platform.updateHandoff(c.get("owner"), await c.req.json(), traceId));
+  });
+  app.post("/api/security/risk", async (c) =>
+    c.json(await platform.evaluateRisk(c.get("owner"), await c.req.json())),
+  );
+  app.post("/api/security/content", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    return c.json(await platform.inspectContent(c.get("owner"), await c.req.json(), traceId));
+  });
+  app.get("/api/security", async (c) =>
+    c.json({
+      autonomy: await platform.autonomy(c.get("owner")),
+      audit: await platform.audit(c.get("owner"), Number(c.req.query("limit") ?? 100)),
+      policyVersion: process.env.MYMUSE_POLICY_VERSION || "2026-10-policy-v1",
+      machineProvider: config.machineProvider,
+    }),
+  );
+  app.post("/api/security/autonomy/restore", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    return c.json(await platform.restoreAutonomy(c.get("owner"), traceId));
+  });
+  app.post("/api/security/credentials", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    return c.json(await platform.saveCredential(c.get("owner"), await c.req.json(), traceId), 201);
+  });
+  app.post("/api/security/egress/token", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    const input = z
+      .object({
+        agentId: z.string().min(1),
+        credentialId: z.string().uuid(),
+        target: z.url(),
+        method: z.enum(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]),
+        scopes: z.array(z.string()).default([]),
+        actionHash: z.string().min(16),
+        humanRequestId: z.string().min(1),
+        approvalId: z.string().uuid(),
+      })
+      .parse(await c.req.json());
+    return c.json(await platform.issueEgress(c.get("owner"), { ...input, traceId }), 201);
+  });
+  app.get("/api/platform/status", async (c) => c.json(await platform.platformStatus()));
+  app.post("/api/platform/machines/:agentId/:action", async (c) => {
+    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    const body = z
+      .record(z.string(), z.unknown())
+      .parse((await c.req.json().catch(() => ({}))) ?? {});
+    return c.json(
+      await platform.platformAction(
+        c.get("owner"),
+        c.req.param("agentId"),
+        c.req.param("action"),
+        body,
+        traceId,
+      ),
+    );
+  });
+  app.get("/api/mail/threads/:id", async (c) =>
+    c.json(await workspace.thread(c.get("owner"), c.req.param("id"))),
+  );
+  app.post("/api/actions", async (c) => {
+    const input = proposalSchema.parse(await c.req.json());
+    if (input.kind === "email.send")
+      for (const id of input.data.attachmentIds) await files.get(c.get("owner"), id);
+    return c.json(await actions.propose(c.get("owner"), input), 201);
+  });
+  app.post("/api/actions/:id/decide", async (c) => {
+    const body = z
+      .object({ hash: z.string(), decision: z.enum(["approve", "deny"]) })
+      .parse(await c.req.json());
+    return c.json(
+      await actions.decide(c.get("owner"), c.req.param("id"), body.hash, body.decision),
+    );
+  });
+  app.get("/api/drafts", async (c) => c.json(await db.list(c.get("owner"), "drafts")));
+  app.post("/api/drafts", async (c) => {
+    const body = emailDraftSchema
+      .extend({ id: z.string().uuid().optional() })
+      .parse(await c.req.json());
+    const existing = body.id
+      ? await db.get<{ createdAt: string }>(c.get("owner"), "drafts", body.id)
+      : null;
+    if (body.id && !existing) throw new AppError("Draft not found", 404);
+    return c.json(
+      await db.put(c.get("owner"), "drafts", {
+        ...body,
+        id: body.id ?? randomUUID(),
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+      }),
+      201,
+    );
+  });
+  app.get("/api/main-thread", async (c) => {
+    const owner = c.get("owner");
+    await db.insertIfAbsent(owner, "conversation-settings", {
+      id: "main",
+      threadId: randomUUID(),
+      existing: false,
+    });
+    const main = await db.get<{ threadId: string }>(owner, "conversation-settings", "main");
+    if (!main) throw new AppError("Main conversation could not be loaded", 503);
+    return c.json({ threadId: main.threadId, existing: true });
+  });
+  app.get("/api/conversation", async (c) =>
+    c.json((await db.get(c.get("owner"), "conversations", "default")) ?? { messages: [] }),
+  );
+  app.put("/api/conversation", async (c) => {
+    const body = await c.req.json();
+    const messages = z.array(z.unknown()).max(1000).parse(body.messages);
+    for (const message of messages) MessageSchema.parse(message);
+    await db.put(c.get("owner"), "conversations", { id: "default", messages });
+    return c.json({ ok: true });
+  });
+  app.post("/api/files", async (c) => {
+    const data = await c.req.parseBody();
+    const file = data.file;
+    if (!(file instanceof File)) throw new AppError("Choose a PDF file");
+    return c.json(
+      await files.import(
+        c.get("owner"),
+        file.name,
+        new Uint8Array(await file.arrayBuffer()),
+        "Uploaded by you",
+      ),
+      201,
+    );
+  });
+  app.get("/api/files/:id/content", async (c) => {
+    const file = await files.get(c.get("owner"), c.req.param("id"));
+    c.header("Content-Type", "application/pdf");
+    c.header("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`);
+    return c.body(await files.bytes(c.get("owner"), file.id));
+  });
+  app.post("/api/files/:id/fill", async (c) => {
+    const body = z
+      .object({ fields: z.record(z.string(), z.union([z.string(), z.boolean()])) })
+      .parse(await c.req.json());
+    return c.json(await files.fill(c.get("owner"), c.req.param("id"), body.fields), 201);
+  });
+  app.post("/api/mail/import-attachment", async (c) => {
+    const body = z.object({ reference: z.string() }).parse(await c.req.json());
+    return c.json(await workspace.importAttachment(c.get("owner"), body.reference), 201);
+  });
+  app.post("/api/google/connect", async (c) => {
+    const body = z.object({ capability: z.enum(["read", "write"]) }).parse(await c.req.json());
+    if (config.mode === "sample") {
+      await db.put(c.get("owner"), "settings", {
+        id: "google",
+        enabled: true,
+        connectionId: randomUUID(),
+      });
+      return c.json({ url: null, connected: true });
+    }
+    return c.json(await google.connect(c.get("owner"), body.capability === "write"));
+  });
+  app.post("/api/google/disconnect", async (c) => {
+    if (config.mode === "sample")
+      await db.put(c.get("owner"), "settings", { id: "google", enabled: false });
+    else await google.disconnect(c.get("owner"));
+    return c.json({ ok: true });
+  });
+  app.post("/api/browsers", async (c) => {
+    const body = z.object({ url: z.url().max(4096) }).parse(await c.req.json());
+    return c.json(await browser.create(c.get("owner"), body.url), 201);
+  });
+  app.get("/api/browsers/:id", async (c) => {
+    const owner = c.get("owner");
+    return c.json(browser.decorate(owner, await browser.get(owner, c.req.param("id"))));
+  });
+  app.post("/api/browsers/:id/navigate", async (c) => {
+    const body = z.object({ url: z.url().max(4096) }).parse(await c.req.json());
+    return c.json(await browser.navigate(c.get("owner"), c.req.param("id"), body.url));
+  });
+  app.post("/api/browsers/:id/close", async (c) =>
+    c.json(await browser.close(c.get("owner"), c.req.param("id"))),
+  );
+  app.get("/api/browsers/:id/read", async (c) =>
+    c.json(await browser.read(c.get("owner"), c.req.param("id"))),
+  );
+  app.post("/api/browsers/:id/reopen", async (c) => {
+    const raw = await c.req.text();
+    const body = z.object({ url: z.url().max(4096).optional() }).parse(raw ? JSON.parse(raw) : {});
+    return c.json(await browser.reopen(c.get("owner"), c.req.param("id"), body.url));
+  });
+  app.post("/api/browsers/:id/import-downloads", async (c) =>
+    c.json(await browser.imports(c.get("owner"), c.req.param("id"))),
+  );
+  app.get("/api/browsers/:id/preview", async (c) => {
+    const response = await browser.preview(c.get("owner"), c.req.param("id"));
+    c.header("Content-Type", "image/png");
+    return c.body(await response.arrayBuffer());
+  });
+  app.get("/api/browsers/:id/console", async (c) => {
+    await browser.get(c.get("owner"), c.req.param("id"));
+    c.header(
+      "Content-Security-Policy",
+      "default-src 'self'; img-src 'self' blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
+    );
+    return c.html(browser.console(c.get("owner"), c.req.param("id")));
+  });
+  app.post("/api/browsers/:id/console", async (c) => {
+    await browser.input(c.get("owner"), c.req.param("id"), await c.req.json());
+    return c.json({ ok: true });
+  });
+  app.all("/api/copilotkit/*", async (c) => {
+    if (!agentConfigured(config))
+      throw new AppError(
+        "Configure a model and provider API key, or a valid AG-UI endpoint, to start chat",
+        503,
+      );
+    const response = await runtime.fetch(c.req.raw);
+    // Runtime 1.70 emits SSE strings; a WHATWG Response body requires byte chunks.
+    const encoder = new TextEncoder();
+    const body = response.body?.pipeThrough(
+      new TransformStream({
+        transform(chunk, controller) {
+          controller.enqueue(typeof chunk === "string" ? encoder.encode(chunk) : chunk);
+        },
+      }),
+    );
+    return new Response(body, { status: response.status, headers: response.headers });
+  });
+  app.get("/", (c) =>
+    c.json({ name: "MyMuse", app: "http://localhost:8081", health: "/api/health" }),
+  );
+  return { app, auth, files, actions, workspace, agent, computer };
+}

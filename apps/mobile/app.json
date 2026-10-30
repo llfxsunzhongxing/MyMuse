@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "MyMuse",
+    "slug": "mymuse",
+    "scheme": "mymuse",
+    "version": "0.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": true, "bundleIdentifier": "app.mymuse.mobile" },
+    "android": { "package": "app.mymuse.mobile" },
+    "web": { "bundler": "metro", "name": "MyMuse — a little room for everything" },
+    "plugins": [
+      "expo-document-picker",
+      "@config-plugins/react-native-blob-util",
+      "@config-plugins/react-native-pdf"
+    ]
+  }
+}

@@ -1,0 +1,130 @@
+name: mymuse
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mymuse
+      POSTGRES_USER: mymuse
+      POSTGRES_PASSWORD: mymuse
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mymuse -d mymuse"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.139.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+
+  infra:
+    build:
+      context: ../services/infra
+    env_file: ../.env
+    environment:
+      MYMUSE_INFRA_ADDRESS: :8789
+      DATABASE_URL: postgresql://mymuse:mymuse@postgres:5432/mymuse
+      DATA_DIR: /data
+      MACHINE_PROVIDER: ${MACHINE_PROVIDER:-fake}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    volumes:
+      - service-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8789:8789"
+
+  agent-core:
+    build:
+      context: ../services/agent_core
+    env_file: ../.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8792
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    depends_on:
+      otel-collector:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8792:8792"
+
+  browser:
+    build:
+      context: ../apps/worker
+    env_file: ../.env
+    environment:
+      WORKER_HOST: 0.0.0.0
+      PORT: 8790
+      WORKER_DATA_DIR: /data
+    volumes:
+      - browser-data:/data
+    shm_size: "1gb"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=268435456
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      - agent-core
+    ports:
+      - "127.0.0.1:8790:8790"
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    env_file: ../.env
+    environment:
+      HOST: 0.0.0.0
+      PUBLIC_API_URL: http://localhost:8787
+      DATABASE_URL: postgresql://mymuse:mymuse@postgres:5432/mymuse
+      DATA_DIR: /data
+      INFRA_SERVICE_URL: http://infra:8789
+      AGENT_CORE_URL: http://agent-core:8792
+      BROWSER_WORKER_URL: http://browser:8790
+      MACHINE_PROVIDER: ${MACHINE_PROVIDER:-fake}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    volumes:
+      - service-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      infra:
+        condition: service_started
+      agent-core:
+        condition: service_started
+      browser:
+        condition: service_started
+    ports:
+      - "8787:8787"
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+      args:
+        EXPO_PUBLIC_API_URL: http://localhost:8787
+    depends_on:
+      - api
+    ports:
+      - "8081:80"
+
+volumes:
+  postgres-data:
+  browser-data:
+  service-data:

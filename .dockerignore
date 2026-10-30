@@ -1,0 +1,10 @@
+.git
+.data
+node_modules
+**/node_modules
+**/dist
+**/.expo
+.env
+*.tsbuildinfo
+__pycache__
+*.pyc
