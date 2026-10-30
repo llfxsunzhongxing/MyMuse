@@ -423,6 +423,12 @@ export function MemoryScreen() {
   const [scope, setScope] = useState<"shared" | "thread" | "all">("thread");
   const [writeScope, setWriteScope] = useState<"shared" | "thread">("thread");
   const [threadLayer, setThreadLayer] = useState<"task" | "history">("task");
+  const [editingHandoff, setEditingHandoff] = useState(false);
+  const [handoffLastProcessed, setHandoffLastProcessed] = useState("");
+  const [handoffFilesChanged, setHandoffFilesChanged] = useState("");
+  const [handoffUnfinished, setHandoffUnfinished] = useState("");
+  const [handoffConclusions, setHandoffConclusions] = useState("");
+  const [confirmForget, setConfirmForget] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -474,19 +480,121 @@ export function MemoryScreen() {
       setBusy(false);
     }
   }
+  function editHandoff() {
+    setHandoffLastProcessed(handoff.lastProcessed);
+    setHandoffFilesChanged(handoff.filesChanged.join("\n"));
+    setHandoffUnfinished(handoff.unfinished.join("\n"));
+    setHandoffConclusions(handoff.openConclusions.join("\n"));
+    setError("");
+    setEditingHandoff(true);
+  }
+  function lines(value: string) {
+    return value
+      .split(/\r?\n|,/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  async function saveHandoff() {
+    if (!selection || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.request<HandoffState>(
+        "/api/memory/handoff",
+        {
+          agentId: "default",
+          threadId: selection.id,
+          lastProcessed: handoffLastProcessed.trim(),
+          filesChanged: lines(handoffFilesChanged),
+          unfinished: lines(handoffUnfinished),
+          openConclusions: lines(handoffConclusions),
+        },
+        "PATCH",
+      );
+      setHandoff(result);
+      setEditingHandoff(false);
+      notify("会话交接状态已保存");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function forgetMemory(id: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.request(`/api/agent/memories/${id}/forget`, {});
+      setConfirmForget("");
+      await load();
+      notify("记忆已删除");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!selection)
     return <Empty icon={Brain} title="正在打开主对话" detail="记忆需要绑定到当前会话。" />;
   return (
     <View style={{ gap: 18 }}>
       <Card style={{ gap: 10 }}>
-        <View style={[s.row, { gap: 10 }]}>
-          <Brain size={21} color={colors.blueDark} />
-          <Text style={s.heading}>先读交接，再查历史</Text>
+        <View style={s.between}>
+          <View style={[s.row, { gap: 10 }]}>
+            <Brain size={21} color={colors.blueDark} />
+            <Text style={s.heading}>先读交接，再查历史</Text>
+          </View>
+          {!editingHandoff && (
+            <Button small onPress={editHandoff}>
+              编辑交接
+            </Button>
+          )}
         </View>
-        <Text style={s.small}>最近处理：{handoff.lastProcessed || "暂无任务交接"}</Text>
-        <Text style={s.small}>文件变更：{handoff.filesChanged.join("、") || "无"}</Text>
-        <Text style={s.small}>未完成：{handoff.unfinished.join(" · ") || "无"}</Text>
-        <Text style={s.small}>未决结论：{handoff.openConclusions.join(" · ") || "无"}</Text>
+        {editingHandoff ? (
+          <>
+            <Field
+              label="最近处理"
+              value={handoffLastProcessed}
+              onChangeText={setHandoffLastProcessed}
+              multiline
+            />
+            <Field
+              label="文件变更（每行一项）"
+              value={handoffFilesChanged}
+              onChangeText={setHandoffFilesChanged}
+              multiline
+              autoCapitalize="none"
+            />
+            <Field
+              label="未完成（每行一项）"
+              value={handoffUnfinished}
+              onChangeText={setHandoffUnfinished}
+              multiline
+            />
+            <Field
+              label="未决结论（每行一项）"
+              value={handoffConclusions}
+              onChangeText={setHandoffConclusions}
+              multiline
+            />
+            <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+              <Button primary busy={busy} onPress={() => void saveHandoff()}>
+                保存交接
+              </Button>
+              <Button disabled={busy} onPress={() => setEditingHandoff(false)}>
+                取消
+              </Button>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={s.small}>最近处理：{handoff.lastProcessed || "暂无任务交接"}</Text>
+            <Text style={s.small}>文件变更：{handoff.filesChanged.join("、") || "无"}</Text>
+            <Text style={s.small}>未完成：{handoff.unfinished.join(" · ") || "无"}</Text>
+            <Text style={s.small}>未决结论：{handoff.openConclusions.join(" · ") || "无"}</Text>
+          </>
+        )}
       </Card>
       <Card style={{ gap: 10 }}>
         <Text style={s.heading}>记住一条信息</Text>
@@ -543,6 +651,22 @@ export function MemoryScreen() {
             {memory.scope === "shared" ? "共享背景" : "当前会话"} · {memoryLayerLabel(memory.layer)}{" "}
             · {memoryStatusLabel(memory.status)} · {memory.source}
           </Text>
+          <View style={[s.row, { gap: 8, marginTop: 6, flexWrap: "wrap" }]}>
+            {confirmForget === memory.id ? (
+              <>
+                <Button small danger busy={busy} onPress={() => void forgetMemory(memory.id)}>
+                  确认删除
+                </Button>
+                <Button small disabled={busy} onPress={() => setConfirmForget("")}>
+                  取消
+                </Button>
+              </>
+            ) : (
+              <Button small danger disabled={busy} onPress={() => setConfirmForget(memory.id)}>
+                删除
+              </Button>
+            )}
+          </View>
         </Card>
       ))}
       {!memories.length && (
