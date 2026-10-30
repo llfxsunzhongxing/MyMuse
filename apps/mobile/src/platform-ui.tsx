@@ -422,6 +422,7 @@ export function MemoryScreen() {
   const [text, setText] = useState("");
   const [scope, setScope] = useState<"shared" | "thread" | "all">("thread");
   const [writeScope, setWriteScope] = useState<"shared" | "thread">("thread");
+  const [threadLayer, setThreadLayer] = useState<"task" | "history">("task");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -454,10 +455,14 @@ export function MemoryScreen() {
         agentId: "default",
         scope: writeScope,
         threadId: writeScope === "thread" ? selection.id : undefined,
-        layer: writeScope === "shared" ? "background" : "task",
+        layer: writeScope === "shared" ? "background" : threadLayer,
         text,
         source:
-          writeScope === "shared" ? "用户添加的共享背景" : `用户在会话“${selection.name}”中添加`,
+          writeScope === "shared"
+            ? "用户添加的共享背景"
+            : threadLayer === "history"
+              ? `用户在会话“${selection.name}”中添加的历史索引`
+              : `用户在会话“${selection.name}”中添加`,
         status: "observed",
       });
       setText("");
@@ -493,10 +498,26 @@ export function MemoryScreen() {
             共享背景
           </Button>
         </View>
+        {writeScope === "thread" && (
+          <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+            <Button small primary={threadLayer === "task"} onPress={() => setThreadLayer("task")}>
+              当前任务
+            </Button>
+            <Button
+              small
+              primary={threadLayer === "history"}
+              onPress={() => setThreadLayer("history")}
+            >
+              历史索引
+            </Button>
+          </View>
+        )}
         <Text style={s.small}>
           {writeScope === "shared"
             ? "所有会话都可读取这条稳定偏好。"
-            : `只注入“${selection.name}”。`}
+            : threadLayer === "history"
+              ? "只作为当前会话的历史索引；上下文需要详情时再按来源回查原文。"
+              : `只作为“${selection.name}”的当前任务记忆。`}
         </Text>
         <Field label="事实或偏好" value={text} onChangeText={setText} multiline />
         <Button primary busy={busy} disabled={!text.trim()} onPress={() => void remember()}>
