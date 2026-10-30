@@ -30,15 +30,17 @@ const visit: CalendarEvent = {
 async function fixture(
   t: TestContext,
   google?: (request: Request) => Response | Promise<Response>,
+  options: { liveWithoutGoogle?: boolean } = {},
 ) {
   const browser = await browserFixture(t, () => {
     throw new Error("Calendar reads must not use the browser");
   });
   const config = {
     ...browser.config,
-    mode: google ? ("live" as const) : ("sample" as const),
+    mode: google || options.liveWithoutGoogle ? ("live" as const) : ("sample" as const),
     agentBackend: "model" as const,
     model: "openai/fixture",
+    accessKey: "fixture-access-key-at-least-24-characters",
     encryptionKey: randomBytes(32).toString("base64"),
   };
   if (google) {
@@ -139,13 +141,52 @@ test("chat distinguishes a disconnected calendar from a connected empty range", 
   );
   const f = await fixture(t);
   await f.db.put("local-user", "settings", { id: "google", enabled: false });
-  assert.match((await read(f.conversation)).error, /disconnected/i);
+  assert.deepEqual(await read(f.conversation), {
+    calendarId: "primary",
+    source: "local",
+    ...range,
+    events: [],
+    truncated: false,
+  });
   assert.deepEqual(await f.workspace.events("local-user", range), []);
   await f.db.put("local-user", "settings", { id: "google", enabled: true });
   assert.deepEqual(await read(f.conversation.clone()), {
     calendarId: "primary",
     ...range,
     events: [],
+    truncated: false,
+  });
+});
+
+test("chat falls back to local calendar events when no external calendar is connected", async (t) => {
+  await modelFixture(t, (index) =>
+    index === 0 ? { name: "read_calendar", arguments: range } : undefined,
+  );
+  const f = await fixture(t, undefined, { liveWithoutGoogle: true });
+  const { token } = await f.auth.session("fixture-access-key-at-least-24-characters");
+  const response = await f.app.request("/api/calendar/events", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      title: "Local schedule",
+      start: "2026-10-10T13:30:00-07:00",
+      end: "2026-10-10T14:30:00-07:00",
+      timeZone: "America/Los_Angeles",
+      location: "Local calendar",
+      description: "Stored in PostgreSQL",
+    }),
+  });
+  assert.equal(response.status, 201);
+  const created = (await response.json()) as CalendarEvent;
+  const { attendees: _, ...expected } = created;
+  assert.deepEqual(await read(f.conversation), {
+    calendarId: "primary",
+    source: "local",
+    ...range,
+    events: [expected],
     truncated: false,
   });
 });
@@ -370,7 +411,13 @@ test("live chat validates before dispatch and never substitutes cached or anothe
   assert.ok(credential);
   await f.db.put("another-owner", "credentials", credential);
   await f.db.remove("local-user", "credentials", "google");
-  assert.match((await read(f.conversation)).error, /disconnected/i);
+  assert.deepEqual(await read(f.conversation), {
+    calendarId: "primary",
+    source: "local",
+    ...range,
+    events: [],
+    truncated: false,
+  });
   assert.equal(reads, 2);
 });
 
