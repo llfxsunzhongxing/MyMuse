@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { readApiPayload } from "./api-response";
+import { fetchWithNetworkRetry } from "./fetch-retry";
 
 export const API_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
@@ -12,8 +13,9 @@ export class MuseApi {
     const traceId = Array.from({ length: 32 }, () =>
       Math.floor(Math.random() * 16).toString(16),
     ).join("");
-    const response = await fetch(`${API_URL}${path}`, {
-      method: method ?? (body === undefined ? "GET" : "POST"),
+    const requestMethod = method ?? (body === undefined ? "GET" : "POST");
+    const requestInit: RequestInit = {
+      method: requestMethod,
       headers: {
         Authorization: `Bearer ${this.token}`,
         traceparent: `00-${traceId}-${"1".repeat(16)}-01`,
@@ -23,7 +25,11 @@ export class MuseApi {
           : { "Content-Type": "application/json" }),
       },
       body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
-    });
+    };
+    const response =
+      requestMethod === "GET"
+        ? await fetchWithNetworkRetry(`${API_URL}${path}`, requestInit)
+        : await fetch(`${API_URL}${path}`, requestInit);
     const payload = await readApiPayload<T>(response);
     return payload;
   }

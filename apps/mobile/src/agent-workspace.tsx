@@ -13,12 +13,13 @@ import type {
   AgentWorkspace,
   CreateTaskInput,
 } from "../../../packages/domain/src/agent";
+import { isNetworkFetchError } from "./fetch-retry";
 import { useWorkspace } from "./workspace";
 
 interface AgentContextValue {
   data?: AgentWorkspace;
   error: string;
-  refresh: () => Promise<void>;
+  refresh: (options?: { silent?: boolean }) => Promise<void>;
   mutate: <T>(path: string, body: unknown) => Promise<T>;
   delegate: (input: CreateTaskInput, requestId?: string) => Promise<AgentTask>;
 }
@@ -28,19 +29,25 @@ export function AgentWorkspaceProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AgentWorkspace>();
   const [error, setError] = useState("");
   const requestVersion = useRef(0);
-  const refresh = useCallback(async () => {
-    const version = ++requestVersion.current;
-    try {
-      const next = await api.request<AgentWorkspace>("/api/agent");
-      if (version === requestVersion.current) {
-        setData(next);
-        setError("");
+  const refresh = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      const version = ++requestVersion.current;
+      try {
+        const next = await api.request<AgentWorkspace>("/api/agent");
+        if (version === requestVersion.current) {
+          setData(next);
+          setError("");
+        }
+      } catch (e) {
+        if (version === requestVersion.current) {
+          if (!silent || !isNetworkFetchError(e))
+            setError(e instanceof Error ? e.message : String(e));
+        }
+        throw e;
       }
-    } catch (e) {
-      if (version === requestVersion.current) setError(e instanceof Error ? e.message : String(e));
-      throw e;
-    }
-  }, [api]);
+    },
+    [api],
+  );
   useEffect(() => {
     const visible = () =>
       AppState.currentState !== "background" &&
@@ -50,7 +57,7 @@ export function AgentWorkspaceProvider({ children }: { children: ReactNode }) {
     const poll = () => {
       if (!visible() || polling) return;
       polling = true;
-      void refresh()
+      void refresh({ silent: true })
         .catch(() => {})
         .finally(() => {
           polling = false;

@@ -113,7 +113,7 @@ export function AgentStatus() {
   if (data?.worker.running && !error) return null;
   return (
     <View style={{ gap: 8 }}>
-      <ErrorNotice error={error ? `Agent 更新暂不可用。${error}` : ""} />
+      <ErrorNotice error={error ? `Agent 更新暂不可用。${localizeError(error)}` : ""} />
       {!!error && (
         <Button small onPress={() => void refresh().catch(() => {})}>
           重新连接 Agent
