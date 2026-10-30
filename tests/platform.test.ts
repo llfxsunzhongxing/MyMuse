@@ -166,6 +166,49 @@ test("egress requires approval and honors a revoked autonomy state", async () =>
   );
 });
 
+test("private-write audit events are recoverable as five-second batches", async () => {
+  const owner = "owner-audit-batch";
+  const traceId = "d".repeat(32);
+  await platform.recordAudit(
+    owner,
+    {
+      agentId: "agent-alpha",
+      actorSpiffeId: "spiffe://mymuse.local/agent/agent-alpha",
+      origin: "agent",
+      humanRequestId: "human-request-1",
+      action: "file.write",
+      resource: "/workspace/alpha.txt",
+      traceId,
+      result: "succeeded",
+    },
+    { batchable: true },
+  );
+  await platform.recordAudit(
+    owner,
+    {
+      agentId: "agent-alpha",
+      actorSpiffeId: "spiffe://mymuse.local/agent/agent-alpha",
+      origin: "agent",
+      humanRequestId: "human-request-1",
+      action: "memory.write",
+      resource: "thread:alpha",
+      traceId,
+      result: "succeeded",
+    },
+    { batchable: true },
+  );
+  const events = await platform.audit(owner, 10);
+  assert.equal(events.length, 2);
+  assert.ok(events.every((event) => typeof event.batch_id === "string"));
+  const batches = await platform.auditBatches(owner);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0]?.item_count, 2);
+  assert.deepEqual(batches[0]?.action_summary, ["file.write", "memory.write"]);
+  assert.equal(batches[0]?.agent_id, "agent-alpha");
+  assert.equal(batches[0]?.policy_version, "2026-10-policy-v1");
+  assert.equal(batches[0]?.trace_id, traceId);
+});
+
 test("memory and handoffs are scoped by agent and thread", async () => {
   const alphaThread = await addThread("owner-a", "alpha");
   const betaThread = await addThread("owner-a", "beta");

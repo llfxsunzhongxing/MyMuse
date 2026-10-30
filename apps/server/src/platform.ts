@@ -16,6 +16,7 @@ import {
 import type { Config } from "./config.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
+import { backgroundFailure } from "./log.ts";
 import { agentSpiffeId, internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 type CalendarRow = {
@@ -46,6 +47,21 @@ type MemoryRow = {
   created_at: string | Date;
   updated_at: string | Date;
 };
+
+export interface AuditContext {
+  agentId: string;
+  actorSpiffeId: string;
+  origin: "human" | "agent" | "scheduled";
+  humanRequestId: string;
+  traceId: string;
+}
+
+export interface AuditEntry {
+  action: string;
+  resource: string;
+  result: string;
+  detail?: Record<string, unknown>;
+}
 
 const policyVersion = process.env.MYMUSE_POLICY_VERSION || "2026-10-policy-v1";
 const injectionPatterns = [
@@ -96,6 +112,8 @@ function compactRisk(input: z.infer<typeof riskRequestSchema>): PolicyDecision {
 }
 
 export class PlatformService {
+  private readonly auditTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
   constructor(
     private readonly db: Store,
     private readonly config: Config,
@@ -657,8 +675,9 @@ export class PlatformService {
   }
 
   async audit(owner: string, limit = 100) {
+    await this.recoverAuditBatches(owner);
     const result = await this.db.query<Record<string, unknown>>(
-      `SELECT id,agent_id,actor_spiffe_id,origin,human_request_id,action,resource,
+      `SELECT id,batch_id,agent_id,actor_spiffe_id,origin,human_request_id,action,resource,
        policy_version,trace_id,result,detail,created_at
        FROM audit_events WHERE owner=$1 ORDER BY created_at DESC LIMIT $2`,
       [owner, Math.min(500, Math.max(1, limit))],
@@ -666,29 +685,39 @@ export class PlatformService {
     return result.rows;
   }
 
+  async auditBatches(owner: string, limit = 100) {
+    await this.recoverAuditBatches(owner);
+    const result = await this.db.query<Record<string, unknown>>(
+      `SELECT id,agent_id,origin,human_request_id,policy_version,trace_id,
+              action_summary,item_count,first_event_at,last_event_at,created_at
+       FROM audit_batches WHERE owner=$1 ORDER BY created_at DESC LIMIT $2`,
+      [owner, Math.min(500, Math.max(1, limit))],
+    );
+    return result.rows;
+  }
+
   async recordAudit(
     owner: string,
-    value: {
-      agentId: string;
-      actorSpiffeId: string;
-      origin: "human" | "agent" | "scheduled";
-      humanRequestId: string;
-      action: string;
-      resource: string;
-      traceId: string;
-      result: string;
-      detail?: Record<string, unknown>;
-    },
+    value: AuditContext & AuditEntry,
+    options: { batchable?: boolean } = {},
   ) {
     const id = randomUUID();
+    const batchId = options.batchable
+      ? createHash("sha256")
+          .update(
+            `${owner}\0${value.agentId}\0${value.origin}\0${Math.floor(Date.now() / 5000) * 5000}`,
+          )
+          .digest("hex")
+      : null;
     await this.db.query(
       `INSERT INTO audit_events(
-       id,owner,agent_id,actor_spiffe_id,origin,human_request_id,action,resource,
+       id,owner,batch_id,agent_id,actor_spiffe_id,origin,human_request_id,action,resource,
        policy_version,trace_id,result,detail)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)`,
       [
         id,
         owner,
+        batchId,
         value.agentId,
         value.actorSpiffeId,
         value.origin,
@@ -701,8 +730,74 @@ export class PlatformService {
         JSON.stringify(value.detail ?? {}),
       ],
     );
-    await this.publish(owner, "audit.recorded", { id, action: value.action }, value.traceId);
+    if (batchId) this.scheduleAuditBatch(owner, batchId);
+    await this.publish(
+      owner,
+      "audit.recorded",
+      { id, action: value.action, ...(batchId ? { batchId } : {}) },
+      value.traceId,
+    );
     return id;
+  }
+
+  private scheduleAuditBatch(owner: string, batchId: string) {
+    const key = `${owner}\0${batchId}`;
+    if (this.auditTimers.has(key)) return;
+    const timer = setTimeout(() => {
+      this.auditTimers.delete(key);
+      void this.flushAuditBatch(owner, batchId).catch((error) =>
+        backgroundFailure("flush audit batch", error),
+      );
+    }, 5000);
+    timer.unref?.();
+    this.auditTimers.set(key, timer);
+  }
+
+  private async flushAuditBatch(owner: string, batchId: string) {
+    const key = `${owner}\0${batchId}`;
+    const timer = this.auditTimers.get(key);
+    if (timer) clearTimeout(timer);
+    this.auditTimers.delete(key);
+    await this.db.query(
+      `INSERT INTO audit_batches(
+         owner,id,agent_id,origin,human_request_id,policy_version,trace_id,
+         action_summary,item_count,first_event_at,last_event_at)
+       SELECT owner,batch_id,min(agent_id),min(origin),min(human_request_id),
+              min(policy_version),min(trace_id),jsonb_agg(DISTINCT action ORDER BY action),
+              count(*)::int,min(created_at),max(created_at)
+       FROM audit_events
+       WHERE owner=$1 AND batch_id=$2
+       GROUP BY owner,batch_id
+       ON CONFLICT(owner,id) DO UPDATE SET
+         action_summary=excluded.action_summary,
+         item_count=excluded.item_count,
+         first_event_at=excluded.first_event_at,
+         last_event_at=excluded.last_event_at`,
+      [owner, batchId],
+    );
+  }
+
+  async recoverAuditBatches(owner?: string) {
+    const result = await this.db.query<{ owner: string; batch_id: string }>(
+      `SELECT DISTINCT owner,batch_id FROM audit_events e
+       WHERE batch_id IS NOT NULL
+         AND ($1::text IS NULL OR owner=$1)
+         AND NOT EXISTS (
+           SELECT 1 FROM audit_batches b WHERE b.owner=e.owner AND b.id=e.batch_id
+         )`,
+      [owner ?? null],
+    );
+    for (const row of result.rows) await this.flushAuditBatch(row.owner, row.batch_id);
+  }
+
+  async flushAuditBatches() {
+    for (const [key, timer] of this.auditTimers) {
+      clearTimeout(timer);
+      const [owner, batchId] = key.split("\0");
+      if (owner && batchId) await this.flushAuditBatch(owner, batchId);
+    }
+    this.auditTimers.clear();
+    await this.recoverAuditBatches();
   }
 
   async platformStatus() {

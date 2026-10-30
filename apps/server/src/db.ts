@@ -350,7 +350,26 @@ export async function createStore(
       detail jsonb NOT NULL DEFAULT '{}'::jsonb,
       created_at timestamptz NOT NULL DEFAULT now()
     );
+    ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS batch_id text;
     CREATE INDEX IF NOT EXISTS audit_events_owner_created ON audit_events(owner, created_at DESC);
+    CREATE INDEX IF NOT EXISTS audit_events_owner_batch ON audit_events(owner, batch_id);
+    CREATE TABLE IF NOT EXISTS audit_batches(
+      owner text NOT NULL,
+      id text NOT NULL,
+      agent_id text NOT NULL,
+      origin text NOT NULL,
+      human_request_id text NOT NULL,
+      policy_version text NOT NULL,
+      trace_id text NOT NULL,
+      action_summary jsonb NOT NULL,
+      item_count integer NOT NULL,
+      first_event_at timestamptz NOT NULL,
+      last_event_at timestamptz NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner, id)
+    );
+    CREATE INDEX IF NOT EXISTS audit_batches_owner_created
+      ON audit_batches(owner, created_at DESC);
     CREATE TABLE IF NOT EXISTS credentials(
       owner text NOT NULL,
       agent_id text NOT NULL,

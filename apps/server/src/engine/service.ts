@@ -95,6 +95,7 @@ export class AgentService {
     this.maintenance = undefined;
     await this.worker.stop();
     while (this.refreshing) await new Promise((resolve) => setTimeout(resolve, 10));
+    await this.platform?.flushAuditBatches().catch(() => {});
   }
   private async maintain() {
     if (this.refreshing) return;

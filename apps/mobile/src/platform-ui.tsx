@@ -17,7 +17,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
 import type { CalendarEvent, HandoffState, PolicyDecision } from "../../../packages/domain/src";
-import { localizeError } from "./localization";
+import { localizeError, zhDateTime } from "./localization";
 import { BrowserScreen, FilesScreen } from "./screens";
 import { useMuseThread } from "./threads";
 import { Button, Card, colors, Empty, ErrorNotice, Field, s } from "./ui";
@@ -685,10 +685,24 @@ type AuditRow = {
   trace_id: string;
   created_at: string;
 };
+type AuditBatchRow = {
+  id: string;
+  agent_id: string;
+  origin: string;
+  human_request_id: string;
+  policy_version: string;
+  trace_id: string;
+  action_summary: string[];
+  item_count: number;
+  first_event_at: string;
+  last_event_at: string;
+  created_at: string;
+};
 
 export function SecurityScreen() {
   const { api, notify } = useWorkspace();
   const [audit, setAudit] = useState<AuditRow[]>([]);
+  const [auditBatches, setAuditBatches] = useState<AuditBatchRow[]>([]);
   const [autonomy, setAutonomy] = useState<Record<string, unknown>>({});
   const [provider, setProvider] = useState("unknown");
   const [policyVersion, setPolicyVersion] = useState("");
@@ -703,10 +717,12 @@ export function SecurityScreen() {
       const result = await api.request<{
         autonomy: Record<string, unknown>;
         audit: AuditRow[];
+        auditBatches: AuditBatchRow[];
         machineProvider: string;
         policyVersion: string;
       }>("/api/security");
       setAudit(result.audit);
+      setAuditBatches(result.auditBatches ?? []);
       setAutonomy(result.autonomy);
       setProvider(result.machineProvider);
       setPolicyVersion(result.policyVersion);
@@ -833,6 +849,21 @@ export function SecurityScreen() {
         )}
       </Card>
       <Text style={s.heading}>操作归因审计</Text>
+      {auditBatches.map((batch) => (
+        <Card key={batch.id} style={{ gap: 5, backgroundColor: colors.sky }}>
+          <Text style={s.text}>
+            私有写入批次 · {batch.item_count} 个动作 · {originLabel(batch.origin)}
+          </Text>
+          <Text style={s.small}>
+            {batch.agent_id} · {batch.policy_version}
+          </Text>
+          <Text style={s.small}>{(batch.action_summary || []).map(actionLabel).join("、")}</Text>
+          <Text selectable style={s.small}>
+            追踪 ID：{batch.trace_id} · {zhDateTime(batch.first_event_at)} —{" "}
+            {zhDateTime(batch.last_event_at)}
+          </Text>
+        </Card>
+      ))}
       {audit.map((item) => (
         <Card key={item.id} style={{ gap: 5 }}>
           <Text style={s.text}>{actionLabel(item.action)}</Text>

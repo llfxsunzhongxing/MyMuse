@@ -8,6 +8,7 @@ import { emailDraftSchema, eventDraftSchema } from "../../../../packages/domain/
 import { compactBrowserObservation } from "../browser.ts";
 import { computerInstructions, computerTools } from "../computer-tools.ts";
 import { searchDescription, searchInputSchema, searchInstructions } from "../search.ts";
+import { agentSpiffeId } from "../service-client.ts";
 import type { AgentService } from "./service.ts";
 import { tanstackAgent } from "./tanstack-agent.ts";
 import type { TaskContext } from "./worker.ts";
@@ -76,10 +77,59 @@ export async function executeModelTask(
           await ctx.guard();
           await ctx.event("step", description);
           try {
-            return await execute(parameters.parse(args));
+            const parsed = parameters.parse(args);
+            const result = await execute(parsed);
+            const target =
+              parsed && typeof parsed === "object"
+                ? ["url", "path", "threadId", "fileId", "reference", "id"].find(
+                    (key) => typeof (parsed as Record<string, unknown>)[key] === "string",
+                  )
+                : undefined;
+            await service.platform
+              ?.recordAudit(
+                owner,
+                {
+                  agentId: "default",
+                  actorSpiffeId: agentSpiffeId("default"),
+                  origin: "agent",
+                  humanRequestId: task.originThreadId ?? task.id,
+                  action: `task.tool.${name}`,
+                  resource:
+                    target && parsed && typeof parsed === "object"
+                      ? `${name}:${String((parsed as Record<string, unknown>)[target])}`
+                      : name,
+                  traceId: task.id,
+                  result: "succeeded",
+                },
+                {
+                  batchable: [
+                    "run_computer_command",
+                    "write_computer_file",
+                    "mkdir_computer",
+                    "remember_fact",
+                    "save_artifact",
+                    "prepare_event",
+                    "prepare_email",
+                  ].includes(name),
+                },
+              )
+              .catch(() => {});
+            return result;
           } catch (error) {
             const message = error instanceof Error ? error.message : "Tool failed";
             await ctx.event("error", `${name} failed`, message);
+            await service.platform
+              ?.recordAudit(owner, {
+                agentId: "default",
+                actorSpiffeId: agentSpiffeId("default"),
+                origin: "agent",
+                humanRequestId: task.originThreadId ?? task.id,
+                action: `task.tool.${name}`,
+                resource: name,
+                traceId: task.id,
+                result: "failed",
+              })
+              .catch(() => {});
             return { error: message };
           }
         }),

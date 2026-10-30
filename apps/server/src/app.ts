@@ -28,6 +28,7 @@ import { Files } from "./files.ts";
 import { GoogleAuth } from "./google-auth.ts";
 import { PlatformService } from "./platform.ts";
 import { rateLimit } from "./rate-limit.ts";
+import { runtimeSpiffeId } from "./service-client.ts";
 import { WorkspaceService } from "./workspace.ts";
 
 export async function createApp(
@@ -42,6 +43,7 @@ export async function createApp(
     google = new GoogleAuth(db, config),
     workspace = new WorkspaceService(db, config, files, google);
   const platform = new PlatformService(db, config);
+  await platform.recoverAuditBatches();
   const actions = new ActionService(db, {
     execute: async (owner, input, connectionId, targetVersion) => {
       if (input.kind === "calendar.create" && !connectionId) {
@@ -69,6 +71,10 @@ export async function createApp(
   );
   const runtime = makeRuntime(config, agent, auth);
   const app = new Hono<{ Variables: { owner: string } }>();
+  // Generic HTTP auditing is production behavior. Embedded test databases run the
+  // full suite in parallel and use dedicated audit tests to avoid write contention.
+  const auditSensitiveHttp =
+    process.env.MYMUSE_EMBEDDED_DB !== "true" || process.env.MYMUSE_AUDIT_HTTP === "true";
   const origins = new Set([...config.allowedOrigins, new URL(config.publicUrl).origin]);
   app.use("*", async (c, next) => {
     const origin = c.req.header("origin");
@@ -166,6 +172,46 @@ export async function createApp(
         : await auth.owner(c.req.header("authorization"));
     c.set("owner", owner);
     await next();
+  });
+  app.use("/api/*", async (c, next) => {
+    const method = c.req.method;
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) return next();
+    if (!auditSensitiveHttp) return next();
+    const path = c.req.path;
+    const preAudited =
+      /^\/api\/platform\/machines\/[^/]+\/[^/]+$/.test(path) ||
+      path === "/api/security/credentials" ||
+      path === "/api/security/egress/token";
+    try {
+      await next();
+    } finally {
+      if (!preAudited) {
+        const traceId = traceIdFrom(c.req.header("traceparent"));
+        await platform
+          .recordAudit(
+            c.get("owner"),
+            {
+              agentId: "default",
+              actorSpiffeId: runtimeSpiffeId(),
+              origin: "human",
+              humanRequestId: traceId,
+              action: `api.${method.toLowerCase()}`,
+              resource: path,
+              traceId,
+              result: c.res.status >= 400 ? `http_${c.res.status}` : "succeeded",
+              detail: { method, path, status: c.res.status },
+            },
+            {
+              batchable: !(
+                path.startsWith("/api/security/") ||
+                path.startsWith("/api/actions/") ||
+                path === "/api/actions"
+              ),
+            },
+          )
+          .catch(() => {});
+      }
+    }
   });
   app.delete("/api/session", async (c) => {
     await auth.revoke(c.req.header("authorization"));
@@ -335,6 +381,10 @@ export async function createApp(
     c.json({
       autonomy: await platform.autonomy(c.get("owner")),
       audit: await platform.audit(c.get("owner"), Number(c.req.query("limit") ?? 100)),
+      auditBatches: await platform.auditBatches(
+        c.get("owner"),
+        Number(c.req.query("limit") ?? 100),
+      ),
       policyVersion: process.env.MYMUSE_POLICY_VERSION || "2026-10-policy-v1",
       machineProvider: config.machineProvider,
     }),
@@ -563,7 +613,7 @@ export async function createApp(
   app.get("/", (c) =>
     c.json({ name: "MyMuse", app: "http://localhost:8081", health: "/api/health" }),
   );
-  return { app, auth, files, actions, workspace, agent, computer, threads };
+  return { app, auth, files, actions, workspace, agent, computer, threads, platform };
 }
 
 function traceIdFrom(traceparent?: string) {
