@@ -95,6 +95,40 @@ test("expired and disconnected proposals never reach the provider", async () => 
   await assert.rejects(service.decide("revoked-user", revoked.id, revoked.hash, "approve"), /断开/);
   assert.equal(calls, 0);
 });
+test("local calendar creation can be reviewed without an external connection", async () => {
+  let executed = false;
+  const service = new ActionService(db, {
+    execute: async (_owner, input, connectionId) => {
+      assert.equal(input.kind, "calendar.create");
+      assert.equal(connectionId, undefined);
+      executed = true;
+      return "Saved to local calendar";
+    },
+    connected: async () => false,
+    connection: async () => null,
+  });
+  const input = {
+    kind: "calendar.create" as const,
+    data: eventDraftSchema.parse({
+      title: "Local review",
+      start: "2026-11-04T10:00:00+08:00",
+      end: "2026-11-04T11:00:00+08:00",
+      timeZone: "Asia/Shanghai",
+      location: "Local calendar",
+      description: "Waits for approval",
+    }),
+  };
+  const proposal = await service.propose("local-calendar-owner", input);
+  assert.equal(proposal.status, "awaiting_review");
+  assert.equal(proposal.connectionId, undefined);
+  assert.equal(executed, false);
+  assert.equal(
+    (await service.decide("local-calendar-owner", proposal.id, proposal.hash, "approve")).status,
+    "succeeded",
+  );
+  assert.equal(executed, true);
+  await assert.rejects(service.propose("local-calendar-owner", email), /连接 Google/);
+});
 test("uncertain writes retain uncertainty and cannot be retried", async () => {
   let calls = 0;
   const service = new ActionService(db, {

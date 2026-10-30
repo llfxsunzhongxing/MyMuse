@@ -900,7 +900,8 @@ export class AgentService {
   ) {
     await context.guard();
     const connection = await this.workspace.connection(owner);
-    if (connection?.id !== task.state.connectionId)
+    const localCalendarCreate = input.kind === "calendar.create" && connection === null;
+    if (!localCalendarCreate && connection?.id !== task.state.connectionId)
       throw new AppError(
         "Google connection changed during this task. Start a new task using the current account.",
         409,
@@ -927,7 +928,7 @@ export class AgentService {
       await context.event(
         "approval",
         proposal.title,
-        `已为 ${proposal.account ?? "关联账号"} 准备审批`,
+        `已为 ${proposal.account ?? "本地日历"} 准备审批`,
       );
     return proposal;
   }

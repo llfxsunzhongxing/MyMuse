@@ -41,16 +41,21 @@ export async function createApp(
     files = new Files(db, config, auth),
     google = new GoogleAuth(db, config),
     workspace = new WorkspaceService(db, config, files, google);
+  const platform = new PlatformService(db, config);
   const actions = new ActionService(db, {
-    execute: (owner, input, connectionId, targetVersion) =>
-      workspace.execute(owner, input, connectionId, targetVersion),
+    execute: async (owner, input, connectionId, targetVersion) => {
+      if (input.kind === "calendar.create" && !connectionId) {
+        const event = await platform.createCalendar(owner, input.data, randomUUID());
+        return `Saved to local calendar · ${event.id}`;
+      }
+      return workspace.execute(owner, input, connectionId, targetVersion);
+    },
     prepare: (owner, input, connectionId) => workspace.prepare(owner, input, connectionId),
     connected: (owner) => workspace.connected(owner),
     connection: (owner) => workspace.connection(owner),
   });
   const browser = new BrowserService(db, config, auth, files);
   const computer = new ComputerService(db, config, options.docker);
-  const platform = new PlatformService(db, config);
   const threads = new ChatThreadService(db, platform.publishSync.bind(platform));
   const agent = new AgentService(
     db,

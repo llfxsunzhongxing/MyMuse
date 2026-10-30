@@ -52,7 +52,8 @@ export class ActionService {
     }
     const parsed = proposalSchema.parse(raw);
     const connection = await this.options.connection?.(owner);
-    if (this.options.connection && !connection)
+    const localCalendarCreate = parsed.kind === "calendar.create" && !connection;
+    if (this.options.connection && !connection && !localCalendarCreate)
       throw new AppError("请先连接 Google，再准备外部动作。", 409);
     const prepared = await this.options.prepare?.(owner, parsed, connection?.id);
     const input = proposalSchema.parse(prepared?.input ?? parsed);
@@ -129,9 +130,13 @@ export class ActionService {
       }
       throw new AppError("审批已过期，请重新创建动作。", 409);
     }
-    if (decision === "approve" && !(await this.options.connected(owner)))
+    const localCalendarCreate =
+      proposal.kind === "calendar.create" &&
+      proposal.connectionId === undefined &&
+      Boolean(this.options.connection);
+    if (decision === "approve" && !localCalendarCreate && !(await this.options.connected(owner)))
       throw new AppError("Google 连接已断开，请重新连接后再批准。", 409);
-    if (decision === "approve" && this.options.connection) {
+    if (decision === "approve" && this.options.connection && !localCalendarCreate) {
       const connection = await this.options.connection(owner);
       if (
         !connection ||
