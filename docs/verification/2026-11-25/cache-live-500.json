@@ -1,0 +1,34 @@
+{
+  "kind": "deepseek-prompt-cache-paired",
+  "fixture": "synthetic phase journal; same requested work in both arms",
+  "status": "complete",
+  "host": "Windows-11-10.0.22631-SP0",
+  "timeUtc": "2026-11-25T13:47:32.888005+00:00",
+  "model": "deepseek-chat",
+  "turnsPerArm": 500,
+  "plannedRequests": 1000,
+  "plannedMaxCompletionTokens": 8000,
+  "inputGuardUnits": 89647565,
+  "approximateInputTokens": {
+    "full_history": 21049690,
+    "layered": 1037382
+  },
+  "measuredProviderUsage": {
+    "full_history": {
+      "promptCacheHitTokens": 19872128,
+      "promptCacheMissTokens": 116372,
+      "promptTokens": 19988500,
+      "completionTokens": 500,
+      "requests": 500
+    },
+    "layered": {
+      "promptCacheHitTokens": 6400,
+      "promptCacheMissTokens": 1021505,
+      "promptTokens": 1027905,
+      "completionTokens": 500,
+      "requests": 500
+    }
+  },
+  "elapsedSeconds": 734.644,
+  "failure": null
+}

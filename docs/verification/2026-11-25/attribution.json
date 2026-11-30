@@ -1,0 +1,15 @@
+{
+  "kind": "attribution-concurrency",
+  "timestamp": "2026-11-25T13:25:18.25Z",
+  "host": "Windows 11",
+  "platform": "win32",
+  "database": "PostgreSQL",
+  "workflow": "PlatformService.recordAudit with sync publication; generated fixture actions",
+  "requested": 8000,
+  "recorded": 8000,
+  "concurrency": 50,
+  "covered": 8000,
+  "attributionCoverage": 1,
+  "elapsedMs": 11936,
+  "isolation": "positive owner scope and four negative thread/memory service assertions"
+}

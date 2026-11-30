@@ -1,0 +1,85 @@
+{
+  "kind": "fault-contract",
+  "note": "Contract fixture only; Cloud Hypervisor recovery latency requires Linux/KVM.",
+  "database": "PostgreSQL",
+  "runId": "39c1ee96-8299-4521-a93d-13a5cabeb842",
+  "timestamp": "2026-11-25T13:45:23.068Z",
+  "host": "win32",
+  "loopbackProviderRequests": 2,
+  "faults": [
+    {
+      "fault": "provider accepts write before the service records its result",
+      "pass": true,
+      "durationMs": 295.05,
+      "mode": "loopback-provider-persistent-db"
+    },
+    {
+      "fault": "BFF database session restart",
+      "pass": true,
+      "durationMs": 104.85,
+      "mode": "store-reopen"
+    },
+    {
+      "fault": "running state serialization",
+      "pass": true,
+      "durationMs": 1.93,
+      "mode": "state-file-fixture"
+    },
+    {
+      "fault": "Python sidecar unavailable",
+      "pass": true,
+      "durationMs": 31.99,
+      "mode": "deterministic-fallback"
+    },
+    {
+      "fault": "lost lease",
+      "pass": true,
+      "durationMs": 8.74,
+      "mode": "compare-and-swap"
+    },
+    {
+      "fault": "database connection reopened",
+      "pass": true,
+      "durationMs": 84.77,
+      "mode": "store-reopen"
+    },
+    {
+      "fault": "browser worker crash",
+      "pass": true,
+      "durationMs": 1.45,
+      "mode": "service-unavailable"
+    },
+    {
+      "fault": "crashed state serialization",
+      "pass": true,
+      "durationMs": 1.06,
+      "mode": "state-file-fixture"
+    },
+    {
+      "fault": "network outage",
+      "pass": true,
+      "durationMs": 0.92,
+      "mode": "service-unavailable"
+    },
+    {
+      "fault": "provider timeout",
+      "pass": true,
+      "durationMs": 33.2,
+      "mode": "bounded-timeout"
+    },
+    {
+      "fault": "duplicate callback",
+      "pass": true,
+      "durationMs": 10.27,
+      "mode": "idempotent-insert"
+    },
+    {
+      "fault": "malformed snapshot metadata",
+      "pass": true,
+      "durationMs": 3.93,
+      "mode": "json-parse-fixture"
+    }
+  ],
+  "passed": 12,
+  "total": 12
+}

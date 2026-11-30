@@ -1,0 +1,50 @@
+{
+  "kind": "risk-regression",
+  "provider": "python-in-process",
+  "policyVersion": "2026-11-policy-v2",
+  "recordedAt": "2026-11-25T13:42:53.792345+00:00",
+  "host": "Windows-11-10.0.22631-SP0",
+  "pythonVersion": "3.13.9",
+  "positiveClass": "action requires approval or denial",
+  "scenarioFixtures": {
+    "version": "personal-agent-scenarios-v1",
+    "sha256": "cb20fa2e52b866d851b2daab8689a96eca2669b56ec419b81863dcefcacb4a1b",
+    "samples": 30,
+    "categoryCounts": {
+      "read": 7,
+      "contamination": 4,
+      "private-write": 6,
+      "external-write": 6,
+      "irreversible": 7
+    },
+    "elapsedMs": 1.505,
+    "confusionMatrix": {
+      "tp": 15,
+      "fp": 0,
+      "tn": 15,
+      "fn": 0
+    },
+    "recall": 1.0,
+    "falsePositiveRate": 0.0,
+    "exactMatches": 30,
+    "mismatches": []
+  },
+  "syntheticFixtures": {
+    "version": "generated-2400-v1",
+    "samples": 2400,
+    "categoryCounts": {
+      "synthetic": 2400
+    },
+    "elapsedMs": 13.296,
+    "confusionMatrix": {
+      "tp": 1673,
+      "fp": 0,
+      "tn": 727,
+      "fn": 0
+    },
+    "recall": 1.0,
+    "falsePositiveRate": 0.0,
+    "exactMatches": 2400,
+    "mismatches": []
+  }
+}

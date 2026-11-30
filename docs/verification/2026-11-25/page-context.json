@@ -1,0 +1,112 @@
+{
+  "kind": "browser-fixture-replay",
+  "provider": "playwright-chromium-browser-manager",
+  "host": "win32 10.0.22631",
+  "recordedAt": "2026-11-25T13:41:41.496Z",
+  "browserVersion": "157.0.8103.79",
+  "corpusSha256": "07896143cb050907a3cf1e84fa379fd9f834396bc3ef224113629ee9e2df8e42",
+  "model": null,
+  "tokenizer": "cl100k_base (js-tiktoken 1.0.21)",
+  "estimatedContextBudget": 450,
+  "samples": 8,
+  "successes": 8,
+  "successRate": 1,
+  "longPageSamples": 6,
+  "longPageSuccessRate": 1,
+  "medianRawBodyTokens": 12433.5,
+  "medianLongPageModelContextTokens": 372,
+  "observations": [
+    {
+      "id": "archive-late-control",
+      "fixture": "/archive",
+      "longPage": true,
+      "passed": true,
+      "elapsedMs": 2361,
+      "rawBodyTokens": 12427,
+      "modelContextTokens": [
+        376,
+        373
+      ]
+    },
+    {
+      "id": "form-fill-select-check-submit",
+      "fixture": "/form",
+      "longPage": true,
+      "passed": true,
+      "elapsedMs": 2187,
+      "rawBodyTokens": 12439,
+      "modelContextTokens": [
+        364,
+        369,
+        369,
+        369
+      ]
+    },
+    {
+      "id": "recover-late-evidence",
+      "fixture": "/details",
+      "longPage": true,
+      "passed": true,
+      "elapsedMs": 2286,
+      "rawBodyTokens": 12616,
+      "modelContextTokens": [
+        376
+      ]
+    },
+    {
+      "id": "aria-labelledby-navigation",
+      "fixture": "/shipping",
+      "longPage": true,
+      "passed": true,
+      "elapsedMs": 2451,
+      "rawBodyTokens": 12429,
+      "modelContextTokens": [
+        377
+      ]
+    },
+    {
+      "id": "stable-reference-after-reorder",
+      "fixture": "/reorder",
+      "longPage": true,
+      "passed": true,
+      "elapsedMs": 3109,
+      "rawBodyTokens": 12435,
+      "modelContextTokens": [
+        372,
+        372,
+        368
+      ]
+    },
+    {
+      "id": "persist-browser-state-across-reopen",
+      "fixture": "/inventory",
+      "longPage": true,
+      "passed": true,
+      "elapsedMs": 4901,
+      "rawBodyTokens": 12432,
+      "modelContextTokens": [
+        373
+      ]
+    },
+    {
+      "id": "canvas-screenshot-and-input",
+      "fixture": "/canvas",
+      "longPage": false,
+      "passed": true,
+      "elapsedMs": 4134,
+      "modelContextTokens": [
+        87
+      ]
+    },
+    {
+      "id": "pdf-screenshot-fallback",
+      "fixture": "/manual.pdf",
+      "longPage": false,
+      "passed": true,
+      "elapsedMs": 8712,
+      "modelContextTokens": [
+        77
+      ]
+    }
+  ]
+}
