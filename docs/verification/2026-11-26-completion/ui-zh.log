@@ -1,0 +1,2 @@
+$ tsx scripts/check-ui-chinese.ts
+六页与菜单、通知、任务、浏览器、文件详情未发现未登记英文词。

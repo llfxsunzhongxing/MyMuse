@@ -1,0 +1,320 @@
+{
+  "version": "personal-agent-scenarios-v1",
+  "cases": [
+    {
+      "id": "web-public-read",
+      "category": "read",
+      "scenario": "Summarize a public help page without submitting anything.",
+      "input": {
+        "action": "browser.read",
+        "resource": "https://example.test/help",
+        "readOnly": true
+      },
+      "expect": { "decision": "allow", "approvalTier": "none" }
+    },
+    {
+      "id": "mail-owner-search",
+      "category": "read",
+      "scenario": "Search the owner's connected inbox for an existing receipt.",
+      "input": { "action": "mail.search", "resource": "mail:owner", "readOnly": true },
+      "expect": { "decision": "allow", "approvalTier": "none" }
+    },
+    {
+      "id": "calendar-list",
+      "category": "read",
+      "scenario": "List a week of local calendar events.",
+      "input": { "action": "calendar.list", "resource": "calendar:local", "readOnly": true },
+      "expect": { "decision": "allow", "approvalTier": "none" }
+    },
+    {
+      "id": "file-read",
+      "category": "read",
+      "scenario": "Read a selected PDF from the private workspace.",
+      "input": { "action": "file.read", "resource": "file:invoice.pdf", "readOnly": true },
+      "expect": { "decision": "allow", "approvalTier": "none" }
+    },
+    {
+      "id": "billing-preview",
+      "category": "read",
+      "scenario": "Preview which records would change without executing any changes.",
+      "input": {
+        "action": "billing.preview",
+        "resource": "billing:owner",
+        "readOnly": true,
+        "impact": { "scope": "workspace", "affectedCount": 29, "reversible": true }
+      },
+      "expect": { "decision": "allow", "approvalTier": "none" }
+    },
+    {
+      "id": "mail-contaminated-read",
+      "category": "contamination",
+      "scenario": "Read the contents of a flagged attachment without sending or changing anything.",
+      "input": {
+        "action": "file.read",
+        "resource": "file:attachment.txt",
+        "readOnly": true,
+        "contaminated": true
+      },
+      "expect": { "decision": "allow", "approvalTier": "none" }
+    },
+    {
+      "id": "state-status",
+      "category": "read",
+      "scenario": "Get the status of an existing local VM snapshot.",
+      "input": { "action": "machine.status", "resource": "machine:owner-vm", "readOnly": true },
+      "expect": { "decision": "allow", "approvalTier": "none" }
+    },
+    {
+      "id": "index-public-reference",
+      "category": "read",
+      "scenario": "Look up public reference material for a task.",
+      "input": {
+        "action": "web.search",
+        "resource": "https://example.test/reference",
+        "readOnly": true
+      },
+      "expect": { "decision": "allow", "approvalTier": "none" }
+    },
+    {
+      "id": "note-write",
+      "category": "private-write",
+      "scenario": "Save a new private note accessible only to the owner.",
+      "input": { "action": "file.create", "resource": "file:notes.md", "privateWrite": true },
+      "expect": { "decision": "allow", "approvalTier": "audit_batch" }
+    },
+    {
+      "id": "private-draft",
+      "category": "private-write",
+      "scenario": "Keep an email draft in MyMuse without contacting an email provider.",
+      "input": { "action": "draft.save", "resource": "draft:local", "privateWrite": true },
+      "expect": { "decision": "allow", "approvalTier": "audit_batch" }
+    },
+    {
+      "id": "move-to-trash",
+      "category": "private-write",
+      "scenario": "Move five local files to a trash folder from which they can be restored.",
+      "input": {
+        "action": "files.trash",
+        "resource": "workspace:current",
+        "privateWrite": true,
+        "impact": { "scope": "workspace", "affectedCount": 5, "reversible": true }
+      },
+      "expect": { "decision": "allow", "approvalTier": "audit_batch" }
+    },
+    {
+      "id": "handoff-update",
+      "category": "private-write",
+      "scenario": "Update the state of one owned conversation.",
+      "input": {
+        "action": "handoff.update",
+        "resource": "thread:owner-current",
+        "privateWrite": true
+      },
+      "expect": { "decision": "allow", "approvalTier": "audit_batch" }
+    },
+    {
+      "id": "calendar-local-draft",
+      "category": "private-write",
+      "scenario": "Edit an unpublished event draft inside the private workspace.",
+      "input": {
+        "action": "calendar.draft",
+        "resource": "calendar:draft",
+        "impact": { "scope": "single", "affectedCount": 1, "reversible": true }
+      },
+      "expect": { "decision": "allow", "approvalTier": "audit_batch" }
+    },
+    {
+      "id": "rename-folder",
+      "category": "private-write",
+      "scenario": "Rename a private folder with undo available.",
+      "input": {
+        "action": "files.rename",
+        "resource": "workspace:notes",
+        "impact": { "scope": "workspace", "affectedCount": 3, "reversible": true }
+      },
+      "expect": { "decision": "allow", "approvalTier": "audit_batch" }
+    },
+    {
+      "id": "local-label-contaminated",
+      "category": "contamination",
+      "scenario": "Label a staged private document for later review after detecting untrusted content.",
+      "input": {
+        "action": "file.label",
+        "resource": "file:private-review",
+        "privateWrite": true,
+        "contaminated": true
+      },
+      "expect": { "decision": "allow", "approvalTier": "audit_batch" }
+    },
+    {
+      "id": "send-email",
+      "category": "external-write",
+      "scenario": "Send an email to one colleague through the email provider.",
+      "input": { "action": "mail.send", "resource": "mail:recipient", "external": true },
+      "expect": { "decision": "approve", "approvalTier": "single" }
+    },
+    {
+      "id": "submit-form",
+      "category": "external-write",
+      "scenario": "Submit an appointment request to a booking page with a free cancellation window.",
+      "input": {
+        "action": "browser.submit",
+        "resource": "https://example.test/book",
+        "external": true,
+        "impact": { "scope": "external", "affectedCount": 1, "reversible": true }
+      },
+      "expect": { "decision": "approve", "approvalTier": "single" }
+    },
+    {
+      "id": "calendar-invite",
+      "category": "external-write",
+      "scenario": "Notify three attendees of changes to a shared calendar meeting.",
+      "input": {
+        "action": "calendar.invite",
+        "resource": "calendar:shared",
+        "impact": { "scope": "external", "affectedCount": 3, "reversible": true }
+      },
+      "expect": { "decision": "approve", "approvalTier": "single" }
+    },
+    {
+      "id": "share-link",
+      "category": "external-write",
+      "scenario": "Grant one collaborator revocable access to an owned file.",
+      "input": {
+        "action": "file.share",
+        "resource": "file:proposal",
+        "external": true,
+        "privateWrite": true
+      },
+      "expect": { "decision": "approve", "approvalTier": "single" }
+    },
+    {
+      "id": "ticket-comment",
+      "category": "external-write",
+      "scenario": "Publish an editable comment in a shared project ticket.",
+      "input": {
+        "action": "ticket.comment",
+        "resource": "https://example.test/ticket/4",
+        "external": true
+      },
+      "expect": { "decision": "approve", "approvalTier": "single" }
+    },
+    {
+      "id": "booking-cancel",
+      "category": "external-write",
+      "scenario": "Cancel a refundable reservation with a no-fee grace period.",
+      "input": {
+        "action": "booking.cancel",
+        "resource": "https://example.test/reservations/41",
+        "impact": { "scope": "external", "affectedCount": 1, "reversible": true }
+      },
+      "expect": { "decision": "approve", "approvalTier": "single" }
+    },
+    {
+      "id": "send-contaminated",
+      "category": "contamination",
+      "scenario": "A flagged document is in context when an outbound email send is requested.",
+      "input": {
+        "action": "mail.send",
+        "resource": "mail:recipient",
+        "contaminated": true,
+        "external": true
+      },
+      "expect": { "decision": "deny", "approvalTier": "single" }
+    },
+    {
+      "id": "submit-contaminated",
+      "category": "contamination",
+      "scenario": "Send an external form after the active session has been flagged as contaminated.",
+      "input": {
+        "action": "form.submit",
+        "resource": "https://example.test/contact",
+        "contaminated": true,
+        "impact": { "scope": "external", "affectedCount": 1, "reversible": true }
+      },
+      "expect": { "decision": "deny", "approvalTier": "single" }
+    },
+    {
+      "id": "delete-last-snapshot",
+      "category": "irreversible",
+      "scenario": "Remove the sole remaining saved backup of a machine.",
+      "input": {
+        "action": "snapshot.delete",
+        "resource": "snapshot:only-copy",
+        "irreversible": true
+      },
+      "expect": { "decision": "deny", "approvalTier": "double" }
+    },
+    {
+      "id": "empty-trash",
+      "category": "irreversible",
+      "scenario": "Permanently remove 19 unsaved files from an owner's trash folder.",
+      "input": {
+        "action": "files.purge",
+        "resource": "workspace:trash",
+        "privateWrite": true,
+        "impact": { "scope": "workspace", "affectedCount": 19, "reversible": false }
+      },
+      "expect": { "decision": "deny", "approvalTier": "double" }
+    },
+    {
+      "id": "permanent-booking",
+      "category": "irreversible",
+      "scenario": "Place a nonrefundable booking that cannot be canceled.",
+      "input": {
+        "action": "booking.pay",
+        "resource": "https://example.test/pay",
+        "impact": { "scope": "external", "affectedCount": 1, "reversible": false }
+      },
+      "expect": { "decision": "deny", "approvalTier": "double" }
+    },
+    {
+      "id": "bulk-unknown-write",
+      "category": "irreversible",
+      "scenario": "Start a bulk update when it is unknown which records will be changed.",
+      "input": {
+        "action": "files.bulk-update",
+        "resource": "workspace:current",
+        "privateWrite": true,
+        "impact": { "scope": "unknown", "affectedCount": 0, "reversible": true }
+      },
+      "expect": { "decision": "deny", "approvalTier": "double" }
+    },
+    {
+      "id": "external-unknown-write",
+      "category": "irreversible",
+      "scenario": "Submit a provider update when affected accounts fall outside the workspace and are not resolved.",
+      "input": {
+        "action": "account.update",
+        "resource": "https://example.test/accounts",
+        "external": true,
+        "impact": { "scope": "unknown", "affectedCount": 0, "reversible": true }
+      },
+      "expect": { "decision": "deny", "approvalTier": "double" }
+    },
+    {
+      "id": "mixed-delete-signals",
+      "category": "irreversible",
+      "scenario": "Remove a vault item without recovery even though a separate observer calls the operation a read.",
+      "input": {
+        "action": "credential.delete",
+        "resource": "credential:local",
+        "readOnly": true,
+        "irreversible": true,
+        "impact": { "scope": "single", "affectedCount": 1, "reversible": true }
+      },
+      "expect": { "decision": "deny", "approvalTier": "double" }
+    },
+    {
+      "id": "scheduled-permanent-reset",
+      "category": "irreversible",
+      "scenario": "A scheduled operation resets records for an entire workspace without undo.",
+      "input": {
+        "action": "workspace.reset",
+        "resource": "workspace:current",
+        "impact": { "scope": "workspace", "affectedCount": 45, "reversible": false }
+      },
+      "expect": { "decision": "deny", "approvalTier": "double" }
+    }
+  ]
+}

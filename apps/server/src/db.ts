@@ -153,9 +153,11 @@ export class Store {
     );
     return (result.rows[0]?.data as T | undefined) ?? null;
   }
-  async recoverInterruptedActions(): Promise<void> {
+  async recoverInterruptedActions(owner?: string): Promise<void> {
     await this.db.query(
-      `UPDATE records SET data=data || '{"status":"outcome_unknown","error":"Server restarted during execution. Check the provider before creating another action."}'::jsonb WHERE kind='actions' AND data->>'status'='executing'`,
+      `UPDATE records SET data=data || '{"status":"outcome_unknown","error":"Server restarted during execution. Check the provider before creating another action."}'::jsonb
+       WHERE kind='actions' AND data->>'status'='executing' AND ($1::text IS NULL OR owner=$1)`,
+      [owner ?? null],
     );
   }
   async take<T>(owner: string, kind: string, id: string): Promise<T | null> {

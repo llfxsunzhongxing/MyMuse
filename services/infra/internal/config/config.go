@@ -9,45 +9,49 @@ import (
 )
 
 type Config struct {
-	Address          string
-	DatabaseURL      string
-	DataDir          string
-	MachineProvider  string
-	DockerImage      string
-	CloudHypervisor  string
-	KernelImage      string
-	BaseDisk         string
-	CloudNetworkTap  string
-	CloudMemory      string
-	CloudVCPUs       int
-	EncryptionKey    string
-	TLSCertFile      string
-	TLSKeyFile       string
-	TLSCAFile        string
-	RequireSPIFFE    bool
-	OTLPEndpoint     string
-	RequestTimeoutMS int
+	Address                    string
+	DatabaseURL                string
+	DataDir                    string
+	MachineProvider            string
+	DockerImage                string
+	CloudHypervisor            string
+	KernelImage                string
+	BaseDisk                   string
+	CloudNetworkTap            string
+	CloudMemory                string
+	CloudVCPUs                 int
+	EncryptionKey              string
+	GoogleReadonlyClientID     string
+	GoogleReadonlyClientSecret string
+	TLSCertFile                string
+	TLSKeyFile                 string
+	TLSCAFile                  string
+	RequireSPIFFE              bool
+	OTLPEndpoint               string
+	RequestTimeoutMS           int
 }
 
 func Load() (Config, error) {
 	c := Config{
-		Address:          env("MYMUSE_INFRA_ADDRESS", ":8789"),
-		DatabaseURL:      strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		DataDir:          env("DATA_DIR", ".data"),
-		MachineProvider:  env("MACHINE_PROVIDER", "fake"),
-		DockerImage:      env("MYMUSE_COMPUTER_IMAGE", "mymuse-computer:local"),
-		CloudHypervisor:  env("CLOUD_HYPERVISOR_BIN", "cloud-hypervisor"),
-		KernelImage:      strings.TrimSpace(os.Getenv("MYMUSE_GUEST_KERNEL")),
-		BaseDisk:         strings.TrimSpace(os.Getenv("MYMUSE_GUEST_DISK")),
-		CloudNetworkTap:  strings.TrimSpace(os.Getenv("MYMUSE_CH_TAP")),
-		CloudMemory:      env("MYMUSE_CH_MEMORY", "1G"),
-		EncryptionKey:    strings.TrimSpace(os.Getenv("MYMUSE_ENCRYPTION_KEY")),
-		TLSCertFile:      strings.TrimSpace(os.Getenv("SERVICE_TLS_CERT_PATH")),
-		TLSKeyFile:       strings.TrimSpace(os.Getenv("SERVICE_TLS_KEY_PATH")),
-		TLSCAFile:        strings.TrimSpace(os.Getenv("SERVICE_CA_CERT_PATH")),
-		RequireSPIFFE:    env("MYMUSE_REQUIRE_SPIFFE", "false") == "true",
-		OTLPEndpoint:     strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
-		RequestTimeoutMS: envInt("MYMUSE_INFRA_TIMEOUT_MS", 15000),
+		Address:                    env("MYMUSE_INFRA_ADDRESS", ":8789"),
+		DatabaseURL:                strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		DataDir:                    env("DATA_DIR", ".data"),
+		MachineProvider:            env("MACHINE_PROVIDER", "fake"),
+		DockerImage:                env("MYMUSE_COMPUTER_IMAGE", "mymuse-computer:local"),
+		CloudHypervisor:            env("CLOUD_HYPERVISOR_BIN", "cloud-hypervisor"),
+		KernelImage:                strings.TrimSpace(os.Getenv("MYMUSE_GUEST_KERNEL")),
+		BaseDisk:                   strings.TrimSpace(os.Getenv("MYMUSE_GUEST_DISK")),
+		CloudNetworkTap:            strings.TrimSpace(os.Getenv("MYMUSE_CH_TAP")),
+		CloudMemory:                env("MYMUSE_CH_MEMORY", "1G"),
+		EncryptionKey:              strings.TrimSpace(os.Getenv("MYMUSE_ENCRYPTION_KEY")),
+		GoogleReadonlyClientID:     strings.TrimSpace(os.Getenv("MYMUSE_GOOGLE_READONLY_CLIENT_ID")),
+		GoogleReadonlyClientSecret: strings.TrimSpace(os.Getenv("MYMUSE_GOOGLE_READONLY_CLIENT_SECRET")),
+		TLSCertFile:                strings.TrimSpace(os.Getenv("SERVICE_TLS_CERT_PATH")),
+		TLSKeyFile:                 strings.TrimSpace(os.Getenv("SERVICE_TLS_KEY_PATH")),
+		TLSCAFile:                  strings.TrimSpace(os.Getenv("SERVICE_CA_CERT_PATH")),
+		RequireSPIFFE:              env("MYMUSE_REQUIRE_SPIFFE", "false") == "true",
+		OTLPEndpoint:               strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
+		RequestTimeoutMS:           envInt("MYMUSE_INFRA_TIMEOUT_MS", 15000),
 	}
 	c.CloudVCPUs = envInt("MYMUSE_CH_VCPUS", 2)
 	if c.DatabaseURL == "" {

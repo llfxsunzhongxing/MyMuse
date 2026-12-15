@@ -51,7 +51,8 @@ export async function createWorkerServer(
       response.end(JSON.stringify(body));
     };
     try {
-      const pathname = new URL(request.url ?? "/", "http://worker").pathname;
+      const url = new URL(request.url ?? "/", "http://worker");
+      const { pathname } = url;
       if (request.method === "GET" && pathname === "/health") {
         json(200, { status: "ok" });
         return;
@@ -84,9 +85,15 @@ export async function createWorkerServer(
         json(200, await browser.closeSession(id));
       else if (action === "input" && !downloadId && request.method === "POST")
         json(200, await browser.input(id, await readBody(request)));
-      else if (action === "read" && !downloadId && request.method === "GET")
-        json(200, await browser.read(id));
-      else if (action === "screenshot" && !downloadId && request.method === "GET") {
+      else if (action === "read" && !downloadId && request.method === "GET") {
+        const query = url.searchParams.get("query") ?? "";
+        if (query.length > 120)
+          throw new WorkerError(
+            "INVALID_QUERY",
+            "The browser search is limited to 120 characters.",
+          );
+        json(200, await browser.read(id, query));
+      } else if (action === "screenshot" && !downloadId && request.method === "GET") {
         const bytes = await browser.screenshot(id);
         response.writeHead(200, { "content-type": "image/png", "content-length": bytes.length });
         response.end(bytes);

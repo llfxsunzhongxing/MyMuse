@@ -1,0 +1,57 @@
+{
+  "kind": "real-spire-issuance-and-authorization",
+  "spireVersion": "1.14.0",
+  "scope": "Linux container; separately joined host and two agent nodes",
+  "certificates": [
+    {
+      "serial": "8F7EE8DA730D7A106A3EA468BC5B960B",
+      "spiffeId": "spiffe://mymuse.local/runtime/api"
+    },
+    {
+      "serial": "40DBF1412DE6206F57D00A9A938071E9",
+      "spiffeId": "spiffe://mymuse.local/runtime/infra"
+    },
+    {
+      "serial": "8824C78EBDF6DDC46143040DD1AE7A6E",
+      "spiffeId": "spiffe://mymuse.local/agent/alpha"
+    },
+    {
+      "serial": "D6AF644C7F0728158E9ECF121A8DF9AF",
+      "spiffeId": "spiffe://mymuse.local/agent/beta"
+    }
+  ],
+  "strictInfraChecks": [
+    {
+      "identity": "agent/alpha",
+      "method": "GET",
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "identity": "agent/beta",
+      "method": "GET",
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "identity": "runtime/api",
+      "method": "POST",
+      "path": "/v1/credentials/revoke",
+      "status": 200
+    },
+    {
+      "identity": "agent/alpha",
+      "method": "POST",
+      "path": "/v1/credentials/revoke",
+      "status": 403
+    },
+    {
+      "identity": "agent/beta",
+      "method": "POST",
+      "path": "/v1/credentials/revoke",
+      "status": 403
+    }
+  ],
+  "guestNetworkEnrollment": "pending controlled management network",
+  "googleLiveAuthorization": "pending dedicated OAuth client and user consent"
+}

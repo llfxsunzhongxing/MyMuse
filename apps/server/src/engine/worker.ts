@@ -11,6 +11,7 @@ export class LostLeaseError extends Error {
 }
 export interface TaskContext {
   signal: AbortSignal;
+  leaseId?: string;
   guard(): Promise<void>;
   checkpoint(patch: Partial<AgentTask>): Promise<AgentTask>;
   event(kind: RunEvent["kind"], title: string, detail?: string): Promise<void>;
@@ -128,7 +129,10 @@ export class TaskWorker {
     const expected: Record<string, unknown> = {
       status: previous.status,
       leaseId: previous.leaseId ?? null,
+      updatedAt: previous.updatedAt,
     };
+    if (previous.assignmentVersion !== undefined)
+      expected.assignmentVersion = previous.assignmentVersion;
     if (previous.status === "running") expected.leaseUntil = previous.leaseUntil;
     let task = await this.db.compareAndSwap<AgentTask>(owner, "tasks", previous.id, expected, {
       status: "running",
@@ -138,12 +142,20 @@ export class TaskWorker {
       attempts: previous.attempts + 1,
     });
     if (!task) return;
+    const agentId = task.agentId ?? "default";
+    const assignmentVersion = task.assignmentVersion ?? 0;
     const controller = new AbortController();
     this.active.set(task.id, controller);
     const taskId = task.id;
     const guard = async () => {
       const latest = await this.db.get<AgentTask>(owner, "tasks", taskId);
-      if (controller.signal.aborted || latest?.leaseId !== leaseId || latest.status !== "running")
+      if (
+        controller.signal.aborted ||
+        latest?.leaseId !== leaseId ||
+        latest.status !== "running" ||
+        (latest.assignmentVersion ?? 0) !== assignmentVersion ||
+        !(Date.parse(latest.leaseUntil ?? "") > this.now())
+      )
         throw new LostLeaseError();
     };
     const checkpoint = async (patch: Partial<AgentTask>) => {
@@ -164,6 +176,8 @@ export class TaskWorker {
       await this.db.put(owner, "run-events", {
         id: randomUUID(),
         taskId,
+        agentId,
+        assignmentVersion,
         date: new Date(this.now()).toISOString(),
         kind,
         title,
@@ -192,11 +206,15 @@ export class TaskWorker {
       await this.db.put(owner, "runs", {
         id: leaseId,
         taskId,
+        agentId,
+        assignmentVersion,
         startedAt,
         status: "running",
       });
+      await guard();
       const result = await this.execute(owner, task, {
         signal: controller.signal,
+        leaseId,
         guard,
         checkpoint,
         event,
@@ -205,6 +223,8 @@ export class TaskWorker {
       await this.db.put(owner, "runs", {
         id: leaseId,
         taskId,
+        agentId,
+        assignmentVersion,
         startedAt,
         finishedAt: new Date(this.now()).toISOString(),
         status: result.status ?? task.status,
@@ -243,13 +263,22 @@ export class TaskWorker {
         leaseId,
         { status: "running" },
         {
-          status: controller.signal.aborted ? "interrupted" : "failed",
+          status:
+            error instanceof LostLeaseError || controller.signal.aborted ? "interrupted" : "failed",
           finishedAt: new Date(this.now()).toISOString(),
         },
       );
     } finally {
       clearInterval(heartbeat);
       this.active.delete(taskId);
+      // A paused task keeps this lease until the interrupted execution exits.
+      await this.db.compareAndSwap(
+        owner,
+        "tasks",
+        taskId,
+        { status: "paused", leaseId },
+        { leaseId: null, leaseUntil: null },
+      );
     }
     const settled = await this.db.get<AgentTask>(owner, "tasks", taskId);
     if (settled && this.options.settled) await this.options.settled(owner, settled);

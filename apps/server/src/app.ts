@@ -21,12 +21,17 @@ import { ComputerService, type DockerRunner, resolveComputerDeployment } from ".
 import { computerRoutes } from "./computer-routes.ts";
 import { assertApiDeploymentConfig, type Config } from "./config.ts";
 import type { Store } from "./db.ts";
+import {
+  egressIssueSchema,
+  prepareEgressApproval,
+  reviewEgressApproval,
+} from "./egress-approval.ts";
 import { agentRoutes } from "./engine/routes.ts";
 import { AgentService } from "./engine/service.ts";
 import { AppError } from "./errors.ts";
 import { Files } from "./files.ts";
 import { GoogleAuth } from "./google-auth.ts";
-import { PlatformService } from "./platform.ts";
+import { PlatformService, policyVersion } from "./platform.ts";
 import { rateLimit } from "./rate-limit.ts";
 import { runtimeSpiffeId } from "./service-client.ts";
 import { WorkspaceService } from "./workspace.ts";
@@ -181,6 +186,7 @@ export async function createApp(
     const preAudited =
       /^\/api\/platform\/machines\/[^/]+\/[^/]+$/.test(path) ||
       path === "/api/security/credentials" ||
+      path === "/api/security/credentials/revoke" ||
       path === "/api/security/egress/token";
     try {
       await next();
@@ -385,7 +391,7 @@ export async function createApp(
         c.get("owner"),
         Number(c.req.query("limit") ?? 100),
       ),
-      policyVersion: process.env.MYMUSE_POLICY_VERSION || "2026-10-policy-v1",
+      policyVersion,
       machineProvider: config.machineProvider,
     }),
   );
@@ -397,29 +403,37 @@ export async function createApp(
     const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
     return c.json(await platform.saveCredential(c.get("owner"), await c.req.json(), traceId), 201);
   });
-  app.post("/api/security/egress/token", async (c) => {
-    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+  app.post("/api/security/credentials/revoke", async (c) => {
+    const traceId = traceIdFrom(c.req.header("traceparent"));
     const input = z
-      .object({
-        agentId: z.string().min(1),
-        credentialId: z.string().uuid(),
-        target: z.url(),
-        method: z.enum(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]),
-        scopes: z.array(z.string()).default([]),
-        actionHash: z.string().min(16),
-        humanRequestId: z.string().min(1),
-        approvalId: z
-          .string()
-          .regex(
-            /^(?:[a-f0-9]{64}|[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i,
-          ),
-      })
+      .object({ agentId: z.string().min(1).max(64), credentialId: z.string().uuid() })
       .parse(await c.req.json());
+    return c.json(await platform.revokeCredential(c.get("owner"), input, traceId));
+  });
+  app.post("/api/security/egress/approvals", async (c) => {
+    const traceId = traceIdFrom(c.req.header("traceparent"));
+    return c.json(
+      await prepareEgressApproval(db, c.get("owner"), await c.req.json(), traceId),
+      201,
+    );
+  });
+  app.post("/api/security/egress/approvals/:id/review", async (c) =>
+    c.json(await reviewEgressApproval(db, c.get("owner"), c.req.param("id"), await c.req.json())),
+  );
+  app.post("/api/security/egress/token", async (c) => {
+    const traceId = traceIdFrom(c.req.header("traceparent"));
+    const input = egressIssueSchema.parse(await c.req.json());
     return c.json(await platform.issueEgress(c.get("owner"), { ...input, traceId }), 201);
   });
   app.get("/api/platform/status", async (c) => c.json(await platform.platformStatus()));
+  app.get("/api/platform/agents", (c) =>
+    c.json({
+      provider: config.machineProvider ?? "fake",
+      agentIds: config.machineAgentIds ?? ["default"],
+    }),
+  );
   app.post("/api/platform/machines/:agentId/:action", async (c) => {
-    const traceId = c.req.header("traceparent")?.split("-")[1] || randomUUID();
+    const traceId = traceIdFrom(c.req.header("traceparent"));
     const body = z
       .record(z.string(), z.unknown())
       .parse((await c.req.json().catch(() => ({}))) ?? {});

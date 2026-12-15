@@ -1,0 +1,10 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.9, pytest-8.4.2, pluggy-1.7.0
+rootdir: E:\Deepseek\work\MyMuse\services\agent_core
+configfile: pyproject.toml
+plugins: anyio-4.15.1
+collected 5 items
+
+services\agent_core\tests\test_core.py .....                             [100%]
+
+============================== 5 passed in 0.87s ==============================

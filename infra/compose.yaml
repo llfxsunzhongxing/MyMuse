@@ -26,12 +26,31 @@ services:
   infra:
     build:
       context: ../services/infra
-    env_file: ../.env
     environment:
       MYMUSE_INFRA_ADDRESS: :8789
       DATABASE_URL: postgresql://mymuse:mymuse@postgres:5432/mymuse
       DATA_DIR: /data
       MACHINE_PROVIDER: ${MACHINE_PROVIDER:-fake}
+      MYMUSE_ENCRYPTION_KEY: ${MYMUSE_ENCRYPTION_KEY:-}
+      MYMUSE_CREDENTIAL_SECRET: ${MYMUSE_CREDENTIAL_SECRET:-}
+      MYMUSE_CREDENTIAL_TARGET: ${MYMUSE_CREDENTIAL_TARGET:-}
+      MYMUSE_CREDENTIAL_KIND: ${MYMUSE_CREDENTIAL_KIND:-bearer}
+      MYMUSE_CREDENTIAL_AGENT_ID: ${MYMUSE_CREDENTIAL_AGENT_ID:-default}
+      MYMUSE_CREDENTIAL_OWNER: ${MYMUSE_CREDENTIAL_OWNER:-local-user}
+      MYMUSE_CREDENTIAL_EXPIRES_AT: ${MYMUSE_CREDENTIAL_EXPIRES_AT:-}
+      MYMUSE_GOOGLE_READONLY_CLIENT_ID: ${MYMUSE_GOOGLE_READONLY_CLIENT_ID:-}
+      MYMUSE_GOOGLE_READONLY_CLIENT_SECRET: ${MYMUSE_GOOGLE_READONLY_CLIENT_SECRET:-}
+      MYMUSE_COMPUTER_IMAGE: ${MYMUSE_COMPUTER_IMAGE:-mymuse-computer:local}
+      CLOUD_HYPERVISOR_BIN: ${CLOUD_HYPERVISOR_BIN:-cloud-hypervisor}
+      MYMUSE_GUEST_KERNEL: ${MYMUSE_GUEST_KERNEL:-}
+      MYMUSE_GUEST_DISK: ${MYMUSE_GUEST_DISK:-}
+      MYMUSE_CH_TAP: ${MYMUSE_CH_TAP:-}
+      MYMUSE_CH_MEMORY: ${MYMUSE_CH_MEMORY:-1G}
+      MYMUSE_CH_VCPUS: ${MYMUSE_CH_VCPUS:-2}
+      MYMUSE_REQUIRE_SPIFFE: ${MYMUSE_REQUIRE_SPIFFE:-false}
+      SERVICE_TLS_CERT_PATH: ${SERVICE_TLS_CERT_PATH:-}
+      SERVICE_TLS_KEY_PATH: ${SERVICE_TLS_KEY_PATH:-}
+      SERVICE_CA_CERT_PATH: ${SERVICE_CA_CERT_PATH:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
     volumes:
       - service-data:/data
@@ -47,11 +66,11 @@ services:
   agent-core:
     build:
       context: ../services/agent_core
-    env_file: ../.env
     environment:
       HOST: 0.0.0.0
       MYMUSE_ALLOW_CONTAINER_BIND: "true"
       PORT: 8792
+      MYMUSE_POLICY_VERSION: ${MYMUSE_POLICY_VERSION:-2026-11-policy-v2}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on:
       otel-collector:
@@ -62,11 +81,11 @@ services:
   browser:
     build:
       context: ../apps/worker
-    env_file: ../.env
     environment:
       WORKER_HOST: 0.0.0.0
       PORT: 8790
       WORKER_DATA_DIR: /data
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
     volumes:
       - browser-data:/data
     shm_size: "1gb"
@@ -86,7 +105,6 @@ services:
     build:
       context: ..
       dockerfile: infra/Dockerfile.api
-    env_file: ../.env
     environment:
       HOST: 0.0.0.0
       MYMUSE_ALLOW_CONTAINER_BIND: "true"
@@ -95,10 +113,50 @@ services:
       PUBLIC_API_URL: http://localhost:8787
       DATABASE_URL: postgresql://mymuse:mymuse@postgres:5432/mymuse
       DATA_DIR: /data
-      INFRA_SERVICE_URL: http://infra:8789
+      INFRA_SERVICE_URL: ${MYMUSE_COMPOSE_INFRA_URL:-http://infra:8789}
+      MYMUSE_VM_AGENTS: ${MYMUSE_VM_AGENTS:-default}
       AGENT_CORE_URL: http://agent-core:8792
       BROWSER_WORKER_URL: http://browser:8790
       MACHINE_PROVIDER: ${MACHINE_PROVIDER:-fake}
+      MYMUSE_ACCESS_KEY: ${MYMUSE_ACCESS_KEY:-}
+      MYMUSE_ENCRYPTION_KEY: ${MYMUSE_ENCRYPTION_KEY:-}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MODEL: ${MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_CHAT_COMPLETIONS: ${OPENAI_CHAT_COMPLETIONS:-true}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      GOOGLE_GENERATIVE_AI_BASE_URL: ${GOOGLE_GENERATIVE_AI_BASE_URL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      E2B_API_KEY: ${E2B_API_KEY:-}
+      COMPUTER_ENABLED: ${COMPUTER_ENABLED:-true}
+      COMPUTER_PROVIDER: ${COMPUTER_PROVIDER:-docker}
+      COMPUTER_IMAGE: ${COMPUTER_IMAGE:-mymuse-computer:local}
+      COMPUTER_DEPLOYMENT_ID: ${COMPUTER_DEPLOYMENT_ID:-}
+      COMPUTER_E2B_TEMPLATE: ${COMPUTER_E2B_TEMPLATE:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8081,http://127.0.0.1:8081}
+      TASK_WORKER_ENABLED: ${TASK_WORKER_ENABLED:-true}
+      WEB_SEARCH_ENABLED: ${WEB_SEARCH_ENABLED:-true}
+      JEV_MODE: ${JEV_MODE:-off}
+      JEV_MODEL: ${JEV_MODEL:-}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-600}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      MYMUSE_PAGE_CONTEXT_TOKENS: ${MYMUSE_PAGE_CONTEXT_TOKENS:-450}
+      MYMUSE_POLICY_VERSION: ${MYMUSE_POLICY_VERSION:-2026-11-policy-v2}
+      MYMUSE_TIME_ZONE: ${MYMUSE_TIME_ZONE:-Asia/Shanghai}
+      MYMUSE_SPIFFE_ID: ${MYMUSE_SPIFFE_ID:-spiffe://mymuse.local/runtime/api}
+      SERVICE_CA_CERT_PATH: ${SERVICE_CA_CERT_PATH:-}
+      SERVICE_CLIENT_CERT_PATH: ${SERVICE_CLIENT_CERT_PATH:-}
+      SERVICE_CLIENT_KEY_PATH: ${SERVICE_CLIENT_KEY_PATH:-}
+      SERVICE_INFRA_SPIFFE_ID: ${SERVICE_INFRA_SPIFFE_ID:-}
+      COPILOTKIT_TELEMETRY_DISABLED: "true"
+      DO_NOT_TRACK: "1"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
     volumes:
       - service-data:/data

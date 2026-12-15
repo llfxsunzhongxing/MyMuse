@@ -319,10 +319,23 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   const [fieldJson, setFieldJson] = useState("");
   const [showFieldJson, setShowFieldJson] = useState(false);
   const [fields, setFields] = useState<Record<string, string | boolean>>({});
+  const [availableAgents, setAvailableAgents] = useState<string[]>([]);
   const task = data?.tasks.find((item) => item.id === taskId) || detail?.task;
   const milestone = data?.goals
     .find((goal) => goal.id === task?.goalId)
     ?.milestones.find((item) => item.id === task?.milestoneId);
+  useEffect(() => {
+    let active = true;
+    void api
+      .request<{ agentIds: string[] }>("/api/platform/agents")
+      .then((result) => {
+        if (active) setAvailableAgents(result.agentIds);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [api]);
   useEffect(() => {
     let active = true;
     void api
@@ -426,6 +439,40 @@ export function TaskDetail({ taskId }: { taskId: string }) {
           <Text selectable style={s.text}>
             {task.prompt}
           </Text>
+          {availableAgents.length > 1 && (
+            <Card style={{ gap: 8 }}>
+              <Text style={s.heading}>执行电脑</Text>
+              <Text selectable style={s.text}>
+                {task.agentId ?? "default"}
+              </Text>
+              {["queued", "paused", "waiting_input"].includes(task.status) &&
+              ["agent", "plan"].includes(task.kind) ? (
+                <>
+                  <Text style={s.muted}>任务进度随交接保留，工作区文件留在原电脑。</Text>
+                  <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+                    {availableAgents
+                      .filter((id) => id !== (task.agentId ?? "default"))
+                      .map((id) => (
+                        <Button
+                          key={id}
+                          small
+                          disabled={busy}
+                          onPress={() =>
+                            void act("handoff", {
+                              toAgentId: id,
+                              expectedAgentId: task.agentId ?? "default",
+                              expectedAssignmentVersion: task.assignmentVersion ?? 0,
+                            })
+                          }
+                        >
+                          {`交接给 ${id}`}
+                        </Button>
+                      ))}
+                  </View>
+                </>
+              ) : null}
+            </Card>
+          )}
           {task.milestoneId && data && (
             <Text style={s.muted}>
               {milestone?.title

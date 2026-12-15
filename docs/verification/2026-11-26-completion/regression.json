@@ -1,0 +1,42 @@
+{
+  "environment": {
+    "os": "Windows 11 10.0.22631",
+    "node": "24.16.0",
+    "pnpm": "11.19.0",
+    "database": "PostgreSQL 16-alpine",
+    "dataFilesystem": "Docker Linux ext4 volume on D:"
+  },
+  "provider": "local verification tools",
+  "samples": 10,
+  "numerator": 10,
+  "denominator": 10,
+  "command": [
+    "pnpm lint",
+    "pnpm typecheck",
+    "pnpm test",
+    "pnpm --dir apps/worker typecheck",
+    "pnpm check:ui-zh",
+    "go -C services/infra test ./... (Go 1.24 container)",
+    "python -m pytest services/agent_core/tests",
+    "python risk_eval.py --strict",
+    "pnpm bench:attribution and pnpm bench:resilience"
+  ],
+  "limitations": [
+    "TypeScript: 345 pass, 4 skip (including live opt-in)",
+    "Python: 5 pass",
+    "Go Chromium test skipped without configured binary; browser replay ran against real Chrome",
+    "DB bind mount initial failure; rerun on Linux ext4 passed"
+  ],
+  "exitCodes": {
+    "lint": 0,
+    "typecheck": 0,
+    "typescriptTest": 0,
+    "workerTypecheck": 0,
+    "uiChinese": 0,
+    "go": 0,
+    "pytest": 0,
+    "riskStrict": 0,
+    "attribution": 0,
+    "resilience": 0
+  }
+}

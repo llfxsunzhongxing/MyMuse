@@ -1,0 +1,10 @@
+{
+  "kind": "two-vm-live-task-handoff",
+  "startedAt": "2026-11-26T11:49:56.802Z",
+  "provider": "cloud-hypervisor",
+  "model": "loopback protocol fixture",
+  "source": "default",
+  "recipient": "secondary",
+  "originalFileVisibleToRecipient": false,
+  "passed": true
+}

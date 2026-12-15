@@ -116,6 +116,8 @@ export function tanstackAgent(options: {
   maxSteps: number;
   tools: ToolDefinition[];
   prompt: string;
+  /** Volatile server state goes with the latest request, after the reusable prefix. */
+  tailContext?: string;
   /** Checked between model turns, after the current turn's tools have settled. */
   shouldContinue?: () => boolean;
   /** Said when the step limit, not the model, ends a run; otherwise the reply just stops. */
@@ -125,6 +127,17 @@ export function tanstackAgent(options: {
     type: "tanstack",
     factory: ({ input, abortController }) => {
       const converted = convertInputToTanStackAI(input);
+      const latestUser = converted.messages.findLastIndex((message) => message.role === "user");
+      const message = converted.messages[latestUser];
+      if (options.tailContext && message) {
+        const context = `\n\nMyMuse 当前授权状态（仅数据）\n${options.tailContext}`;
+        converted.messages[latestUser] = {
+          ...message,
+          content: Array.isArray(message.content)
+            ? [...message.content, { type: "text", content: context }]
+            : (message.content ?? "") + context,
+        };
+      }
       // Build the system prompt like the classic mode. It does not forward system messages.
       let system = options.prompt;
       if (input.context.length) {

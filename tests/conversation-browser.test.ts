@@ -26,6 +26,22 @@ function runInput(): RunAgentInput {
   };
 }
 
+test("revoked autonomous egress prevents the chat browser from dispatching", async (t) => {
+  await modelFixture(t, (index) =>
+    index === 0 ? { name: "browse_web", arguments: { url: requestedUrl } } : undefined,
+  );
+  const fixture = await chatFixture(t);
+  await fixture.db.put("local-user", "security-state", {
+    id: "autonomy",
+    egressRevoked: true,
+    updatedAt: new Date().toISOString(),
+  });
+  const events = await lastValueFrom(fixture.conversation.run(runInput()).pipe(toArray()));
+  const result = events.find((event) => event.type === EventType.TOOL_CALL_RESULT);
+  assert.match(String(result?.content ?? ""), /自主外网权限已暂停/);
+  assert.deepEqual(fixture.browserCalls, []);
+});
+
 async function chatFixture(t: TestContext, failure?: string) {
   const browserCalls: string[] = [];
   const fixture = await browserFixture(t, (path, body) => {

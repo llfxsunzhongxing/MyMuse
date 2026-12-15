@@ -285,6 +285,59 @@ test("run context contains shared and current memory but excludes stale and othe
   assert.ok(!secondTexts.includes("Stale first history"));
 });
 
+test("historical bodies and search are scoped to the authorized conversation", async () => {
+  const first = await json<ConversationThread>("/chat/threads", "POST", {}, 201);
+  const second = await json<ConversationThread>("/chat/threads", "POST", {}, 201);
+  const message = userMessage("Journal search-muse from this thread only");
+  await json(`/chat/threads/${first.id}/messages`, "PUT", {
+    messages: [message],
+    expectedRevision: 0,
+  });
+  const memory = await json<{ id: string }>(
+    "/memory",
+    "POST",
+    {
+      agentId: "default",
+      scope: "thread",
+      threadId: first.id,
+      layer: "history",
+      text: "A long journal about SEARCH-MUSE",
+      source: "Project journal",
+      status: "inferred",
+    },
+    201,
+  );
+  const read = (threadId: string, kind: "memory" | "message", id: string) =>
+    server.agent.readHistory(owner, threadId, { kind, id, offset: 0 });
+  assert.equal((await read(first.id, "message", message.id)).text, message.content);
+  assert.equal((await read(first.id, "memory", memory.id)).source, "Project journal");
+  await assert.rejects(read(second.id, "message", message.id), /没有这条历史记录/);
+  await assert.rejects(read(second.id, "memory", memory.id), /没有这条历史记录/);
+  const found = await server.agent.findHistory(owner, first.id, "search-muse");
+  assert.deepEqual(new Set(found.map((item) => item.id)), new Set([message.id, memory.id]));
+  assert.deepEqual(await server.agent.findHistory(owner, second.id, "search-muse"), []);
+  const elsewhere = await json<{ memories: Array<{ id: string }> }>(
+    `/memory?scope=all&threadId=${second.id}`,
+  );
+  assert.ok(!elsewhere.memories.some((item) => item.id === memory.id));
+  await json(`/chat/threads/${first.id}`, "PATCH", { archived: true });
+  await assert.rejects(read(first.id, "memory", memory.id), /没有这条历史记录/);
+});
+
+test("concurrent handoff patches preserve fields written by separate devices", async () => {
+  const thread = await json<ConversationThread>("/chat/threads", "POST", {}, 201);
+  const scope = { agentId: "default", threadId: thread.id };
+  await Promise.all([
+    json("/memory/handoff", "PATCH", { ...scope, filesChanged: ["workspace/notes.md"] }),
+    json("/memory/handoff", "PATCH", { ...scope, unfinished: ["verify notes"] }),
+  ]);
+  const { handoff } = await json<{ handoff: { filesChanged: string[]; unfinished: string[] } }>(
+    `/memory?scope=thread&threadId=${thread.id}`,
+  );
+  assert.deepEqual(handoff.filesChanged, ["workspace/notes.md"]);
+  assert.deepEqual(handoff.unfinished, ["verify notes"]);
+});
+
 test("tasks record an internal origin thread and chat views stay scoped", async () => {
   const first = await json<ConversationThread>("/chat/threads", "POST", {}, 201);
   const second = await json<ConversationThread>("/chat/threads", "POST", {}, 201);

@@ -16,6 +16,7 @@
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "lineWidth": 100 },
+  "overrides": [{ "includes": ["docs/verification/**/*.json"], "formatter": { "enabled": false } }],
   "linter": {
     "enabled": true,
     "rules": {

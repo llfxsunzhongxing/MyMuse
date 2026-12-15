@@ -24,13 +24,16 @@
 - `GET /api/security`：审批、身份、审计和 policy version。
 - `POST /api/platform/machines/:agent/:action`：Go provider 代理。
 - `POST /api/security/credentials`：只写凭据，响应不返回密文或明文。
+- `POST /api/security/egress/approvals`：准备专用 HTTPS 请求审批。记录 Agent、凭据 ID、完整 URL、方法、授权范围及实际请求体的 SHA-256。
+- `POST /api/security/egress/approvals/:id/review`：由所有者提交审批哈希和决定。
+- `POST /api/security/egress/token`：提交同一份请求描述、审批 ID 及哈希，原子消费审批并签发令牌。
 
 Go 内部接口：
 
 - `POST /v1/machines/:agentId/{status,start,stop,snapshot,restore,exec}`
 - `POST /v1/credentials`
 - `POST /v1/egress/token`
-- `POST /v1/egress/proxy`
+- `GET/HEAD/POST/PUT/PATCH/DELETE /v1/egress/proxy`：HTTP 方法等于获准的方法。携带 Bearer 能力令牌、`X-MyMuse-Target` 和与获准摘要一致的正文。
 
 Python 内部接口：
 
@@ -51,7 +54,9 @@ Python 内部接口：
 
 ## Cloud Hypervisor
 
-Linux/KVM 路径为每个 Agent 创建独立 qcow2 状态盘和 Unix API socket。快照顺序为：暂停 VM -> 复制状态盘 -> 调用 `/vm.snapshot` 保存 RAM/进程/设备状态 -> 恢复运行 -> 写入 manifest 哈希。恢复先校验 manifest，暂停并替换状态盘，再尝试 `memory_restore_mode=copyonwrite` 恢复；失败必须报告，不得声称恢复成功。真实浏览器/终端工作器应由 guest 内的隔离 workload 承担，开发 fake 模式不代表同等隔离。
+Linux/KVM 路径为每个 Agent 创建独立 qcow2 状态盘、VMM API 和 guest vsock。默认 VM 没有 NIC，单独配置 TAP 后由宿主的受控网关和防火墙提供网络。guest 终端以无特权用户运行。Playwright Worker 目前仍作为独立工作负载部署。
+
+快照在 VM 暂停时保存 RAM、进程与设备状态和 qcow2 副本。恢复先验证清单、文件和设备归属，再停止 VMM 并切换状态盘，通过 Cloud Hypervisor v55.0 的 API 请求 CopyOnWrite 恢复。失败时回滚磁盘。容量和恢复演练均通过 guest vsock 确认就绪。镜像准备、故障实验和报告口径见 [Cloud Hypervisor 真机验收](CLOUD_HYPERVISOR_VERIFICATION_zh.md)。
 
 ## 数据不变量
 

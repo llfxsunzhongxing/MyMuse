@@ -14,6 +14,7 @@ import {
   type Monitor,
   monitorInputSchema,
   type RunEvent,
+  type TaskHandoffRequest,
 } from "../../../../packages/domain/src/agent.ts";
 import type {
   ActionProposal,
@@ -32,7 +33,10 @@ import type { Files } from "../files.ts";
 import { backgroundFailure } from "../log.ts";
 import type { PlatformService } from "../platform.ts";
 import { SearchService } from "../search.ts";
+import { internalJson, runtimeSpiffeId } from "../service-client.ts";
 import type { WorkspaceService } from "../workspace.ts";
+import { clipText, type historyInput, historyPage } from "./context.ts";
+import { classifyExternalText, requireAutonomousEgress } from "./external-content.ts";
 import { analyzeSpending } from "./finance.ts";
 import { executeModelTask, taskAnswers } from "./model.ts";
 import {
@@ -49,6 +53,19 @@ const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 type MonitorPage = { id: string; hash?: string; timelessHash?: string; lines: string[] };
 const date = () => new Date().toISOString();
 const terminal = new Set(["succeeded", "failed", "cancelled"]);
+const handoffStatuses = new Set(["queued", "paused", "waiting_input"]);
+const isDelegated = (task: AgentTask) => task.kind === "agent" || task.kind === "plan";
+const withAssignment = (task: AgentTask) => ({
+  ...task,
+  agentId: task.agentId ?? "default",
+  assignmentVersion: task.assignmentVersion ?? 0,
+});
+const handoffState = z.object({
+  lastProcessed: z.string(),
+  filesChanged: z.array(z.string()),
+  unfinished: z.array(z.string()),
+  openConclusions: z.array(z.string()),
+});
 const statusText = (status: string) =>
   ({
     queued: "排队中",
@@ -161,7 +178,7 @@ export class AgentService {
     ]);
     const heartbeat = await this.db.get<{ lastTickAt: string }>("system", "worker-status", "tasks");
     return {
-      tasks,
+      tasks: tasks.map(withAssignment),
       goals,
       monitors,
       ideas,
@@ -240,7 +257,7 @@ export class AgentService {
     };
   }
 
-  async sharedContext(owner: string) {
+  async sharedContext(owner: string, agentId = "default") {
     if (!this.platform)
       return {
         memories: [],
@@ -252,7 +269,7 @@ export class AgentService {
           updatedAt: new Date(0).toISOString(),
         },
       };
-    const memories = await this.platform.listMemories(owner, "default", { scope: "shared" });
+    const memories = await this.platform.listMemories(owner, agentId, { scope: "shared" });
     return {
       memories: memories.filter((memory) => memory.status !== "stale"),
       handoff: {
@@ -263,6 +280,81 @@ export class AgentService {
         updatedAt: new Date(0).toISOString(),
       },
     };
+  }
+
+  async readHistory(
+    owner: string,
+    threadId: string | undefined,
+    { kind, id, offset }: z.output<typeof historyInput>,
+  ) {
+    if (!threadId) throw new AppError("当前任务没有对应的会话历史。", 404);
+    const history =
+      kind === "memory"
+        ? z.uuid().safeParse(id).success
+          ? await this.db.query<{ text: string; source: string; status: string }>(
+              `SELECT memory.text,memory.source,memory.status FROM thread_memories memory
+               JOIN conversation_threads thread ON thread.owner=memory.owner
+                 AND thread.agent_id=memory.agent_id AND thread.id=memory.thread_id
+               WHERE memory.owner=$1 AND memory.agent_id='default' AND memory.thread_id=$2
+                 AND memory.id=$3 AND memory.scope='thread' AND memory.layer='history'
+                 AND memory.status<>'stale' AND thread.archived=false`,
+              [owner, threadId, id],
+            )
+          : undefined
+        : await this.db.query<{ text: string; source: string; status: string }>(
+            `SELECT message->>'content' AS text,'会话原文' AS source,'observed' AS status
+             FROM conversation_snapshots snapshot
+             JOIN conversation_threads thread ON thread.owner=snapshot.owner
+               AND thread.agent_id=snapshot.agent_id AND thread.id=snapshot.thread_id
+             CROSS JOIN LATERAL jsonb_array_elements(snapshot.messages) AS entry(message)
+             WHERE snapshot.owner=$1 AND snapshot.agent_id='default' AND snapshot.thread_id=$2
+               AND message->>'id'=$3 AND message->>'role' IN ('user','assistant')
+               AND jsonb_typeof(message->'content')='string' AND thread.archived=false
+             LIMIT 1`,
+            [owner, threadId, id],
+          );
+    const row = history?.rows[0];
+    if (!row) throw new AppError("当前会话没有这条历史记录。", 404);
+    return { id, kind, source: row.source, status: row.status, ...historyPage(row.text, offset) };
+  }
+
+  async findHistory(owner: string, threadId: string | undefined, query: string) {
+    if (!threadId) throw new AppError("当前任务没有对应的会话历史。", 404);
+    const result = await this.db.query<{
+      id: string;
+      kind: "memory" | "message";
+      source: string;
+      status: string;
+      preview: string;
+    }>(
+      `WITH current_thread AS (
+         SELECT owner,agent_id,id FROM conversation_threads
+         WHERE owner=$1 AND agent_id='default' AND id=$2 AND archived=false
+       ), sources AS (
+         SELECT memory.id::text AS id,'memory' AS kind,memory.source,memory.status,memory.text,
+                memory.updated_at,0::bigint AS ordinal
+         FROM current_thread thread
+         JOIN thread_memories memory ON memory.owner=thread.owner
+           AND memory.agent_id=thread.agent_id AND memory.thread_id=thread.id
+         WHERE memory.scope='thread' AND memory.layer='history' AND memory.status<>'stale'
+         UNION ALL
+         SELECT message->>'id','message','会话原文','observed',message->>'content',
+                snapshot.updated_at,ordinal
+         FROM current_thread thread
+         JOIN conversation_snapshots snapshot ON snapshot.owner=thread.owner
+           AND snapshot.agent_id=thread.agent_id AND snapshot.thread_id=thread.id
+         CROSS JOIN LATERAL jsonb_array_elements(snapshot.messages) WITH ORDINALITY AS entry(message,ordinal)
+         WHERE message->>'role' IN ('user','assistant') AND jsonb_typeof(message->'content')='string'
+       ), matches AS (
+         SELECT *,strpos(lower(text),lower($3)) AS position FROM sources
+       )
+       SELECT id,kind,left(source,160) AS source,status,
+              substring(text FROM greatest(1,position-40) FOR 160) AS preview
+       FROM matches WHERE position>0
+       ORDER BY updated_at DESC,ordinal DESC,id LIMIT 8`,
+      [owner, threadId, query],
+    );
+    return result.rows;
   }
 
   async remember(
@@ -290,7 +382,7 @@ export class AgentService {
   async getTask(owner: string, id: string) {
     const task = await this.db.get<AgentTask>(owner, "tasks", id);
     if (!task) throw new AppError("未找到任务。", 404);
-    return task;
+    return withAssignment(task);
   }
   async detail(owner: string, id: string) {
     const task = await this.getTask(owner, id);
@@ -353,6 +445,13 @@ export class AgentService {
             : ["理解目标", "制定计划", "使用已连接工具", "返回结果"];
     const task: AgentTask = {
       id,
+      agentId:
+        (input.kind === "agent" || input.kind === "plan") &&
+        this.config.machineAgentIds &&
+        !this.config.machineAgentIds.includes("default")
+          ? (this.config.machineAgentIds[0] ?? "default")
+          : "default",
+      assignmentVersion: 0,
       originThreadId,
       title: input.title ?? input.prompt.slice(0, 90),
       prompt: input.prompt,
@@ -378,6 +477,110 @@ export class AgentService {
     await this.db.insertIfAbsent(owner, "tasks", task);
     return (await this.db.get<AgentTask>(owner, "tasks", id)) ?? task;
   }
+  async handoffTask(owner: string, id: string, input: TaskHandoffRequest) {
+    const task = await this.getTask(owner, id);
+    if (!(this.config.machineAgentIds ?? ["default"]).includes(input.toAgentId))
+      throw new AppError("未登记接手任务的 Agent。", 404);
+    if (!isDelegated(task)) throw new AppError("当前支持委派任务和计划任务的交接。", 409);
+    if (
+      task.agentId !== input.expectedAgentId ||
+      task.assignmentVersion !== input.expectedAssignmentVersion
+    )
+      throw new AppError("任务归属已变化，请刷新后重试。", 409);
+    if (task.agentId === input.toAgentId) return task;
+    if (!handoffStatuses.has(task.status))
+      throw new AppError("任务需要暂停，且当前执行或审批已结束，才能交接。", 409);
+
+    // Make a concurrent control request's prior updatedAt stale even within one millisecond.
+    const now = new Date(Math.max(Date.now(), Date.parse(task.updatedAt) + 1)).toISOString();
+    const assignmentVersion = task.assignmentVersion + 1;
+    const assignment = { fromAgentId: task.agentId, toAgentId: input.toAgentId, date: now };
+    const handoff = handoffState.safeParse(task.state.handoff);
+    const checkpoint = handoff.success
+      ? handoff.data
+      : {
+          lastProcessed: "",
+          filesChanged: [],
+          unfinished: task.plan
+            .filter((step) => step.status !== "succeeded")
+            .map((step) => step.title)
+            .slice(0, 6),
+          openConclusions: [],
+        };
+    const event: RunEvent = {
+      id: randomUUID(),
+      taskId: id,
+      agentId: input.toAgentId,
+      assignmentVersion,
+      kind: "status",
+      date: now,
+      title: "任务已交接",
+      detail: `${task.agentId} → ${input.toAgentId}`,
+    };
+    const saved = await this.db.query<{ data: AgentTask }>(
+      `WITH moved AS (
+        UPDATE records AS task
+          SET updated_at=now(), data=task.data || $7::jsonb || jsonb_build_object(
+            'state', (COALESCE(task.data->'state', '{}'::jsonb) - 'browserId' - 'sessionId')
+              || jsonb_build_object('handoff', $8::jsonb)
+          )
+        WHERE task.owner=$1 AND task.kind='tasks' AND task.id=$2
+          AND task.data->>'status'=$3
+          AND task.data->>'updatedAt'=$4
+          AND COALESCE(task.data->>'agentId','default')=$5
+          AND COALESCE((task.data->>'assignmentVersion')::bigint, 0)=$6
+          AND (task.data->>'leaseId' IS NULL OR (
+            task.data->>'status'='paused'
+            AND (task.data->>'leaseUntil')::timestamptz <= now()
+          ))
+          AND NOT EXISTS (
+            SELECT 1 FROM records AS action
+            WHERE action.owner=task.owner AND action.kind='actions'
+              AND (action.data->>'taskId'=task.id OR action.id=task.data->>'actionId')
+              AND action.data->>'status' IN ('awaiting_review','executing','outcome_unknown')
+          )
+        RETURNING task.data
+      ), logged AS (
+        INSERT INTO records(owner,kind,id,data)
+          SELECT $1,'run-events',$9,$10::jsonb FROM moved
+      )
+      SELECT data FROM moved`,
+      [
+        owner,
+        id,
+        task.status,
+        task.updatedAt,
+        task.agentId,
+        task.assignmentVersion,
+        JSON.stringify({
+          agentId: input.toAgentId,
+          assignmentVersion,
+          assignment,
+          leaseId: null,
+          leaseUntil: null,
+          updatedAt: now,
+        }),
+        JSON.stringify(checkpoint),
+        event.id,
+        JSON.stringify(event),
+      ],
+    );
+    const updated = saved.rows[0]?.data;
+    if (!updated)
+      throw new AppError(
+        "任务已变化、旧执行尚未退出，或有结果待核对的外部动作。交接前请刷新并核对。",
+        409,
+      );
+    await this.platform
+      ?.publishSync(
+        owner,
+        "task.handoff",
+        { taskId: id, ...assignment, assignmentVersion },
+        event.id.replaceAll("-", ""),
+      )
+      .catch((error) => backgroundFailure("publish task handoff", error));
+    return withAssignment(updated);
+  }
   async control(owner: string, id: string, action: "pause" | "resume" | "cancel" | "retry") {
     const task = await this.getTask(owner, id);
     if (action === "cancel" && task.status === "succeeded")
@@ -386,6 +589,13 @@ export class AgentService {
       throw new AppError("只能重试失败任务。", 409);
     if (action === "resume" && task.status !== "paused")
       throw new AppError("只能继续已暂停任务。", 409);
+    if (
+      action === "resume" &&
+      isDelegated(task) &&
+      task.leaseId &&
+      (!task.leaseUntil || Date.parse(task.leaseUntil) > Date.now())
+    )
+      throw new AppError("旧执行尚未退出，请稍后继续。", 409);
     if (action === "pause" && (terminal.has(task.status) || task.status === "paused")) return task;
     if (task.kind === "monitor" && action === "resume") {
       // Both UI entry points must activate the monitor before a worker can claim its task.
@@ -417,15 +627,19 @@ export class AgentService {
           409,
         );
     }
+    const waitForRunner = action === "pause" && task.status === "running" && isDelegated(task);
     const updated = await this.db.compareAndSwap<AgentTask>(
       owner,
       "tasks",
       id,
-      { status: task.status, leaseId: task.leaseId ?? null },
+      {
+        status: task.status,
+        leaseId: task.leaseId ?? null,
+        ...(isDelegated(task) ? { updatedAt: task.updatedAt } : {}),
+      },
       {
         status,
-        leaseId: null,
-        leaseUntil: null,
+        ...(!waitForRunner ? { leaseId: null, leaseUntil: null } : {}),
         error: null,
         updatedAt: date(),
         result:
@@ -484,7 +698,7 @@ export class AgentService {
       owner,
       "tasks",
       id,
-      { status: "waiting_input" },
+      { status: "waiting_input", updatedAt: task.updatedAt },
       {
         status: "queued",
         question: null,
@@ -907,7 +1121,13 @@ export class AgentService {
         "Google connection changed during this task. Start a new task using the current account.",
         409,
       );
-    const proposal = await this.actions.propose(owner, input, `${task.id}:${key}`, task.id);
+    const proposal = await this.actions.propose(
+      owner,
+      input,
+      `${task.id}:${key}`,
+      task.id,
+      context.leaseId,
+    );
     if (proposal.status === "succeeded") return proposal;
     if (proposal.status !== "awaiting_review" && proposal.status !== "executing")
       throw new AppError(
@@ -920,6 +1140,7 @@ export class AgentService {
       const current = await this.db.get<AgentTask>(owner, "tasks", task.id);
       if (
         proposal.status === "awaiting_review" &&
+        (current?.assignmentVersion ?? 0) === (task.assignmentVersion ?? 0) &&
         (current?.status === "paused" || current?.status === "cancelled")
       )
         await this.actions.decide(owner, proposal.id, proposal.hash, "deny");
@@ -939,6 +1160,16 @@ export class AgentService {
     context: TaskContext,
   ): Promise<Partial<AgentTask>> {
     await context.event("status", task.attempts === 1 ? "开始执行" : "继续执行", task.prompt);
+    if (!task.actionId) {
+      // The action may have committed before a worker lost its task checkpoint.
+      const actions = await this.db.listByTaskId<ActionProposal>(owner, "actions", task.id);
+      const orphan =
+        actions.find((action) => action.status === "outcome_unknown") ??
+        actions.find(
+          (action) => action.status === "awaiting_review" || action.status === "executing",
+        );
+      if (orphan) task = await context.checkpoint({ actionId: orphan.id });
+    }
     if (task.actionId) {
       const action = await this.db.get<ActionProposal>(owner, "actions", task.actionId);
       if (!action) throw new Error("未找到关联审批。");
@@ -1034,6 +1265,59 @@ export class AgentService {
       plan: task.plan.map((s) => ({ ...s, status: "succeeded" as const })),
     };
   }
+  private async publishMemoryReminder(owner: string, task: AgentTask) {
+    // Blocking work already has its own notification. A completed task may also
+    // have an open question that is separate from the outcome it delivered.
+    if (task.status !== "succeeded" || !this.config.agentCoreUrl) return;
+    const handoff = z
+      .object({
+        lastProcessed: z.string(),
+        filesChanged: z.array(z.string()),
+        unfinished: z.array(z.string()),
+        openConclusions: z.array(z.string()),
+      })
+      .safeParse(task.state.handoff);
+    if (!handoff.success || !handoff.data.openConclusions.length) return;
+    const checkpointId = hash(
+      `task-memory:${task.id}:${JSON.stringify(handoff.data.openConclusions)}`,
+    );
+    const storeName = "memory-reminders";
+    let decision = await this.db.get<{ id: string; remind: boolean }>(
+      owner,
+      storeName,
+      checkpointId,
+    );
+    if (!decision) {
+      const response = await internalJson<unknown>(this.config.agentCoreUrl, "/v1/memory/compact", {
+        body: {
+          taskTitle: clipText(task.title, 500),
+          summary: clipText(task.result || handoff.data.lastProcessed, 4000),
+          filesChanged: handoff.data.filesChanged,
+          // Completed tasks have no blocking remaining steps.
+          unfinished: [],
+          openConclusions: handoff.data.openConclusions,
+        },
+        traceId: task.id,
+        spiffeId: runtimeSpiffeId(),
+        timeoutMs: 2000,
+      });
+      const parsed = z.object({ reminder: z.enum(["remind", "silent"]) }).safeParse(response.body);
+      if (response.status !== 200 || !parsed.success) return;
+      await this.db.insertIfAbsent(owner, storeName, {
+        id: checkpointId,
+        remind: parsed.data.reminder === "remind",
+      });
+      decision = await this.db.get<{ id: string; remind: boolean }>(owner, storeName, checkpointId);
+    }
+    if (decision?.remind)
+      await this.notify(
+        owner,
+        "任务有未决结论",
+        handoff.data.openConclusions.join("\n"),
+        task.id,
+        checkpointId,
+      );
+  }
   private async publishOutcome(owner: string, saved: AgentTask) {
     const task = await this.getTask(owner, saved.id);
     if (task.status === "succeeded") {
@@ -1086,6 +1370,9 @@ export class AgentService {
       .safeParse(task.state.notice);
     if ((task.status === "scheduled" || (task.status === "paused" && task.error)) && notice.success)
       await this.notify(owner, notice.data.title, notice.data.body, task.id, notice.data.key);
+    await this.publishMemoryReminder(owner, task).catch((error) =>
+      backgroundFailure("memory reminder", error),
+    );
     // A watch pauses after repeated failures only once that task outcome has committed.
     if (task.kind === "monitor" && task.status === "paused" && task.error)
       await this.db.compareAndSwap(
@@ -1103,17 +1390,26 @@ export class AgentService {
   ): Promise<Partial<AgentTask>> {
     let source = task.state.source as { mail: Mail; fileId: string } | undefined;
     if (!source) {
+      await requireAutonomousEgress(this.platform, owner);
       const w = await this.workspace.snapshot(owner);
       const mail = w.mail.find((m) => m.id === task.input.messageId);
       if (!mail) throw new Error("Choose a current email with a PDF attachment to start this task");
       const ref = mail.attachments[0];
       if (!ref) throw new Error("This email has no PDF attachment");
+      await classifyExternalText(
+        this.platform,
+        owner,
+        `mail:${mail.threadId}`,
+        [mail.subject, mail.body],
+        task.id,
+      );
       await ctx.guard();
       let file: Artifact;
       try {
         file = await this.files.get(owner, ref);
       } catch (error) {
         if (!(error instanceof AppError && error.status === 404)) throw error;
+        await requireAutonomousEgress(this.platform, owner);
         file = await this.workspace.importAttachment(owner, ref);
       }
       source = { mail, fileId: file.id };
@@ -1208,11 +1504,19 @@ export class AgentService {
       };
     } else {
       await ctx.guard();
+      await requireAutonomousEgress(this.platform, owner);
       observation = await this.browser.observe(
         owner,
         monitor.url,
         typeof task.state.sessionId === "string" ? task.state.sessionId : undefined,
         ctx.signal,
+      );
+      await classifyExternalText(
+        this.platform,
+        owner,
+        observation.url,
+        [observation.text],
+        task.id,
       );
     }
     const text = observation.text.replace(/\s+/g, " ").trim();

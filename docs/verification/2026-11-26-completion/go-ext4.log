@@ -1,0 +1,68 @@
+?   	github.com/mymuse/personal-agent/services/infra/cmd/capacity	[no test files]
+=== RUN   TestWorkspaceKeepsFilesInSelectedRoot
+--- PASS: TestWorkspaceKeepsFilesInSelectedRoot (0.01s)
+=== RUN   TestChromiumRendersWorkspaceAndKeepsBrowserProcess
+    workspace_linux_test.go:70: set MYMUSE_GUEST_TEST_CHROMIUM to the guest-compatible Chromium executable
+--- SKIP: TestChromiumRendersWorkspaceAndKeepsBrowserProcess (0.00s)
+PASS
+ok  	github.com/mymuse/personal-agent/services/infra/cmd/guest-agent	0.014s
+?   	github.com/mymuse/personal-agent/services/infra/cmd/infra	[no test files]
+=== RUN   TestReviewedEgressWithPostgres
+--- PASS: TestReviewedEgressWithPostgres (0.04s)
+=== RUN   TestSPIFFEControlPlaneRequiresVerifiedRuntimeIdentity
+=== RUN   TestSPIFFEControlPlaneRequiresVerifiedRuntimeIdentity/header_only
+=== RUN   TestSPIFFEControlPlaneRequiresVerifiedRuntimeIdentity/verified_agent
+=== RUN   TestSPIFFEControlPlaneRequiresVerifiedRuntimeIdentity/verified_runtime
+--- PASS: TestSPIFFEControlPlaneRequiresVerifiedRuntimeIdentity (0.00s)
+    --- PASS: TestSPIFFEControlPlaneRequiresVerifiedRuntimeIdentity/header_only (0.00s)
+    --- PASS: TestSPIFFEControlPlaneRequiresVerifiedRuntimeIdentity/verified_agent (0.00s)
+    --- PASS: TestSPIFFEControlPlaneRequiresVerifiedRuntimeIdentity/verified_runtime (0.00s)
+=== RUN   TestCapabilityTokenIsSingleUseAndExpires
+--- PASS: TestCapabilityTokenIsSingleUseAndExpires (0.00s)
+=== RUN   TestOriginBindingRejectsDifferentHost
+--- PASS: TestOriginBindingRejectsDifferentHost (0.00s)
+=== RUN   TestTLSRotationAppliesOnNextHandshake
+2026/11/26 13:52:33 http: TLS handshake error from 127.0.0.1:51490: tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of "x509: ECDSA verification failure" while trying to verify candidate authority certificate "test CA")
+--- PASS: TestTLSRotationAppliesOnNextHandshake (0.01s)
+PASS
+ok  	github.com/mymuse/personal-agent/services/infra/internal/api	0.065s
+?   	github.com/mymuse/personal-agent/services/infra/internal/config	[no test files]
+=== RUN   TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope
+=== RUN   TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/read-only
+=== RUN   TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/omitted_scope
+=== RUN   TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/broader_scope
+=== RUN   TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/unbounded_token
+=== RUN   TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/revoked_by_provider
+=== RUN   TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/redirect
+--- PASS: TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope (0.00s)
+    --- PASS: TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/read-only (0.00s)
+    --- PASS: TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/omitted_scope (0.00s)
+    --- PASS: TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/broader_scope (0.00s)
+    --- PASS: TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/unbounded_token (0.00s)
+    --- PASS: TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/revoked_by_provider (0.00s)
+    --- PASS: TestGoogleCalendarRefreshRequiresExplicitReadOnlyScope/redirect (0.00s)
+=== RUN   TestGoogleCalendarAllowsOnlyPrimaryEventReads
+--- PASS: TestGoogleCalendarAllowsOnlyPrimaryEventReads (0.00s)
+=== RUN   TestEnvironmentInput
+--- PASS: TestEnvironmentInput (0.00s)
+=== RUN   TestEnvironmentInputRequiresTarget
+--- PASS: TestEnvironmentInputRequiresTarget (0.00s)
+PASS
+ok  	github.com/mymuse/personal-agent/services/infra/internal/credentials	0.008s
+?   	github.com/mymuse/personal-agent/services/infra/internal/guest	[no test files]
+=== RUN   TestCloudWorkspaceRoutesToTheSelectedGuest
+--- PASS: TestCloudWorkspaceRoutesToTheSelectedGuest (0.01s)
+=== RUN   TestCloudMemoryConfig
+--- PASS: TestCloudMemoryConfig (0.00s)
+=== RUN   TestCloudSnapshotValidatesConfigAndFiles
+--- PASS: TestCloudSnapshotValidatesConfigAndFiles (0.01s)
+=== RUN   TestCloudVMInfoUsesGET
+--- PASS: TestCloudVMInfoUsesGET (0.00s)
+=== RUN   TestCloudGuestHandshakeAndExecution
+--- PASS: TestCloudGuestHandshakeAndExecution (0.00s)
+=== RUN   TestFakeLifecycleAndSnapshot
+--- PASS: TestFakeLifecycleAndSnapshot (0.00s)
+=== RUN   TestCloudHypervisorRejectsUnsafeAgentID
+--- PASS: TestCloudHypervisorRejectsUnsafeAgentID (0.00s)
+PASS
+ok  	github.com/mymuse/personal-agent/services/infra/internal/machine	0.033s

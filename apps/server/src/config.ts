@@ -70,12 +70,21 @@ export interface Config {
   infraUrl?: string;
   agentCoreUrl?: string;
   machineProvider?: MachineProvider;
+  machineAgentIds?: string[];
   otelEndpoint?: string;
   rateLimitMax?: number;
 }
 
 export type ComputerProvider = "docker" | "e2b-desktop";
 export type MachineProvider = "fake" | "docker" | "cloud-hypervisor";
+export const machineAgentIdPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+
+export function machineAgentIds(value = process.env.MYMUSE_VM_AGENTS): string[] {
+  const ids = [...new Set((value || "default").split(",").map((id) => id.trim()))];
+  if (ids.length === 0 || ids.length > 32 || ids.some((id) => !machineAgentIdPattern.test(id)))
+    throw new Error("MYMUSE_VM_AGENTS must contain up to 32 comma-separated agent IDs");
+  return ids;
+}
 
 /** Pinned so live rankings do not shift when TypeSafe moves the `jev-latest` alias. */
 export const defaultJevModel = "jev-1.13.0";
@@ -184,6 +193,7 @@ export function readConfig(): Config {
     infraUrl: process.env.INFRA_SERVICE_URL,
     agentCoreUrl: process.env.AGENT_CORE_URL,
     machineProvider: machineProvider as MachineProvider,
+    machineAgentIds: machineAgentIds(),
     otelEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
     rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? "600"),
   };

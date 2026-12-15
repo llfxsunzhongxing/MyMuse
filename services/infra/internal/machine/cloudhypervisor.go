@@ -3,20 +3,26 @@ package machine
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+const cloudName = "cloud-hypervisor"
 
 type CloudHypervisor struct {
 	root     string
@@ -26,11 +32,13 @@ type CloudHypervisor struct {
 	tap      string
 	memory   string
 	vcpus    int
+	locks    [256]sync.Mutex
 }
 
 type cloudState struct {
 	State
-	Socket string `json:"socket"`
+	Socket       string `json:"socket"`
+	ProcessStart string `json:"processStart,omitempty"`
 }
 
 func NewCloudHypervisor(root, binary, kernel, baseDisk, tap, memory string, vcpus int) *CloudHypervisor {
@@ -40,14 +48,33 @@ func NewCloudHypervisor(root, binary, kernel, baseDisk, tap, memory string, vcpu
 	}
 }
 
-func (c *CloudHypervisor) Name() string { return "cloud-hypervisor" }
+func (c *CloudHypervisor) Name() string { return cloudName }
 
 func (c *CloudHypervisor) agentDir(agentID string) string {
-	return filepath.Join(c.root, "cloud-hypervisor", agentID)
+	return filepath.Join(c.root, cloudName, agentID)
+}
+
+func (c *CloudHypervisor) diskPath(agentID string) string {
+	return filepath.Join(c.agentDir(agentID), "state.qcow2")
 }
 
 func (c *CloudHypervisor) statePath(agentID string) string {
 	return filepath.Join(c.agentDir(agentID), "state.json")
+}
+
+// Unix sockets have a fixed path limit. Using the agent ID digest also
+// permits long IDs while keeping each VMM and guest socket distinct.
+func (c *CloudHypervisor) socketPath(agentID string) string {
+	sum := sha256.Sum256([]byte(agentID))
+	return filepath.Join(c.root, "ch-sockets", fmt.Sprintf("%x.sock", sum[:16]))
+}
+
+func (c *CloudHypervisor) lock(agentID string) func() {
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(agentID))
+	mu := &c.locks[hash.Sum32()%uint32(len(c.locks))]
+	mu.Lock()
+	return mu.Unlock
 }
 
 func (c *CloudHypervisor) load(agentID string) (cloudState, error) {
@@ -57,69 +84,161 @@ func (c *CloudHypervisor) load(agentID string) (cloudState, error) {
 	raw, err := os.ReadFile(c.statePath(agentID))
 	if errors.Is(err, os.ErrNotExist) {
 		return cloudState{
-			State:  State{AgentID: agentID, Provider: "cloud-hypervisor", Status: "missing", Network: "gateway-only"},
-			Socket: filepath.Join(c.agentDir(agentID), "api.sock"),
+			State:  State{AgentID: agentID, Provider: cloudName, Status: "missing", Network: "isolated"},
+			Socket: c.socketPath(agentID),
 		}, nil
 	}
 	if err != nil {
-		return cloudState{}, providerError("cloud-hypervisor", err)
+		return cloudState{}, providerError(cloudName, err)
 	}
 	var state cloudState
 	if err := json.Unmarshal(raw, &state); err != nil {
-		return cloudState{}, providerError("cloud-hypervisor", err)
+		return cloudState{}, providerError(cloudName, err)
+	}
+	if state.AgentID != agentID || state.Provider != cloudName ||
+		(state.Socket != c.socketPath(agentID) && state.Socket != filepath.Join(c.agentDir(agentID), "api.sock")) {
+		return cloudState{}, providerError(cloudName, errors.New("invalid VM state identity"))
 	}
 	return state, nil
 }
 
-func (c *CloudHypervisor) save(state cloudState) error {
+func writeJSON(path string, value any) error {
+	raw, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".metadata-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(raw)
+	syncErr := tmp.Sync()
+	closeErr := tmp.Close()
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func (c *CloudHypervisor) save(state *cloudState) error {
 	state.UpdatedAt = time.Now().UTC()
 	if err := os.MkdirAll(c.agentDir(state.AgentID), 0o700); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(state, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := c.statePath(state.AgentID) + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, c.statePath(state.AgentID))
+	return writeJSON(c.statePath(state.AgentID), state)
 }
 
-func (c *CloudHypervisor) preflight() error {
+var memoryPattern = regexp.MustCompile("^([0-9]+)([KMGTP]?)B?$")
+var tapPattern = regexp.MustCompile("^[A-Za-z0-9_.-]+$")
+var version55 = regexp.MustCompile("(^|[^0-9])v?55([.]|$)")
+
+func memoryBytes(spec string) (uint64, error) {
+	match := memoryPattern.FindStringSubmatch(strings.ToUpper(strings.TrimSpace(spec)))
+	if len(match) == 0 {
+		return 0, fmt.Errorf("invalid MYMUSE_CH_MEMORY %q", spec)
+	}
+	size, err := strconv.ParseUint(match[1], 10, 64)
+	shift := 0
+	if match[2] != "" {
+		shift = 10 * (1 + strings.Index("KMGTP", match[2]))
+	}
+	if err != nil || size == 0 || size > ^uint64(0)>>shift {
+		return 0, fmt.Errorf("invalid MYMUSE_CH_MEMORY %q", spec)
+	}
+	return size << shift, nil
+}
+
+func (c *CloudHypervisor) preflight(ctx context.Context) error {
 	if runtime.GOOS != "linux" {
-		return providerError("cloud-hypervisor", errors.New("Cloud Hypervisor requires Linux/KVM and cannot run on this host"))
+		return providerError(cloudName, errors.New("Cloud Hypervisor requires Linux/KVM"))
 	}
-	if _, err := os.Stat("/dev/kvm"); err != nil {
-		return providerError("cloud-hypervisor", errors.New("/dev/kvm is unavailable"))
+	device, err := os.OpenFile("/dev/kvm", os.O_RDWR, 0)
+	if err != nil {
+		return providerError(cloudName, fmt.Errorf("requires access to /dev/kvm: %w", err))
 	}
-	if _, err := exec.LookPath(c.binary); err != nil {
-		return providerError("cloud-hypervisor", fmt.Errorf("binary %s was not found", c.binary))
+	_ = device.Close()
+	version, err := exec.CommandContext(ctx, c.binary, "--version").Output()
+	if err != nil {
+		return providerError(cloudName, fmt.Errorf("query Cloud Hypervisor version: %w", err))
 	}
-	if c.kernel == "" || c.baseDisk == "" {
-		return providerError("cloud-hypervisor", errors.New("MYMUSE_GUEST_KERNEL and MYMUSE_GUEST_DISK are required"))
+	if !version55.MatchString(strings.TrimSpace(string(version))) {
+		return providerError(cloudName, fmt.Errorf("expected Cloud Hypervisor v55.0 series, got %q", strings.TrimSpace(string(version))))
+	}
+	for _, path := range []string{c.kernel, c.baseDisk} {
+		if !filepath.IsAbs(path) {
+			return providerError(cloudName, errors.New("MYMUSE_GUEST_KERNEL and MYMUSE_GUEST_DISK must be absolute paths"))
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return providerError(cloudName, err)
+		}
+		if !info.Mode().IsRegular() {
+			return providerError(cloudName, fmt.Errorf("expected a regular file: %s", path))
+		}
+	}
+	if c.vcpus <= 0 || c.vcpus > 255 {
+		return providerError(cloudName, errors.New("MYMUSE_CH_VCPUS must be between 1 and 255"))
+	}
+	if _, err := memoryBytes(c.memory); err != nil {
+		return providerError(cloudName, err)
 	}
 	return nil
 }
 
-func (c *CloudHypervisor) run(ctx context.Context, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, c.binary, args...)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return output, providerError("cloud-hypervisor", fmt.Errorf("%w: %s", err, strings.TrimSpace(string(output))))
+// A TAP setting is a template. Each VM gets a distinct, preprovisioned TAP
+// and MAC. Absent a template, there is no guest NIC or direct network path.
+func (c *CloudHypervisor) tapFor(agentID string) (string, [32]byte, error) {
+	sum := sha256.Sum256([]byte(agentID))
+	if c.tap == "" {
+		return "", sum, nil
 	}
-	return output, nil
+	if strings.Count(c.tap, "{id}") != 1 {
+		return "", sum, errors.New("MYMUSE_CH_TAP must contain one {id} placeholder")
+	}
+	tap := strings.Replace(c.tap, "{id}", fmt.Sprintf("%x", sum[:6]), 1)
+	if len(tap) > 15 || !tapPattern.MatchString(tap) {
+		return "", sum, errors.New("expanded TAP name must contain at most 15 letters, digits, dots, underscores or dashes")
+	}
+	return tap, sum, nil
 }
 
-func (c *CloudHypervisor) api(ctx context.Context, socket, action string, body any) ([]byte, error) {
+func (c *CloudHypervisor) vmConfig(state cloudState) (map[string]any, error) {
+	size, err := memoryBytes(c.memory)
+	if err != nil {
+		return nil, err
+	}
+	tap, sum, err := c.tapFor(state.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	// The kernel's reserved CID values are 0, 1, 2, and all ones.
+	cid := uint64(binary.BigEndian.Uint32(sum[:4]))%(1<<32-4) + 3
+	config := map[string]any{
+		"cpus":    map[string]any{"boot_vcpus": c.vcpus, "max_vcpus": c.vcpus},
+		"memory":  map[string]any{"size": size, "shared": false},
+		"payload": map[string]any{"kernel": c.kernel, "cmdline": "root=/dev/vda1 rw console=ttyS0"},
+		"disks":   []map[string]any{{"path": c.diskPath(state.AgentID), "image_type": "Qcow2", "backing_files": true}},
+		"serial":  map[string]any{"mode": "File", "file": filepath.Join(c.agentDir(state.AgentID), "serial.log")},
+		"console": map[string]any{"mode": "Off"},
+		"vsock":   map[string]any{"cid": cid, "socket": state.Socket + ".vsock"},
+	}
+	if tap != "" {
+		mac := net.HardwareAddr{0x02, sum[7], sum[8], sum[9], sum[10], sum[11]}
+		config["net"] = []map[string]any{{"tap": tap, "mac": mac.String()}}
+	}
+	return config, nil
+}
+
+func cloudAPI(ctx context.Context, socket, method, action string, body any) ([]byte, error) {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var dialer net.Dialer
 			return dialer.DialContext(ctx, "unix", socket)
 		},
+		DisableKeepAlives: true,
 	}
-	client := &http.Client{Transport: transport, Timeout: 20 * time.Second}
+	client := &http.Client{Transport: transport}
 	var reader io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -128,14 +247,14 @@ func (c *CloudHypervisor) api(ctx context.Context, socket, action string, body a
 		}
 		reader = strings.NewReader(string(raw))
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://localhost/api/v1/"+action, reader)
+	request, err := http.NewRequestWithContext(ctx, method, "http://localhost/api/v1/"+action, reader)
 	if err != nil {
 		return nil, err
 	}
 	request.Header.Set("Content-Type", "application/json")
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, providerError("cloud-hypervisor", err)
+		return nil, providerError(cloudName, err)
 	}
 	defer response.Body.Close()
 	output, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
@@ -143,281 +262,286 @@ func (c *CloudHypervisor) api(ctx context.Context, socket, action string, body a
 		return nil, err
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return output, providerError("cloud-hypervisor", fmt.Errorf("%s returned %d: %s", action, response.StatusCode, strings.TrimSpace(string(output))))
+		return nil, providerError(cloudName, fmt.Errorf("%s returned %d: %s", action, response.StatusCode, strings.TrimSpace(string(output))))
 	}
 	return output, nil
 }
 
-func (c *CloudHypervisor) launch(agentID string, extra []string) (cloudState, error) {
-	state, err := c.load(agentID)
-	if err != nil {
-		return cloudState{}, err
-	}
-	if err := os.MkdirAll(c.agentDir(agentID), 0o700); err != nil {
-		return cloudState{}, providerError("cloud-hypervisor", err)
-	}
-	_ = os.Remove(state.Socket)
-	logFile, err := os.OpenFile(filepath.Join(c.agentDir(agentID), "cloud-hypervisor.log"),
-		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return cloudState{}, err
-	}
-	args := append([]string{"--api-socket", "path=" + state.Socket}, extra...)
-	cmd := exec.Command(c.binary, args...)
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	if err := cmd.Start(); err != nil {
-		_ = logFile.Close()
-		return cloudState{}, providerError("cloud-hypervisor", err)
-	}
-	state.PID = cmd.Process.Pid
-	_ = cmd.Process.Release()
-	_ = logFile.Close()
-	return state, nil
+func cloudAction(ctx context.Context, state cloudState, action string, body any) error {
+	_, err := cloudAPI(ctx, state.Socket, http.MethodPut, action, body)
+	return err
 }
 
-func (c *CloudHypervisor) waitSocket(ctx context.Context, socket string) error {
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, err := os.Stat(socket); err == nil {
-			if _, err := c.api(ctx, socket, "vm.info", nil); err == nil {
-				return nil
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(100 * time.Millisecond):
+func vmStatus(ctx context.Context, state cloudState) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	raw, err := cloudAPI(ctx, state.Socket, http.MethodGet, "vm.info", nil)
+	if err != nil {
+		return "", err
+	}
+	var info struct {
+		State string `json:"state"`
+	}
+	if err := json.Unmarshal(raw, &info); err != nil {
+		return "", err
+	}
+	if info.State == "" {
+		return "", errors.New("VM info did not include its state")
+	}
+	return strings.ToLower(info.State), nil
+}
+
+func processStart(pid int) string {
+	if pid <= 0 {
+		return ""
+	}
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return ""
+	}
+	end := strings.LastIndexByte(string(raw), ')')
+	if end < 0 {
+		return ""
+	}
+	fields := strings.Fields(string(raw[end+1:]))
+	if len(fields) <= 19 || fields[0] == "Z" || fields[0] == "X" {
+		return ""
+	}
+	return fields[19] // /proc stat field 22, process start time since boot.
+}
+
+func processAlive(state cloudState) bool {
+	start := processStart(state.PID)
+	return start != "" && (state.ProcessStart == "" || start == state.ProcessStart)
+}
+
+func (c *CloudHypervisor) launch(ctx context.Context, state *cloudState, phase string, setup func() error) (err error) {
+	if len(state.Socket+".vsock") > 107 {
+		return providerError(cloudName, errors.New("Unix socket path is too long; set a shorter absolute DATA_DIR"))
+	}
+	if err := os.MkdirAll(filepath.Dir(state.Socket), 0o700); err != nil {
+		return err
+	}
+	for _, socket := range []string{state.Socket, state.Socket + ".vsock"} {
+		if err := os.Remove(socket); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
 		}
 	}
-	return providerError("cloud-hypervisor", errors.New("API socket did not become ready"))
+	logFile, err := os.OpenFile(filepath.Join(c.agentDir(state.AgentID), "cloud-hypervisor.log"),
+		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(c.binary, "--api-socket", "path="+state.Socket)
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	err = cmd.Start()
+	_ = logFile.Close()
+	if err != nil {
+		return providerError(cloudName, err)
+	}
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
+	defer func() {
+		if err != nil {
+			_ = cmd.Process.Kill()
+			<-done
+		}
+	}()
+	state.PID = cmd.Process.Pid
+	state.ProcessStart = processStart(state.PID)
+	state.Status = phase
+	if err := c.save(state); err != nil {
+		return err
+	}
+
+	readyCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		pingCtx, cancelPing := context.WithTimeout(readyCtx, 100*time.Millisecond)
+		_, pingErr := cloudAPI(pingCtx, state.Socket, http.MethodGet, "vmm.ping", nil)
+		cancelPing()
+		if pingErr == nil {
+			break
+		}
+		select {
+		case <-done:
+			return providerError(cloudName, errors.New("VMM exited before API ready; inspect cloud-hypervisor.log"))
+		case <-readyCtx.Done():
+			return providerError(cloudName, fmt.Errorf("API socket did not become ready: %w", readyCtx.Err()))
+		case <-ticker.C:
+		}
+	}
+	if err := setup(); err != nil {
+		return err
+	}
+	status, err := vmStatus(ctx, *state)
+	if err != nil {
+		return err
+	}
+	if status != "running" {
+		return providerError(cloudName, fmt.Errorf("expected a running VM, got %s", status))
+	}
+	state.Status = status
+	return c.save(state)
 }
 
 func (c *CloudHypervisor) State(ctx context.Context, agentID string) (State, error) {
+	defer c.lock(agentID)()
 	state, err := c.load(agentID)
 	if err != nil {
 		return State{}, err
 	}
 	if state.Status == "running" {
-		response, err := c.api(ctx, state.Socket, "vm.info", nil)
-		if err != nil || len(response) == 0 {
+		if status, err := vmStatus(ctx, state); err == nil {
+			state.Status = status
+		} else {
 			state.Status = "error"
 		}
 	}
 	return state.State, nil
 }
 
-func (c *CloudHypervisor) Start(ctx context.Context, agentID string) (State, error) {
-	if err := c.preflight(); err != nil {
-		return State{}, err
+func (c *CloudHypervisor) prepareStart(ctx context.Context, state *cloudState) error {
+	if err := os.MkdirAll(c.agentDir(state.AgentID), 0o700); err != nil {
+		return err
 	}
-	state, err := c.load(agentID)
-	if err != nil {
-		return State{}, err
-	}
-	if state.Status == "running" {
-		return state.State, nil
-	}
-	if state.PID > 0 {
-		return c.State(ctx, agentID)
-	}
-	workspace := filepath.Join(c.agentDir(agentID), "workspace")
-	browser := filepath.Join(c.agentDir(agentID), "browser")
-	if err := os.MkdirAll(workspace, 0o700); err != nil {
-		return State{}, err
-	}
-	if err := os.MkdirAll(browser, 0o700); err != nil {
-		return State{}, err
-	}
-	disk := filepath.Join(c.agentDir(agentID), "state.qcow2")
-	if _, err := os.Stat(disk); errors.Is(err, os.ErrNotExist) {
-		cmd := exec.CommandContext(ctx, "qemu-img", "create", "-f", "qcow2", "-F", "raw", "-b", c.baseDisk, disk)
-		if output, err := cmd.CombinedOutput(); err != nil {
-			return State{}, providerError("cloud-hypervisor", fmt.Errorf("create state disk: %w: %s", err, output))
-		}
-	}
-	state, err = c.launch(agentID, nil)
-	if err != nil {
-		return State{}, err
-	}
-	if err := c.waitSocket(ctx, state.Socket); err != nil {
-		return State{}, err
-	}
-	config := map[string]any{
-		"cpus":    map[string]any{"boot_vcpus": c.vcpus, "max_vcpus": c.vcpus},
-		"memory":  map[string]any{"size": c.memory},
-		"payload": map[string]any{"kernel": c.kernel, "cmdline": "root=/dev/vda1 rw console=ttyS0 console=hvc0"},
-		"disks":   []map[string]any{{"path": disk, "image_type": "Qcow2"}},
-		"rng":     map[string]any{"src": "/dev/urandom"},
-		"serial":  map[string]any{"file": filepath.Join(c.agentDir(agentID), "serial.log")},
-	}
-	if c.tap != "" {
-		config["net"] = []map[string]any{{"tap": c.tap, "mac": "52:54:00:12:34:56"}}
-	}
-	if _, err := c.api(ctx, state.Socket, "vm.create", config); err != nil {
-		return State{}, err
-	}
-	if _, err := c.api(ctx, state.Socket, "vm.boot", nil); err != nil {
-		return State{}, err
-	}
-	state.Status = "running"
-	state.Workspace = workspace
-	state.Browser = browser
-	state.Disk = disk
+	state.Socket = c.socketPath(state.AgentID)
+	state.Disk = c.diskPath(state.AgentID)
+	state.Workspace = "" // Guest state resides on its VM disk.
+	state.Browser = ""
 	state.Memory = c.memory
-	state.Network = "gateway-only"
-	if err := c.save(state); err != nil {
-		return State{}, err
+	tap, _, err := c.tapFor(state.AgentID)
+	if err != nil {
+		return err
 	}
-	return state.State, nil
+	state.Network = "isolated"
+	if tap != "" {
+		state.Network = "managed-tap"
+	}
+	if _, err := os.Stat(state.Disk); err == nil {
+		return c.validateBacking(ctx, state.Disk)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	stage := state.Disk + ".new"
+	defer os.Remove(stage)
+	cmd := exec.CommandContext(ctx, "qemu-img", "create", "-f", "qcow2", "-F", "raw", "-b", c.baseDisk, stage)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return providerError(cloudName, fmt.Errorf("create state disk: %w: %s", err, output))
+	}
+	if err := os.Chmod(stage, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(stage, state.Disk)
 }
 
-func (c *CloudHypervisor) Stop(ctx context.Context, agentID string) (State, error) {
+func (c *CloudHypervisor) validateBacking(ctx context.Context, disk string) error {
+	output, err := exec.CommandContext(ctx, "qemu-img", "info", "--output=json", disk).Output()
+	if err != nil {
+		return providerError(cloudName, fmt.Errorf("inspect qcow2 backing image: %w", err))
+	}
+	var info struct {
+		Format  string `json:"format"`
+		Backing string `json:"full-backing-filename"`
+	}
+	if err := json.Unmarshal(output, &info); err != nil {
+		return err
+	}
+	if info.Format != "qcow2" || filepath.Clean(info.Backing) != filepath.Clean(c.baseDisk) {
+		return providerError(cloudName, errors.New("VM disk backing image does not match MYMUSE_GUEST_DISK"))
+	}
+	return nil
+}
+
+func (c *CloudHypervisor) Start(ctx context.Context, agentID string) (State, error) {
+	defer c.lock(agentID)()
 	state, err := c.load(agentID)
 	if err != nil {
 		return State{}, err
 	}
-	if state.Status == "missing" {
-		return state.State, nil
+	if err := c.preflight(ctx); err != nil {
+		return State{}, err
 	}
-	if state.PID > 0 {
-		_, _ = c.api(ctx, state.Socket, "vm.shutdown", nil)
-		_, _ = c.api(ctx, state.Socket, "vmm.shutdown", nil)
+	if err := c.recoverInterruptedRestore(ctx, &state); err != nil {
+		return State{}, err
 	}
-	state.Status = "stopped"
-	state.PID = 0
-	return state.State, c.save(state)
-}
-
-func copyFile(source, destination string) error {
-	in, err := os.Open(source)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(destination, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	_, err = io.Copy(out, in)
-	return err
-}
-
-func hashFiles(paths ...string) (string, error) {
-	hash := sha256.New()
-	for _, path := range paths {
-		file, err := os.Open(path)
+	if processAlive(state) {
+		status, err := vmStatus(ctx, state)
 		if err != nil {
-			return "", err
+			return State{}, providerError(cloudName, fmt.Errorf("VM process still exists: %w", err))
 		}
-		if _, err := io.Copy(hash, file); err != nil {
-			_ = file.Close()
-			return "", err
+		if state.Status == "running" {
+			if status == "running" {
+				return state.State, nil
+			}
+			if status == "paused" {
+				if err := cloudAction(ctx, state, "vm.resume", nil); err != nil {
+					return State{}, err
+				}
+				return state.State, nil
+			}
 		}
-		_ = file.Close()
-	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
-}
-
-func (c *CloudHypervisor) Snapshot(ctx context.Context, agentID string) (Snapshot, error) {
-	state, err := c.load(agentID)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	if state.Status != "running" {
-		return Snapshot{}, providerError("cloud-hypervisor", errors.New("start the machine before snapshotting"))
-	}
-	id := time.Now().UTC().Format("20060102T150405Z")
-	dir := filepath.Join(c.agentDir(agentID), "snapshots", id)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return Snapshot{}, err
-	}
-	if _, err := c.api(ctx, state.Socket, "vm.pause", nil); err != nil {
-		return Snapshot{}, err
-	}
-	resumed := false
-	defer func() {
-		if !resumed {
-			_, _ = c.api(context.Background(), state.Socket, "vm.resume", nil)
+		if err := c.stop(ctx, &state); err != nil {
+			return State{}, err
 		}
-	}()
-	if err := copyFile(state.Disk, filepath.Join(dir, "disk.qcow2")); err != nil {
-		return Snapshot{}, providerError("cloud-hypervisor", fmt.Errorf("snapshot disk: %w", err))
 	}
-	if _, err := c.api(ctx, state.Socket, "vm.snapshot", map[string]any{
-		"destination_url": "file://" + dir,
-	}); err != nil {
-		return Snapshot{}, err
-	}
-	if _, err := c.api(ctx, state.Socket, "vm.resume", nil); err != nil {
-		return Snapshot{}, err
-	}
-	resumed = true
-	hash, err := hashFiles(
-		filepath.Join(dir, "memory-ranges"),
-		filepath.Join(dir, "state.json"),
-		filepath.Join(dir, "disk.qcow2"),
-	)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	manifest := Snapshot{
-		ID: id, AgentID: agentID, Provider: "cloud-hypervisor", CreatedAt: time.Now().UTC(),
-		Memory: "memory-ranges", Disk: "disk.qcow2", ProcessState: "state.json",
-		MemoryMode: "copyonwrite", SHA256: hash,
-	}
-	raw, _ := json.MarshalIndent(manifest, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0o600); err != nil {
-		return Snapshot{}, err
-	}
-	state.SnapshotCount++
-	if err := c.save(state); err != nil {
-		return Snapshot{}, err
-	}
-	return manifest, nil
-}
-
-func (c *CloudHypervisor) Restore(ctx context.Context, agentID, snapshotID string) (State, error) {
-	if err := c.preflight(); err != nil {
+	if err := c.prepareStart(ctx, &state); err != nil {
 		return State{}, err
 	}
-	if err := CheckAgentID(snapshotID); err != nil {
-		return State{}, err
-	}
-	dir := filepath.Join(c.agentDir(agentID), "snapshots", snapshotID)
-	if _, err := os.Stat(filepath.Join(dir, "manifest.json")); err != nil {
-		return State{}, providerError("cloud-hypervisor", errors.New("snapshot manifest not found"))
-	}
-	prior, err := c.load(agentID)
+	config, err := c.vmConfig(state)
 	if err != nil {
 		return State{}, err
 	}
-	_, _ = c.Stop(ctx, agentID)
-	if prior.Disk != "" {
-		if err := copyFile(filepath.Join(dir, "disk.qcow2"), prior.Disk); err != nil {
-			return State{}, providerError("cloud-hypervisor", fmt.Errorf("restore disk: %w", err))
+	err = c.launch(ctx, &state, "starting", func() error {
+		if err := cloudAction(ctx, state, "vm.create", config); err != nil {
+			return err
 		}
-	}
-	state, err := c.launch(agentID, []string{
-		"--restore", "source_url=file://" + dir + ",resume=true,memory_restore_mode=copyonwrite",
+		return cloudAction(ctx, state, "vm.boot", nil)
 	})
 	if err != nil {
 		return State{}, err
 	}
-	if err := c.waitSocket(ctx, state.Socket); err != nil {
-		return State{}, err
-	}
-	state.Status = "running"
-	if err := c.save(state); err != nil {
-		return State{}, err
-	}
 	return state.State, nil
 }
 
-func (c *CloudHypervisor) Exec(context.Context, string, string, time.Duration) (ExecResult, error) {
-	return ExecResult{}, providerError(
-		"cloud-hypervisor",
-		errors.New("terminal requires the guest vsock agent; use MACHINE_PROVIDER=docker on development hosts"),
-	)
+func (c *CloudHypervisor) stop(ctx context.Context, state *cloudState) error {
+	if state.Status == "missing" {
+		return nil
+	}
+	if processAlive(*state) {
+		stopCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		err := cloudAction(stopCtx, *state, "vmm.shutdown", nil)
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for processAlive(*state) {
+			select {
+			case <-stopCtx.Done():
+				return providerError(cloudName, fmt.Errorf("VMM did not stop: %w", errors.Join(err, stopCtx.Err())))
+			case <-ticker.C:
+			}
+		}
+	}
+	state.Status, state.PID, state.ProcessStart = "stopped", 0, ""
+	return c.save(state)
+}
+
+func (c *CloudHypervisor) Stop(ctx context.Context, agentID string) (State, error) {
+	defer c.lock(agentID)()
+	state, err := c.load(agentID)
+	if err != nil {
+		return State{}, err
+	}
+	if err := c.recoverInterruptedRestore(ctx, &state); err != nil {
+		return State{}, err
+	}
+	if err := c.stop(ctx, &state); err != nil {
+		return State{}, err
+	}
+	return state.State, nil
 }

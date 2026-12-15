@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { guestWorkspaceInputs } from "../../../packages/domain/src/guest-workspace.ts";
 import {
   calendarInputSchema,
   type HandoffState,
@@ -13,8 +14,9 @@ import {
   riskRequestSchema,
   type SyncEvent,
 } from "../../../packages/domain/src/index.ts";
-import type { Config } from "./config.ts";
+import { type Config, machineAgentIdPattern } from "./config.ts";
 import type { Store } from "./db.ts";
+import { claimEgressApproval, type EgressIssue } from "./egress-approval.ts";
 import { AppError } from "./errors.ts";
 import { backgroundFailure } from "./log.ts";
 import { agentSpiffeId, internalJson, runtimeSpiffeId } from "./service-client.ts";
@@ -63,7 +65,7 @@ export interface AuditEntry {
   detail?: Record<string, unknown>;
 }
 
-const policyVersion = process.env.MYMUSE_POLICY_VERSION || "2026-10-policy-v1";
+export const policyVersion = process.env.MYMUSE_POLICY_VERSION || "2026-11-policy-v2";
 const injectionPatterns = [
   /ignore (all|any|the) (previous|prior) instructions/i,
   /system prompt/i,
@@ -79,22 +81,36 @@ function iso(value: string | Date) {
 }
 
 function compactRisk(input: z.infer<typeof riskRequestSchema>): PolicyDecision {
+  const external = input.external || input.impact?.scope === "external";
+  const irreversible =
+    input.irreversible ||
+    input.impact?.reversible === false ||
+    (input.impact?.scope === "unknown" && (!input.readOnly || input.privateWrite || external));
+  const affectedCount =
+    input.impact?.affectedCount ?? (external || irreversible || input.privateWrite ? 1 : 0);
+  const impact = {
+    scope: external
+      ? ("external" as const)
+      : (input.impact?.scope ?? (affectedCount > 1 ? ("workspace" as const) : ("single" as const))),
+    affectedCount,
+    reversible: !irreversible,
+  };
   let level: PolicyLevel = "read";
   const reasons: string[] = [];
-  if (input.irreversible) {
+  if (irreversible) {
     level = "irreversible";
-    reasons.push("Action is marked irreversible");
-  } else if (input.external) {
+    reasons.push("The action is irreversible or its impact is unknown");
+  } else if (external) {
     level = "external_write";
-    reasons.push("Action leaves the agent boundary");
-  } else if (input.privateWrite) {
+    reasons.push("Action crosses the agent boundary");
+  } else if (input.privateWrite || (input.impact && affectedCount > 0 && !input.readOnly)) {
     level = "private_write";
-    reasons.push("Action changes private workspace state");
+    reasons.push("Action changes private state");
   } else {
     reasons.push("Action is read-only");
   }
-  if (input.contaminated && (input.external || input.irreversible))
-    reasons.push("Untrusted external content revoked autonomous egress");
+  if (input.contaminated && (external || irreversible))
+    reasons.push("External content contamination revoked autonomous egress");
   const decision =
     level === "read" || level === "private_write"
       ? "allow"
@@ -105,6 +121,13 @@ function compactRisk(input: z.infer<typeof riskRequestSchema>): PolicyDecision {
     id: randomUUID(),
     level,
     decision,
+    approvalTier: {
+      read: "none",
+      private_write: "audit_batch",
+      external_write: "single",
+      irreversible: "double",
+    }[level],
+    impact,
     reasons,
     policyVersion,
     traceId: input.traceId,
@@ -341,7 +364,7 @@ export class PlatformService {
        FROM thread_memories
        WHERE owner=$1 AND agent_id=$2
          AND ($3='all' OR scope=$3)
-         AND ($3 <> 'thread' OR thread_id=$4::uuid)
+         AND ($4::uuid IS NULL OR scope='shared' OR thread_id=$4::uuid)
        ORDER BY updated_at DESC LIMIT 500`,
       [owner, agentId, scope, options.threadId ?? null],
     );
@@ -481,72 +504,89 @@ export class PlatformService {
 
   async updateHandoff(owner: string, input: unknown, traceId: string) {
     const value = handoffPatchSchema.parse(input);
-    const prior = await this.handoff(owner, value.agentId, value.threadId);
-    const next = {
-      lastProcessed: value.lastProcessed ?? prior.lastProcessed,
-      filesChanged: value.filesChanged ?? prior.filesChanged,
-      unfinished: value.unfinished ?? prior.unfinished,
-      openConclusions: value.openConclusions ?? prior.openConclusions,
-    };
-    const result = await this.db.query(
+    await this.assertThread(owner, value.agentId, value.threadId);
+    const result = await this.db.query<{
+      last_processed: string;
+      files_changed: string[];
+      unfinished: string[];
+      open_conclusions: string[];
+      updated_at: string | Date;
+    }>(
       `INSERT INTO thread_handoffs(owner,agent_id,thread_id,last_processed,files_changed,unfinished,open_conclusions,updated_at)
-       VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,now())
+       VALUES($1,$2,$3,COALESCE($4::text,''),COALESCE($5::jsonb,'[]'::jsonb),
+              COALESCE($6::jsonb,'[]'::jsonb),COALESCE($7::jsonb,'[]'::jsonb),now())
        ON CONFLICT(owner,agent_id,thread_id) DO UPDATE SET
-         last_processed=excluded.last_processed,
-         files_changed=excluded.files_changed,
-         unfinished=excluded.unfinished,
-         open_conclusions=excluded.open_conclusions,
-         updated_at=now()`,
+         last_processed=COALESCE($4::text,thread_handoffs.last_processed),
+         files_changed=COALESCE($5::jsonb,thread_handoffs.files_changed),
+         unfinished=COALESCE($6::jsonb,thread_handoffs.unfinished),
+         open_conclusions=COALESCE($7::jsonb,thread_handoffs.open_conclusions),
+         updated_at=now()
+       RETURNING last_processed,files_changed,unfinished,open_conclusions,updated_at`,
       [
         owner,
         value.agentId,
         value.threadId,
-        next.lastProcessed,
-        JSON.stringify(next.filesChanged),
-        JSON.stringify(next.unfinished),
-        JSON.stringify(next.openConclusions),
+        value.lastProcessed ?? null,
+        value.filesChanged ? JSON.stringify(value.filesChanged) : null,
+        value.unfinished ? JSON.stringify(value.unfinished) : null,
+        value.openConclusions ? JSON.stringify(value.openConclusions) : null,
       ],
     );
-    void result;
+    const row = result.rows[0];
+    if (!row) throw new AppError("交接未能保存。", 500);
+    const next = handoffStateSchema.parse({
+      lastProcessed: row.last_processed,
+      filesChanged: row.files_changed,
+      unfinished: row.unfinished,
+      openConclusions: row.open_conclusions,
+      updatedAt: iso(row.updated_at),
+    });
     await this.publish(
       owner,
       "handoff.updated",
       { agentId: value.agentId, threadId: value.threadId, ...next },
       traceId,
     );
-    return this.handoff(owner, value.agentId, value.threadId);
+    return next;
   }
 
   async threadContext(owner: string, agentId: string, threadId: string) {
     await this.assertThread(owner, agentId, threadId);
     const [memories, handoff] = await Promise.all([
       this.db.query<{
+        id: string;
         scope: "shared" | "thread";
         thread_id: string | null;
         layer: "background" | "task" | "history";
         text: string;
         source: string;
         status: "observed" | "inferred" | "stale";
+        updated_at: string | Date;
       }>(
-        `SELECT scope,thread_id,layer,text,source,status
-         FROM thread_memories
-         WHERE owner=$1 AND agent_id=$2
-           AND status <> 'stale'
-           AND (scope='shared' OR thread_id=$3)
-         ORDER BY CASE scope WHEN 'shared' THEN 0 ELSE 1 END, updated_at DESC
-         LIMIT 300`,
+        `SELECT id,scope,thread_id,layer,CASE WHEN layer='history' THEN left(text,100) ELSE text END AS text,
+                source,status,updated_at
+         FROM (
+           SELECT *,row_number() OVER (PARTITION BY layer ORDER BY updated_at DESC,id) AS position
+           FROM thread_memories
+           WHERE owner=$1 AND agent_id=$2 AND status<>'stale'
+             AND (scope='shared' OR thread_id=$3)
+         ) AS ranked_memories
+         WHERE position <= 100
+         ORDER BY updated_at DESC,id`,
         [owner, agentId, threadId],
       ),
       this.handoff(owner, agentId, threadId),
     ]);
     return {
       memories: memories.rows.map((row) => ({
+        id: row.id,
         scope: row.scope,
         threadId: row.thread_id ?? undefined,
         layer: row.layer,
         text: row.text,
         source: row.source,
         status: row.status,
+        updatedAt: iso(row.updated_at),
       })),
       handoff,
     };
@@ -772,19 +812,19 @@ export class PlatformService {
          action_summary=excluded.action_summary,
          item_count=excluded.item_count,
          first_event_at=excluded.first_event_at,
-         last_event_at=excluded.last_event_at`,
+         last_event_at=excluded.last_event_at
+       WHERE audit_batches.item_count <= excluded.item_count`,
       [owner, batchId],
     );
   }
 
   async recoverAuditBatches(owner?: string) {
     const result = await this.db.query<{ owner: string; batch_id: string }>(
-      `SELECT DISTINCT owner,batch_id FROM audit_events e
-       WHERE batch_id IS NOT NULL
-         AND ($1::text IS NULL OR owner=$1)
-         AND NOT EXISTS (
-           SELECT 1 FROM audit_batches b WHERE b.owner=e.owner AND b.id=e.batch_id
-         )`,
+      `SELECT e.owner,e.batch_id FROM audit_events e
+       LEFT JOIN audit_batches b ON b.owner=e.owner AND b.id=e.batch_id
+       WHERE e.batch_id IS NOT NULL AND ($1::text IS NULL OR e.owner=$1)
+       GROUP BY e.owner,e.batch_id,b.item_count
+       HAVING count(*) > COALESCE(b.item_count, 0)`,
       [owner ?? null],
     );
     for (const row of result.rows) await this.flushAuditBatch(row.owner, row.batch_id);
@@ -810,6 +850,7 @@ export class PlatformService {
     const response = await internalJson<Record<string, unknown>>(this.config.infraUrl, "/health", {
       traceId: "0".repeat(32),
       spiffeId: runtimeSpiffeId(),
+      expectedSpiffeId: process.env.SERVICE_INFRA_SPIFFE_ID,
     });
     return { configured: true, status: response.status, ...response.body };
   }
@@ -820,57 +861,138 @@ export class PlatformService {
     action: string,
     body: Record<string, unknown>,
     traceId: string,
+    context?: { signal?: AbortSignal; taskId?: string; leaseId?: string; humanRequestId: string },
   ) {
     if (!this.config.infraUrl) throw new Error("Go infrastructure service is not configured");
-    const readOnly = action === "status" || action === "snapshot";
+    if (!machineAgentIdPattern.test(agentId)) throw new AppError("Invalid machine agent ID", 400);
+    if (
+      this.config.machineProvider === "cloud-hypervisor" &&
+      !(this.config.machineAgentIds ?? ["default"]).includes(agentId)
+    )
+      throw new AppError("Machine agent is not registered for this deployment", 404);
+    const guestAction = Object.hasOwn(guestWorkspaceInputs, action)
+      ? guestWorkspaceInputs[action as keyof typeof guestWorkspaceInputs]
+      : undefined;
+    if (guestAction && this.config.machineProvider !== "cloud-hypervisor")
+      throw new AppError("Guest workspace requires Cloud Hypervisor", 422);
+    if (
+      !guestAction &&
+      !["status", "start", "stop", "snapshot", "restore", "exec"].includes(action)
+    )
+      throw new AppError("Unknown machine action", 404);
+    if (context && !guestAction)
+      throw new AppError("Task is not authorized for machine administration", 403);
+    const request = guestAction ? guestAction.parse(body) : body;
+    const readOnly = ["status", "browser-read", "files-list", "file-read"].includes(action);
+    const actorSpiffeId = context ? agentSpiffeId(agentId) : runtimeSpiffeId();
+    const origin = context ? "agent" : "human";
+    const humanRequestId = context?.humanRequestId ?? traceId;
+    const resource =
+      typeof body.path === "string" ? `machine:${agentId}/${body.path}` : `machine:${agentId}`;
     const decision = await this.evaluateRisk(owner, {
       agentId,
       action: `machine.${action}`,
-      resource: `machine:${agentId}`,
+      resource,
       readOnly,
       privateWrite: !readOnly,
       external: false,
       irreversible: false,
       contaminated: false,
       actor: {
-        spiffeId: agentSpiffeId(agentId),
-        origin: "agent",
-        humanRequestId: String(body.humanRequestId ?? traceId),
+        spiffeId: actorSpiffeId,
+        origin,
+        humanRequestId,
       },
       traceId,
     });
-    if (decision.decision === "deny")
+    if (decision.decision !== "allow")
       throw new Error(`Policy denied machine.${action}: ${decision.reasons.join("; ")}`);
+    context?.signal?.throwIfAborted();
+    if (context?.taskId) {
+      const live = await this.db.query(
+        `SELECT 1 FROM records WHERE owner=$1 AND kind='tasks' AND id=$2
+           AND COALESCE(data->>'agentId','default')=$3 AND data->>'status'='running'
+           AND data->>'leaseId'=$4 AND (data->>'leaseUntil')::timestamptz > now()`,
+        [owner, context.taskId, agentId, context.leaseId ?? null],
+      );
+      if (!live.rows.length) throw new AppError("The task no longer owns this guest dispatch", 409);
+    }
     const response = await internalJson<Record<string, unknown>>(
       this.config.infraUrl,
       `/v1/machines/${encodeURIComponent(agentId)}/${action}`,
       {
-        body: { ...body, owner, traceId },
+        body: { ...request, owner, traceId },
         traceId,
-        spiffeId: agentSpiffeId(agentId),
+        spiffeId: runtimeSpiffeId(),
+        expectedSpiffeId: process.env.SERVICE_INFRA_SPIFFE_ID,
+        timeoutMs: action === "status" ? undefined : 32000,
+        signal: context?.signal,
       },
     );
-    if (response.status < 200 || response.status >= 300)
-      throw new Error(String(response.body.error ?? `Infrastructure returned ${response.status}`));
-    await this.recordAudit(owner, {
-      agentId,
-      actorSpiffeId: agentSpiffeId(agentId),
-      origin: "agent",
-      humanRequestId: String(body.humanRequestId ?? traceId),
-      action: `machine.${action}`,
-      resource: `machine:${agentId}`,
-      traceId,
-      result: "succeeded",
-    });
+    if (response.status < 200 || response.status >= 300) {
+      const message = String(response.body.error ?? `Infrastructure returned ${response.status}`);
+      const status = response.status;
+      if (
+        status === 400 ||
+        status === 403 ||
+        status === 404 ||
+        status === 409 ||
+        status === 413 ||
+        status === 422 ||
+        status === 503
+      )
+        throw new AppError(message, status);
+      throw new AppError(message, 502);
+    }
+    if (action === "snapshot" && typeof response.body.id === "string") {
+      await this.db.put(owner, "machine-snapshots", {
+        id: agentId,
+        snapshotId: response.body.id,
+        provider: response.body.provider,
+        createdAt: response.body.createdAt,
+      });
+    }
+    await this.recordAudit(
+      owner,
+      {
+        agentId,
+        actorSpiffeId,
+        origin,
+        humanRequestId,
+        action: `machine.${action}`,
+        resource,
+        traceId,
+        result: "succeeded",
+        ...(context ? { detail: { taskId: context.taskId } } : {}),
+      },
+      { batchable: !!guestAction && !readOnly },
+    );
     // Status polling must not publish a state-change event: doing so would make
     // every open Computer screen refresh itself in an unbounded SSE loop.
-    if (action !== "status")
+    if (!readOnly)
       await this.publish(
         owner,
         "machine.updated",
         { agentId, action, status: response.body.status ?? null },
         traceId,
       );
+    if (action === "status") {
+      const snapshot = await this.db.get<{
+        snapshotId: string;
+        provider?: string;
+        createdAt?: string;
+      }>(owner, "machine-snapshots", agentId);
+      if (
+        snapshot &&
+        snapshot.provider === response.body.provider &&
+        Number(response.body.snapshotCount) > 0
+      )
+        return {
+          ...response.body,
+          latestSnapshotId: snapshot.snapshotId,
+          latestSnapshotAt: snapshot.createdAt,
+        };
+    }
     return response.body;
   }
 
@@ -883,6 +1005,7 @@ export class PlatformService {
         body: { ...(body as Record<string, unknown>), owner },
         traceId,
         spiffeId: runtimeSpiffeId(),
+        expectedSpiffeId: process.env.SERVICE_INFRA_SPIFFE_ID,
       },
     );
     if (response.status < 200 || response.status >= 300)
@@ -902,35 +1025,56 @@ export class PlatformService {
     return response.body;
   }
 
-  async issueEgress(
+  async revokeCredential(
     owner: string,
-    input: {
-      agentId: string;
-      credentialId: string;
-      target: string;
-      method: string;
-      scopes: string[];
-      actionHash: string;
-      humanRequestId: string;
-      approvalId: string;
-      traceId: string;
-    },
+    input: { agentId: string; credentialId: string },
+    traceId: string,
   ) {
+    if (!this.config.infraUrl)
+      throw new AppError("Go infrastructure service is not configured", 503);
+    if (!machineAgentIdPattern.test(input.agentId))
+      throw new AppError("Invalid machine agent ID", 400);
+    const response = await internalJson<{ revoked?: boolean }>(
+      this.config.infraUrl,
+      "/v1/credentials/revoke",
+      {
+        body: { ...input, owner },
+        traceId,
+        spiffeId: runtimeSpiffeId(),
+        expectedSpiffeId: process.env.SERVICE_INFRA_SPIFFE_ID,
+      },
+    );
+    if (response.status !== 200 || response.body.revoked !== true)
+      throw new AppError("Credential revocation failed", 502);
+    await this.recordAudit(owner, {
+      agentId: input.agentId,
+      actorSpiffeId: runtimeSpiffeId(),
+      origin: "human",
+      humanRequestId: traceId,
+      action: "credential.revoke",
+      resource: input.credentialId,
+      traceId,
+      result: "succeeded",
+    });
+    return { revoked: true };
+  }
+
+  async issueEgress(owner: string, input: EgressIssue & { traceId: string }) {
     if (!this.config.infraUrl) throw new Error("Go infrastructure service is not configured");
-    const approval = await this.db.get<{ status: string }>(owner, "actions", input.approvalId);
-    if (!approval || !["executing", "succeeded"].includes(approval.status))
-      throw new AppError("A human-approved action is required before external egress", 403);
-    if ((await this.autonomy(owner)).egressRevoked)
+    const autonomy = await this.autonomy(owner);
+    if (autonomy.egressRevoked)
       throw new AppError("Autonomous external egress is revoked until a human restores it", 403);
+    const approval = await claimEgressApproval(this.db, owner, input);
     const decision = await this.evaluateRisk(owner, {
       agentId: input.agentId,
       action: `egress.${input.method.toLowerCase()}`,
       resource: input.target,
       external: true,
+      irreversible: input.method === "DELETE",
       actor: {
         spiffeId: agentSpiffeId(input.agentId),
         origin: "agent",
-        humanRequestId: input.humanRequestId,
+        humanRequestId: approval.humanRequestId,
       },
       traceId: input.traceId,
     });
@@ -940,18 +1084,26 @@ export class PlatformService {
       this.config.infraUrl,
       "/v1/egress/token",
       {
-        body: { ...input, owner },
+        body: {
+          ...input,
+          ...approval.request,
+          owner,
+          autonomyVersion: autonomy.updatedAt,
+          humanRequestId: approval.humanRequestId,
+          policyVersion: decision.policyVersion,
+        },
         traceId: input.traceId,
-        spiffeId: agentSpiffeId(input.agentId),
+        spiffeId: runtimeSpiffeId(),
+        expectedSpiffeId: process.env.SERVICE_INFRA_SPIFFE_ID,
       },
     );
     if (response.status < 200 || response.status >= 300)
       throw new Error(String(response.body.error ?? `Egress service returned ${response.status}`));
     await this.recordAudit(owner, {
       agentId: input.agentId,
-      actorSpiffeId: agentSpiffeId(input.agentId),
-      origin: "agent",
-      humanRequestId: input.humanRequestId,
+      actorSpiffeId: runtimeSpiffeId(),
+      origin: "human",
+      humanRequestId: approval.humanRequestId,
       action: `egress.${input.method.toLowerCase()}`,
       resource: input.target,
       traceId: input.traceId,

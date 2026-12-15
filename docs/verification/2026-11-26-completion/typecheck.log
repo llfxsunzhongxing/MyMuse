@@ -1,0 +1,2 @@
+$ tsc --noEmit && pnpm --dir apps/mobile typecheck
+$ tsc --noEmit

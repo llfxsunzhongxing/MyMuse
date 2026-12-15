@@ -1,0 +1,31 @@
+$ tsx benchmarks/resilience.ts
+E:\Deepseek\work\MyMuse\node_modules\.pnpm\pg-pool@3.14.0_pg@8.23.1\node_modules\pg-pool\index.js:45
+    Error.captureStackTrace(err)
+          ^
+
+error: the database system is in recovery mode
+    at E:\Deepseek\work\MyMuse\node_modules\.pnpm\pg-pool@3.14.0_pg@8.23.1\node_modules\pg-pool\index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async createStore (E:\Deepseek\work\MyMuse\apps\server\src\db.ts:220:3)
+    at async <anonymous> (E:\Deepseek\work\MyMuse\benchmarks\resilience.ts:20:13) {
+  length: 109,
+  severity: 'FATAL',
+  code: '57P03',
+  detail: undefined,
+  hint: undefined,
+  position: undefined,
+  internalPosition: undefined,
+  internalQuery: undefined,
+  where: undefined,
+  schema: undefined,
+  table: undefined,
+  column: undefined,
+  dataType: undefined,
+  constraint: undefined,
+  file: 'postmaster.c',
+  line: '2380',
+  routine: 'ProcessStartupPacket'
+}
+
+Node.js v24.16.0
+[ELIFECYCLE] Command failed with exit code 1.

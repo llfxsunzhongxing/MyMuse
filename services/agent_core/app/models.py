@@ -11,6 +11,12 @@ class Actor(BaseModel):
     humanRequestId: str = Field(min_length=1)
 
 
+class RiskImpact(BaseModel):
+    scope: Literal["single", "workspace", "external", "unknown"]
+    affectedCount: int = Field(ge=0)
+    reversible: bool
+
+
 class RiskRequest(BaseModel):
     agentId: str = Field(min_length=1, max_length=200)
     action: str = Field(min_length=1, max_length=200)
@@ -20,6 +26,7 @@ class RiskRequest(BaseModel):
     external: bool = False
     irreversible: bool = False
     contaminated: bool = False
+    impact: RiskImpact | None = None
     actor: Actor
     traceId: str = Field(min_length=1, max_length=200)
 
@@ -28,6 +35,8 @@ class RiskDecision(BaseModel):
     id: str
     level: Literal["read", "private_write", "external_write", "irreversible"]
     decision: Literal["allow", "approve", "deny"]
+    approvalTier: Literal["none", "audit_batch", "single", "double"]
+    impact: RiskImpact
     reasons: list[str]
     policyVersion: str
     traceId: str

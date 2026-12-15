@@ -1,0 +1,27 @@
+{
+  "kind": "mymuse-two-vm-smoke",
+  "startedAt": "2026-11-26T11:44:48.521Z",
+  "source": "default",
+  "destination": "secondary",
+  "checks": [
+    {
+      "name": "Both guest services are ready",
+      "elapsedMs": 24263
+    },
+    {
+      "name": "Both browsers use separate guest files",
+      "elapsedMs": 29507
+    },
+    {
+      "name": "Snapshot restores one guest's disk and RAM state",
+      "elapsedMs": 38502
+    },
+    {
+      "name": "Owner can transfer a paused task exactly once",
+      "elapsedMs": 934
+    }
+  ],
+  "cleanupErrors": [],
+  "failure": null,
+  "restoreToGuestReadyMs": 4188
+}

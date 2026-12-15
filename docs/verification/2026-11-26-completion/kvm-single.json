@@ -1,0 +1,62 @@
+{
+  "environment": {
+    "hostKernel": "6.18.40.1-microsoft-standard-WSL2",
+    "guestKernel": "7.2.8+",
+    "hypervisorVersion": "cloud-hypervisor v55.0",
+    "filesystem": "ext4",
+    "hostMemory": "MemTotal:        7995996 kB",
+    "guestMemory": "1 GiB",
+    "guestVCPUs": 2,
+    "rootDiskSHA256": "23428c31805233eba7a4ae67edf57e555b5254f8684463cb7f0cbca5931faa0b"
+  },
+  "samples": 1,
+  "numerator": 1,
+  "denominator": 1,
+  "provider": "cloud-hypervisor",
+  "command": "MACHINE_PROVIDER=cloud-hypervisor DATA_DIR=<dedicated Linux volume> go -C services/infra run ./cmd/capacity -instances=1 -workers=1 -soak=5s -timeout=2m",
+  "limitations": [
+    "Guest ready via vsock, no guest NIC",
+    "All samples run under WSL2 nested KVM",
+    "Capacity runs idle guests; full 120-agent test pending"
+  ],
+  "raw": {
+    "kind": "capacity",
+    "provider": "cloud-hypervisor",
+    "realCloudHypervisor": true,
+    "startedAt": "2026-11-26T13:47:01Z",
+    "host": "c5b465d0c598",
+    "os": "linux",
+    "architecture": "amd64",
+    "logicalCPUs": 16,
+    "hostMemory": "MemTotal:        7995996 kB",
+    "hypervisorVersion": "cloud-hypervisor v55.0",
+    "diskFilesystem": "Filesystem     Type     1B-blocks        Used    Available Use% Mounted on\n/dev/sde       ext4 1081101176832 51230945280 974877876224   5% /vm",
+    "runDirectory": "/vm/completion-single/bench-1893380018",
+    "guestMemory": "1G",
+    "guestVCPUs": 2,
+    "instances": 1,
+    "workers": 1,
+    "readyAtSoakEnd": 1,
+    "soakSeconds": 5,
+    "failures": 0,
+    "meetsTarget": false,
+    "elapsedMs": 15869.294,
+    "samples": [
+      {
+        "agentId": "capacity-000",
+        "stage": "start-and-ready",
+        "elapsedMs": 10741.151
+      },
+      {
+        "agentId": "capacity-000",
+        "stage": "soak-end-probe",
+        "elapsedMs": 15.838
+      },
+      {
+        "agentId": "capacity-000",
+        "stage": "cleanup",
+        "elapsedMs": 69.397
+      }
+    ]
+  }
+}

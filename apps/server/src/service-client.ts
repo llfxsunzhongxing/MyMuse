@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -9,10 +10,12 @@ export interface InternalResponse<T> {
 }
 
 function traceparent(traceId: string) {
-  // OTel trace IDs are 128-bit hex. Keep an incoming valid ID; otherwise use a
-  // deterministic local span ID so audit records still carry a correlatable trace.
-  const normalized = /^[a-f0-9]{32}$/i.test(traceId) ? traceId.toLowerCase() : "0".repeat(32);
-  return `00-${normalized}-${"1".repeat(16)}-01`;
+  const normalized = traceId.replaceAll("-", "").toLowerCase();
+  const trace =
+    /^[a-f0-9]{32}$/.test(normalized) && !/^0+$/.test(normalized)
+      ? normalized
+      : randomBytes(16).toString("hex");
+  return `00-${trace}-${randomBytes(8).toString("hex")}-01`;
 }
 
 export async function internalJson<T>(
@@ -23,12 +26,16 @@ export async function internalJson<T>(
     body?: unknown;
     traceId: string;
     spiffeId: string;
+    expectedSpiffeId?: string;
     timeoutMs?: number;
+    signal?: AbortSignal;
   },
 ): Promise<InternalResponse<T>> {
   const url = new URL(path, baseUrl);
   const payload = options.body === undefined ? undefined : JSON.stringify(options.body);
   const secure = url.protocol === "https:";
+  if (options.expectedSpiffeId && (!secure || process.env.SERVICE_TLS_INSECURE === "true"))
+    throw new Error("SPIFFE peer verification requires verified HTTPS");
   const agent = secure
     ? new https.Agent({
         ca: process.env.SERVICE_CA_CERT_PATH
@@ -41,6 +48,14 @@ export async function internalJson<T>(
           ? readFileSync(process.env.SERVICE_CLIENT_KEY_PATH)
           : undefined,
         rejectUnauthorized: process.env.SERVICE_TLS_INSECURE !== "true",
+        ...(options.expectedSpiffeId
+          ? {
+              checkServerIdentity: (_hostname, cert) =>
+                cert.subjectaltname === `URI:${options.expectedSpiffeId}`
+                  ? undefined
+                  : new Error("Unexpected SPIFFE server identity"),
+            }
+          : {}),
       })
     : undefined;
   const request = secure ? https.request : http.request;
@@ -59,6 +74,7 @@ export async function internalJson<T>(
           ...(payload ? { "Content-Length": String(Buffer.byteLength(payload)) } : {}),
         },
         timeout: options.timeoutMs ?? 12000,
+        signal: options.signal,
       },
       (res) => {
         const chunks: Buffer[] = [];
@@ -87,5 +103,5 @@ export function agentSpiffeId(agentId: string) {
 }
 
 export function runtimeSpiffeId() {
-  return process.env.MYMUSE_SPIFFE_ID || "spiffe://mymuse.local/runtime/agent-core";
+  return process.env.MYMUSE_SPIFFE_ID || "spiffe://mymuse.local/runtime/api";
 }

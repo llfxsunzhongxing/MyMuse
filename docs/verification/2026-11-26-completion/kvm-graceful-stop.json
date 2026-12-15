@@ -1,0 +1,259 @@
+{
+  "environment": {
+    "hostKernel": "6.18.40.1-microsoft-standard-WSL2",
+    "guestKernel": "7.2.8+",
+    "hypervisorVersion": "cloud-hypervisor v55.0",
+    "filesystem": "ext4",
+    "hostMemory": "MemTotal:        7995996 kB",
+    "guestMemory": "1 GiB",
+    "guestVCPUs": 2,
+    "rootDiskSHA256": "23428c31805233eba7a4ae67edf57e555b5254f8684463cb7f0cbca5931faa0b"
+  },
+  "samples": 20,
+  "numerator": 20,
+  "denominator": 20,
+  "provider": "cloud-hypervisor",
+  "command": "MACHINE_PROVIDER=cloud-hypervisor DATA_DIR=<dedicated Linux volume> go -C services/infra run ./cmd/capacity -mode=restore -samples=20 -fault=graceful-stop -timeout=2m",
+  "limitations": [
+    "Guest ready via vsock, no guest NIC",
+    "All samples run under WSL2 nested KVM",
+    "Repeated restore of same snapshot; timing includes fault and state assertions"
+  ],
+  "raw": {
+    "kind": "restore",
+    "provider": "cloud-hypervisor",
+    "realCloudHypervisor": true,
+    "startedAt": "2026-11-26T13:48:06Z",
+    "host": "c5b465d0c598",
+    "os": "linux",
+    "architecture": "amd64",
+    "logicalCPUs": 16,
+    "hostMemory": "MemTotal:        7995996 kB",
+    "hypervisorVersion": "cloud-hypervisor v55.0",
+    "diskFilesystem": "Filesystem     Type     1B-blocks        Used    Available Use% Mounted on\n/dev/sde       ext4 1081101176832 51252023296 974856798208   5% /vm",
+    "runDirectory": "/vm/completion-graceful-stop/bench-2795422854",
+    "fault": "graceful-stop",
+    "guestMemory": "1G",
+    "guestVCPUs": 2,
+    "instances": 1,
+    "workers": 1,
+    "readyAtSoakEnd": 0,
+    "soakSeconds": 0,
+    "failures": 0,
+    "recoveryP95Ms": 1733.792,
+    "meetsTarget": false,
+    "elapsedMs": 41027.461,
+    "samples": [
+      {
+        "agentId": "restore-proof",
+        "stage": "checkpoint",
+        "elapsedMs": 11074.884
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 64.493
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1733.792
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 116.726
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1327.699
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 120.989
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1321.609
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 117.349
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1179.196
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 130.069
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1229.492
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 110.051
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1287.531
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 127.586
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1212.669
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 92.766
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1323.349
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 195.489
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1548.614
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 137.459
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 2801.499
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 109.908
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1245.684
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 144.908
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1370.688
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 142.665
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1187.146
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 87.561
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1176.468
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 127.308
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1247.132
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 156.449
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1258.693
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 139.501
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1382.108
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 34.016
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1106.419
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 114.636
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1239.153
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "mutate-checkpoint-markers",
+        "elapsedMs": 83.445
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "fault-to-verified-ready",
+        "elapsedMs": 1223.769
+      },
+      {
+        "agentId": "restore-proof",
+        "stage": "cleanup",
+        "elapsedMs": 92.806
+      }
+    ]
+  }
+}

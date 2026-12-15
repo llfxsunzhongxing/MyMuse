@@ -26,7 +26,7 @@ docker compose --env-file .env -f infra/compose.yaml down
 
 ## 12 类故障覆盖
 
-维护回归应覆盖：进程异常退出、BFF 重启、Go 重启、Python 重启、丢失租约、数据库断连、浏览器崩溃、VM 崩溃、网络中断、provider 超时、重复回调和快照/恢复中断。当前 Windows 测试覆盖持久化、租约、重复回调和 fake 状态；真实 Cloud Hypervisor 故障注入必须在 Linux/KVM 主机运行。
+维护回归应覆盖：进程异常退出、BFF 重启、Go 重启、Python 重启、丢失租约、数据库断连、浏览器崩溃、VM 崩溃、网络中断、provider 超时、重复回调和快照/恢复中断。本机已在 WSL2/KVM 执行真 VM 双机验收。12 项契约与真机故障组分别计量，逐类覆盖见 [故障矩阵](verification/2026-11-26-completion/FAULT_MATRIX.md)。
 
 ## 可观测性
 
@@ -34,4 +34,4 @@ Compose 启动 OpenTelemetry Collector，默认输出到容器日志。生产环
 
 ## Cloud Hypervisor 真机
 
-在 Linux/KVM 主机安装 Cloud Hypervisor 和 `qemu-img`，准备固定内核/根盘，设置 `MACHINE_PROVIDER=cloud-hypervisor`、`MYMUSE_GUEST_KERNEL`、`MYMUSE_GUEST_DISK`。先执行单 Agent snapshot/restore smoke，再执行容量和故障 benchmark。没有 `/dev/kvm` 时服务会返回明确 503。
+在 Linux/KVM 宿主准备 Cloud Hypervisor v55.0、qemu-img、固定内核和 raw 根盘。将 VM 和 benchmark 数据写入容量充足的独立磁盘，按 [Cloud Hypervisor 真机验收](CLOUD_HYPERVISOR_VERIFICATION_zh.md) 安装 guest 服务并执行单机冒烟、故障恢复和容量验证。缺少 /dev/kvm 时，启动与恢复接口明确返回 503。

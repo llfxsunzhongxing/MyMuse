@@ -1,6 +1,7 @@
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BrowserContext, Page } from "playwright";
+import type { BrowserContext, BrowserType, ElementHandle, Page } from "playwright";
 import {
   capturePdfDownload,
   MAX_DOWNLOAD_BYTES,
@@ -9,6 +10,7 @@ import {
 } from "./downloads.ts";
 import { WorkerError } from "./errors.ts";
 import { validatePublicUrl } from "./network.ts";
+import { BrowserObservation } from "./observation.ts";
 import { startEgressProxy } from "./proxy.ts";
 
 export interface Session {
@@ -21,6 +23,8 @@ export interface Session {
 type Running = {
   context: BrowserContext;
   page: Page;
+  observation: BrowserObservation;
+  downloadDir: string;
   touched: number;
   pending: Set<Promise<void>>;
   downloadError?: boolean;
@@ -40,6 +44,8 @@ export async function createBrowserManager(
     idleTimeoutMs?: number;
   },
   createProxy = startEgressProxy,
+  launchContext: BrowserType["launchPersistentContext"] = async (...args) =>
+    (await import("playwright")).chromium.launchPersistentContext(...args),
 ) {
   const { dataDir, maxSessions = 3, idleTimeoutMs = 30 * 60_000 } = options;
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
@@ -154,6 +160,7 @@ export async function createBrowserManager(
       }
       await instance.context.close().catch(() => {});
       await Promise.allSettled(instance.pending);
+      await rm(instance.downloadDir, { recursive: true, force: true }).catch(() => {});
       running.delete(id);
     }
     const result: Session = { ...stored, status: "closed", updatedAt: new Date().toISOString() };
@@ -178,13 +185,11 @@ export async function createBrowserManager(
       );
     const previous = sessions.get(id);
     const profileDir = join(directory(id), "profile");
-    const tempDirectory = join("/tmp", `mymuse-downloads-${id}`);
     await mkdir(profileDir, { recursive: true, mode: 0o700 });
-    await mkdir(tempDirectory, { recursive: true, mode: 0o700 });
+    const tempDirectory = await mkdtemp(join(tmpdir(), `mymuse-downloads-${id}-`));
     let context: BrowserContext;
     try {
-      const { chromium } = await import("playwright");
-      context = await chromium.launchPersistentContext(profileDir, {
+      context = await launchContext(profileDir, {
         // Chromium does not need the worker API credential in its environment.
         env: {
           HOME: process.env.HOME ?? "/tmp",
@@ -236,7 +241,14 @@ export async function createBrowserManager(
       for (const old of context.pages()) await old.close();
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
-      const instance: Running = { context, page, touched: Date.now(), pending: new Set() };
+      const instance: Running = {
+        context,
+        page,
+        observation: new BrowserObservation(page),
+        downloadDir: tempDirectory,
+        touched: Date.now(),
+        pending: new Set(),
+      };
       running.set(id, instance);
       context.on("page", (popup) => {
         void popup.close();
@@ -308,84 +320,11 @@ export async function createBrowserManager(
     closeSession: (id: string) => serial(id, () => closeSession(id)),
     screenshot: (id: string) =>
       serial(id, () => active(id).page.screenshot({ type: "png", timeout: 10_000 })),
-    read: (id: string) =>
+    read: (id: string, query?: string) =>
       serial(id, async () => {
-        const { page } = active(id);
+        const { page, observation } = active(id);
         await validatePublicUrl(page.url());
-        // Evaluation is fixed by the worker; callers cannot inject JavaScript.
-        // Semantic controls receive process-local references that are refreshed
-        // on every read and can be used without coordinate guessing.
-        const result = await page.evaluate(() => {
-          const roleFor = (element: Element) => {
-            const explicit = element.getAttribute("role");
-            if (explicit) return explicit;
-            const tag = element.tagName.toLowerCase();
-            if (tag === "a") return "link";
-            if (tag === "button") return "button";
-            if (tag === "input") return (element as HTMLInputElement).type || "textbox";
-            if (tag === "textarea") return "textbox";
-            if (tag === "select") return "combobox";
-            return tag;
-          };
-          const nameFor = (element: Element) =>
-            (
-              element.getAttribute("aria-label") ||
-              element.getAttribute("alt") ||
-              element.textContent ||
-              (element as HTMLInputElement).value ||
-              ""
-            )
-              .replace(/\s+/g, " ")
-              .trim()
-              .slice(0, 300);
-          const candidates = Array.from(
-            document.querySelectorAll(
-              "a[href],button,input,textarea,select,[role],[contenteditable='true']",
-            ),
-          );
-          const nodes = candidates
-            .filter((element) => {
-              const style = getComputedStyle(element);
-              const rect = element.getBoundingClientRect();
-              return (
-                style.display !== "none" &&
-                style.visibility !== "hidden" &&
-                rect.width > 0 &&
-                rect.height > 0
-              );
-            })
-            .slice(0, 300)
-            .map((element, index) => {
-              const ref = `m${index + 1}`;
-              element.setAttribute("data-mymuse-ref", ref);
-              const rect = element.getBoundingClientRect();
-              return {
-                ref,
-                role: roleFor(element),
-                name: nameFor(element),
-                disabled:
-                  (element as HTMLButtonElement).disabled === true ||
-                  element.getAttribute("aria-disabled") === "true",
-                x: Math.round(rect.x),
-                y: Math.round(rect.y),
-              };
-            });
-          const text = document.body?.innerText ?? "";
-          return {
-            url: location.href,
-            title: document.title.slice(0, 300),
-            text: text.slice(0, 8000),
-            truncated: text.length > 8000,
-            nodes,
-            untrusted: true as const,
-          };
-        });
-        let aria = "";
-        try {
-          aria = (await page.locator("body").ariaSnapshot({ timeout: 5000 })).slice(0, 24_000);
-        } catch {
-          // Canvas/PDF surfaces intentionally fall back to text and screenshot.
-        }
+        const result = await observation.read(query);
         await validatePublicUrl(result.url);
         const session: Session = {
           id,
@@ -396,21 +335,25 @@ export async function createBrowserManager(
         };
         sessions.set(id, session);
         await persist(session);
-        return {
-          ...result,
-          aria,
-          semantic: result.nodes.length > 0,
-          pageContext: result.nodes.length > 0 ? "aria" : "screenshot",
-        };
+        return result;
       }),
     input: (id: string, input: Record<string, unknown>) =>
       serial(id, async () => {
-        const { page } = active(id);
+        const { page, observation } = active(id);
         const { type, x, y, key, text, deltaY, ref, option } = input;
-        const locator =
-          typeof ref === "string" && /^m[1-9][0-9]{0,3}$/.test(ref)
-            ? page.locator(`[data-mymuse-ref="${ref}"]`)
-            : undefined;
+        const onElement = async (action: (element: ElementHandle<Element>) => Promise<void>) => {
+          if (typeof ref !== "string" || !/^m[1-9][0-9]{0,20}$/.test(ref))
+            throw new WorkerError(
+              "INVALID_INPUT",
+              "A valid browser element reference is required.",
+            );
+          const element = await observation.element(ref);
+          try {
+            await action(element);
+          } finally {
+            await element.dispose().catch(() => {});
+          }
+        };
         if (
           type === "click" &&
           typeof x === "number" &&
@@ -423,13 +366,15 @@ export async function createBrowserManager(
           y < 800
         )
           await page.mouse.click(x, y);
-        else if (type === "click" && locator) await locator.click();
-        else if (type === "double_click" && locator) await locator.dblclick();
-        else if (type === "fill" && locator && typeof text === "string" && text.length <= 10_000)
-          await locator.fill(text);
-        else if (type === "select" && locator && typeof option === "string" && option.length <= 500)
-          await locator.selectOption(option);
-        else if (type === "check" && locator) await locator.check();
+        else if (type === "click") await onElement((element) => element.click());
+        else if (type === "double_click") await onElement((element) => element.dblclick());
+        else if (type === "fill" && typeof text === "string" && text.length <= 10_000)
+          await onElement((element) => element.fill(text));
+        else if (type === "select" && typeof option === "string" && option.length <= 500)
+          await onElement(async (element) => {
+            await element.selectOption(option);
+          });
+        else if (type === "check") await onElement((element) => element.check());
         else if (type === "text" && typeof text === "string" && text.length <= 10_000)
           await page.keyboard.insertText(text);
         else if (

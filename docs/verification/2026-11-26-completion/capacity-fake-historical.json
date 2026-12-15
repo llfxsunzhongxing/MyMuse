@@ -1,0 +1,1820 @@
+{
+  "kind": "capacity",
+  "provider": "fake",
+  "realCloudHypervisor": false,
+  "startedAt": "2026-11-25T13:39:25Z",
+  "host": "2c9917e9d15f",
+  "os": "linux",
+  "architecture": "amd64",
+  "logicalCPUs": 16,
+  "runDirectory": "/bench/bench-4041091362",
+  "instances": 120,
+  "workers": 16,
+  "readyAtSoakEnd": 120,
+  "soakSeconds": 0,
+  "failures": 0,
+  "meetsTarget": false,
+  "elapsedMs": 634.597,
+  "samples": [
+    {
+      "agentId": "capacity-000",
+      "stage": "start-and-ready",
+      "elapsedMs": 78.138
+    },
+    {
+      "agentId": "capacity-001",
+      "stage": "start-and-ready",
+      "elapsedMs": 82.6
+    },
+    {
+      "agentId": "capacity-002",
+      "stage": "start-and-ready",
+      "elapsedMs": 78.607
+    },
+    {
+      "agentId": "capacity-003",
+      "stage": "start-and-ready",
+      "elapsedMs": 74.98
+    },
+    {
+      "agentId": "capacity-004",
+      "stage": "start-and-ready",
+      "elapsedMs": 74.505
+    },
+    {
+      "agentId": "capacity-005",
+      "stage": "start-and-ready",
+      "elapsedMs": 77.583
+    },
+    {
+      "agentId": "capacity-006",
+      "stage": "start-and-ready",
+      "elapsedMs": 69.867
+    },
+    {
+      "agentId": "capacity-007",
+      "stage": "start-and-ready",
+      "elapsedMs": 67.815
+    },
+    {
+      "agentId": "capacity-008",
+      "stage": "start-and-ready",
+      "elapsedMs": 77.59
+    },
+    {
+      "agentId": "capacity-009",
+      "stage": "start-and-ready",
+      "elapsedMs": 81.095
+    },
+    {
+      "agentId": "capacity-010",
+      "stage": "start-and-ready",
+      "elapsedMs": 70.044
+    },
+    {
+      "agentId": "capacity-011",
+      "stage": "start-and-ready",
+      "elapsedMs": 73.852
+    },
+    {
+      "agentId": "capacity-012",
+      "stage": "start-and-ready",
+      "elapsedMs": 80.203
+    },
+    {
+      "agentId": "capacity-013",
+      "stage": "start-and-ready",
+      "elapsedMs": 67.435
+    },
+    {
+      "agentId": "capacity-014",
+      "stage": "start-and-ready",
+      "elapsedMs": 84.048
+    },
+    {
+      "agentId": "capacity-015",
+      "stage": "start-and-ready",
+      "elapsedMs": 73.432
+    },
+    {
+      "agentId": "capacity-016",
+      "stage": "start-and-ready",
+      "elapsedMs": 33.221
+    },
+    {
+      "agentId": "capacity-017",
+      "stage": "start-and-ready",
+      "elapsedMs": 30.164
+    },
+    {
+      "agentId": "capacity-018",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.729
+    },
+    {
+      "agentId": "capacity-019",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.487
+    },
+    {
+      "agentId": "capacity-020",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.056
+    },
+    {
+      "agentId": "capacity-021",
+      "stage": "start-and-ready",
+      "elapsedMs": 50.093
+    },
+    {
+      "agentId": "capacity-022",
+      "stage": "start-and-ready",
+      "elapsedMs": 42.173
+    },
+    {
+      "agentId": "capacity-023",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.349
+    },
+    {
+      "agentId": "capacity-024",
+      "stage": "start-and-ready",
+      "elapsedMs": 45.259
+    },
+    {
+      "agentId": "capacity-025",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.993
+    },
+    {
+      "agentId": "capacity-026",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.708
+    },
+    {
+      "agentId": "capacity-027",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.497
+    },
+    {
+      "agentId": "capacity-028",
+      "stage": "start-and-ready",
+      "elapsedMs": 43.08
+    },
+    {
+      "agentId": "capacity-029",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.007
+    },
+    {
+      "agentId": "capacity-030",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.334
+    },
+    {
+      "agentId": "capacity-031",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.477
+    },
+    {
+      "agentId": "capacity-032",
+      "stage": "start-and-ready",
+      "elapsedMs": 35.441
+    },
+    {
+      "agentId": "capacity-033",
+      "stage": "start-and-ready",
+      "elapsedMs": 30.051
+    },
+    {
+      "agentId": "capacity-034",
+      "stage": "start-and-ready",
+      "elapsedMs": 39.425
+    },
+    {
+      "agentId": "capacity-035",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.708
+    },
+    {
+      "agentId": "capacity-036",
+      "stage": "start-and-ready",
+      "elapsedMs": 45.918
+    },
+    {
+      "agentId": "capacity-037",
+      "stage": "start-and-ready",
+      "elapsedMs": 41.885
+    },
+    {
+      "agentId": "capacity-038",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.916
+    },
+    {
+      "agentId": "capacity-039",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.551
+    },
+    {
+      "agentId": "capacity-040",
+      "stage": "start-and-ready",
+      "elapsedMs": 45.355
+    },
+    {
+      "agentId": "capacity-041",
+      "stage": "start-and-ready",
+      "elapsedMs": 42.623
+    },
+    {
+      "agentId": "capacity-042",
+      "stage": "start-and-ready",
+      "elapsedMs": 46.934
+    },
+    {
+      "agentId": "capacity-043",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.715
+    },
+    {
+      "agentId": "capacity-044",
+      "stage": "start-and-ready",
+      "elapsedMs": 46.102
+    },
+    {
+      "agentId": "capacity-045",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.317
+    },
+    {
+      "agentId": "capacity-046",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.763
+    },
+    {
+      "agentId": "capacity-047",
+      "stage": "start-and-ready",
+      "elapsedMs": 45.112
+    },
+    {
+      "agentId": "capacity-048",
+      "stage": "start-and-ready",
+      "elapsedMs": 45.394
+    },
+    {
+      "agentId": "capacity-049",
+      "stage": "start-and-ready",
+      "elapsedMs": 33.634
+    },
+    {
+      "agentId": "capacity-050",
+      "stage": "start-and-ready",
+      "elapsedMs": 33.148
+    },
+    {
+      "agentId": "capacity-051",
+      "stage": "start-and-ready",
+      "elapsedMs": 28.381
+    },
+    {
+      "agentId": "capacity-052",
+      "stage": "start-and-ready",
+      "elapsedMs": 39.222
+    },
+    {
+      "agentId": "capacity-053",
+      "stage": "start-and-ready",
+      "elapsedMs": 34.825
+    },
+    {
+      "agentId": "capacity-054",
+      "stage": "start-and-ready",
+      "elapsedMs": 39.439
+    },
+    {
+      "agentId": "capacity-055",
+      "stage": "start-and-ready",
+      "elapsedMs": 40.524
+    },
+    {
+      "agentId": "capacity-056",
+      "stage": "start-and-ready",
+      "elapsedMs": 42.459
+    },
+    {
+      "agentId": "capacity-057",
+      "stage": "start-and-ready",
+      "elapsedMs": 41.064
+    },
+    {
+      "agentId": "capacity-058",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.593
+    },
+    {
+      "agentId": "capacity-059",
+      "stage": "start-and-ready",
+      "elapsedMs": 41.008
+    },
+    {
+      "agentId": "capacity-060",
+      "stage": "start-and-ready",
+      "elapsedMs": 40.86
+    },
+    {
+      "agentId": "capacity-061",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.776
+    },
+    {
+      "agentId": "capacity-062",
+      "stage": "start-and-ready",
+      "elapsedMs": 45.415
+    },
+    {
+      "agentId": "capacity-063",
+      "stage": "start-and-ready",
+      "elapsedMs": 46.253
+    },
+    {
+      "agentId": "capacity-064",
+      "stage": "start-and-ready",
+      "elapsedMs": 56.933
+    },
+    {
+      "agentId": "capacity-065",
+      "stage": "start-and-ready",
+      "elapsedMs": 43.228
+    },
+    {
+      "agentId": "capacity-066",
+      "stage": "start-and-ready",
+      "elapsedMs": 41.753
+    },
+    {
+      "agentId": "capacity-067",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.866
+    },
+    {
+      "agentId": "capacity-068",
+      "stage": "start-and-ready",
+      "elapsedMs": 38.455
+    },
+    {
+      "agentId": "capacity-069",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.275
+    },
+    {
+      "agentId": "capacity-070",
+      "stage": "start-and-ready",
+      "elapsedMs": 40.838
+    },
+    {
+      "agentId": "capacity-071",
+      "stage": "start-and-ready",
+      "elapsedMs": 51.968
+    },
+    {
+      "agentId": "capacity-072",
+      "stage": "start-and-ready",
+      "elapsedMs": 57.219
+    },
+    {
+      "agentId": "capacity-073",
+      "stage": "start-and-ready",
+      "elapsedMs": 51.07
+    },
+    {
+      "agentId": "capacity-074",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.091
+    },
+    {
+      "agentId": "capacity-075",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.428
+    },
+    {
+      "agentId": "capacity-076",
+      "stage": "start-and-ready",
+      "elapsedMs": 57.291
+    },
+    {
+      "agentId": "capacity-077",
+      "stage": "start-and-ready",
+      "elapsedMs": 52.105
+    },
+    {
+      "agentId": "capacity-078",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.083
+    },
+    {
+      "agentId": "capacity-079",
+      "stage": "start-and-ready",
+      "elapsedMs": 52.983
+    },
+    {
+      "agentId": "capacity-080",
+      "stage": "start-and-ready",
+      "elapsedMs": 53.21
+    },
+    {
+      "agentId": "capacity-081",
+      "stage": "start-and-ready",
+      "elapsedMs": 55.055
+    },
+    {
+      "agentId": "capacity-082",
+      "stage": "start-and-ready",
+      "elapsedMs": 44.848
+    },
+    {
+      "agentId": "capacity-083",
+      "stage": "start-and-ready",
+      "elapsedMs": 46.016
+    },
+    {
+      "agentId": "capacity-084",
+      "stage": "start-and-ready",
+      "elapsedMs": 42.268
+    },
+    {
+      "agentId": "capacity-085",
+      "stage": "start-and-ready",
+      "elapsedMs": 38.124
+    },
+    {
+      "agentId": "capacity-086",
+      "stage": "start-and-ready",
+      "elapsedMs": 35.406
+    },
+    {
+      "agentId": "capacity-087",
+      "stage": "start-and-ready",
+      "elapsedMs": 36.337
+    },
+    {
+      "agentId": "capacity-088",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.752
+    },
+    {
+      "agentId": "capacity-089",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.442
+    },
+    {
+      "agentId": "capacity-090",
+      "stage": "start-and-ready",
+      "elapsedMs": 46.125
+    },
+    {
+      "agentId": "capacity-091",
+      "stage": "start-and-ready",
+      "elapsedMs": 43.509
+    },
+    {
+      "agentId": "capacity-092",
+      "stage": "start-and-ready",
+      "elapsedMs": 42.845
+    },
+    {
+      "agentId": "capacity-093",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.42
+    },
+    {
+      "agentId": "capacity-094",
+      "stage": "start-and-ready",
+      "elapsedMs": 48.278
+    },
+    {
+      "agentId": "capacity-095",
+      "stage": "start-and-ready",
+      "elapsedMs": 55.777
+    },
+    {
+      "agentId": "capacity-096",
+      "stage": "start-and-ready",
+      "elapsedMs": 46.384
+    },
+    {
+      "agentId": "capacity-097",
+      "stage": "start-and-ready",
+      "elapsedMs": 47.264
+    },
+    {
+      "agentId": "capacity-098",
+      "stage": "start-and-ready",
+      "elapsedMs": 45.045
+    },
+    {
+      "agentId": "capacity-099",
+      "stage": "start-and-ready",
+      "elapsedMs": 50.602
+    },
+    {
+      "agentId": "capacity-100",
+      "stage": "start-and-ready",
+      "elapsedMs": 83.958
+    },
+    {
+      "agentId": "capacity-101",
+      "stage": "start-and-ready",
+      "elapsedMs": 65.685
+    },
+    {
+      "agentId": "capacity-102",
+      "stage": "start-and-ready",
+      "elapsedMs": 63.971
+    },
+    {
+      "agentId": "capacity-103",
+      "stage": "start-and-ready",
+      "elapsedMs": 74.038
+    },
+    {
+      "agentId": "capacity-104",
+      "stage": "start-and-ready",
+      "elapsedMs": 80.878
+    },
+    {
+      "agentId": "capacity-105",
+      "stage": "start-and-ready",
+      "elapsedMs": 66.911
+    },
+    {
+      "agentId": "capacity-106",
+      "stage": "start-and-ready",
+      "elapsedMs": 75.04
+    },
+    {
+      "agentId": "capacity-107",
+      "stage": "start-and-ready",
+      "elapsedMs": 74.927
+    },
+    {
+      "agentId": "capacity-108",
+      "stage": "start-and-ready",
+      "elapsedMs": 75.676
+    },
+    {
+      "agentId": "capacity-109",
+      "stage": "start-and-ready",
+      "elapsedMs": 74.337
+    },
+    {
+      "agentId": "capacity-110",
+      "stage": "start-and-ready",
+      "elapsedMs": 69.802
+    },
+    {
+      "agentId": "capacity-111",
+      "stage": "start-and-ready",
+      "elapsedMs": 69.466
+    },
+    {
+      "agentId": "capacity-112",
+      "stage": "start-and-ready",
+      "elapsedMs": 72.46
+    },
+    {
+      "agentId": "capacity-113",
+      "stage": "start-and-ready",
+      "elapsedMs": 68.571
+    },
+    {
+      "agentId": "capacity-114",
+      "stage": "start-and-ready",
+      "elapsedMs": 67.637
+    },
+    {
+      "agentId": "capacity-115",
+      "stage": "start-and-ready",
+      "elapsedMs": 65.397
+    },
+    {
+      "agentId": "capacity-116",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.024
+    },
+    {
+      "agentId": "capacity-117",
+      "stage": "start-and-ready",
+      "elapsedMs": 49.566
+    },
+    {
+      "agentId": "capacity-118",
+      "stage": "start-and-ready",
+      "elapsedMs": 33.589
+    },
+    {
+      "agentId": "capacity-119",
+      "stage": "start-and-ready",
+      "elapsedMs": 29.036
+    },
+    {
+      "agentId": "capacity-000",
+      "stage": "soak-end-probe",
+      "elapsedMs": 9.796
+    },
+    {
+      "agentId": "capacity-001",
+      "stage": "soak-end-probe",
+      "elapsedMs": 9.326
+    },
+    {
+      "agentId": "capacity-002",
+      "stage": "soak-end-probe",
+      "elapsedMs": 9.271
+    },
+    {
+      "agentId": "capacity-003",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.695
+    },
+    {
+      "agentId": "capacity-004",
+      "stage": "soak-end-probe",
+      "elapsedMs": 9.349
+    },
+    {
+      "agentId": "capacity-005",
+      "stage": "soak-end-probe",
+      "elapsedMs": 9.525
+    },
+    {
+      "agentId": "capacity-006",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.694
+    },
+    {
+      "agentId": "capacity-007",
+      "stage": "soak-end-probe",
+      "elapsedMs": 9.682
+    },
+    {
+      "agentId": "capacity-008",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.923
+    },
+    {
+      "agentId": "capacity-009",
+      "stage": "soak-end-probe",
+      "elapsedMs": 9.609
+    },
+    {
+      "agentId": "capacity-010",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.278
+    },
+    {
+      "agentId": "capacity-011",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.849
+    },
+    {
+      "agentId": "capacity-012",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.65
+    },
+    {
+      "agentId": "capacity-013",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.31
+    },
+    {
+      "agentId": "capacity-014",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.858
+    },
+    {
+      "agentId": "capacity-015",
+      "stage": "soak-end-probe",
+      "elapsedMs": 8.702
+    },
+    {
+      "agentId": "capacity-016",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.615
+    },
+    {
+      "agentId": "capacity-017",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.324
+    },
+    {
+      "agentId": "capacity-018",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.832
+    },
+    {
+      "agentId": "capacity-019",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.522
+    },
+    {
+      "agentId": "capacity-020",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.333
+    },
+    {
+      "agentId": "capacity-021",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.386
+    },
+    {
+      "agentId": "capacity-022",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.366
+    },
+    {
+      "agentId": "capacity-023",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.301
+    },
+    {
+      "agentId": "capacity-024",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.807
+    },
+    {
+      "agentId": "capacity-025",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.818
+    },
+    {
+      "agentId": "capacity-026",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.865
+    },
+    {
+      "agentId": "capacity-027",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.745
+    },
+    {
+      "agentId": "capacity-028",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.834
+    },
+    {
+      "agentId": "capacity-029",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.723
+    },
+    {
+      "agentId": "capacity-030",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.73
+    },
+    {
+      "agentId": "capacity-031",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.654
+    },
+    {
+      "agentId": "capacity-032",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.181
+    },
+    {
+      "agentId": "capacity-033",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.286
+    },
+    {
+      "agentId": "capacity-034",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.381
+    },
+    {
+      "agentId": "capacity-035",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.3
+    },
+    {
+      "agentId": "capacity-036",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.365
+    },
+    {
+      "agentId": "capacity-037",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.372
+    },
+    {
+      "agentId": "capacity-038",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.419
+    },
+    {
+      "agentId": "capacity-039",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.589
+    },
+    {
+      "agentId": "capacity-040",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.366
+    },
+    {
+      "agentId": "capacity-041",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.508
+    },
+    {
+      "agentId": "capacity-042",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.479
+    },
+    {
+      "agentId": "capacity-043",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.5
+    },
+    {
+      "agentId": "capacity-044",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.409
+    },
+    {
+      "agentId": "capacity-045",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.62
+    },
+    {
+      "agentId": "capacity-046",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.454
+    },
+    {
+      "agentId": "capacity-047",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.466
+    },
+    {
+      "agentId": "capacity-048",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.297
+    },
+    {
+      "agentId": "capacity-049",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.922
+    },
+    {
+      "agentId": "capacity-050",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.636
+    },
+    {
+      "agentId": "capacity-051",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.077
+    },
+    {
+      "agentId": "capacity-052",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.927
+    },
+    {
+      "agentId": "capacity-053",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.916
+    },
+    {
+      "agentId": "capacity-054",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.008
+    },
+    {
+      "agentId": "capacity-055",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.755
+    },
+    {
+      "agentId": "capacity-056",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.509
+    },
+    {
+      "agentId": "capacity-057",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.705
+    },
+    {
+      "agentId": "capacity-058",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.171
+    },
+    {
+      "agentId": "capacity-059",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.894
+    },
+    {
+      "agentId": "capacity-060",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.869
+    },
+    {
+      "agentId": "capacity-061",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.358
+    },
+    {
+      "agentId": "capacity-062",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.944
+    },
+    {
+      "agentId": "capacity-063",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.842
+    },
+    {
+      "agentId": "capacity-064",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.839
+    },
+    {
+      "agentId": "capacity-065",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.753
+    },
+    {
+      "agentId": "capacity-066",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.711
+    },
+    {
+      "agentId": "capacity-067",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.117
+    },
+    {
+      "agentId": "capacity-068",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.795
+    },
+    {
+      "agentId": "capacity-069",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.819
+    },
+    {
+      "agentId": "capacity-070",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.906
+    },
+    {
+      "agentId": "capacity-071",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.695
+    },
+    {
+      "agentId": "capacity-072",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.843
+    },
+    {
+      "agentId": "capacity-073",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.254
+    },
+    {
+      "agentId": "capacity-074",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.1
+    },
+    {
+      "agentId": "capacity-075",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.693
+    },
+    {
+      "agentId": "capacity-076",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.901
+    },
+    {
+      "agentId": "capacity-077",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.129
+    },
+    {
+      "agentId": "capacity-078",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.422
+    },
+    {
+      "agentId": "capacity-079",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.947
+    },
+    {
+      "agentId": "capacity-080",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.292
+    },
+    {
+      "agentId": "capacity-081",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.263
+    },
+    {
+      "agentId": "capacity-082",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.311
+    },
+    {
+      "agentId": "capacity-083",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.173
+    },
+    {
+      "agentId": "capacity-084",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.958
+    },
+    {
+      "agentId": "capacity-085",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.217
+    },
+    {
+      "agentId": "capacity-086",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.277
+    },
+    {
+      "agentId": "capacity-087",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.144
+    },
+    {
+      "agentId": "capacity-088",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.243
+    },
+    {
+      "agentId": "capacity-089",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.973
+    },
+    {
+      "agentId": "capacity-090",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.154
+    },
+    {
+      "agentId": "capacity-091",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.166
+    },
+    {
+      "agentId": "capacity-092",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.121
+    },
+    {
+      "agentId": "capacity-093",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.087
+    },
+    {
+      "agentId": "capacity-094",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.282
+    },
+    {
+      "agentId": "capacity-095",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.689
+    },
+    {
+      "agentId": "capacity-096",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.859
+    },
+    {
+      "agentId": "capacity-097",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.729
+    },
+    {
+      "agentId": "capacity-098",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.684
+    },
+    {
+      "agentId": "capacity-099",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.65
+    },
+    {
+      "agentId": "capacity-100",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.728
+    },
+    {
+      "agentId": "capacity-101",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.716
+    },
+    {
+      "agentId": "capacity-102",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.616
+    },
+    {
+      "agentId": "capacity-103",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.85
+    },
+    {
+      "agentId": "capacity-104",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.84
+    },
+    {
+      "agentId": "capacity-105",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.464
+    },
+    {
+      "agentId": "capacity-106",
+      "stage": "soak-end-probe",
+      "elapsedMs": 6.014
+    },
+    {
+      "agentId": "capacity-107",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.888
+    },
+    {
+      "agentId": "capacity-108",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.557
+    },
+    {
+      "agentId": "capacity-109",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.837
+    },
+    {
+      "agentId": "capacity-110",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.582
+    },
+    {
+      "agentId": "capacity-111",
+      "stage": "soak-end-probe",
+      "elapsedMs": 5.405
+    },
+    {
+      "agentId": "capacity-112",
+      "stage": "soak-end-probe",
+      "elapsedMs": 3.825
+    },
+    {
+      "agentId": "capacity-113",
+      "stage": "soak-end-probe",
+      "elapsedMs": 3.625
+    },
+    {
+      "agentId": "capacity-114",
+      "stage": "soak-end-probe",
+      "elapsedMs": 3.532
+    },
+    {
+      "agentId": "capacity-115",
+      "stage": "soak-end-probe",
+      "elapsedMs": 3.581
+    },
+    {
+      "agentId": "capacity-116",
+      "stage": "soak-end-probe",
+      "elapsedMs": 3.657
+    },
+    {
+      "agentId": "capacity-117",
+      "stage": "soak-end-probe",
+      "elapsedMs": 3.542
+    },
+    {
+      "agentId": "capacity-118",
+      "stage": "soak-end-probe",
+      "elapsedMs": 3.754
+    },
+    {
+      "agentId": "capacity-119",
+      "stage": "soak-end-probe",
+      "elapsedMs": 4.616
+    },
+    {
+      "agentId": "capacity-000",
+      "stage": "cleanup",
+      "elapsedMs": 30.867
+    },
+    {
+      "agentId": "capacity-001",
+      "stage": "cleanup",
+      "elapsedMs": 39.08
+    },
+    {
+      "agentId": "capacity-002",
+      "stage": "cleanup",
+      "elapsedMs": 27.251
+    },
+    {
+      "agentId": "capacity-003",
+      "stage": "cleanup",
+      "elapsedMs": 29.356
+    },
+    {
+      "agentId": "capacity-004",
+      "stage": "cleanup",
+      "elapsedMs": 42.643
+    },
+    {
+      "agentId": "capacity-005",
+      "stage": "cleanup",
+      "elapsedMs": 24.302
+    },
+    {
+      "agentId": "capacity-006",
+      "stage": "cleanup",
+      "elapsedMs": 36.675
+    },
+    {
+      "agentId": "capacity-007",
+      "stage": "cleanup",
+      "elapsedMs": 35.959
+    },
+    {
+      "agentId": "capacity-008",
+      "stage": "cleanup",
+      "elapsedMs": 34.875
+    },
+    {
+      "agentId": "capacity-009",
+      "stage": "cleanup",
+      "elapsedMs": 25.392
+    },
+    {
+      "agentId": "capacity-010",
+      "stage": "cleanup",
+      "elapsedMs": 33.426
+    },
+    {
+      "agentId": "capacity-011",
+      "stage": "cleanup",
+      "elapsedMs": 26.527
+    },
+    {
+      "agentId": "capacity-012",
+      "stage": "cleanup",
+      "elapsedMs": 41.343
+    },
+    {
+      "agentId": "capacity-013",
+      "stage": "cleanup",
+      "elapsedMs": 31.765
+    },
+    {
+      "agentId": "capacity-014",
+      "stage": "cleanup",
+      "elapsedMs": 40.166
+    },
+    {
+      "agentId": "capacity-015",
+      "stage": "cleanup",
+      "elapsedMs": 28.661
+    },
+    {
+      "agentId": "capacity-016",
+      "stage": "cleanup",
+      "elapsedMs": 13.185
+    },
+    {
+      "agentId": "capacity-017",
+      "stage": "cleanup",
+      "elapsedMs": 18.667
+    },
+    {
+      "agentId": "capacity-018",
+      "stage": "cleanup",
+      "elapsedMs": 19.038
+    },
+    {
+      "agentId": "capacity-019",
+      "stage": "cleanup",
+      "elapsedMs": 19.217
+    },
+    {
+      "agentId": "capacity-020",
+      "stage": "cleanup",
+      "elapsedMs": 20.723
+    },
+    {
+      "agentId": "capacity-021",
+      "stage": "cleanup",
+      "elapsedMs": 21.068
+    },
+    {
+      "agentId": "capacity-022",
+      "stage": "cleanup",
+      "elapsedMs": 21.521
+    },
+    {
+      "agentId": "capacity-023",
+      "stage": "cleanup",
+      "elapsedMs": 22.152
+    },
+    {
+      "agentId": "capacity-024",
+      "stage": "cleanup",
+      "elapsedMs": 22.053
+    },
+    {
+      "agentId": "capacity-025",
+      "stage": "cleanup",
+      "elapsedMs": 22.216
+    },
+    {
+      "agentId": "capacity-026",
+      "stage": "cleanup",
+      "elapsedMs": 23.862
+    },
+    {
+      "agentId": "capacity-027",
+      "stage": "cleanup",
+      "elapsedMs": 23.463
+    },
+    {
+      "agentId": "capacity-028",
+      "stage": "cleanup",
+      "elapsedMs": 24.267
+    },
+    {
+      "agentId": "capacity-029",
+      "stage": "cleanup",
+      "elapsedMs": 24.712
+    },
+    {
+      "agentId": "capacity-030",
+      "stage": "cleanup",
+      "elapsedMs": 24.624
+    },
+    {
+      "agentId": "capacity-031",
+      "stage": "cleanup",
+      "elapsedMs": 24.37
+    },
+    {
+      "agentId": "capacity-032",
+      "stage": "cleanup",
+      "elapsedMs": 23.894
+    },
+    {
+      "agentId": "capacity-033",
+      "stage": "cleanup",
+      "elapsedMs": 24.16
+    },
+    {
+      "agentId": "capacity-034",
+      "stage": "cleanup",
+      "elapsedMs": 24.253
+    },
+    {
+      "agentId": "capacity-035",
+      "stage": "cleanup",
+      "elapsedMs": 24.273
+    },
+    {
+      "agentId": "capacity-036",
+      "stage": "cleanup",
+      "elapsedMs": 23.334
+    },
+    {
+      "agentId": "capacity-037",
+      "stage": "cleanup",
+      "elapsedMs": 23.018
+    },
+    {
+      "agentId": "capacity-038",
+      "stage": "cleanup",
+      "elapsedMs": 22.596
+    },
+    {
+      "agentId": "capacity-039",
+      "stage": "cleanup",
+      "elapsedMs": 23.933
+    },
+    {
+      "agentId": "capacity-040",
+      "stage": "cleanup",
+      "elapsedMs": 23.602
+    },
+    {
+      "agentId": "capacity-041",
+      "stage": "cleanup",
+      "elapsedMs": 22.798
+    },
+    {
+      "agentId": "capacity-042",
+      "stage": "cleanup",
+      "elapsedMs": 21.799
+    },
+    {
+      "agentId": "capacity-043",
+      "stage": "cleanup",
+      "elapsedMs": 22.479
+    },
+    {
+      "agentId": "capacity-044",
+      "stage": "cleanup",
+      "elapsedMs": 23.149
+    },
+    {
+      "agentId": "capacity-045",
+      "stage": "cleanup",
+      "elapsedMs": 24.655
+    },
+    {
+      "agentId": "capacity-046",
+      "stage": "cleanup",
+      "elapsedMs": 22.569
+    },
+    {
+      "agentId": "capacity-047",
+      "stage": "cleanup",
+      "elapsedMs": 23.472
+    },
+    {
+      "agentId": "capacity-048",
+      "stage": "cleanup",
+      "elapsedMs": 23.421
+    },
+    {
+      "agentId": "capacity-049",
+      "stage": "cleanup",
+      "elapsedMs": 23.111
+    },
+    {
+      "agentId": "capacity-050",
+      "stage": "cleanup",
+      "elapsedMs": 22.776
+    },
+    {
+      "agentId": "capacity-051",
+      "stage": "cleanup",
+      "elapsedMs": 22.896
+    },
+    {
+      "agentId": "capacity-052",
+      "stage": "cleanup",
+      "elapsedMs": 22.449
+    },
+    {
+      "agentId": "capacity-053",
+      "stage": "cleanup",
+      "elapsedMs": 22.395
+    },
+    {
+      "agentId": "capacity-054",
+      "stage": "cleanup",
+      "elapsedMs": 22.504
+    },
+    {
+      "agentId": "capacity-055",
+      "stage": "cleanup",
+      "elapsedMs": 20.444
+    },
+    {
+      "agentId": "capacity-056",
+      "stage": "cleanup",
+      "elapsedMs": 20.806
+    },
+    {
+      "agentId": "capacity-057",
+      "stage": "cleanup",
+      "elapsedMs": 21.05
+    },
+    {
+      "agentId": "capacity-058",
+      "stage": "cleanup",
+      "elapsedMs": 20.767
+    },
+    {
+      "agentId": "capacity-059",
+      "stage": "cleanup",
+      "elapsedMs": 21.039
+    },
+    {
+      "agentId": "capacity-060",
+      "stage": "cleanup",
+      "elapsedMs": 24.252
+    },
+    {
+      "agentId": "capacity-061",
+      "stage": "cleanup",
+      "elapsedMs": 21.001
+    },
+    {
+      "agentId": "capacity-062",
+      "stage": "cleanup",
+      "elapsedMs": 21.919
+    },
+    {
+      "agentId": "capacity-063",
+      "stage": "cleanup",
+      "elapsedMs": 22.094
+    },
+    {
+      "agentId": "capacity-064",
+      "stage": "cleanup",
+      "elapsedMs": 22.732
+    },
+    {
+      "agentId": "capacity-065",
+      "stage": "cleanup",
+      "elapsedMs": 23.373
+    },
+    {
+      "agentId": "capacity-066",
+      "stage": "cleanup",
+      "elapsedMs": 23.802
+    },
+    {
+      "agentId": "capacity-067",
+      "stage": "cleanup",
+      "elapsedMs": 32.467
+    },
+    {
+      "agentId": "capacity-068",
+      "stage": "cleanup",
+      "elapsedMs": 22.454
+    },
+    {
+      "agentId": "capacity-069",
+      "stage": "cleanup",
+      "elapsedMs": 23.376
+    },
+    {
+      "agentId": "capacity-070",
+      "stage": "cleanup",
+      "elapsedMs": 23.789
+    },
+    {
+      "agentId": "capacity-071",
+      "stage": "cleanup",
+      "elapsedMs": 24.736
+    },
+    {
+      "agentId": "capacity-072",
+      "stage": "cleanup",
+      "elapsedMs": 24.163
+    },
+    {
+      "agentId": "capacity-073",
+      "stage": "cleanup",
+      "elapsedMs": 26.402
+    },
+    {
+      "agentId": "capacity-074",
+      "stage": "cleanup",
+      "elapsedMs": 23.321
+    },
+    {
+      "agentId": "capacity-075",
+      "stage": "cleanup",
+      "elapsedMs": 24.534
+    },
+    {
+      "agentId": "capacity-076",
+      "stage": "cleanup",
+      "elapsedMs": 21.788
+    },
+    {
+      "agentId": "capacity-077",
+      "stage": "cleanup",
+      "elapsedMs": 23.357
+    },
+    {
+      "agentId": "capacity-078",
+      "stage": "cleanup",
+      "elapsedMs": 25.913
+    },
+    {
+      "agentId": "capacity-079",
+      "stage": "cleanup",
+      "elapsedMs": 23.739
+    },
+    {
+      "agentId": "capacity-080",
+      "stage": "cleanup",
+      "elapsedMs": 24.319
+    },
+    {
+      "agentId": "capacity-081",
+      "stage": "cleanup",
+      "elapsedMs": 24.036
+    },
+    {
+      "agentId": "capacity-082",
+      "stage": "cleanup",
+      "elapsedMs": 23.245
+    },
+    {
+      "agentId": "capacity-083",
+      "stage": "cleanup",
+      "elapsedMs": 23.627
+    },
+    {
+      "agentId": "capacity-084",
+      "stage": "cleanup",
+      "elapsedMs": 23.484
+    },
+    {
+      "agentId": "capacity-085",
+      "stage": "cleanup",
+      "elapsedMs": 22.719
+    },
+    {
+      "agentId": "capacity-086",
+      "stage": "cleanup",
+      "elapsedMs": 21.603
+    },
+    {
+      "agentId": "capacity-087",
+      "stage": "cleanup",
+      "elapsedMs": 21.612
+    },
+    {
+      "agentId": "capacity-088",
+      "stage": "cleanup",
+      "elapsedMs": 21.366
+    },
+    {
+      "agentId": "capacity-089",
+      "stage": "cleanup",
+      "elapsedMs": 22.387
+    },
+    {
+      "agentId": "capacity-090",
+      "stage": "cleanup",
+      "elapsedMs": 22.069
+    },
+    {
+      "agentId": "capacity-091",
+      "stage": "cleanup",
+      "elapsedMs": 21.637
+    },
+    {
+      "agentId": "capacity-092",
+      "stage": "cleanup",
+      "elapsedMs": 21.182
+    },
+    {
+      "agentId": "capacity-093",
+      "stage": "cleanup",
+      "elapsedMs": 20.491
+    },
+    {
+      "agentId": "capacity-094",
+      "stage": "cleanup",
+      "elapsedMs": 19.394
+    },
+    {
+      "agentId": "capacity-095",
+      "stage": "cleanup",
+      "elapsedMs": 22.002
+    },
+    {
+      "agentId": "capacity-096",
+      "stage": "cleanup",
+      "elapsedMs": 19.984
+    },
+    {
+      "agentId": "capacity-097",
+      "stage": "cleanup",
+      "elapsedMs": 22.151
+    },
+    {
+      "agentId": "capacity-098",
+      "stage": "cleanup",
+      "elapsedMs": 20.42
+    },
+    {
+      "agentId": "capacity-099",
+      "stage": "cleanup",
+      "elapsedMs": 20.65
+    },
+    {
+      "agentId": "capacity-100",
+      "stage": "cleanup",
+      "elapsedMs": 21.046
+    },
+    {
+      "agentId": "capacity-101",
+      "stage": "cleanup",
+      "elapsedMs": 21.367
+    },
+    {
+      "agentId": "capacity-102",
+      "stage": "cleanup",
+      "elapsedMs": 21.69
+    },
+    {
+      "agentId": "capacity-103",
+      "stage": "cleanup",
+      "elapsedMs": 21.754
+    },
+    {
+      "agentId": "capacity-104",
+      "stage": "cleanup",
+      "elapsedMs": 21.983
+    },
+    {
+      "agentId": "capacity-105",
+      "stage": "cleanup",
+      "elapsedMs": 22.14
+    },
+    {
+      "agentId": "capacity-106",
+      "stage": "cleanup",
+      "elapsedMs": 20.572
+    },
+    {
+      "agentId": "capacity-107",
+      "stage": "cleanup",
+      "elapsedMs": 21.801
+    },
+    {
+      "agentId": "capacity-108",
+      "stage": "cleanup",
+      "elapsedMs": 21.294
+    },
+    {
+      "agentId": "capacity-109",
+      "stage": "cleanup",
+      "elapsedMs": 20.332
+    },
+    {
+      "agentId": "capacity-110",
+      "stage": "cleanup",
+      "elapsedMs": 20.083
+    },
+    {
+      "agentId": "capacity-111",
+      "stage": "cleanup",
+      "elapsedMs": 19.635
+    },
+    {
+      "agentId": "capacity-112",
+      "stage": "cleanup",
+      "elapsedMs": 19.694
+    },
+    {
+      "agentId": "capacity-113",
+      "stage": "cleanup",
+      "elapsedMs": 19.127
+    },
+    {
+      "agentId": "capacity-114",
+      "stage": "cleanup",
+      "elapsedMs": 19.107
+    },
+    {
+      "agentId": "capacity-115",
+      "stage": "cleanup",
+      "elapsedMs": 19.815
+    },
+    {
+      "agentId": "capacity-116",
+      "stage": "cleanup",
+      "elapsedMs": 18.356
+    },
+    {
+      "agentId": "capacity-117",
+      "stage": "cleanup",
+      "elapsedMs": 17.634
+    },
+    {
+      "agentId": "capacity-118",
+      "stage": "cleanup",
+      "elapsedMs": 18.76
+    },
+    {
+      "agentId": "capacity-119",
+      "stage": "cleanup",
+      "elapsedMs": 16.143
+    }
+  ]
+}

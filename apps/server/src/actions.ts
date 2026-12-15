@@ -41,6 +41,7 @@ export class ActionService {
     raw: unknown,
     idempotencyKey?: string,
     taskId?: string,
+    leaseId?: string,
   ): Promise<ActionProposal> {
     const id =
       idempotencyKey === undefined
@@ -88,13 +89,31 @@ export class ActionService {
       createdAt,
       expiresAt: new Date(this.now() + 30 * 60 * 1000).toISOString(),
     };
+    // Hold the task row through approval creation. A pause or assignment change
+    // can only precede both operations or follow both operations.
     const saved =
-      idempotencyKey === undefined
-        ? await this.db.put(owner, "actions", proposal)
-        : await this.db.insertIfAbsent(owner, "actions", proposal);
+      taskId && leaseId
+        ? (
+            await this.db.query<{ data: ActionProposal }>(
+              `WITH running AS (
+            SELECT owner FROM records
+            WHERE owner=$1 AND kind='tasks' AND id=$3
+              AND data->>'status'='running' AND data->>'leaseId'=$4
+              AND (data->>'leaseUntil')::timestamptz > now()
+            FOR UPDATE
+          )
+          INSERT INTO records(owner,kind,id,data)
+          SELECT owner,'actions',$2,$5::jsonb FROM running
+          ON CONFLICT DO NOTHING RETURNING data`,
+              [owner, id, taskId, leaseId, JSON.stringify(proposal)],
+            )
+          ).rows[0]?.data
+        : idempotencyKey === undefined
+          ? await this.db.put(owner, "actions", proposal)
+          : await this.db.insertIfAbsent(owner, "actions", proposal);
     if (!saved) {
       const existing = await this.db.get<ActionProposal>(owner, "actions", id);
-      if (!existing) throw new AppError("无法加载已准备的动作。", 409);
+      if (!existing) throw new AppError("任务执行已变化，无法准备外部动作。", 409);
       return existing;
     }
     await this.record(owner, saved, "等待你的审批");

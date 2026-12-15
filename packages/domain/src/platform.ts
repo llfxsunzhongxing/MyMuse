@@ -37,10 +37,23 @@ export const policyLevelSchema = z.enum([
 ]);
 export type PolicyLevel = z.infer<typeof policyLevelSchema>;
 
+export const impactScopeSchema = z.enum(["single", "workspace", "external", "unknown"]);
+export type ImpactScope = z.infer<typeof impactScopeSchema>;
+export const riskImpactSchema = z.object({
+  scope: impactScopeSchema,
+  affectedCount: z.number().int().nonnegative(),
+  reversible: z.boolean(),
+});
+export type RiskImpact = z.infer<typeof riskImpactSchema>;
+export const approvalTierSchema = z.enum(["none", "audit_batch", "single", "double"]);
+export type ApprovalTier = z.infer<typeof approvalTierSchema>;
+
 export const policyDecisionSchema = z.object({
   id: z.string().uuid(),
   level: policyLevelSchema,
   decision: z.enum(["allow", "approve", "deny"]),
+  approvalTier: approvalTierSchema,
+  impact: riskImpactSchema,
   reasons: z.array(z.string()).min(1),
   policyVersion: z.string().min(1),
   traceId: z.string().min(1),
@@ -56,6 +69,7 @@ export const riskRequestSchema = z.object({
   external: z.boolean().default(false),
   irreversible: z.boolean().default(false),
   contaminated: z.boolean().default(false),
+  impact: riskImpactSchema.optional(),
   actor: actorSchema,
   traceId: z.string().min(1).max(200),
 });

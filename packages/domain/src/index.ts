@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PolicyDecision } from "./platform.ts";
 
 export type WorkspaceMode = "sample" | "live";
 export type Section =
@@ -159,6 +160,7 @@ export interface ActionProposal {
   data: Record<string, unknown>;
   status:
     | "awaiting_review"
+    | "awaiting_secondary_confirmation"
     | "executing"
     | "succeeded"
     | "failed"
@@ -169,6 +171,7 @@ export interface ActionProposal {
   hash: string;
   createdAt: string;
   expiresAt: string;
+  policy?: PolicyDecision;
   result?: string;
   error?: string;
 }

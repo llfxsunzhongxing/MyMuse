@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AgentIdentity, AgentNotification } from "../../../../packages/domain/src/agent.ts";
-import { createTaskSchema } from "../../../../packages/domain/src/agent.ts";
+import {
+  createTaskSchema,
+  taskHandoffRequestSchema,
+} from "../../../../packages/domain/src/agent.ts";
 import { AppError } from "../errors.ts";
 import type { AgentService } from "./service.ts";
 
@@ -45,6 +48,15 @@ export function agentRoutes(service: AgentService): Hono<{ Variables: { owner: s
       .parse(await c.req.json());
     return c.json(await service.control(c.get("owner"), c.req.param("id"), action));
   });
+  app.post("/tasks/:id/handoff", async (c) =>
+    c.json(
+      await service.handoffTask(
+        c.get("owner"),
+        c.req.param("id"),
+        taskHandoffRequestSchema.parse(await c.req.json()),
+      ),
+    ),
+  );
   app.post("/tasks/:id/input", async (c) => {
     const body = z
       .object({

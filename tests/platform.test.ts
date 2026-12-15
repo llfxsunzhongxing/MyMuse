@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { Config } from "../apps/server/src/config.ts";
 import { createStore, type Store } from "../apps/server/src/db.ts";
-import { PlatformService } from "../apps/server/src/platform.ts";
+import { prepareEgressApproval, reviewEgressApproval } from "../apps/server/src/egress-approval.ts";
+import { PlatformService, policyVersion } from "../apps/server/src/platform.ts";
 
 let directory = "";
 let store: Store;
@@ -80,6 +82,49 @@ test("local calendar supports create, update, list and delete", async () => {
   assert.equal((await platform.listCalendar("owner-a")).length, 0);
 });
 
+test("machine status reports the most recent confirmed snapshot in its owner and agent scope", async (t) => {
+  const snapshot = {
+    id: "snapshot-fixture",
+    provider: "fake",
+    createdAt: "2026-11-25T00:00:00.000Z",
+  };
+  const upstream = createServer((request, response) => {
+    request.resume();
+    response.setHeader("Content-Type", "application/json");
+    response.end(
+      JSON.stringify(
+        request.url?.endsWith("/snapshot")
+          ? snapshot
+          : { provider: "fake", status: "running", snapshotCount: 1 },
+      ),
+    );
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    upstream.closeAllConnections();
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+  });
+  const address = upstream.address();
+  assert.ok(address && typeof address === "object");
+  const service = new PlatformService(store, {
+    ...config,
+    infraUrl: `http://127.0.0.1:${address.port}`,
+  });
+  const traceId = "e".repeat(32);
+  await service.platformAction("snapshot-owner", "alpha", "snapshot", {}, traceId);
+  assert.match(
+    JSON.stringify(await service.platformAction("snapshot-owner", "alpha", "status", {}, traceId)),
+    /"latestSnapshotId":"snapshot-fixture"/,
+  );
+  for (const [owner, agent] of [
+    ["snapshot-owner", "beta"],
+    ["other-owner", "alpha"],
+  ]) {
+    const status = await service.platformAction(owner, agent, "status", {}, traceId);
+    assert.equal(status.latestSnapshotId, undefined);
+  }
+});
+
 test("risk policy enforces read, external and irreversible levels", async () => {
   const base = {
     agentId: "default",
@@ -132,22 +177,29 @@ test("egress requires approval and honors a revoked autonomy state", async () =>
     agentId: "default",
     credentialId: randomUUID(),
     target: "https://example.com/ctxtest",
-    method: "POST",
+    method: "POST" as const,
     scopes: [],
-    actionHash: "a".repeat(32),
-    humanRequestId: "egress-test",
+    bodySha256: "a".repeat(64),
     traceId: "b".repeat(32),
   };
   await assert.rejects(
-    secured.issueEgress("owner-egress", { ...input, approvalId: randomUUID() }),
+    secured.issueEgress("owner-egress", {
+      ...input,
+      approvalId: randomUUID(),
+      actionHash: "a".repeat(64),
+    }),
     (error: unknown) =>
       error instanceof Error &&
       "status" in error &&
       error.status === 403 &&
       /human-approved action/.test(error.message),
   );
-  const approvalId = randomUUID();
-  await store.put("owner-egress", "actions", { id: approvalId, status: "succeeded" });
+  const approval = await prepareEgressApproval(store, "owner-egress", input, input.traceId);
+  assert.ok(approval);
+  await reviewEgressApproval(store, "owner-egress", approval.id, {
+    actionHash: approval.actionHash,
+    decision: "approve",
+  });
   await secured.inspectContent(
     "owner-egress",
     {
@@ -157,7 +209,11 @@ test("egress requires approval and honors a revoked autonomy state", async () =>
     "c".repeat(32),
   );
   await assert.rejects(
-    secured.issueEgress("owner-egress", { ...input, approvalId }),
+    secured.issueEgress("owner-egress", {
+      ...input,
+      approvalId: approval.id,
+      actionHash: approval.actionHash,
+    }),
     (error: unknown) =>
       error instanceof Error &&
       "status" in error &&
@@ -205,8 +261,20 @@ test("private-write audit events are recoverable as five-second batches", async 
   assert.equal(batches[0]?.item_count, 2);
   assert.deepEqual(batches[0]?.action_summary, ["file.write", "memory.write"]);
   assert.equal(batches[0]?.agent_id, "agent-alpha");
-  assert.equal(batches[0]?.policy_version, "2026-10-policy-v1");
+  assert.equal(batches[0]?.policy_version, policyVersion);
   assert.equal(batches[0]?.trace_id, traceId);
+  // A process can stop after writing an additional event in the same batch.
+  const lastId = events[0]?.id;
+  await store.query(
+    `INSERT INTO audit_events(
+      id,owner,batch_id,agent_id,actor_spiffe_id,origin,human_request_id,action,resource,
+      policy_version,trace_id,result,detail,created_at)
+      SELECT $1,owner,batch_id,agent_id,actor_spiffe_id,origin,human_request_id,'file.rename',
+        resource,policy_version,trace_id,result,detail,created_at
+      FROM audit_events WHERE owner=$2 AND id=$3`,
+    [randomUUID(), owner, lastId],
+  );
+  assert.equal((await platform.auditBatches(owner))[0]?.item_count, 3);
 });
 
 test("memory and handoffs are scoped by agent and thread", async () => {

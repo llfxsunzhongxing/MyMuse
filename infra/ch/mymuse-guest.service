@@ -1,0 +1,27 @@
+[Unit]
+Description=MyMuse guest terminal, workspace and Chromium
+After=local-fs.target
+
+[Service]
+Type=simple
+User=mymuse
+Group=mymuse
+StateDirectory=mymuse-guest
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/mymuse-guest
+Environment=HOME=/var/lib/mymuse-guest
+Environment=MYMUSE_CHROMIUM_BIN=/usr/bin/chromium
+ExecStart=/usr/local/bin/mymuse-guest-agent
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_VSOCK AF_UNIX
+UMask=0077
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

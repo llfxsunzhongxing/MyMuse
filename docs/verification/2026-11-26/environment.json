@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-26",
+  "vmm": "Cloud Hypervisor v55.0",
+  "host": "Windows + Docker Desktop WSL2",
+  "hostKernel": "6.18.40.1-microsoft-standard-WSL2",
+  "guestKernel": "7.2.8+",
+  "availableLogicalCPUs": 16,
+  "linuxMemoryBytes": 8187899904,
+  "guestCount": 2,
+  "memoryPerGuest": "1 GiB",
+  "vcpusPerGuest": 2,
+  "network": "no guest NIC; private vsock control",
+  "guestImage": {
+    "path": "guest.raw",
+    "length": 3222274048,
+    "sha256": "23428c31805233eba7a4ae67edf57e555b5254f8684463cb7f0cbca5931faa0b",
+    "partitionTable": "GPT",
+    "partitionNumber": 1,
+    "partitionStartSector": 2048,
+    "filesystem": "ext4",
+    "browser": "Chromium from Playwright 1.62.1",
+    "boot": "Linux direct root=/dev/vda1"
+  },
+  "imageDigests": {
+    "cloud-hypervisor-static": "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
+    "bzImage-x86_64": "9dcaf870cc42ad74aea02ef551c1fc638bea3778d4fd5e6f790d35b7923482d5"
+  },
+  "restoreScope": "single sample; API request to executable guest readiness",
+  "restoreToGuestReadyMs": 4188
+}

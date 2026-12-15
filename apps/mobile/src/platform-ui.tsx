@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
 import type { CalendarEvent, HandoffState, PolicyDecision } from "../../../packages/domain/src";
+import type { GuestFileEntry } from "../../../packages/domain/src/guest-workspace";
 import { localizeError, zhDateTime } from "./localization";
 import { BrowserScreen, FilesScreen } from "./screens";
 import { useMuseThread } from "./threads";
@@ -74,24 +75,69 @@ const actionLabel = (value: string) =>
   })[value] || value;
 
 export function ComputerScreen() {
+  const { api } = useWorkspace();
+  const [machines, setMachines] = useState<{ provider: string; agentIds: string[] }>();
+  const [agentId, setAgentId] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void api
+      .request<{ provider: string; agentIds: string[] }>("/api/platform/agents")
+      .then((result) => {
+        if (!active) return;
+        setMachines(result);
+        setAgentId((previous) =>
+          result.agentIds.includes(previous) ? previous : (result.agentIds[0] ?? ""),
+        );
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : String(cause));
+      });
+    return () => {
+      active = false;
+    };
+  }, [api]);
+  return (
+    <View style={{ gap: 12 }}>
+      <ErrorNotice error={error} />
+      {machines && machines.agentIds.length > 1 && (
+        <Card style={{ gap: 8 }}>
+          <Text style={s.heading}>选择电脑</Text>
+          <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+            {machines.agentIds.map((id) => (
+              <Button key={id} small primary={agentId === id} onPress={() => setAgentId(id)}>
+                {id}
+              </Button>
+            ))}
+          </View>
+        </Card>
+      )}
+      {!!agentId && <MachineScreen key={agentId} agentId={agentId} provider={machines?.provider} />}
+    </View>
+  );
+}
+
+function MachineScreen({ agentId, provider }: { agentId: string; provider?: string }) {
   const { api, notify } = useWorkspace();
+  const machinePath = `/api/platform/machines/${encodeURIComponent(agentId)}`;
   const [tab, setTab] = useState<"Browser" | "Terminal" | "Files">("Browser");
   const [status, setStatus] = useState<Record<string, unknown>>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [command, setCommand] = useState("");
   const [output, setOutput] = useState("");
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const latestSnapshotId =
+    typeof status?.latestSnapshotId === "string" ? status.latestSnapshotId : undefined;
 
   const refresh = useCallback(async () => {
     try {
-      setStatus(
-        await api.request<Record<string, unknown>>("/api/platform/machines/default/status", {}),
-      );
+      setStatus(await api.request<Record<string, unknown>>(`${machinePath}/status`, {}));
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [api]);
+  }, [api, machinePath]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -101,14 +147,18 @@ export function ComputerScreen() {
     setBusy(name);
     setError("");
     try {
-      const result = await api.request<Record<string, unknown>>(
-        `/api/platform/machines/default/${name}`,
-        extra,
-      );
+      const result = await api.request<Record<string, unknown>>(`${machinePath}/${name}`, extra);
       if (name === "exec") {
-        setOutput(String(result.output || ""));
+        setOutput(
+          [
+            String(result.output || ""),
+            result.timedOut ? "命令超时" : `退出码 ${result.exitCode ?? "未知"}`,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        );
       } else {
-        setStatus(result);
+        await refresh();
         notify(
           {
             start: "电脑已启动",
@@ -133,30 +183,76 @@ export function ComputerScreen() {
           <View style={{ flex: 1 }}>
             <Text style={s.heading}>个人云电脑</Text>
             <Text style={s.small}>
-              {status?.provider ? providerLabel(status.provider) : "正在检查执行器"} ·{" "}
-              {machineStatusLabel(status?.status || status?.detail)}
+              {status?.provider || provider
+                ? providerLabel(status?.provider || provider)
+                : "正在检查执行器"}{" "}
+              · {machineStatusLabel(status?.status || status?.detail)}
             </Text>
           </View>
         </View>
         <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-          <Button small icon={Play} busy={busy === "start"} onPress={() => void action("start")}>
+          <Button
+            small
+            icon={Play}
+            busy={busy === "start"}
+            disabled={!!busy}
+            onPress={() => void action("start")}
+          >
             启动
           </Button>
-          <Button small icon={Power} busy={busy === "stop"} onPress={() => void action("stop")}>
+          <Button
+            small
+            icon={Power}
+            busy={busy === "stop"}
+            disabled={!!busy}
+            onPress={() => void action("stop")}
+          >
             停止
           </Button>
           <Button
             small
             icon={Download}
             busy={busy === "snapshot"}
+            disabled={!!busy}
             onPress={() => void action("snapshot")}
           >
             创建快照
           </Button>
+          {latestSnapshotId && (
+            <Button
+              small
+              icon={RotateCcw}
+              disabled={!!busy}
+              onPress={() => setConfirmRestore(true)}
+            >
+              恢复最近快照
+            </Button>
+          )}
           <Button small icon={RotateCcw} onPress={() => void refresh()}>
             刷新
           </Button>
         </View>
+        {confirmRestore && latestSnapshotId && (
+          <View style={{ gap: 8 }}>
+            <Text style={s.text}>恢复会覆盖创建快照后在这台电脑上产生的更改。</Text>
+            <View style={[s.row, { gap: 8 }]}>
+              <Button small disabled={!!busy} onPress={() => setConfirmRestore(false)}>
+                取消
+              </Button>
+              <Button
+                small
+                primary
+                disabled={!!busy}
+                onPress={() => {
+                  setConfirmRestore(false);
+                  void action("restore", { snapshotId: latestSnapshotId });
+                }}
+              >
+                确认恢复
+              </Button>
+            </View>
+          </View>
+        )}
         <ErrorNotice error={error} />
       </Card>
       <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
@@ -171,9 +267,17 @@ export function ComputerScreen() {
         </Button>
       </View>
       {tab === "Browser" ? (
-        <BrowserScreen />
+        provider === "cloud-hypervisor" ? (
+          <GuestBrowser machinePath={machinePath} />
+        ) : (
+          <BrowserScreen />
+        )
       ) : tab === "Files" ? (
-        <FilesScreen />
+        provider === "cloud-hypervisor" ? (
+          <GuestFiles machinePath={machinePath} />
+        ) : (
+          <FilesScreen />
+        )
       ) : (
         <Card style={{ gap: 12 }}>
           <Text style={s.heading}>沙箱终端</Text>
@@ -190,7 +294,7 @@ export function ComputerScreen() {
           <Button
             primary
             busy={busy === "exec"}
-            disabled={!command.trim()}
+            disabled={!command.trim() || !!busy}
             onPress={() => void action("exec", { command, timeoutMs: 30000 })}
           >
             运行命令
@@ -215,6 +319,148 @@ export function ComputerScreen() {
         </Card>
       )}
     </View>
+  );
+}
+
+function GuestBrowser({ machinePath }: { machinePath: string }) {
+  const { api } = useWorkspace();
+  const [path, setPath] = useState("");
+  const [page, setPage] = useState<{ title: string; text: string; truncated?: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function open(current = false) {
+    setBusy(true);
+    setError("");
+    setPage(undefined);
+    try {
+      const relativePath = path.trim().split("/").map(encodeURIComponent).join("/");
+      setPage(
+        await api.request(
+          `${machinePath}/browser-read`,
+          current ? {} : { url: `workspace:/${relativePath}` },
+        ),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card style={{ gap: 12 }}>
+      <Text style={s.heading}>电脑内浏览器</Text>
+      <Field
+        label="网页文件路径"
+        value={path}
+        onChangeText={setPath}
+        placeholder="输入工作区里的网页文件路径"
+        autoCapitalize="none"
+      />
+      <Button primary busy={busy} disabled={!path.trim() || busy} onPress={() => void open()}>
+        读取网页
+      </Button>
+      <Button small disabled={busy} onPress={() => void open(true)}>
+        读取当前页面
+      </Button>
+      <ErrorNotice error={error} />
+      {page && (
+        <View style={{ gap: 6 }}>
+          <Text style={s.heading}>{page.title}</Text>
+          <Text selectable style={s.text}>
+            {page.text}
+          </Text>
+          {page.truncated && <Text style={s.muted}>页面内容已截断。</Text>}
+        </View>
+      )}
+    </Card>
+  );
+}
+
+function GuestFiles({ machinePath }: { machinePath: string }) {
+  const { api, notify } = useWorkspace();
+  const [files, setFiles] = useState<GuestFileEntry[]>([]);
+  const [directory, setDirectory] = useState("");
+  const [path, setPath] = useState("");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(
+    async (path: string) => {
+      const result = await api.request<{ files: GuestFileEntry[] }>(
+        `${machinePath}/files-list`,
+        path ? { path } : {},
+      );
+      setFiles(result.files);
+      setDirectory(path);
+    },
+    [api, machinePath],
+  );
+  useEffect(() => {
+    void load("").catch((cause: unknown) =>
+      setError(cause instanceof Error ? cause.message : String(cause)),
+    );
+  }, [load]);
+  async function run(action: "list" | "read" | "write", filePath = path.trim()) {
+    setBusy(true);
+    setError("");
+    try {
+      if (action === "read") {
+        const file = await api.request<{ path: string; text: string }>(`${machinePath}/file-read`, {
+          path: filePath,
+        });
+        setPath(file.path);
+        setText(file.text);
+      } else if (action === "write") {
+        await api.request(`${machinePath}/file-write`, { path: filePath, text });
+        notify("文件已保存到当前电脑");
+      }
+      if (action === "list") await load(filePath);
+      if (action === "write") await load(directory);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card style={{ gap: 12 }}>
+      <Text style={s.heading}>电脑工作区</Text>
+      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+        <Button small disabled={busy} onPress={() => void run("list", directory)}>
+          刷新文件
+        </Button>
+        {!!directory && (
+          <Button
+            small
+            disabled={busy}
+            onPress={() => void run("list", directory.split("/").slice(0, -1).join("/"))}
+          >
+            上一级
+          </Button>
+        )}
+        {files.map((file) => (
+          <Button
+            key={file.path}
+            small
+            disabled={busy}
+            onPress={() => void run(file.directory ? "list" : "read", file.path)}
+          >
+            {file.path}
+          </Button>
+        ))}
+      </View>
+      <Field label="文件路径" value={path} onChangeText={setPath} autoCapitalize="none" />
+      <Field label="文本内容" value={text} onChangeText={setText} multiline />
+      <View style={[s.row, { gap: 8 }]}>
+        <Button small disabled={busy || !path.trim()} onPress={() => void run("read")}>
+          读取文件
+        </Button>
+        <Button small primary disabled={busy || !path.trim()} onPress={() => void run("write")}>
+          保存文本
+        </Button>
+      </View>
+      <ErrorNotice error={error} />
+    </Card>
   );
 }
 

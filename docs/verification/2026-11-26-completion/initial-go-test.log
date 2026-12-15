@@ -1,0 +1,15 @@
+?   	github.com/mymuse/personal-agent/services/infra/cmd/capacity	[no test files]
+ok  	github.com/mymuse/personal-agent/services/infra/cmd/guest-agent	(cached)
+?   	github.com/mymuse/personal-agent/services/infra/cmd/infra	[no test files]
+--- FAIL: TestReviewedEgressWithPostgres (0.00s)
+    egress_integration_test.go:35: credentials database: failed to connect to `user=mymuse_smoke database=mymuse_smoke`:
+        	172.25.0.2:5432 (mymuse-two-vm-postgres): tls error: server refused TLS connection
+        	172.25.0.2:5432 (mymuse-two-vm-postgres): server error: FATAL: the database system is in recovery mode (SQLSTATE 57P03)
+2026/11/26 13:48:13 http: TLS handshake error from 127.0.0.1:55820: tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of "x509: ECDSA verification failure" while trying to verify candidate authority certificate "test CA")
+FAIL
+FAIL	github.com/mymuse/personal-agent/services/infra/internal/api	0.024s
+?   	github.com/mymuse/personal-agent/services/infra/internal/config	[no test files]
+ok  	github.com/mymuse/personal-agent/services/infra/internal/credentials	(cached)
+?   	github.com/mymuse/personal-agent/services/infra/internal/guest	[no test files]
+ok  	github.com/mymuse/personal-agent/services/infra/internal/machine	(cached)
+FAIL

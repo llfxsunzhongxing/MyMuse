@@ -25,6 +25,9 @@ export interface TaskStep {
 }
 export interface AgentTask {
   id: string;
+  agentId?: string;
+  assignmentVersion?: number;
+  assignment?: { fromAgentId: string; toAgentId: string; date: string };
   originThreadId?: string;
   title: string;
   prompt: string;
@@ -51,6 +54,8 @@ export interface AgentTask {
 export interface RunEvent {
   id: string;
   taskId: string;
+  agentId?: string;
+  assignmentVersion?: number;
   date: string;
   kind: "plan" | "step" | "observation" | "approval" | "result" | "error" | "status";
   title: string;
@@ -148,6 +153,16 @@ export const createTaskSchema = z.object({
   input: z.record(z.string(), z.unknown()).default({}),
 });
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
+export const taskHandoffRequestSchema = z.object({
+  toAgentId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/),
+  expectedAgentId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/),
+  expectedAssignmentVersion: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(Number.MAX_SAFE_INTEGER - 1),
+});
+export type TaskHandoffRequest = z.infer<typeof taskHandoffRequestSchema>;
 export const monitorInputSchema = z
   .object({
     title: z.string().min(1).max(160),

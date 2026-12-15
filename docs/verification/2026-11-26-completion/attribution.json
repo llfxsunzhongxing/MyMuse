@@ -1,0 +1,33 @@
+{
+  "environment": {
+    "os": "Windows 11 10.0.22631",
+    "node": "24.16.0",
+    "pnpm": "11.19.0",
+    "database": "PostgreSQL 16-alpine",
+    "dataFilesystem": "Docker Linux ext4 volume on D:"
+  },
+  "samples": 8000,
+  "numerator": 8000,
+  "denominator": 8000,
+  "provider": "PostgreSQL",
+  "command": "MYMUSE_BENCH_DATABASE_URL=<dedicated PG URL>; pnpm bench:attribution",
+  "limitations": [
+    "Generated fixture actions; 50 concurrent writes",
+    "Four negative thread and memory service assertions"
+  ],
+  "raw": {
+    "kind": "attribution-concurrency",
+    "timestamp": "2026-11-26T13:52:20.315Z",
+    "host": "DESKTOP-HUMKNQ0",
+    "platform": "win32",
+    "database": "PostgreSQL",
+    "workflow": "PlatformService.recordAudit with sync publication; generated fixture actions",
+    "requested": 8000,
+    "recorded": 8000,
+    "concurrency": 50,
+    "covered": 8000,
+    "attributionCoverage": 1,
+    "elapsedMs": 7068,
+    "isolation": "positive owner scope and four negative thread/memory service assertions"
+  }
+}

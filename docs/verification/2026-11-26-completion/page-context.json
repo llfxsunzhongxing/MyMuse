@@ -1,0 +1,160 @@
+{
+  "environment": {
+    "os": "Windows 11 10.0.22631",
+    "node": "24.16.0",
+    "pnpm": "11.19.0",
+    "browser": "158.0.8127.88",
+    "playwright": "1.62.1",
+    "tokenizer": "cl100k_base (js-tiktoken 1.0.21)"
+  },
+  "samples": 12,
+  "numerator": {
+    "scripted": 8,
+    "negativeAssertions": 4
+  },
+  "denominator": {
+    "scripted": 8,
+    "negativeAssertions": 4
+  },
+  "provider": "playwright-chromium-browser-manager",
+  "command": "MYMUSE_BENCH_TOKENIZER_PREFIX=D:/MyMuse-work/bench-tools; pnpm bench:page-context",
+  "limitations": [
+    "No model calls",
+    "Loopback proxy serving offline fixtures only"
+  ],
+  "raw": {
+    "kind": "browser-fixture-replay",
+    "provider": "playwright-chromium-browser-manager",
+    "host": "win32 10.0.22631",
+    "recordedAt": "2026-11-26T13:48:09.238Z",
+    "browserVersion": "158.0.8127.88",
+    "corpusSha256": "28e5a0125886bd0edd7395189e246136fce7f6afdbc749da47dc04a91a7b45ab",
+    "model": null,
+    "tokenizer": "cl100k_base (js-tiktoken 1.0.21)",
+    "estimatedContextBudget": 450,
+    "samples": 8,
+    "successes": 8,
+    "successRate": 1,
+    "longPageSamples": 6,
+    "longPageSuccessRate": 1,
+    "medianRawBodyTokens": 12433.5,
+    "medianLongPageModelContextTokens": 371.5,
+    "observations": [
+      {
+        "id": "archive-late-control",
+        "fixture": "/archive",
+        "longPage": true,
+        "passed": true,
+        "elapsedMs": 1422,
+        "rawBodyTokens": 12427,
+        "modelContextTokens": [
+          373,
+          370
+        ]
+      },
+      {
+        "id": "form-fill-select-check-submit",
+        "fixture": "/form",
+        "longPage": true,
+        "passed": true,
+        "elapsedMs": 1672,
+        "rawBodyTokens": 12439,
+        "modelContextTokens": [
+          359,
+          364,
+          364,
+          364
+        ]
+      },
+      {
+        "id": "recover-late-evidence",
+        "fixture": "/details",
+        "longPage": true,
+        "passed": true,
+        "elapsedMs": 1271,
+        "rawBodyTokens": 12616,
+        "modelContextTokens": [
+          379
+        ]
+      },
+      {
+        "id": "aria-labelledby-navigation",
+        "fixture": "/shipping",
+        "longPage": true,
+        "passed": true,
+        "elapsedMs": 1341,
+        "rawBodyTokens": 12429,
+        "modelContextTokens": [
+          369
+        ]
+      },
+      {
+        "id": "stable-reference-after-reorder",
+        "fixture": "/reorder",
+        "longPage": true,
+        "passed": true,
+        "elapsedMs": 1666,
+        "rawBodyTokens": 12435,
+        "modelContextTokens": [
+          377,
+          377,
+          373
+        ]
+      },
+      {
+        "id": "persist-browser-state-across-reopen",
+        "fixture": "/inventory",
+        "longPage": true,
+        "passed": true,
+        "elapsedMs": 2497,
+        "rawBodyTokens": 12432,
+        "modelContextTokens": [
+          373
+        ]
+      },
+      {
+        "id": "canvas-screenshot-and-input",
+        "fixture": "/canvas",
+        "longPage": false,
+        "passed": true,
+        "elapsedMs": 1198,
+        "modelContextTokens": [
+          85
+        ]
+      },
+      {
+        "id": "pdf-screenshot-fallback",
+        "fixture": "/manual.pdf",
+        "longPage": false,
+        "passed": true,
+        "elapsedMs": 1011,
+        "modelContextTokens": [
+          76
+        ]
+      }
+    ],
+    "negativeObservations": [
+      {
+        "name": "dom-reorder-does-not-activate-wrong-control",
+        "passed": true,
+        "elapsedMs": 199
+      },
+      {
+        "name": "stale-reference-after-navigation",
+        "passed": true,
+        "elapsedMs": 128
+      },
+      {
+        "name": "canvas-without-semantic-targets",
+        "passed": true,
+        "elapsedMs": 45
+      },
+      {
+        "name": "navigation-timeout-is-error",
+        "passed": true,
+        "elapsedMs": 20008
+      }
+    ],
+    "modelAutonomousSuccessRate": null
+  }
+}

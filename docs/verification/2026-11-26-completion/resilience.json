@@ -1,0 +1,104 @@
+{
+  "environment": {
+    "os": "Windows 11 10.0.22631",
+    "node": "24.16.0",
+    "pnpm": "11.19.0",
+    "database": "PostgreSQL 16-alpine",
+    "dataFilesystem": "Docker Linux ext4 volume on D:"
+  },
+  "samples": 12,
+  "numerator": 12,
+  "denominator": 12,
+  "provider": "PostgreSQL and loopback HTTP fixture",
+  "command": "MYMUSE_BENCH_DATABASE_URL=<dedicated PG URL>; pnpm bench:resilience",
+  "limitations": [
+    "12 contract fixtures",
+    "The two HTTP writes are distinct intended operations",
+    "No live mail or calendar write"
+  ],
+  "raw": {
+    "kind": "fault-contract",
+    "note": "Contract fixture only; Cloud Hypervisor recovery latency requires Linux/KVM.",
+    "database": "PostgreSQL",
+    "runId": "1740cbd1-a401-436b-a89f-dd610d01005b",
+    "timestamp": "2026-11-26T13:52:22.525Z",
+    "host": "win32",
+    "loopbackProviderRequests": 2,
+    "faults": [
+      {
+        "fault": "provider accepts write before the service records its result",
+        "pass": true,
+        "durationMs": 96.14,
+        "mode": "loopback-provider-persistent-db"
+      },
+      {
+        "fault": "BFF database session restart",
+        "pass": true,
+        "durationMs": 18.69,
+        "mode": "store-reopen"
+      },
+      {
+        "fault": "running state serialization",
+        "pass": true,
+        "durationMs": 1.66,
+        "mode": "state-file-fixture"
+      },
+      {
+        "fault": "Python sidecar unavailable",
+        "pass": true,
+        "durationMs": 10.88,
+        "mode": "deterministic-fallback"
+      },
+      {
+        "fault": "lost lease",
+        "pass": true,
+        "durationMs": 3.98,
+        "mode": "compare-and-swap"
+      },
+      {
+        "fault": "database connection reopened",
+        "pass": true,
+        "durationMs": 14.46,
+        "mode": "store-reopen"
+      },
+      {
+        "fault": "browser worker crash",
+        "pass": true,
+        "durationMs": 1.42,
+        "mode": "service-unavailable"
+      },
+      {
+        "fault": "crashed state serialization",
+        "pass": true,
+        "durationMs": 0.94,
+        "mode": "state-file-fixture"
+      },
+      {
+        "fault": "network outage",
+        "pass": true,
+        "durationMs": 0.66,
+        "mode": "service-unavailable"
+      },
+      {
+        "fault": "provider timeout",
+        "pass": true,
+        "durationMs": 24.06,
+        "mode": "bounded-timeout"
+      },
+      {
+        "fault": "duplicate callback",
+        "pass": true,
+        "durationMs": 18.66,
+        "mode": "idempotent-insert"
+      },
+      {
+        "fault": "malformed snapshot metadata",
+        "pass": true,
+        "durationMs": 3.32,
+        "mode": "json-parse-fixture"
+      }
+    ],
+    "passed": 12,
+    "total": 12
+  }
+}

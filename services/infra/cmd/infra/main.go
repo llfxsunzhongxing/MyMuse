@@ -53,6 +53,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer credentialStore.Close()
+	google, err := credentials.NewGoogleCalendar(cfg.GoogleReadonlyClientID, cfg.GoogleReadonlyClientSecret)
+	if err != nil {
+		log.Fatal(err)
+	}
+	credentialStore.SetGoogleCalendar(google)
 	if input, configured, err := credentials.EnvironmentInput(os.Getenv); err != nil {
 		log.Fatal(err)
 	} else if configured {
@@ -81,6 +86,9 @@ func main() {
 	tlsConfig, err := api.TLSConfig(cfg.TLSCertFile, cfg.TLSKeyFile, cfg.TLSCAFile)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if cfg.RequireSPIFFE && tlsConfig == nil {
+		log.Fatal("MYMUSE_REQUIRE_SPIFFE requires the SVID, private key and trust bundle")
 	}
 	server := &http.Server{
 		Addr:              cfg.Address,

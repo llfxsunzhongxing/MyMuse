@@ -24,7 +24,7 @@ const readSchema = z.object({
   nodes: z
     .array(
       z.object({
-        ref: z.string().regex(/^m[1-9][0-9]{0,3}$/),
+        ref: z.string().regex(/^m[1-9][0-9]{0,20}$/),
         role: z.string().max(100),
         name: z.string().max(300),
         disabled: z.boolean(),
@@ -244,11 +244,12 @@ export class BrowserService {
   navigate(owner: string, id: string, url: string) {
     return this.reopen(owner, id, url);
   }
-  private async readOwned(owner: string, id: string, signal?: AbortSignal) {
+  private async readOwned(owner: string, id: string, signal?: AbortSignal, query?: string) {
     const session = await this.get(owner, id);
+    const suffix = query ? `?${new URLSearchParams({ query })}` : "";
     const result = readSchema.parse(
       await (
-        await this.request(`/sessions/${encodeURIComponent(id)}/read`, undefined, signal)
+        await this.request(`/sessions/${encodeURIComponent(id)}/read${suffix}`, undefined, signal)
       ).json(),
     );
     await this.save(
@@ -267,16 +268,28 @@ export class BrowserService {
   read(owner: string, id: string) {
     return this.serial(id, () => this.readOwned(owner, id));
   }
-  async observe(owner: string, url: string, existingId?: string, signal?: AbortSignal) {
+  async observe(
+    owner: string,
+    url: string,
+    existingId?: string,
+    signal?: AbortSignal,
+    query?: string,
+  ) {
     const id = existingId ?? (await this.create(owner, url, signal)).id;
     return this.serial(id, async () => {
       signal?.throwIfAborted();
       if (existingId) await this.openOwned(owner, id, url, signal);
       signal?.throwIfAborted();
-      return { sessionId: id, ...(await this.readOwned(owner, id, signal)) };
+      return { sessionId: id, ...(await this.readOwned(owner, id, signal, query)) };
     });
   }
-  async observeForThread(owner: string, threadId: string, url: string, signal?: AbortSignal) {
+  async observeForThread(
+    owner: string,
+    threadId: string,
+    url: string,
+    signal?: AbortSignal,
+    query?: string,
+  ) {
     signal?.throwIfAborted();
     // Persist the association before contacting the worker so failed/lost responses
     // and later chat turns keep using the same profile instead of exhausting its limit.
@@ -300,7 +313,7 @@ export class BrowserService {
       signal?.throwIfAborted();
       await this.openOwned(owner, id, url, signal);
       signal?.throwIfAborted();
-      const page = await this.readOwned(owner, id, signal);
+      const page = await this.readOwned(owner, id, signal, query);
       signal?.throwIfAborted();
       return {
         sessionId: id,
