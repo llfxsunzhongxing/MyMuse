@@ -31,9 +31,12 @@ import { AgentService } from "./engine/service.ts";
 import { AppError } from "./errors.ts";
 import { Files } from "./files.ts";
 import { GoogleAuth } from "./google-auth.ts";
+import { change, personalView, remember } from "./personal.ts";
 import { PlatformService, policyVersion } from "./platform.ts";
 import { rateLimit } from "./rate-limit.ts";
+import { reviewSent } from "./sent-insights.ts";
 import { runtimeSpiffeId } from "./service-client.ts";
+import { suggest } from "./suggest.ts";
 import { WorkspaceService } from "./workspace.ts";
 
 export async function createApp(
@@ -50,12 +53,12 @@ export async function createApp(
   const platform = new PlatformService(db, config);
   await platform.recoverAuditBatches();
   const actions = new ActionService(db, {
-    execute: async (owner, input, connectionId, targetVersion) => {
+    execute: async (owner, input, connectionId, targetVersion, beforeWrite) => {
       if (input.kind === "calendar.create" && !connectionId) {
         const event = await platform.createCalendar(owner, input.data, randomUUID());
         return `Saved to local calendar · ${event.id}`;
       }
-      return workspace.execute(owner, input, connectionId, targetVersion);
+      return workspace.execute(owner, input, connectionId, targetVersion, beforeWrite);
     },
     prepare: (owner, input, connectionId) => workspace.prepare(owner, input, connectionId),
     connected: (owner) => workspace.connected(owner),
@@ -341,6 +344,36 @@ export async function createApp(
     c.header("Content-Disposition", 'attachment; filename="mymuse-calendar.ics"');
     return c.body(await platform.exportCalendar(c.get("owner")));
   });
+  app.get("/api/personal", async (c) =>
+    c.json(await personalView(db, c.get("owner"), c.req.query())),
+  );
+  app.post("/api/personal/sent-review", async (c) => {
+    z.object({ confirm: z.literal(true) }).parse(await c.req.json());
+    return c.json(
+      await reviewSent(
+        db,
+        workspace,
+        platform,
+        c.get("owner"),
+        traceIdFrom(c.req.header("traceparent")),
+      ),
+    );
+  });
+  app.post("/api/personal/suggest", async (c) =>
+    c.json(await suggest(db, c.get("owner"), await c.req.json(), config.agentCoreUrl)),
+  );
+  app.post("/api/personal", async (c) => {
+    const owner = c.get("owner");
+    const input = change.parse(await c.req.json());
+    const fact = await remember(db, owner, input);
+    await platform.publishSync(
+      owner,
+      "memory.created",
+      { agentId: input.agentId, revision: fact.revision },
+      randomUUID(),
+    );
+    return c.json(fact, 201);
+  });
   app.get("/api/memory", async (c) => {
     const agentId = z.string().min(1).default("default").parse(c.req.query("agentId"));
     const scope = z.enum(["shared", "thread", "all"]).default("all").parse(c.req.query("scope"));
@@ -451,10 +484,27 @@ export async function createApp(
     c.json(await workspace.thread(c.get("owner"), c.req.param("id"))),
   );
   app.post("/api/actions", async (c) => {
-    const input = proposalSchema.parse(await c.req.json());
+    const raw = await c.req.json();
+    const input = proposalSchema.parse(raw);
+    const goal = z
+      .object({ key: z.string().min(1).max(80), revision: z.int().positive() })
+      .optional()
+      .parse(raw.fulfillment);
     if (input.kind === "email.send")
       for (const id of input.data.attachmentIds) await files.get(c.get("owner"), id);
-    return c.json(await actions.propose(c.get("owner"), input), 201);
+    return c.json(
+      await actions.propose(
+        c.get("owner"),
+        input,
+        undefined,
+        undefined,
+        undefined,
+        "default",
+        undefined,
+        goal,
+      ),
+      201,
+    );
   });
   app.post("/api/actions/:id/decide", async (c) => {
     const body = z

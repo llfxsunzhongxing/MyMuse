@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import { childSignal } from "./budget.ts";
 
 export interface InternalResponse<T> {
   status: number;
@@ -74,7 +75,7 @@ export async function internalJson<T>(
           ...(payload ? { "Content-Length": String(Buffer.byteLength(payload)) } : {}),
         },
         timeout: options.timeoutMs ?? 12000,
-        signal: options.signal,
+        signal: childSignal(options.timeoutMs ?? 12000, options.signal),
       },
       (res) => {
         const chunks: Buffer[] = [];

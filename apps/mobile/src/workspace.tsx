@@ -13,7 +13,11 @@ import type {
 import type { MuseApi } from "./api";
 export type Detail =
   | { type: "mail"; mail: Mail }
-  | { type: "email"; draft?: Partial<EmailDraft> & { id?: string } }
+  | {
+      type: "email";
+      goal?: ActionProposal["fulfillment"];
+      draft?: Partial<EmailDraft> & { id?: string };
+    }
   | { type: "event"; event?: CalendarEvent; draft?: EventDraft; neighbors?: CalendarEvent[] }
   | { type: "file"; file: Artifact }
   | { type: "browser"; browser: BrowserSession }

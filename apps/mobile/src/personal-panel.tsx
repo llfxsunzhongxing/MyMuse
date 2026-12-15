@@ -1,0 +1,536 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Text, View } from "react-native";
+import { previewPersonal } from "../../../packages/domain/src/personal-import";
+import { Button, Card, colors, ErrorNotice, Field, s } from "./ui";
+import { useSyncRefresh } from "./use-sync-refresh";
+import { useWorkspace } from "./workspace";
+
+type Review = {
+  revision: number;
+  checked: number;
+  candidates: {
+    key: string;
+    value: string;
+    source: string;
+    evidence: string;
+    layer: "goal" | "profile";
+  }[];
+};
+const title = (key: string) =>
+  /^(承诺|偏好):[a-f0-9]{24}$/.test(key) ? (key.startsWith("承诺") ? "邮件承诺" : "邮件偏好") : key;
+type Entry = {
+  evidence?: string;
+  key: string;
+  value: string;
+  revision: number;
+  layer: string;
+  from: string;
+  until?: string;
+  status: string;
+  source: string;
+  known: string;
+  due?: string;
+  nextStep?: string;
+  suspends?: string[];
+  blocked: string[];
+  depends: { key: string; revision: number }[];
+};
+type State = {
+  ledger?: { month: string; available: number; pending: number; unsubmitted: string[] };
+  revision: number;
+  facts: Entry[];
+  versions: Entry[];
+};
+type Hint = {
+  fact: { key: string; value: string } | null;
+  conflicts: string[];
+  related: string[];
+  ranked: boolean;
+  revision: number;
+};
+const time = (v: string) => new Date(v).toLocaleString("zh-CN", { hour12: false });
+const row = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
+const labels: Record<string, string> = {
+  active: "有效",
+  retracted: "已撤回",
+  done: "已完成",
+  suspended: "暂停",
+  disputed: "待确认",
+};
+export function PersonalPanel() {
+  const { api, notify, open, workspace } = useWorkspace();
+  const [state, set] = useState<State>();
+  const [error, fail] = useState("");
+  const [busy, working] = useState(false);
+  const [importing, toggle] = useState(false);
+  const [raw, write] = useState("");
+  const [items, list] = useState<{ key: string; value: string }[]>([]);
+  const [history, select] = useState("");
+  const [review, setReview] = useState<Review>();
+  const [draft, edit] = useState<{
+    source?: string;
+    evidence?: string;
+    expected: number;
+    key: string;
+    value: string;
+    layer: string;
+    from: string;
+    until: string;
+    due: string;
+    nextStep: string;
+    suspends: string;
+    depends: string;
+  }>();
+  const [hint, preview] = useState<Hint>();
+  const sequence = useRef(0);
+  const load = useCallback(async () => {
+    const n = ++sequence.current;
+    try {
+      const data = await api.request<State>(
+        "/api/personal?agentId=default" +
+          (history ? "&history=" + encodeURIComponent(history) : ""),
+      );
+      if (n === sequence.current) set(data);
+    } catch (e) {
+      fail(String(e));
+    }
+  }, [api, history]);
+  useEffect(() => {
+    void load();
+  }, [load, workspace.actions]);
+  useSyncRefresh(load, (t) => t === "memory.created");
+  useEffect(() => {
+    const id = setInterval(() => void load(), 60000);
+    return () => clearInterval(id);
+  }, [load]);
+  function start(f?: Entry, layer = "fact") {
+    if (!state) return;
+    fail("");
+    preview(undefined);
+    edit({
+      expected: state.revision,
+      key: f?.key ?? "",
+      value: f?.value ?? "",
+      from: "",
+      until: f?.until ?? "",
+      suspends: f?.suspends?.join(", ") ?? "",
+      layer: f?.layer ?? layer,
+      due: f?.due ?? "",
+      nextStep: f?.nextStep ?? "",
+      depends: f?.depends.map((d) => d.key).join(", ") ?? "",
+    });
+  }
+  async function run(job: () => Promise<void>) {
+    working(true);
+    fail("");
+    try {
+      await job();
+    } catch (e) {
+      fail(e instanceof Error ? e.message : String(e));
+      await load();
+    } finally {
+      working(false);
+    }
+  }
+  function instant(value: string) {
+    if (!value.trim()) return undefined;
+    const d = new Date(
+      /^\d{4}-\d\d-\d\d$/.test(value) ? value + "T00:00:00" : value.replace(" ", "T"),
+    );
+    const day = value.slice(0, 10);
+    if (
+      !/^\d{4}-\d\d-\d\d$/.test(day) ||
+      !Number.isFinite(Date.parse(day)) ||
+      new Date(day).toISOString().slice(0, 10) !== day ||
+      !Number.isFinite(d.getTime())
+    )
+      throw new Error("日期格式请使用 2026-12-01 或 2026-12-01 09:00");
+    return d.toISOString();
+  }
+  async function submit(status: string) {
+    if (!draft) return;
+    await run(async () => {
+      if (draft.layer === "goal" && status === "active" && !draft.due.trim())
+        throw new Error("请填写开始提醒时间。");
+      await api.request("/api/personal", {
+        ...draft,
+        status,
+        suspends: draft.suspends
+          .split(/[,，]/)
+          .map((x) => x.trim())
+          .filter(Boolean),
+        from: instant(draft.from),
+        until: instant(draft.until),
+        due: instant(draft.due),
+        depends: draft.depends
+          .split(/[,，]/)
+          .map((x) => x.trim())
+          .filter(Boolean),
+      });
+      setReview(undefined);
+      edit(undefined);
+      preview(undefined);
+      await load();
+      notify("已保存新版本");
+    });
+  }
+  const visible = state?.facts.filter((f) => !["done", "retracted"].includes(f.status)) ?? [];
+  const goals = visible.filter((f) => f.layer === "goal");
+  return (
+    <Card style={{ gap: 14 }}>
+      <View style={[row, { alignItems: "center", justifyContent: "space-between" }]}>
+        <Text style={s.heading}>个人状态</Text>
+        <View style={row}>
+          <Button small onPress={() => start(undefined, "goal")} disabled={!state || busy}>
+            新建跟进
+          </Button>
+          <Button small primary onPress={() => start()} disabled={!state || busy}>
+            记录变化
+          </Button>
+        </View>
+      </View>
+      <ErrorNotice error={error} />
+      {!state ? (
+        <Text style={s.muted}>正在读取个人状态…</Text>
+      ) : (
+        <Text style={s.muted}>
+          {visible.length
+            ? "跟进 " +
+              goals.length +
+              " 项 · 待核对 " +
+              visible.filter((f) => f.blocked.length || f.status !== "active").length +
+              " 项"
+            : "在这里记录住址、报销额度或答应别人的事。每次修改都会保留生效时间和记录时间。"}
+        </Text>
+      )}
+      {state?.ledger && (
+        <View style={{ backgroundColor: colors.sky, padding: 14, borderRadius: 12, gap: 4 }}>
+          <Text style={s.heading}>
+            {state.ledger.month} · 交通报销可用 ¥{(state.ledger.available / 100).toFixed(2)}
+          </Text>
+          <Text style={s.text}>
+            按已录入发票计算，待审批占用 ¥{(state.ledger.pending / 100).toFixed(2)}
+          </Text>
+          {!!state.ledger.unsubmitted.length && (
+            <Text style={s.text}>未提交 {state.ledger.unsubmitted.join("、")}</Text>
+          )}
+        </View>
+      )}
+      {!draft && (
+        <Button small disabled={!state || busy} onPress={() => toggle(!importing)}>
+          {importing ? "关闭导入" : "从发票、日程或邮件导入"}
+        </Button>
+      )}
+      {!draft && !importing && (
+        <View style={{ gap: 8 }}>
+          <Text style={s.small}>
+            检查近 90 天最多 30
+            封已发邮件。正文会经过配置的内容检查服务，确认后才保存承诺或重复出现的偏好。
+          </Text>
+          <Button
+            small
+            disabled={busy || !state}
+            onPress={() =>
+              void run(async () => {
+                setReview(undefined);
+                const result = await api.request<Review>("/api/personal/sent-review", {
+                  confirm: true,
+                });
+                await load();
+                setReview(result);
+              })
+            }
+          >
+            检查已发邮件
+          </Button>
+          {review && (
+            <>
+              <Text style={s.muted}>
+                已检查 {review.checked} 封 · {review.candidates.length} 条待核对
+                {review.revision !== state?.revision ? " · 记忆已变化，请重新检查" : ""}
+              </Text>
+              {review.candidates.map((item) => (
+                <Card key={item.key} style={{ gap: 8 }}>
+                  <Text style={s.small}>
+                    {title(item.key)} · {item.source}
+                  </Text>
+                  <Text style={s.text}>{item.value}</Text>
+                  <Button
+                    small
+                    disabled={busy || review.revision !== state?.revision}
+                    onPress={() => {
+                      start(undefined, item.layer);
+                      edit((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              key: item.key,
+                              value: item.value,
+                              source: item.source,
+                              evidence: item.evidence,
+                            }
+                          : prev,
+                      );
+                    }}
+                  >
+                    {item.layer === "goal" ? "核对承诺" : "核对偏好"}
+                  </Button>
+                </Card>
+              ))}
+              <Button small onPress={() => setReview(undefined)}>
+                收起结果
+              </Button>
+            </>
+          )}
+        </View>
+      )}
+      {importing && !draft && (
+        <View style={{ gap: 8 }}>
+          <Field
+            label="粘贴 CSV、ICS 或 EML（仅在本机预览）"
+            multiline
+            value={raw}
+            onChangeText={(v) => {
+              write(v);
+              list([]);
+            }}
+            placeholder={"id,date,amount,status\nA01,2026-12-05,320,待审批"}
+          />
+          <Button
+            small
+            onPress={() => {
+              try {
+                list(previewPersonal(raw));
+                fail("");
+              } catch (e) {
+                fail(String(e));
+              }
+            }}
+          >
+            预览并逐条核对
+          </Button>
+          {items.map((item) => (
+            <View key={item.key} style={{ gap: 4 }}>
+              <Text style={s.text}>
+                {item.key} · {item.value}
+              </Text>
+              <Button
+                small
+                disabled={state?.facts.some((f) => f.key === item.key && f.value === item.value)}
+                onPress={() => {
+                  start(state?.facts.find((f) => f.key === item.key));
+                  edit((prev) => (prev ? { ...prev, ...item } : prev));
+                }}
+              >
+                {state?.facts.some((f) => f.key === item.key) ? "核对已有记录" : "核对新记录"}
+              </Button>
+            </View>
+          ))}
+        </View>
+      )}
+      {draft && (
+        <View style={{ gap: 10 }}>
+          {title(draft.key) !== draft.key ? (
+            <Text style={s.muted}>
+              {title(draft.key)} · {draft.source ?? "修正记录"}。请将相对时间改成具体日期。
+            </Text>
+          ) : (
+            <Field
+              label={draft.layer === "goal" ? "跟进主题" : "事实名称"}
+              placeholder="例如 交通报销额度"
+              value={draft.key}
+              onChangeText={(key) => {
+                edit({ ...draft, key });
+                preview(undefined);
+              }}
+            />
+          )}
+          <Field
+            label="当前内容"
+            value={draft.value}
+            onChangeText={(value) => {
+              edit({ ...draft, value });
+              preview(undefined);
+            }}
+          />
+          <Button
+            small
+            disabled={busy || !draft.value.trim()}
+            onPress={() =>
+              void run(async () => {
+                const h = await api.request<Hint>("/api/personal/suggest", {
+                  text: draft.key ? draft.key + "：" + draft.value : draft.value,
+                });
+                preview(h);
+                if (!draft.key && h.fact) edit({ ...draft, ...h.fact });
+              })
+            }
+          >
+            检查关联与冲突
+          </Button>
+          {hint && (
+            <Text accessibilityLiveRegion="polite" style={s.muted}>
+              {hint.ranked ? "语义与规则匹配" : "本地规则匹配"} ·{" "}
+              {hint.conflicts.length
+                ? "请核对是否需要暂停 " + hint.conflicts.join("、")
+                : "相关记录 " + (hint.related.join("、") || "暂无")}
+            </Text>
+          )}
+          {!!hint?.conflicts.length && (
+            <Button
+              small
+              onPress={() =>
+                edit({
+                  ...draft,
+                  suspends: hint.conflicts.filter((k) => k !== draft.key).join(", "),
+                })
+              }
+            >
+              填入建议暂停的事项
+            </Button>
+          )}
+          <Field
+            label="生效期间暂停的事项（名称用逗号分隔）"
+            value={draft.suspends}
+            onChangeText={(suspends) => edit({ ...draft, suspends })}
+          />
+          {draft.layer === "goal" && (
+            <>
+              <Field
+                label="下一步"
+                value={draft.nextStep}
+                onChangeText={(nextStep) => edit({ ...draft, nextStep })}
+              />
+              <Field
+                label="开始提醒时间"
+                placeholder="2026-12-18 09:00"
+                value={draft.due}
+                onChangeText={(due) => edit({ ...draft, due })}
+              />
+            </>
+          )}
+          <Field
+            label="生效时间（留空为现在）"
+            placeholder="2026-12-01"
+            value={draft.from}
+            onChangeText={(from) => edit({ ...draft, from })}
+          />
+          <Field
+            label="失效时间（留空为长期）"
+            value={draft.until}
+            onChangeText={(until) => edit({ ...draft, until })}
+          />
+          <Field
+            label="依赖的事实名称（逗号分隔）"
+            value={draft.depends}
+            onChangeText={(depends) => edit({ ...draft, depends })}
+          />
+          {state?.revision !== draft.expected && (
+            <Text style={s.muted}>其他记录已更新，请取消后重新打开。</Text>
+          )}
+          <View style={row}>
+            <Button
+              small
+              primary
+              busy={busy}
+              disabled={
+                !draft.key.trim() || !draft.value.trim() || draft.expected !== state?.revision
+              }
+              onPress={() => void submit("active")}
+            >
+              确认保存
+            </Button>
+            {state?.facts.some((f) => f.key === draft.key) && (
+              <>
+                <Button small disabled={busy} onPress={() => void submit("suspended")}>
+                  暂停
+                </Button>
+                <Button
+                  small
+                  disabled={busy}
+                  onPress={() => void submit(draft.layer === "goal" ? "done" : "retracted")}
+                >
+                  {draft.layer === "goal" ? "标为完成" : "撤回"}
+                </Button>
+              </>
+            )}
+            <Button small disabled={busy} onPress={() => edit(undefined)}>
+              取消
+            </Button>
+          </View>
+        </View>
+      )}
+      {state?.facts.map((f) => (
+        <View
+          key={f.key}
+          style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 12, gap: 6 }}
+        >
+          <Text style={s.heading}>
+            {title(f.key)} · {f.blocked.length ? "需重新核对" : labels[f.status]}
+          </Text>
+          <Text style={s.text}>{f.value}</Text>
+          {f.due && (
+            <Text style={s.muted}>
+              跟进 {time(f.due)}
+              {f.nextStep ? " · " + f.nextStep : ""}
+            </Text>
+          )}
+          {!!f.blocked.length && (
+            <Text style={{ color: colors.danger }}>请重新核对 {f.blocked.join("、")}</Text>
+          )}
+          <Text style={s.small}>
+            {f.source} · {time(f.from)} 起{f.until ? "至 " + time(f.until) : ""}
+          </Text>
+          <View style={row}>
+            {f.layer === "goal" && f.status === "active" && !f.blocked.length && (
+              <Button
+                small
+                disabled={busy}
+                onPress={() =>
+                  open({
+                    type: "email",
+                    goal: { key: f.key, revision: f.revision, value: f.value },
+                  })
+                }
+              >
+                写邮件
+              </Button>
+            )}
+            <Button small disabled={busy} onPress={() => start(f)}>
+              修正
+            </Button>
+            <Button small onPress={() => select(history === f.key ? "" : f.key)}>
+              {history === f.key ? "收起历史" : "查看历史"}
+            </Button>
+          </View>
+          {history === f.key &&
+            state.versions
+              .filter((v) => v.key === f.key)
+              .map((v) => (
+                <View
+                  key={v.revision}
+                  style={{
+                    paddingLeft: 12,
+                    borderLeftWidth: 2,
+                    borderColor: colors.blueDark,
+                    gap: 3,
+                  }}
+                >
+                  <Text style={s.text}>
+                    {v.value} · {v.revision === f.revision ? "当前版本" : "历史版本"}
+                  </Text>
+                  <Text style={s.small}>
+                    {v.source} · 生效于 {time(v.from)} · 记录于 {time(v.known)}
+                  </Text>
+                  {v.evidence && (
+                    <Text selectable style={s.small}>
+                      {v.evidence}
+                    </Text>
+                  )}
+                </View>
+              ))}
+        </View>
+      ))}
+    </Card>
+  );
+}

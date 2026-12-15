@@ -2,6 +2,7 @@ import type { Message } from "@ag-ui/core";
 import { z } from "zod";
 import type { HandoffState } from "../../../../packages/domain/src/platform.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
+import { rankCandidates, terms } from "../suggest.ts";
 
 export type ContextMemory = {
   id: string;
@@ -70,6 +71,7 @@ export async function assembleRunContext(options: {
   memories: ContextMemory[];
   handoff: HandoffState;
   olderMessages?: Message[];
+  query?: string;
 }) {
   const { memories, traceId, sidecarUrl } = options;
   const handoff = boundedHandoff(options.handoff);
@@ -79,7 +81,31 @@ export async function assembleRunContext(options: {
   const background = memories
     .filter((m) => m.scope === "shared" && m.status !== "stale")
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id));
-  const task = memories.filter((m) => m.layer === "task" && m.status !== "stale");
+  let task = memories.filter((m) => m.layer === "task" && m.status !== "stale");
+  if (options.query) {
+    const query = options.query.slice(0, 800);
+    const tokens = terms(query);
+    const personal = task
+      .filter((m) => m.id.startsWith("personal:"))
+      .map((m) => ({
+        m,
+        label: m.text,
+        score: [...terms(m.text)].filter((t) => tokens.has(t)).length / Math.max(1, tokens.size),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 64);
+    if (personal.length) {
+      if (process.env.MYMUSE_RANK_CONTEXT === "true")
+        await rankCandidates(sidecarUrl, query, personal);
+      task = [
+        ...personal
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 12)
+          .map((c) => c.m),
+        ...task.filter((m) => !m.id.startsWith("personal:")),
+      ];
+    }
+  }
   const backgroundBudget = 2400;
   const historyBudget = 900;
   const memoryReferences = memories

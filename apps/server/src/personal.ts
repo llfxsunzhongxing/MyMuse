@@ -1,0 +1,237 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import type { Store } from "./db.ts";
+import { AppError } from "./errors.ts";
+
+const key = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .regex(/^[\p{L}\p{N}_.:-]+$/u);
+const date = z.iso.datetime({ offset: true });
+export const scope = z
+  .string()
+  .regex(/^[a-zA-Z0-9_.-]{1,100}$/)
+  .default("default");
+export const change = z
+  .object({
+    agentId: scope,
+    expected: z.int().nonnegative(),
+    key,
+    value: z.string().trim().min(1).max(600),
+    source: z.string().trim().min(1).max(200).default("用户确认"),
+    evidence: z.string().max(3000).optional(),
+    layer: z.enum(["fact", "profile", "goal", "conclusion"]).default("fact"),
+    status: z.enum(["active", "suspended", "disputed", "retracted", "done"]).default("active"),
+    from: date.optional(),
+    until: date.optional(),
+    due: date.optional(),
+    nextStep: z.string().max(240).optional(),
+    suspends: z.array(key).max(16).optional(),
+    depends: z.array(key).max(32).default([]),
+  })
+  .strict();
+export type Fact = Omit<z.infer<typeof change>, "expected" | "agentId" | "depends" | "from"> & {
+  revision: number;
+  known: string;
+  from: string;
+  depends: { key: string; revision: number }[];
+  blocked?: string[];
+};
+export function resolveFacts(rows: Fact[]) {
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const children = new Map<string, Fact[]>();
+  const queue: string[] = [];
+  for (const r of rows) {
+    r.blocked = [];
+    for (const d of r.depends) {
+      if (byKey.get(d.key)?.revision !== d.revision) r.blocked.push(d.key);
+      const list = children.get(d.key) ?? [];
+      list.push(r);
+      children.set(d.key, list);
+    }
+    if (r.status !== "active" || r.blocked.length) queue.push(r.key);
+  }
+  // Only independent, explicitly confirmed facts can veto another fact.
+  for (const source of rows)
+    if (source.status === "active")
+      for (const k of source.suspends ?? []) {
+        const target = byKey.get(k);
+        if (target && !target.blocked?.includes(source.key)) {
+          target.blocked?.push(source.key);
+          queue.push(k);
+        }
+      }
+  const seen = new Set(queue);
+  for (const parent of queue) {
+    for (const child of children.get(parent) ?? []) {
+      if (!child.blocked?.includes(parent)) child.blocked?.push(parent);
+      if (!seen.has(child.key)) {
+        seen.add(child.key);
+        queue.push(child.key);
+      }
+    }
+  }
+  return rows;
+}
+export const usable = (r: Fact) => r.status === "active" && !r.blocked?.length;
+export async function snapshot(
+  db: Store,
+  owner: string,
+  agentId = "default",
+  valid?: string,
+  known?: string,
+) {
+  const { rows } = await db.query<{ revision: number; facts: Fact[]; at: string }>(
+    `
+ WITH moment AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at),
+ visible AS (SELECT * FROM personal_events WHERE owner=$1 AND agent_id=$2
+ AND ($4::timestamptz IS NULL OR known_at <= $4)),
+ selected AS (SELECT DISTINCT ON (fact_key) data,revision FROM visible,moment
+ WHERE valid_time @> moment.at ORDER BY fact_key,revision DESC)
+ SELECT coalesce((SELECT max(revision) FROM visible),0) AS revision,
+ to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
+ coalesce((SELECT jsonb_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts FROM moment`,
+    [owner, agentId, valid ?? null, known ?? null],
+  );
+  const { revision, facts, at } = rows[0];
+  resolveFacts(facts);
+  const stamp = createHash("sha256")
+    .update(JSON.stringify([agentId, revision, facts.map((f) => f.revision)]))
+    .digest("hex");
+  return { revision, facts, at, stamp };
+}
+export async function remember(db: Store, owner: string, raw: unknown) {
+  const { agentId, expected, depends, ...input } = change.parse(raw);
+  const state = await snapshot(db, owner, agentId, input.from);
+  const conflict = () => new AppError("记忆已发生变化，请刷新后重新确认。", 409);
+  if (state.revision !== expected) throw conflict();
+  const from = input.from ?? state.at;
+  if (input.until && Date.parse(input.until) <= Date.parse(from))
+    throw new AppError("失效时间须晚于生效时间。", 400);
+  if (
+    input.suspends?.length &&
+    (depends.length ||
+      input.suspends.includes(input.key) ||
+      input.suspends.some((k) => !state.facts.some((f) => f.key === k)))
+  )
+    throw new AppError("暂停关联须引用已有的其他事实，且不能同时声明前置依赖。", 409);
+  const refs = [...new Set(depends)].map((k) => {
+    const fact = state.facts.find((f) => f.key === k);
+    if (!fact || !usable(fact) || k === input.key)
+      throw new AppError("依赖事实不可用或引用自身。", 409);
+    return { key: k, revision: fact.revision };
+  });
+  // A replacement must not invalidate one of its own prerequisites.
+  const closure = new Set(refs.map((r) => r.key));
+  const index = new Map(state.facts.map((f) => [f.key, f]));
+  for (const k of closure) for (const d of index.get(k)?.depends ?? []) closure.add(d.key);
+  if (closure.has(input.key)) throw new AppError("发现循环依赖。", 409);
+  const data = { ...input, revision: expected + 1, from, depends: refs };
+  const result = await db.query<{ data: Fact }>(
+    `
+ WITH tick AS (SELECT greatest(date_trunc('milliseconds',clock_timestamp()),
+ max(known_at)+interval '1 millisecond') AS ts FROM personal_events WHERE owner=$1 AND agent_id=$2)
+ INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
+ SELECT $1,$2,$3,$4,tstzrange($5,$6,'[)'),ts,$7::jsonb||jsonb_build_object('known',
+ to_char(ts AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) FROM tick
+ ON CONFLICT DO NOTHING RETURNING data`,
+    [owner, agentId, expected + 1, input.key, from, input.until ?? null, JSON.stringify(data)],
+  );
+  if (!result.rows.length) throw conflict();
+  return result.rows[0].data;
+}
+export const queryMoment = z.object({
+  agentId: scope,
+  valid: date.optional(),
+  known: date.optional(),
+  history: key.optional(),
+});
+export async function personalView(db: Store, owner: string, query: unknown) {
+  const { agentId, valid, known, history } = queryMoment.parse(query);
+  const state = await snapshot(db, owner, agentId, valid, known);
+  const versions = history
+    ? (
+        await db.query<{ data: Fact }>(
+          "SELECT data FROM personal_events WHERE owner=$1 AND agent_id=$2 AND fact_key=$3 AND ($4::timestamptz IS NULL OR known_at <= $4) ORDER BY revision DESC LIMIT 100",
+          [owner, agentId, history, known ?? null],
+        )
+      ).rows.map((r) => r.data)
+    : [];
+  const ledger = expenseSummary(state.facts, state.at);
+  return { ...state, versions, ledger };
+}
+// Monetary values are summed in integer cents. An ambiguous entry blocks a balance.
+export function expenseSummary(facts: Fact[], at: string) {
+  const limit = facts.find((f) => f.key === "交通报销额度" && usable(f));
+  if (!limit) return null;
+  const cents = (s: string) => {
+    const m = /^(?:每月\s*)?(\d{1,8})(?:\.(\d{1,2}))?\s*元?$/.exec(s);
+    return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
+  };
+  const quota = cents(limit.value);
+  if (quota === null) return null;
+  const month = new Date(Date.parse(at) + 8 * 3600000).toISOString().slice(0, 7);
+  let approved = 0,
+    pending = 0;
+  const unsubmitted: string[] = [];
+  for (const f of facts) {
+    if (!f.key.startsWith("交通发票:") || f.status === "retracted") continue;
+    const [date, amount, status, ...extra] = f.value.split(/\s+/);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      extra.length ||
+      !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0, 10) !== date
+    )
+      return null;
+    if (!date.startsWith(month)) continue;
+    const value = cents(amount ?? "");
+    if (value === null || !usable(f)) return null;
+    if (status === "已通过") approved += value;
+    else if (status === "待审批") pending += value;
+    else if (status === "未提交") unsubmitted.push(f.key);
+    else return null;
+  }
+  return { month, quota, approved, pending, available: quota - approved - pending, unsubmitted };
+}
+export async function personalContext(db: Store, owner: string, agentId: string) {
+  const state = await snapshot(db, owner, agentId);
+  const ledger = expenseSummary(state.facts, state.at);
+  const entries = state.facts
+    .filter((f) => !f.key.startsWith("交通发票:"))
+    .map((f) => ({
+      id: "personal:" + f.revision,
+      scope: "thread" as const,
+      layer: "task" as const,
+      text: usable(f)
+        ? f.key +
+          " = " +
+          f.value +
+          (f.nextStep ? "；下一步 " + f.nextStep : "") +
+          (f.due ? "；截止 " + f.due : "")
+        : f.key + (f.status === "done" ? " 已完成，不再跟进" : " 当前不可用，请先确认"),
+      source: "个人状态 v" + f.revision,
+      status:
+        f.layer === "profile" || f.layer === "conclusion"
+          ? ("inferred" as const)
+          : ("observed" as const),
+      updatedAt: f.known,
+    }));
+  if (ledger)
+    entries.unshift({
+      id: "personal:balance",
+      scope: "thread",
+      layer: "task",
+      text:
+        ledger.month +
+        " 交通报销按待审批占用额度计算，已记录可用 " +
+        (ledger.available / 100).toFixed(2) +
+        " 元",
+      source: "个人台账",
+      status: "observed",
+      updatedAt: state.at,
+    });
+  return entries;
+}

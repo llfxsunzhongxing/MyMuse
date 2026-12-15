@@ -30,7 +30,10 @@ import type { Config } from "../config.ts";
 import type { Store } from "../db.ts";
 import { AppError } from "../errors.ts";
 import type { Files } from "../files.ts";
+import { followGoals } from "../followup.ts";
+import { repairReceipts } from "../goal-receipts.ts";
 import { backgroundFailure } from "../log.ts";
+import { personalContext, snapshot } from "../personal.ts";
 import type { PlatformService } from "../platform.ts";
 import { SearchService } from "../search.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
@@ -118,6 +121,10 @@ export class AgentService {
     if (this.refreshing) return;
     this.refreshing = true;
     try {
+      await repairReceipts(this.db).catch((error) =>
+        backgroundFailure("repair goal receipts", error),
+      );
+      await followGoals(this.db).catch((error) => backgroundFailure("goal reminders", error));
       // Recover publications if the process exited after committing an outcome.
       for (const { owner, value } of await this.db.scan<AgentTask>("tasks"))
         await this.publishOutcome(owner, value);
@@ -271,7 +278,10 @@ export class AgentService {
       };
     const memories = await this.platform.listMemories(owner, agentId, { scope: "shared" });
     return {
-      memories: memories.filter((memory) => memory.status !== "stale"),
+      memories: [
+        ...(await personalContext(this.db, owner, agentId)),
+        ...memories.filter((memory) => memory.status !== "stale"),
+      ],
       handoff: {
         lastProcessed: "",
         filesChanged: [],
@@ -1127,6 +1137,8 @@ export class AgentService {
       `${task.id}:${key}`,
       task.id,
       context.leaseId,
+      task.agentId ?? "default",
+      context.personalStamp,
     );
     if (proposal.status === "succeeded") return proposal;
     if (proposal.status !== "awaiting_review" && proposal.status !== "executing")
@@ -1159,6 +1171,7 @@ export class AgentService {
     task: AgentTask,
     context: TaskContext,
   ): Promise<Partial<AgentTask>> {
+    context.personalStamp = (await snapshot(this.db, owner, task.agentId)).stamp;
     await context.event("status", task.attempts === 1 ? "开始执行" : "继续执行", task.prompt);
     if (!task.actionId) {
       // The action may have committed before a worker lost its task checkpoint.

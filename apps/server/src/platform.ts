@@ -16,9 +16,14 @@ import {
 } from "../../../packages/domain/src/index.ts";
 import { type Config, machineAgentIdPattern } from "./config.ts";
 import type { Store } from "./db.ts";
-import { claimEgressApproval, type EgressIssue } from "./egress-approval.ts";
+import {
+  claimEgressApproval,
+  type EgressIssue,
+  validatePersonalApproval,
+} from "./egress-approval.ts";
 import { AppError } from "./errors.ts";
 import { backgroundFailure } from "./log.ts";
+import { personalContext } from "./personal.ts";
 import { agentSpiffeId, internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 type CalendarRow = {
@@ -578,16 +583,19 @@ export class PlatformService {
       this.handoff(owner, agentId, threadId),
     ]);
     return {
-      memories: memories.rows.map((row) => ({
-        id: row.id,
-        scope: row.scope,
-        threadId: row.thread_id ?? undefined,
-        layer: row.layer,
-        text: row.text,
-        source: row.source,
-        status: row.status,
-        updatedAt: iso(row.updated_at),
-      })),
+      memories: [
+        ...(await personalContext(this.db, owner, agentId)),
+        ...memories.rows.map((row) => ({
+          id: row.id,
+          scope: row.scope,
+          threadId: row.thread_id ?? undefined,
+          layer: row.layer,
+          text: row.text,
+          source: row.source,
+          status: row.status,
+          updatedAt: iso(row.updated_at),
+        })),
+      ],
       handoff,
     };
   }
@@ -1080,6 +1088,7 @@ export class PlatformService {
     });
     if (decision.decision !== "approve")
       throw new AppError(`Policy denied external egress: ${decision.reasons.join("; ")}`, 403);
+    await validatePersonalApproval(this.db, owner, approval);
     const response = await internalJson<Record<string, unknown>>(
       this.config.infraUrl,
       "/v1/egress/token",

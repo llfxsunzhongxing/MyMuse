@@ -24,7 +24,7 @@ function Get-RootRelativePath([string]$Base, [string]$Target) {
 }
 
 $excludedDirs = @(
-  ".git", ".data", ".venv", "node_modules", "dist", "build", ".expo",
+  "Oauth", ".mymuse", ".git", ".data", ".venv", "node_modules", "dist", "build", ".expo",
   "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "*.egg-info",
   "docs\verification"
 )
@@ -32,7 +32,7 @@ $copyArgs = @($root, $stage, "/E", "/NFL", "/NDL", "/NJH", "/NJS", "/NP")
 $copyArgs += "/XD"
 $copyArgs += $excludedDirs
 $copyArgs += "/XF"
-$copyArgs += @(".env", "*.pyc", "*.tsbuildinfo", "MyMuse-source*.zip", "*.log")
+$copyArgs += @(".env", ".env.local", ".env.*.local", "client_secret*.json", "*.pyc", "*.tsbuildinfo", "MyMuse-source*.zip", "*.log")
 & robocopy @copyArgs | Out-Null
 if ($LASTEXITCODE -gt 7) {
   throw "robocopy failed with exit code $LASTEXITCODE"
@@ -50,8 +50,8 @@ if (Test-Path -LiteralPath $verificationStage) {
 }
 
 $forbidden = Get-ChildItem -LiteralPath $stage -File -Recurse | Where-Object {
-  $_.Name -eq ".env" -or
-  $_.FullName -match '[\\/](node_modules|\.venv|\.data|\.git)[\\/]'
+  $_.Name -eq ".env" -or $_.Name -like "client_secret*.json" -or $_.Name -like ".env*.local" -or
+  $_.FullName -match '[\\/](node_modules|\.venv|\.data|\.git|Oauth|\.mymuse)[\\/]'
 }
 if ($forbidden) {
   throw "Forbidden files entered the source package: $($forbidden.FullName -join ', ')"
@@ -179,6 +179,8 @@ foreach ($relativePath in $reportScripts) {
 }
 
 $secretPatterns = @(
+  'GOCSPX-[A-Za-z0-9_-]{12,}',
+  'GOOGLE_CLIENT_SECRET=[A-Za-z0-9_-]{12,}',
   'DEEPSEEK_API_KEY=[A-Za-z0-9]',
   'MYMUSE_ACCESS_KEY=[A-Za-z0-9]',
   'MYMUSE_ENCRYPTION_KEY=[A-Za-z0-9]',
@@ -207,6 +209,11 @@ foreach ($pattern in $secretPatterns) {
 }
 $developmentNotes = Get-ChildItem -LiteralPath $stage -File -Filter "*.md" -Recurse |
   Select-String -Pattern "正在修复|修复中|待修复|仍未实现|尚未实现" -ErrorAction SilentlyContinue
+# Preserve the historical risk disclosure quoted by the acceptance specification.
+$developmentNotes = $developmentNotes | Where-Object {
+  $_.Path -ne (Join-Path $stage 'docs\COMPLETION_SPEC.md') -or
+  $_.Line.Replace('「强化审批流程尚未实现」','') -match '正在修复|修复中|待修复|仍未实现|尚未实现'
+}
 if ($developmentNotes) {
   throw "Development status wording entered a Markdown document: $($developmentNotes[0].Path)"
 }

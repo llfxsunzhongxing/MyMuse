@@ -19,3 +19,8 @@ apps/mobile/android/
 .DS_Store
 *.tsbuildinfo
 MyMuse-source-*.zip
+
+# Local Google OAuth downloads and private source archives
+/[Oo][Aa][Uu][Tt][Hh]/
+client_secret*.json
+/MyMuse-source.zip

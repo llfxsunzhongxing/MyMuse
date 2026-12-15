@@ -120,6 +120,8 @@ export interface AgentArtifact {
   createdAt: string;
 }
 export interface AgentNotification {
+  topic?: string;
+  feedback?: "delivered" | "dismissed" | "replied" | "mute" | "resume";
   id: string;
   taskId?: string;
   title: string;

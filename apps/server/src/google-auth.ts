@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { decryptSecret, encryptSecret } from "../../../packages/integrations/src/vault.ts";
+import { childSignal, readConnector } from "./budget.ts";
 import type { Config } from "./config.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
@@ -38,6 +39,7 @@ export class GoogleAuth {
   constructor(
     private readonly db: Store,
     private readonly config: Config,
+    private readonly now: () => number = Date.now,
   ) {}
   configured() {
     return Boolean(
@@ -153,6 +155,7 @@ export class GoogleAuth {
       throw new AppError("Google sign-in changed or was disconnected. Connect again.", 409);
     const response = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         client_id: this.config.googleClientId ?? "",
@@ -162,13 +165,13 @@ export class GoogleAuth {
         code,
         code_verifier: state.verifier,
       }),
-      signal: AbortSignal.timeout(15000),
+      signal: childSignal(15000),
     });
     if (!response.ok) throw new AppError("Google could not complete sign-in. Connect again.", 502);
     const token = tokenSchema.parse(await response.json());
-    const profile = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+    const profile = await readConnector("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
       headers: { Authorization: `Bearer ${token.access_token}` },
-      signal: AbortSignal.timeout(15000),
+      signal: childSignal(15000),
     });
     if (!profile.ok)
       throw new AppError("Google did not grant Gmail read access. Connect again.", 403);
@@ -194,7 +197,7 @@ export class GoogleAuth {
     if (!tokens) throw new AppError("Google is disconnected", 409);
     if (expectedConnectionId && tokens.connectionId !== expectedConnectionId)
       throw new AppError("Google account or connection changed. Prepare a new action.", 409);
-    if (tokens.expiresAt > Date.now() + 60000) return tokens.accessToken;
+    if (tokens.expiresAt > this.now() + 60000) return tokens.accessToken;
     const refreshKey = `${owner}:${tokens.connectionId}`;
     const pending = this.refreshing.get(refreshKey);
     if (pending) return pending;
@@ -206,6 +209,7 @@ export class GoogleAuth {
     if (!tokens.refreshToken) throw new AppError("Google session expired. Connect again.", 401);
     const response = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         client_id: this.config.googleClientId ?? "",
@@ -213,12 +217,14 @@ export class GoogleAuth {
         grant_type: "refresh_token",
         refresh_token: tokens.refreshToken,
       }),
-      signal: AbortSignal.timeout(15000),
+      signal: childSignal(15000),
     });
     if (!response.ok) throw new AppError("Google session expired. Connect again.", 401);
     const token = tokenSchema.parse(await response.json());
     const refreshed = {
       ...tokens,
+      refreshToken: token.refresh_token ?? tokens.refreshToken,
+      scopes: token.scope?.split(" ") ?? tokens.scopes,
       accessToken: token.access_token,
       expiresAt: Date.now() + token.expires_in * 1000,
     };
@@ -238,9 +244,10 @@ export class GoogleAuth {
     if (tokens) {
       const response = await fetch("https://oauth2.googleapis.com/revoke", {
         method: "POST",
+        redirect: "error",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ token: tokens.refreshToken ?? tokens.accessToken }),
-        signal: AbortSignal.timeout(15000),
+        signal: childSignal(15000),
       });
       if (!response.ok && response.status !== 400)
         throw new AppError(

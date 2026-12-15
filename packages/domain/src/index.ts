@@ -149,6 +149,9 @@ export type EmailDraft = z.infer<typeof emailDraftSchema>;
 export type EventDraft = z.infer<typeof eventDraftSchema>;
 export type ProposalInput = z.infer<typeof proposalSchema>;
 export interface ActionProposal {
+  fulfillment?: { key: string; revision: number; value: string };
+  settlement?: "completed" | "review";
+  personal?: { agentId: string; stamp: string };
   target?: CalendarEvent;
   targetVersion?: string;
   taskId?: string;

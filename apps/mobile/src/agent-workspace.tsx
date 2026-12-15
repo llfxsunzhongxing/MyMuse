@@ -36,6 +36,14 @@ export function AgentWorkspaceProvider({ children }: { children: ReactNode }) {
         const next = await api.request<AgentWorkspace>("/api/agent");
         if (version === requestVersion.current) {
           setData(next);
+          // A foreground refresh confirms app delivery, never a read or a reply.
+          for (const n of next.notifications
+            .filter((n) => n.topic && !n.feedback && !n.read)
+            .slice(0, 3)) {
+            void api
+              .request("/api/agent/notifications/" + n.id + "/feedback", { feedback: "delivered" })
+              .catch(() => {});
+          }
           setError("");
         }
       } catch (e) {

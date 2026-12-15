@@ -184,6 +184,25 @@ export function agentRoutes(service: AgentService): Hono<{ Variables: { owner: s
   app.get("/notifications", async (c) =>
     c.json(await service.db.list<AgentNotification>(c.get("owner"), "notifications")),
   );
+  app.post("/notifications/:id/feedback", async (c) => {
+    const { feedback } = z
+      .object({ feedback: z.enum(["delivered", "dismissed", "replied", "mute", "resume"]) })
+      .parse(await c.req.json());
+    const owner = c.get("owner"),
+      id = c.req.param("id");
+    const item = await service.db.get<AgentNotification>(owner, "notifications", id);
+    if (!item?.topic) throw new AppError("找不到跟进提醒。", 404);
+    if (feedback === "delivered" && item.feedback) return c.json(item);
+    const saved = await service.db.compareAndSwap<AgentNotification>(
+      owner,
+      "notifications",
+      id,
+      { ...item },
+      { feedback },
+    );
+    if (!saved) throw new AppError("提醒已更新，请刷新。", 409);
+    return c.json(saved);
+  });
   app.post("/notifications/:id/read", async (c) => {
     const notification = await service.db.compareAndSwap<AgentNotification>(
       c.get("owner"),

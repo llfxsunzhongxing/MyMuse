@@ -72,7 +72,7 @@ export function Details({ detail }: { detail: Detail }) {
     );
   if (detail.type === "notifications") return <NotificationsSheet />;
   if (detail.type === "mail") return <MailDetail mail={detail.mail} />;
-  if (detail.type === "email") return <EmailEditor draft={detail.draft} />;
+  if (detail.type === "email") return <EmailEditor draft={detail.draft} goal={detail.goal} />;
   if (detail.type === "event")
     return <EventEditor event={detail.event} draft={detail.draft} neighbors={detail.neighbors} />;
   if (detail.type === "file") return <FileDetail file={detail.file} />;
@@ -218,8 +218,35 @@ function MailDetail({ mail: m }: { mail: Mail }) {
     </Sheet>
   );
 }
-function EmailEditor({ draft }: { draft?: Partial<EmailDraft> & { id?: string } }) {
+function EmailEditor({
+  draft,
+  goal,
+}: {
+  goal?: ActionProposal["fulfillment"];
+  draft?: Partial<EmailDraft> & { id?: string };
+}) {
   const { workspace: w, api, refresh, open, close, notify } = useWorkspace();
+  type Goal = { key: string; revision: number; value: string };
+  const [goals, setGoals] = useState<Goal[]>();
+  const [selected, choose] = useState<Goal | undefined>(goal);
+  async function listGoals() {
+    setBusy("goals");
+    setError("");
+    try {
+      const result = await api.request<{
+        facts: (Goal & { layer: string; status: string; blocked: string[] })[];
+      }>("/api/personal");
+      setGoals(
+        result.facts.filter(
+          (f) => f.layer === "goal" && f.status === "active" && !f.blocked.length,
+        ),
+      );
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy("");
+    }
+  }
   const [to, setTo] = useState(draft?.to?.join(", ") || "");
   const [cc, setCc] = useState(draft?.cc?.join(", ") || "");
   const [bcc, setBcc] = useState(draft?.bcc?.join(", ") || "");
@@ -255,6 +282,7 @@ function EmailEditor({ draft }: { draft?: Partial<EmailDraft> & { id?: string } 
       if (review) {
         const action = await api.request<ActionProposal>("/api/actions", {
           kind: "email.send",
+          fulfillment: selected ? { key: selected.key, revision: selected.revision } : undefined,
           data: parsed.data,
         });
         await refresh();
@@ -277,11 +305,11 @@ function EmailEditor({ draft }: { draft?: Partial<EmailDraft> & { id?: string } 
   return (
     <Sheet
       title={draft?.threadId ? "撰写回复" : "新消息"}
-      subtitle={`From ${w.profile.email} · saved privately in MyMuse`}
+      subtitle={`发件人 ${w.profile.email} · 草稿保存在 MyMuse`}
       onClose={close}
     >
       <Field
-        label="To"
+        label="收件人"
         value={to}
         onChangeText={setTo}
         placeholder="person@example.com"
@@ -291,7 +319,7 @@ function EmailEditor({ draft }: { draft?: Partial<EmailDraft> & { id?: string } 
       <View style={{ flexDirection: "row", gap: 16 }}>
         <View style={{ flex: 1 }}>
           <Field
-            label="Cc"
+            label="抄送"
             value={cc}
             onChangeText={setCc}
             placeholder="可选"
@@ -300,7 +328,7 @@ function EmailEditor({ draft }: { draft?: Partial<EmailDraft> & { id?: string } 
         </View>
         <View style={{ flex: 1 }}>
           <Field
-            label="Bcc"
+            label="密送"
             value={bcc}
             onChangeText={setBcc}
             placeholder="可选"
@@ -336,6 +364,41 @@ function EmailEditor({ draft }: { draft?: Partial<EmailDraft> & { id?: string } 
           ))}
         </Card>
       )}
+      {selected ? (
+        <Card>
+          <Text style={s.heading}>发送成功后完成跟进</Text>
+          <Text style={s.text}>{selected.value}</Text>
+          <Text style={s.small}>仅用于本次审批，保存草稿不会保留关联。</Text>
+          <Button small onPress={() => choose(undefined)}>
+            取消关联
+          </Button>
+        </Card>
+      ) : goals ? (
+        <Card>
+          <Text style={s.heading}>
+            {goals.length ? "选择本次发送会完成的跟进" : "没有可关联的跟进"}
+          </Text>
+          {goals.map((g) => (
+            <Button
+              small
+              key={g.key}
+              onPress={() => {
+                choose(g);
+                setGoals(undefined);
+              }}
+            >
+              {g.value}
+            </Button>
+          ))}
+          <Button small onPress={() => setGoals(undefined)}>
+            收起跟进
+          </Button>
+        </Card>
+      ) : (
+        <Button small disabled={!!busy} onPress={() => void listGoals()}>
+          关联跟进
+        </Button>
+      )}
       <ErrorNotice error={error} />
       <View style={[s.row, { gap: 10, flexWrap: "wrap" }]}>
         <Button
@@ -345,7 +408,7 @@ function EmailEditor({ draft }: { draft?: Partial<EmailDraft> & { id?: string } 
           disabled={!!busy}
           onPress={() => void save(true)}
         >
-          Review email
+          核对邮件
         </Button>
         <Button
           icon={Save}
@@ -353,12 +416,10 @@ function EmailEditor({ draft }: { draft?: Partial<EmailDraft> & { id?: string } 
           disabled={!!busy}
           onPress={() => void save(false)}
         >
-          Save draft
+          保存草稿
         </Button>
       </View>
-      <Text style={[s.small, { marginTop: 13 }]}>
-        You’ll review the exact recipients, message, and attachments before anything is sent.
-      </Text>
+      <Text style={[s.small, { marginTop: 13 }]}>发送前请核对收件人、正文和附件。</Text>
     </Sheet>
   );
 }
@@ -555,7 +616,11 @@ function ReviewDetail({ initial }: { initial: ActionProposal }) {
     try {
       let next: Detail;
       if (action.kind === "email.send")
-        next = { type: "email", draft: emailDraftSchema.parse(action.data) };
+        next = {
+          type: "email",
+          goal: action.fulfillment,
+          draft: emailDraftSchema.parse(action.data),
+        };
       else {
         const draft = eventDraftSchema.parse(action.data);
         if (action.kind === "calendar.update") {
@@ -618,6 +683,22 @@ function ReviewDetail({ initial }: { initial: ActionProposal }) {
       </View>
       <Card style={{ gap: 13 }}>
         <ReviewLine label="账号" value={action.account || w.profile.email} />
+        {action.fulfillment && (
+          <ReviewLine
+            label={
+              action.settlement === "completed"
+                ? "已完成跟进"
+                : action.settlement === "review"
+                  ? "需核对跟进"
+                  : action.status === "succeeded"
+                    ? "跟进待同步"
+                    : action.status.startsWith("awaiting_")
+                      ? "发送成功后完成跟进"
+                      : "关联跟进"
+            }
+            value={action.fulfillment.value}
+          />
+        )}
         {email ? (
           <>
             <ReviewLine label="收件人" value={arrayText(d.to)} />

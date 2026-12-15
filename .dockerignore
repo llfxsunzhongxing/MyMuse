@@ -11,3 +11,10 @@ node_modules
 *.tsbuildinfo
 __pycache__
 *.pyc
+
+[Oo][Aa][Uu][Tt][Hh]/
+**/client_secret*.json
+.env.local
+.env.*.local
+.mymuse
+MyMuse-source*.zip

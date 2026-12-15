@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { ActionService } from "../apps/server/src/actions.ts";
+import { createStore, type Store } from "../apps/server/src/db.ts";
+import { repairReceipts } from "../apps/server/src/goal-receipts.ts";
+import { remember, snapshot } from "../apps/server/src/personal.ts";
+import type { PlatformService } from "../apps/server/src/platform.ts";
+import { extractSent, reviewSent } from "../apps/server/src/sent-insights.ts";
+import type { WorkspaceService } from "../apps/server/src/workspace.ts";
+import type { ActionProposal, Mail } from "../packages/domain/src/index.ts";
+
+let db: Store;
+before(async () => {
+  db = await createStore();
+});
+after(async () => {
+  await db.close();
+});
+const email = {
+  kind: "email.send",
+  data: {
+    to: ["sam@example.com"],
+    subject: "报告",
+    body: "详见正文",
+    cc: [],
+    bcc: [],
+    attachmentIds: [],
+  },
+};
+const goal = { key: "报告", revision: 1 };
+const plan = { expected: 0, key: goal.key, layer: "goal", value: "提交报告" };
+const receipt = "Gmail sent message · abcd1234";
+async function setup(owner: string, execute: () => Promise<string>) {
+  await remember(db, owner, plan);
+  const service = new ActionService(db, { connected: async () => true, execute });
+  const propose = () =>
+    service.propose(owner, email, undefined, undefined, undefined, "default", undefined, goal);
+  const approve = (a: ActionProposal) => service.decide(owner, a.id, a.hash, "approve");
+  return { service, propose, approve };
+}
+test("competing approvals bind the same revision to at most one delivery", async () => {
+  let calls = 0;
+  const { service, propose, approve } = await setup("race", async () => {
+    calls++;
+    return receipt;
+  });
+  const a = await propose(),
+    b = await propose();
+  const other = await service.propose("race", email);
+  assert.notEqual(a.hash, other.hash);
+  await assert.rejects(
+    service.propose("stranger", email, undefined, undefined, undefined, "default", undefined, goal),
+  );
+  const results = await Promise.allSettled([approve(a), approve(b)]);
+  assert.equal(calls, 1);
+  assert.equal(
+    results.filter((r) => r.status === "fulfilled" && r.value.settlement === "completed").length,
+    1,
+  );
+  assert.equal((await snapshot(db, "race")).facts[0].status, "done");
+  await assert.rejects(propose());
+});
+test("denial, unlinked sends and unknown outcomes leave goal active, unknown blocks a duplicate", async () => {
+  let count = 0;
+  const { service, propose, approve } = await setup("unknown", async () => {
+    if (++count === 1) return receipt;
+    throw Object.assign(new Error("timeout"), { code: "outcome_unknown" });
+  });
+  const a = await propose();
+  await service.decide("unknown", a.id, a.hash, "deny");
+  await approve(await service.propose("unknown", email));
+  const b = await propose();
+  assert.equal((await approve(b)).status, "outcome_unknown");
+  await assert.rejects(approve(await propose()), /核对回执/);
+  assert.equal(count, 2);
+  assert.equal((await snapshot(db, "unknown")).facts[0].status, "active");
+});
+test("a newer plan takes precedence over an in-flight receipt", async () => {
+  const { propose, approve } = await setup("change", async () => {
+    await remember(db, "change", { ...plan, expected: 1, value: "补充数据" });
+    return receipt;
+  });
+  assert.equal((await approve(await propose())).settlement, "review");
+  assert.equal((await snapshot(db, "change")).facts[0].value, "补充数据");
+});
+test("repair completes only a recorded receipt, replay cannot resend or duplicate completion", async () => {
+  for (const [owner, result] of [
+    ["repair", receipt],
+    ["missing", "sent"],
+  ]) {
+    const { propose } = await setup(owner, async () => {
+      throw Error("never execute");
+    });
+    const saved = { ...(await propose()), status: "succeeded", result };
+    await db.put(owner, "actions", saved);
+    await repairReceipts(db);
+    await repairReceipts(db);
+    assert.equal((await snapshot(db, owner)).revision, owner === "repair" ? 2 : 1);
+    assert.equal(
+      (await db.get<ActionProposal>(owner, "actions", saved.id))?.settlement,
+      owner === "repair" ? "completed" : "review",
+    );
+  }
+});
+const account = "me@example.com";
+function sent(i: number, body: string): Mail {
+  return {
+    id: "m" + i,
+    threadId: "t" + i,
+    sender: "me",
+    from: account,
+    to: [],
+    subject: "",
+    body,
+    date: new Date(Date.now() - 86400000 * i).toISOString(),
+    unread: false,
+    label: "Sent",
+    attachments: [],
+  };
+}
+test("only recent first-person statements and repeated independent preferences qualify", () => {
+  const a = sent(1, "我不会提交报告。我会发送文档。我习惯上午开会。\n> I will send it.");
+  const b = sent(2, "我习惯上午开会。\nOn Monday wrote:\nI will send it.");
+  const mail = [
+    a,
+    a,
+    b,
+    sent(95, "我会提交论文。"),
+    { ...sent(3, "I will deliver tomorrow."), from: "other@example.com" },
+  ];
+  assert.deepEqual(
+    extractSent(mail, account).map((d) => d.layer),
+    ["goal", "profile"],
+  );
+  assert.equal(extractSent([a, { ...b, threadId: a.threadId }], account).length, 1);
+  assert.equal(extractSent([a, { ...b, date: a.date }], account).length, 1);
+});
+test("review is read-only and withdrawn versions cannot be reimported", async () => {
+  const ws = {
+    connection: async () => ({ id: "sample", account }),
+    sentForReview: async () => [sent(1, "我会提交报告。")],
+  } as unknown as WorkspaceService;
+  const platform = {
+    autonomy: async () => ({}),
+    inspectContent: async () => ({ contaminated: false }),
+  } as unknown as PlatformService;
+  const review = () => reviewSent(db, ws, platform, "retired", "trace");
+  const {
+    candidates: [item],
+  } = await review();
+  assert.equal((await snapshot(db, "retired")).revision, 0);
+  const data = { key: item.key, layer: item.layer, value: item.value };
+  await remember(db, "retired", { expected: 0, ...data });
+  await remember(db, "retired", { expected: 1, ...data, status: "retracted" });
+  assert.equal((await review()).candidates.length, 0);
+  await assert.rejects(
+    reviewSent(
+      db,
+      ws,
+      {
+        ...platform,
+        inspectContent: async () => ({ contaminated: true }),
+      } as unknown as PlatformService,
+      "retired",
+      "trace",
+    ),
+    /可疑/,
+  );
+});
+
+import { GoogleClient } from "../packages/integrations/src/google.ts";
+
+test("sent review uses Gmail reads only and drops drafts and trash even with SENT", async () => {
+  let requests = 0;
+  const client = new GoogleClient({
+    getAccessToken: async () => "mock",
+    fetch: async (url, init) => {
+      assert.equal(init?.method ?? "GET", "GET");
+      const u = new URL(String(url));
+      requests++;
+      if (u.pathname.endsWith("/messages")) {
+        assert.equal(u.searchParams.get("labelIds"), "SENT");
+        assert.equal(u.searchParams.get("q"), "newer_than:90d");
+        return Response.json({ messages: ["a", "b", "c"].map((id) => ({ id })) });
+      }
+      const id = u.pathname.split("/").pop();
+      return Response.json({
+        id,
+        threadId: "th",
+        labelIds: id === "a" ? ["SENT"] : ["SENT", id === "b" ? "DRAFT" : "TRASH"],
+        internalDate: String(Date.now()),
+        payload: {
+          mimeType: "text/plain",
+          headers: [{ name: "From", value: "Me <me@example.com>" }],
+          body: { data: Buffer.from("I will send the budget.").toString("base64url") },
+        },
+      });
+    },
+  });
+  const mail = await client.sentForReview();
+  assert.equal(requests, 4);
+  assert.equal(mail.length, 1);
+  assert.equal(extractSent(mail, account)[0].layer, "goal");
+});
+test("review stops before reading bodies when the shared deadline expires", async () => {
+  const abort = new AbortController();
+  let requests = 0;
+  const client = new GoogleClient({
+    getAccessToken: async () => "mock",
+    fetch: async () => {
+      requests++;
+      abort.abort();
+      return Response.json({ messages: [{ id: "unread" }] });
+    },
+  });
+  await assert.rejects(client.sentForReview(abort.signal), { name: "AbortError" });
+  assert.equal(requests, 1);
+});
+test("an expired or future commitment stays excluded from subsequent reviews", async () => {
+  const ws = {
+    connection: async () => ({ id: "sample", account }),
+    sentForReview: async () => [sent(1, "我会提交报告。")],
+  } as unknown as WorkspaceService;
+  const platform = {
+    autonomy: async () => ({}),
+    inspectContent: async () => ({ contaminated: false }),
+  } as unknown as PlatformService;
+  for (const delta of [-3, 2]) {
+    const owner = "period" + delta;
+    const review = () => reviewSent(db, ws, platform, owner, "trace");
+    const {
+      candidates: [item],
+    } = await review();
+    await remember(db, owner, {
+      expected: 0,
+      key: item.key,
+      value: item.value,
+      layer: item.layer,
+      from: new Date(Date.now() + delta * 86400000).toISOString(),
+      until: new Date(Date.now() + (delta + 1) * 86400000).toISOString(),
+    });
+    assert.equal((await snapshot(db, owner)).facts.length, 0);
+    assert.equal((await review()).candidates.length, 0);
+  }
+});

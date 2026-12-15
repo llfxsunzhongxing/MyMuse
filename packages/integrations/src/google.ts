@@ -504,7 +504,13 @@ async function readJson(response: Response): Promise<unknown> {
 export class GoogleClient {
   private readonly fetcher: typeof fetch;
   private readonly getAccessToken: () => Promise<string>;
-  constructor(options: { getAccessToken: () => Promise<string>; fetch?: typeof fetch }) {
+  private readonly beforeWrite?: () => Promise<void>;
+  constructor(options: {
+    getAccessToken: () => Promise<string>;
+    fetch?: typeof fetch;
+    beforeWrite?: () => Promise<void>;
+  }) {
+    this.beforeWrite = options.beforeWrite;
     this.fetcher = options.fetch ?? fetch;
     this.getAccessToken = options.getAccessToken;
   }
@@ -631,12 +637,17 @@ export class GoogleClient {
     method = "GET",
     body?: unknown,
     conditionalHeaders: Record<string, string> = {},
+    budget?: AbortSignal,
   ): Promise<unknown> {
+    budget?.throwIfAborted();
     const write = method !== "GET";
     // Credential failures happen before dispatch, so their outcome is definite.
     const token = await this.getAccessToken();
+    budget?.throwIfAborted();
     if (!token || /[\r\n]/.test(token))
       throw new Error("Google access token is missing or invalid; reconnect Google");
+    // Check after token refresh and preparatory reads. A rejection here is a definite non-dispatch.
+    if (write) await this.beforeWrite?.();
     let response: Response;
     try {
       response = await this.fetcher(url, {
@@ -648,7 +659,7 @@ export class GoogleClient {
           ...conditionalHeaders,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(30000),
+        signal: budget ?? AbortSignal.timeout(30000),
         redirect: "error",
       });
     } catch {
@@ -684,6 +695,31 @@ export class GoogleClient {
     }
   }
 
+  /** Explicit, bounded review of sent mail. Don't fetch attachments or cache bodies. */
+  async sentForReview(budget = AbortSignal.timeout(30000)) {
+    const read = (url: string) => this.request(url, "GET", undefined, {}, budget);
+    const page = z
+      .object({ messages: z.array(z.object({ id: z.string() })).default([]) })
+      .parse(await read(GMAIL + "/messages?maxResults=30&labelIds=SENT&q=newer_than%3A90d"));
+    const messages: Mail[] = [];
+    for (let i = 0; i < Math.min(30, page.messages.length); i += 4) {
+      const batch = await Promise.all(
+        page.messages.slice(i, Math.min(i + 4, 30)).map(async ({ id }) => {
+          const raw = messageSchema.parse(
+            await read(GMAIL + "/messages/" + idPath(id) + "?format=full"),
+          );
+          if (
+            !raw.labelIds.includes("SENT") ||
+            raw.labelIds.some((l) => ["DRAFT", "TRASH", "SPAM"].includes(l))
+          )
+            return;
+          return { ...mapMessage(raw), label: "Sent" };
+        }),
+      );
+      for (const message of batch) if (message) messages.push(message);
+    }
+    return messages;
+  }
   /** The latest 30 matching messages. Permission/read failures propagate visibly. */
   async listMail(query = "in:inbox"): Promise<Mail[]> {
     const params = new URLSearchParams({ maxResults: "30", q: query });

@@ -19,6 +19,7 @@ import { Platform, Text, TextInput, View } from "react-native";
 import type { CalendarEvent, HandoffState, PolicyDecision } from "../../../packages/domain/src";
 import type { GuestFileEntry } from "../../../packages/domain/src/guest-workspace";
 import { localizeError, zhDateTime } from "./localization";
+import { PersonalPanel } from "./personal-panel";
 import { BrowserScreen, FilesScreen } from "./screens";
 import { useMuseThread } from "./threads";
 import { Button, Card, colors, Empty, ErrorNotice, Field, s } from "./ui";
@@ -785,6 +786,7 @@ export function MemoryScreen() {
     return <Empty icon={Brain} title="正在打开主对话" detail="记忆需要绑定到当前会话。" />;
   return (
     <View style={{ gap: 18 }}>
+      <PersonalPanel />
       <Card style={{ gap: 10 }}>
         <View style={s.between}>
           <View style={[s.row, { gap: 10 }]}>

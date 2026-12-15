@@ -5,6 +5,7 @@ import { EventSchemas, EventType, type RunAgentInput } from "@ag-ui/core";
 import { lastValueFrom, toArray } from "rxjs";
 import { createApp } from "../apps/server/src/app.ts";
 import { ConversationAgent } from "../apps/server/src/engine/conversation.ts";
+import { remember } from "../apps/server/src/personal.ts";
 import type { CalendarEvent } from "../packages/domain/src/index.ts";
 import { encryptSecret } from "../packages/integrations/src/vault.ts";
 import { browserFixture } from "./helpers/browser.ts";
@@ -345,11 +346,13 @@ test("chat reports Google permission, server and network failures without claimi
     ["network", /Could not reach Google/],
   ] as const) {
     failure = kind;
+    const start = reads;
     const result = await read(f.conversation);
+    assert.equal(reads - start, kind === "server" ? 3 : 1, kind);
     assert.match(result.error, expected);
     assert.equal("events" in result, false);
   }
-  assert.equal(reads, 3);
+  assert.equal(reads, 5);
   assert.ok(requests[1].body.includes("Calendar scope denied"));
   assert.ok(requests[3].body.includes("Calendar unavailable"));
   assert.equal((await f.db.list("local-user", "tasks")).length, 0);
@@ -491,4 +494,25 @@ test("all-day sample overlap follows local dates past the last RFC3339 year", as
     timeZone: "Pacific/Kiritimati",
   });
   assert.equal((await read(f.conversation)).events[0]?.id, visit.id);
+});
+
+test("calendar suggestions follow current owner rules and never trigger an action", async (t) => {
+  await modelFixture(t, (index) =>
+    index % 2 === 0 ? { name: "read_calendar", arguments: range } : undefined,
+  );
+  const f = await fixture(t);
+  await f.db.put("local-user", "events", visit);
+  await remember(f.db, "local-user", { key: "固定会议", value: "Museum visit", expected: 0 });
+  const first = await read(f.conversation);
+  assert.deepEqual(first.events[0].scheduling, { decision: "keep", revision: 1 });
+  await remember(f.db, "local-user", {
+    key: "固定会议",
+    value: "Museum visit",
+    expected: 1,
+    status: "retracted",
+  });
+  await remember(f.db, "local-user", { key: "可改期会议", value: "#visit", expected: 2 });
+  const next = await read(f.conversation);
+  assert.deepEqual(next.events[0].scheduling, { decision: "suggest_reschedule", revision: 3 });
+  assert.equal((await f.db.list("local-user", "actions")).length, 0);
 });

@@ -290,6 +290,16 @@ export async function createStore(
       updated_at timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY(owner, agent_id, thread_id)
     );
+    CREATE UNIQUE INDEX IF NOT EXISTS actions_one_goal_delivery ON records(owner,(data->'fulfillment'->>'revision'))
+    WHERE kind='actions' AND data ? 'fulfillment' AND data->>'status' IN ('executing','outcome_unknown','succeeded');
+    CREATE TABLE IF NOT EXISTS personal_events(
+      owner text NOT NULL, agent_id text NOT NULL, revision integer NOT NULL,
+      fact_key text NOT NULL, valid_time tstzrange NOT NULL,
+      known_at timestamptz NOT NULL, data jsonb NOT NULL,
+      PRIMARY KEY(owner,agent_id,revision),
+      UNIQUE(owner,agent_id,known_at)
+    );
+    CREATE INDEX IF NOT EXISTS personal_history ON personal_events(owner,agent_id,fact_key,revision DESC);
     CREATE TABLE IF NOT EXISTS thread_memories(
       owner text NOT NULL,
       agent_id text NOT NULL,

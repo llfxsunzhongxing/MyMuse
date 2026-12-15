@@ -1742,6 +1742,18 @@ export function NotificationsSheet() {
               </View>
               <Text style={s.muted}>{item.body}</Text>
               <Text style={s.small}>{stamp(item.createdAt)}</Text>
+              {item.topic && (
+                <Button
+                  small
+                  onPress={() =>
+                    void mutate("/notifications/" + item.id + "/feedback", {
+                      feedback: item.feedback === "mute" ? "resume" : "mute",
+                    }).catch((e) => setError(errorText(e)))
+                  }
+                >
+                  {item.feedback === "mute" ? "恢复此主题提醒" : "暂停此主题提醒"}
+                </Button>
+              )}
               <Button small onPress={() => void read(item.id, item.taskId)}>
                 {item.taskId ? "查看任务" : item.read ? "已读" : "标为已读"}
               </Button>

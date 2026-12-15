@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AgentTask, RunEvent } from "../../../../packages/domain/src/agent.ts";
+import { budget } from "../budget.ts";
 import type { Store } from "../db.ts";
 import { backgroundFailure } from "../log.ts";
 
@@ -12,6 +13,7 @@ export class LostLeaseError extends Error {
 export interface TaskContext {
   signal: AbortSignal;
   leaseId?: string;
+  personalStamp?: string;
   guard(): Promise<void>;
   checkpoint(patch: Partial<AgentTask>): Promise<AgentTask>;
   event(kind: RunEvent["kind"], title: string, detail?: string): Promise<void>;
@@ -35,6 +37,7 @@ export class TaskWorker {
     private readonly options: {
       now?: () => number;
       leaseMs?: number;
+      runBudgetMs?: number;
       pollMs?: number;
       settled?: (owner: string, task: AgentTask) => Promise<void>;
     } = {},
@@ -145,9 +148,12 @@ export class TaskWorker {
     const agentId = task.agentId ?? "default";
     const assignmentVersion = task.assignmentVersion ?? 0;
     const controller = new AbortController();
+    const deadline = AbortSignal.timeout(this.options.runBudgetMs ?? 15 * 60_000);
+    const signal = AbortSignal.any([controller.signal, deadline]);
     this.active.set(task.id, controller);
     const taskId = task.id;
     const guard = async () => {
+      deadline.throwIfAborted();
       const latest = await this.db.get<AgentTask>(owner, "tasks", taskId);
       if (
         controller.signal.aborted ||
@@ -159,6 +165,7 @@ export class TaskWorker {
         throw new LostLeaseError();
     };
     const checkpoint = async (patch: Partial<AgentTask>) => {
+      deadline.throwIfAborted();
       if (controller.signal.aborted) throw new LostLeaseError();
       const next = await this.db.compareAndSwap<AgentTask>(
         owner,
@@ -212,13 +219,16 @@ export class TaskWorker {
         status: "running",
       });
       await guard();
-      const result = await this.execute(owner, task, {
-        signal: controller.signal,
-        leaseId,
-        guard,
-        checkpoint,
-        event,
-      });
+      const currentTask = task;
+      const result = await budget.run(signal, () =>
+        this.execute(owner, currentTask, {
+          signal,
+          leaseId,
+          guard,
+          checkpoint,
+          event,
+        }),
+      );
       await checkpoint({ ...result, leaseId: null, leaseUntil: null });
       await this.db.put(owner, "runs", {
         id: leaseId,

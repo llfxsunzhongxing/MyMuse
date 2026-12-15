@@ -5,8 +5,12 @@ import {
   type ProposalInput,
   proposalSchema,
 } from "../../../packages/domain/src/index.ts";
+import { calendarPolicy } from "./calendar-policy.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
+import { bindGoal, settleGoal } from "./goal-receipts.ts";
+import { backgroundFailure } from "./log.ts";
+import { snapshot } from "./personal.ts";
 
 interface Options {
   execute: (
@@ -14,6 +18,7 @@ interface Options {
     input: ProposalInput,
     connectionId?: string,
     targetVersion?: string,
+    beforeWrite?: () => Promise<void>,
   ) => Promise<string>;
   prepare?: (
     owner: string,
@@ -42,6 +47,9 @@ export class ActionService {
     idempotencyKey?: string,
     taskId?: string,
     leaseId?: string,
+    agentId = "default",
+    plannedStamp?: string,
+    goal?: { key: string; revision: number },
   ): Promise<ActionProposal> {
     const id =
       idempotencyKey === undefined
@@ -52,6 +60,13 @@ export class ActionService {
       if (existing) return existing;
     }
     const parsed = proposalSchema.parse(raw);
+    if (goal && (agentId !== "default" || taskId || parsed.kind !== "email.send"))
+      throw new AppError("仅手动发送的邮件可以关联跟进。", 400);
+    const binding = goal ? await bindGoal(this.db, owner, goal) : undefined;
+    const personal = {
+      agentId,
+      stamp: binding?.stamp ?? plannedStamp ?? (await snapshot(this.db, owner, agentId)).stamp,
+    };
     const connection = await this.options.connection?.(owner);
     const localCalendarCreate = parsed.kind === "calendar.create" && !connection;
     if (this.options.connection && !connection && !localCalendarCreate)
@@ -69,6 +84,8 @@ export class ActionService {
       id,
       taskId,
       title,
+      personal,
+      fulfillment: binding?.goal,
       kind: input.kind,
       data: input.data,
       account: connection?.account,
@@ -80,6 +97,8 @@ export class ActionService {
         .update(
           JSON.stringify({
             input,
+            personal,
+            fulfillment: binding?.goal,
             connection,
             target: prepared?.target,
             targetVersion: prepared?.targetVersion,
@@ -164,12 +183,18 @@ export class ActionService {
       )
         throw new AppError("Google 账号或连接已变化，请为当前账号重新准备动作。", 409);
     }
-    const claimed = await this.db.claim<ActionProposal>(
-      owner,
-      id,
-      decision === "deny" ? "denied" : "executing",
-      new Date(this.now()).toISOString(),
-    );
+    const claimed = await this.db
+      .claim<ActionProposal>(
+        owner,
+        id,
+        decision === "deny" ? "denied" : "executing",
+        new Date(this.now()).toISOString(),
+      )
+      .catch((err) => {
+        if (err?.code === "23505" && err.constraint === "actions_one_goal_delivery")
+          throw new AppError("此跟进已有发送记录或正在发送，请先核对回执。", 409);
+        throw err;
+      });
     if (!claimed) {
       const current = await this.db.get<ActionProposal>(owner, "actions", id);
       if (!current) throw new AppError("未找到该动作。", 404);
@@ -197,11 +222,36 @@ export class ActionService {
     let finished: ActionProposal;
     try {
       const input = proposalSchema.parse({ kind: claimed.kind, data: claimed.data });
+      const beforeWrite = async () => {
+        const assignment = claimed.taskId
+          ? await this.db.get<{ agentId?: string }>(owner, "tasks", claimed.taskId)
+          : null;
+        const agentId = assignment?.agentId ?? "default";
+        const current = await snapshot(this.db, owner, agentId);
+        if (
+          claimed.personal
+            ? claimed.personal.agentId !== agentId || current.stamp !== claimed.personal.stamp
+            : current.revision > 0
+        )
+          throw new AppError("个人状态已变化，原审批已失效。请按最新信息重新准备并确认。", 409);
+        if (input.kind === "calendar.update" || input.kind === "calendar.delete") {
+          const target = claimed.target ??
+            (await this.db.get<CalendarEvent>(owner, "events", input.data.eventId)) ?? {
+              id: input.data.eventId,
+              title: input.data.title,
+            };
+          const policy = calendarPolicy(current.facts, target);
+          if (policy && policy.decision !== "suggest_reschedule")
+            throw new AppError("会议固定或约束待确认。请先核对个人状态中的会议规则。", 409);
+        }
+      };
+      await beforeWrite();
       const result = await this.options.execute(
         owner,
         input,
         claimed.connectionId,
         claimed.targetVersion,
+        beforeWrite,
       );
       finished = { ...claimed, status: "succeeded", result };
     } catch (error) {
@@ -216,6 +266,13 @@ export class ActionService {
       };
     }
     await this.db.put(owner, "actions", finished);
+    if (finished.fulfillment && finished.status === "succeeded") {
+      try {
+        finished.settlement = await settleGoal(this.db, owner, finished);
+      } catch (error) {
+        backgroundFailure("reconcile goal receipt", error);
+      }
+    }
     await this.record(owner, finished, finished.result ?? finished.error ?? finished.status);
     return finished;
   }

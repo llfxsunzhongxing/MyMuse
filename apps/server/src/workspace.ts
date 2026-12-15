@@ -14,6 +14,7 @@ import { GoogleClient } from "../../../packages/integrations/src/google.ts";
 import { createSamplePdf } from "../../../packages/integrations/src/pdf.ts";
 import type { ActionService } from "./actions.ts";
 import { agentConfigured } from "./agent.ts";
+import { childSignal, readConnector } from "./budget.ts";
 import type { Config } from "./config.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
@@ -28,8 +29,15 @@ export class WorkspaceService {
     private readonly files: Files,
     private readonly googleAuth: GoogleAuth,
   ) {}
-  google(owner: string, connectionId?: string) {
+  google(owner: string, connectionId?: string, beforeWrite?: () => Promise<void>) {
     return new GoogleClient({
+      beforeWrite,
+      fetch: async (url, init) => {
+        const signal = childSignal(30000, init?.signal ?? undefined);
+        if (init?.method === "GET" && typeof url === "string")
+          return readConnector(url, { signal, headers: init.headers, redirect: "error" });
+        return fetch(url, { ...init, signal });
+      },
       getAccessToken: () => this.googleAuth.accessToken(owner, connectionId),
     });
   }
@@ -135,6 +143,12 @@ export class WorkspaceService {
           );
     if (!mail.length) throw new AppError("Mail thread not found", 404);
     return mail.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  async sentForReview(owner: string, connectionId: string) {
+    if (this.config.mode === "live") return this.google(owner, connectionId).sentForReview();
+    return (await this.db.list<Mail>(owner, "mail"))
+      .filter((m) => m.label === "Sent · local")
+      .slice(0, 30);
   }
   async searchMail(owner: string, query: string) {
     const connection = await this.connection(owner);
@@ -407,6 +421,7 @@ export class WorkspaceService {
     input: ProposalInput,
     connectionId?: string,
     targetVersion?: string,
+    beforeWrite?: () => Promise<void>,
   ): Promise<string> {
     if (this.config.mode === "sample") {
       if (input.kind === "email.send") {
@@ -441,7 +456,7 @@ export class WorkspaceService {
       throw new AppError("Enable Google write access in Connections before approving", 403);
     if (tokens.connectionId !== connectionId)
       throw new AppError("Google account or connection changed. Prepare a new action.", 409);
-    const google = this.google(owner, connectionId);
+    const google = this.google(owner, connectionId, beforeWrite);
     if ((input.kind === "calendar.update" || input.kind === "calendar.delete") && !targetVersion)
       throw new AppError(
         "This calendar review predates target-version checks. Prepare a new review.",

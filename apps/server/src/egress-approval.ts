@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
+import { snapshot } from "./personal.ts";
 
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 export const egressRequestSchema = z.object({
@@ -27,6 +28,7 @@ export const egressReviewSchema = z.object({
 export type EgressIssue = z.infer<typeof egressIssueSchema>;
 type EgressRequest = z.infer<typeof egressRequestSchema>;
 type Approval = {
+  memoryStamp?: string;
   id: string;
   request: EgressRequest;
   actionHash: string;
@@ -54,18 +56,25 @@ export async function prepareEgressApproval(
     id: randomUUID(),
     request,
     actionHash: requestHash(request),
+    memoryStamp: (await snapshot(db, owner, request.agentId)).stamp,
     humanRequestId: traceId,
     status: "awaiting_review",
     expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
   });
 }
 
+export async function validatePersonalApproval(db: Store, owner: string, approval: Approval) {
+  const state = await snapshot(db, owner, approval.request.agentId);
+  if (approval.memoryStamp ? approval.memoryStamp !== state.stamp : state.revision > 0)
+    throw new AppError("个人状态已变化，请重新准备出口审批。", 409);
+}
 export async function reviewEgressApproval(db: Store, owner: string, id: string, raw: unknown) {
   const { actionHash, decision } = egressReviewSchema.parse(raw);
   const approval = await db.get<Approval>(owner, kind, id);
   if (!approval) throw new AppError("Egress approval not found", 404);
   if (Date.parse(approval.expiresAt) <= Date.now())
     throw new AppError("Egress approval has expired", 409);
+  if (decision === "approve") await validatePersonalApproval(db, owner, approval);
   const updated = await db.compareAndSwap<Approval>(
     owner,
     kind,
@@ -88,6 +97,7 @@ export async function claimEgressApproval(db: Store, owner: string, input: Egres
   ) {
     throw new AppError("A matching human-approved action is required before external egress", 403);
   }
+  await validatePersonalApproval(db, owner, approval);
   const claimed = await db.compareAndSwap<Approval>(
     owner,
     kind,
