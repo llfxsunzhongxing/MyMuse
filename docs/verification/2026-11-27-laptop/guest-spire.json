@@ -1,0 +1,46 @@
+{
+  "kind": "real-kvm-guest-spiffe-rotation",
+  "startedAt": "2026-11-27T06:43:46.933087+00:00",
+  "environment": {
+    "kernel": "6.18.40.1-microsoft-standard-WSL2",
+    "guestMemory": "1 GiB",
+    "guestVCPUs": 2,
+    "spire": "1.14.0",
+    "hypervisor": "v55.0"
+  },
+  "provider": "Cloud Hypervisor + SPIRE",
+  "realCloudHypervisor": true,
+  "samples": 2,
+  "numerator": 2,
+  "denominator": 2,
+  "command": "python3 /tmp/laptop-guest-spire.py <report> /tmp/laptop-guest-bootstrap.py",
+  "limitations": [
+    "Private TAP only, no default route. Tested via short-lived 40 second SVIDs.",
+    "Calendar OAuth and production bootstrap are separate."
+  ],
+  "results": [
+    {
+      "agent": "spire-a",
+      "before": {
+        "serial": "4D699F4685B4DEBAF6F4D1FBFF9EC7CD",
+        "spiffeId": "spiffe://mymuse.local/agent/spire-a"
+      },
+      "renewed": {
+        "serial": "DDA536F4386A5375B791F5824CF33DA7",
+        "spiffeId": "spiffe://mymuse.local/agent/spire-a"
+      }
+    },
+    {
+      "agent": "spire-b",
+      "before": {
+        "serial": "CB34F9DA57324A634AFE230F2AB8C17B",
+        "spiffeId": "spiffe://mymuse.local/agent/spire-b"
+      },
+      "renewed": {
+        "serial": "102AF2EDB66F6D60C213FFE129AE1593",
+        "spiffeId": "spiffe://mymuse.local/agent/spire-b"
+      }
+    }
+  ],
+  "error": null
+}

@@ -1,0 +1,37 @@
+{
+  "kind": "isolated-laptop-fault-injection",
+  "startedAt": "2026-11-27T06:39:22.671983+00:00",
+  "runId": "739258c6ad2c",
+  "provider": "real BFF, Python, PostgreSQL and Cloud Hypervisor (when enabled)",
+  "environment": {
+    "host": "Windows-11-10.0.22631-SP0",
+    "python": "3.13.9",
+    "postgresql": "16-alpine",
+    "hypervisor": "v55.0 inside WSL2/KVM"
+  },
+  "samples": 2,
+  "numerator": 0,
+  "denominator": 2,
+  "command": "python benchmarks/laptop-faults.py <report.json>",
+  "limitations": [
+    "One sample per selected fault; durations include harness and readiness.",
+    "BFF uses sample chat with actual service and database; no third-party actions.",
+    "PostgreSQL was paused and resumed, preserving its process and existing data."
+  ],
+  "results": [
+    {
+      "fault": "Go Infra forced restart with live VMM",
+      "matrixId": 3,
+      "pass": false,
+      "error": "timed out waiting for service readiness",
+      "durationMs": 20256
+    },
+    {
+      "fault": "Snapshot request interrupted after staging began",
+      "matrixId": 12,
+      "pass": false,
+      "error": "Remote end closed connection without response",
+      "durationMs": 3
+    }
+  ]
+}

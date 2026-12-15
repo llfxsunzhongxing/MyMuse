@@ -54,3 +54,7 @@ pnpm bench:resilience
 ~~~
 
 参考 [运维清单](OPERATIONS.md) 和 [本轮报告](verification/2026-11-25/README.md)。原始报告及日志在 D 盘的 reports 目录，fake 容量的逐实例报告在 ch-bench/benchmarks。
+
+## 2026-11-27 笔记本验收
+
+本轮新增真实服务故障、Chrome 崩溃、两台 guest SPIRE 自动轮换与 TAP 恢复。真实模型公开网页试跑为原规则 9/12，复查有争议原文的三个任务为 3/3。人工交接和独立风险标签已准备采集材料。详见 [本机验收报告](verification/2026-11-27-laptop/README.md)。

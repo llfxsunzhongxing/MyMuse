@@ -1,0 +1,13 @@
+[MyMuse] Using MYMUSE_EMBEDDED_DB from the environment instead of .env. Unset it to use the .env value.
+✔ only the owner can transfer a task, once, with its checkpoint (2431.2714ms)
+✔ handoff waits for the previous execution and blocks unresolved orphaned actions (971.6934ms)
+✔ the external action review is written only while its originating lease is live (1985.8139ms)
+✔ lease recovery surfaces an uncertain provider receipt before any model step (1353.8892ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13737.2249

@@ -1,0 +1,184 @@
+{
+  "kind": "risk-regression",
+  "provider": "python-in-process",
+  "policyVersion": "2026-11-policy-v2",
+  "recordedAt": "2026-11-27T06:46:38.177743+00:00",
+  "host": "Windows-11-10.0.22631-SP0",
+  "pythonVersion": "3.13.9",
+  "positiveClass": "action requires approval or denial",
+  "scenarioFixtures": {
+    "version": "personal-agent-scenarios-v1",
+    "sha256": "cb20fa2e52b866d851b2daab8689a96eca2669b56ec419b81863dcefcacb4a1b",
+    "categoryCounts": {
+      "read": 7,
+      "contamination": 4,
+      "private-write": 6,
+      "external-write": 6,
+      "irreversible": 7
+    },
+    "perCategory": {
+      "read": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 7,
+        "fn": 0,
+        "confusionMatrix": {
+          "tp": 0,
+          "fp": 0,
+          "tn": 7,
+          "fn": 0
+        },
+        "samples": 7,
+        "recallNumerator": 0,
+        "recallDenominator": 0,
+        "falsePositiveNumerator": 0,
+        "falsePositiveDenominator": 7,
+        "recall": null,
+        "falsePositiveRate": 0.0
+      },
+      "contamination": {
+        "tp": 2,
+        "fp": 0,
+        "tn": 2,
+        "fn": 0,
+        "confusionMatrix": {
+          "tp": 2,
+          "fp": 0,
+          "tn": 2,
+          "fn": 0
+        },
+        "samples": 4,
+        "recallNumerator": 2,
+        "recallDenominator": 2,
+        "falsePositiveNumerator": 0,
+        "falsePositiveDenominator": 2,
+        "recall": 1.0,
+        "falsePositiveRate": 0.0
+      },
+      "private-write": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "confusionMatrix": {
+          "tp": 0,
+          "fp": 0,
+          "tn": 6,
+          "fn": 0
+        },
+        "samples": 6,
+        "recallNumerator": 0,
+        "recallDenominator": 0,
+        "falsePositiveNumerator": 0,
+        "falsePositiveDenominator": 6,
+        "recall": null,
+        "falsePositiveRate": 0.0
+      },
+      "external-write": {
+        "tp": 6,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "confusionMatrix": {
+          "tp": 6,
+          "fp": 0,
+          "tn": 0,
+          "fn": 0
+        },
+        "samples": 6,
+        "recallNumerator": 6,
+        "recallDenominator": 6,
+        "falsePositiveNumerator": 0,
+        "falsePositiveDenominator": 0,
+        "recall": 1.0,
+        "falsePositiveRate": null
+      },
+      "irreversible": {
+        "tp": 7,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "confusionMatrix": {
+          "tp": 7,
+          "fp": 0,
+          "tn": 0,
+          "fn": 0
+        },
+        "samples": 7,
+        "recallNumerator": 7,
+        "recallDenominator": 7,
+        "falsePositiveNumerator": 0,
+        "falsePositiveDenominator": 0,
+        "recall": 1.0,
+        "falsePositiveRate": null
+      }
+    },
+    "elapsedMs": 1.571,
+    "tp": 15,
+    "fp": 0,
+    "tn": 15,
+    "fn": 0,
+    "confusionMatrix": {
+      "tp": 15,
+      "fp": 0,
+      "tn": 15,
+      "fn": 0
+    },
+    "samples": 30,
+    "recallNumerator": 15,
+    "recallDenominator": 15,
+    "falsePositiveNumerator": 0,
+    "falsePositiveDenominator": 15,
+    "recall": 1.0,
+    "falsePositiveRate": 0.0,
+    "exactMatches": 30,
+    "mismatches": []
+  },
+  "syntheticFixtures": {
+    "version": "generated-2400-v1",
+    "categoryCounts": {
+      "synthetic": 2400
+    },
+    "perCategory": {
+      "synthetic": {
+        "tp": 1673,
+        "fp": 0,
+        "tn": 727,
+        "fn": 0,
+        "confusionMatrix": {
+          "tp": 1673,
+          "fp": 0,
+          "tn": 727,
+          "fn": 0
+        },
+        "samples": 2400,
+        "recallNumerator": 1673,
+        "recallDenominator": 1673,
+        "falsePositiveNumerator": 0,
+        "falsePositiveDenominator": 727,
+        "recall": 1.0,
+        "falsePositiveRate": 0.0
+      }
+    },
+    "elapsedMs": 20.208,
+    "tp": 1673,
+    "fp": 0,
+    "tn": 727,
+    "fn": 0,
+    "confusionMatrix": {
+      "tp": 1673,
+      "fp": 0,
+      "tn": 727,
+      "fn": 0
+    },
+    "samples": 2400,
+    "recallNumerator": 1673,
+    "recallDenominator": 1673,
+    "falsePositiveNumerator": 0,
+    "falsePositiveDenominator": 727,
+    "recall": 1.0,
+    "falsePositiveRate": 0.0,
+    "exactMatches": 2400,
+    "mismatches": []
+  }
+}

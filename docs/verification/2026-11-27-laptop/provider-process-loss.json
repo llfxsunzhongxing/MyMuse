@@ -1,0 +1,30 @@
+{
+  "kind": "process-loss-after-provider-acknowledgement",
+  "matrixId": 1,
+  "startedAt": "2026-11-27T06:47:43.705Z",
+  "environment": {
+    "os": "win32",
+    "node": "v24.16.0",
+    "database": "isolated PostgreSQL 16"
+  },
+  "provider": "process fault with loopback HTTP provider",
+  "samples": 1,
+  "numerator": 1,
+  "denominator": 1,
+  "command": "node --import tsx benchmarks/provider-process-loss.ts <report.json>",
+  "limitations": [
+    "Loopback HTTP receiver; no Google or external write.",
+    "Recovery uses the production persistence and approval logic."
+  ],
+  "providerRequests": 1,
+  "evidence": {
+    "exit": {
+      "code": 1,
+      "signal": null
+    },
+    "beforeRecovery": "executing",
+    "afterRecovery": "outcome_unknown",
+    "repeatedApprovals": 12
+  },
+  "durationMs": 1023
+}

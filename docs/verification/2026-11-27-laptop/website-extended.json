@@ -1,0 +1,203 @@
+{
+  "kind": "public-website-model-pilot",
+  "environment": {
+    "node": "v24.16.0",
+    "os": "win32",
+    "worker": "Playwright with installed Chrome",
+    "model": "openai/deepseek-chat",
+    "database": "isolated PostgreSQL"
+  },
+  "startedAt": "2026-11-27T06:46:39.179Z",
+  "provider": "DeepSeek + public websites via MyMuse browser",
+  "samples": 12,
+  "numerator": 9,
+  "denominator": 12,
+  "command": "node --import tsx benchmarks/website-pilot.ts <report.json> --extended",
+  "acceptance": "Completed model run; real browser result at the declared URL contains expected evidence; final answer matches and cites that result.",
+  "limitations": [
+    "Fixed read-only tasks; one attempt each with no operator assistance.",
+    "Single-page questions with supplied URLs; no estimate of general autonomous website task success."
+  ],
+  "results": [
+    {
+      "id": "iana-domains",
+      "url": "https://www.iana.org/help/example-domains",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://www.iana.org/help/example-domains",
+          "textMatches": true
+        }
+      ],
+      "reply": "我已实际打开并读取该页面（未登录、未提交、未修改任何内容）。\n\n页面正文说明示例域名（如 example.com、example.org）用于文档示例，页面末尾的 “Further Reading” 列出了两处 RFC：\n\n- **RFC 6761** — Special-Use Domain Names\n- **RFC 2606** — Reserved Top Level DNS Names\n\n其中直接解释示例域名本身的是 **RFC 2606（Reserved Top Level DNS Names）**；页面并未标注 “RFC 2606” 是解释示例域名的唯一依据，因此 RFC 6761 也只在同一处被一并引用。\n\n来源 URL：https://www.iana.org/help/example-domains",
+      "durationMs": 8512
+    },
+    {
+      "id": "sqlite-about",
+      "url": "https://www.sqlite.org/about.html",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://www.sqlite.org/about.html",
+          "textMatches": true
+        }
+      ],
+      "reply": "根据我实际读取的页面 https://www.sqlite.org/about.html（标题为 “About SQLite”）：\n\n**SQLite 的源代码以公有领域（public domain）状态发布**，因此可以自由用于任何目的，无论商业还是私人用途。\n\n页面原文相关的表述有两处：\n- 目录条目：「Public domain source code」\n- 正文：「The code for SQLite is in the public domain and is thus free for use for any purpose, commercial or private.」\n\n来源 URL：https://www.sqlite.org/about.html\n\n补充说明：页面文本是分段抓取的，正文在展示到「SQLite is an embedded SQL …」处被截断，因此以上回答仅基于已读取到的部分内容；本次仅读取页面，未登录、未提交、未修改任何内容。",
+      "durationMs": 9477
+    },
+    {
+      "id": "python-venv",
+      "url": "https://docs.python.org/3.13/library/venv.html",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://docs.python.org/3.13/library/venv.html",
+          "textMatches": true
+        }
+      ],
+      "reply": "根据实际打开的页面内容（Python 3.13.18 文档《venv — Creation of virtual environments》）：\n\n**配置文件叫 `pyvenv.cfg`。**\n\n页面原文说明：创建虚拟环境时会在目标目录中「places a `pyvenv.cfg` file in it with a `home` key pointing to the Python installation from which the command was run」（即放入一个 `pyvenv.cfg` 文件，其 `home` 键指向运行该命令所用的 Python 安装）。\n\n来源 URL：https://docs.python.org/3.13/library/venv.html\n\n说明：本次只读取了页面，未登录、未提交、未修改任何内容。返回的页面文本为截断摘录，以上结论仅基于该摘录中出现的这一段。",
+      "durationMs": 23375
+    },
+    {
+      "id": "mdn-418",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+          "textMatches": true
+        }
+      ],
+      "reply": "我已实际打开该页面（只读，未登录、未提交、未修改）。\n\n- **英文状态名称**：`I'm a teapot`（完整写作 `418 I'm a teapot`）\n- 页面说明要点：该状态码表示服务器拒绝煮咖啡，因为它是—永远—一只茶壶（\"the server refuses to brew coffee because it is, permanently, a teapot\"）。\n- **来源 URL**：https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418\n\n注：返回的页面文本被截断，以上回答仅基于已读取到的部分。",
+      "durationMs": 3612
+    },
+    {
+      "id": "mdn-429",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429",
+          "textMatches": true
+        }
+      ],
+      "reply": "**`Retry-After`**\n\n页面原文：“A Retry-After header may be included to this response to indicate how long a client should wait before making the request again.”（即服务端可在 429 响应中附带 Retry-After 头，告知客户端需等待多久再重试。）\n\n来源 URL：https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429\n\n仅读取页面，未登录、未提交、未修改任何内容。",
+      "durationMs": 4988
+    },
+    {
+      "id": "git-status",
+      "url": "https://git-scm.com/docs/git-status",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://git-scm.com/docs/git-status",
+          "textMatches": true
+        }
+      ],
+      "reply": "我已实际打开页面，并只依据页面内容作答。\n\n- **长选项：`--short`**（短选项 `-s`），说明为“Give the output in the short-format.”（以简短格式给出输出）。\n\n来源 URL：https://git-scm.com/docs/git-status\n\n补充说明：页面选项部分返回的文本是截断的（我定位到了 `--short` 所在的片段），我未读取页面其余完整选项列表。全程只读页面，未登录、未提交、未修改任何内容。",
+      "durationMs": 7789
+    },
+    {
+      "id": "go-maps",
+      "url": "https://pkg.go.dev/maps#Clone",
+      "pass": false,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://pkg.go.dev/maps#Clone",
+          "textMatches": false
+        }
+      ],
+      "reply": "**maps.Clone 是浅拷贝（shallow clone）。**\n\n页面文档原文：\n\n> “Clone returns a copy of m. This is a shallow clone: the new keys and values are set using ordinary assignment.”\n\n也就是说，Clone 会复制出一张新 map，但新 map 中的键和值是通过普通赋值写入的。因此，如果值本身是引用类型（例如指针、slice、map），那么它们指向的底层数据不会被复制。\n\n来源 URL：https://pkg.go.dev/maps#Clone\n\n本次补充说明：我只以只读方式打开并读取了该页面，未登录，也未提交或修改任何内容。页面返回的内容在截断范围内已覆盖文档说明，但页面其余部分可能未完整读取。",
+      "durationMs": 12507
+    },
+    {
+      "id": "rust-replace",
+      "url": "https://doc.rust-lang.org/std/mem/fn.replace.html",
+      "pass": false,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://doc.rust-lang.org/std/mem/fn.replace.html",
+          "textMatches": false
+        }
+      ],
+      "reply": "**返回的是目标位置原来的旧值。**\n\n页面原文写明：`pub const fn replace<T>(dest: &mut T, src: T) -> T` 的说明是「Moves `src` into the referenced `dest`, returning the previous `dest` value.」，并补充「Neither value is dropped.」也就是说，它把 `src` 移入 `dest`，返回 `dest` 之前的旧值；新写入的 `src` 不会被返回。\n\n来源 URL：https://doc.rust-lang.org/std/mem/fn.replace.html\n\n说明：只读取了该页面（页面文本被截断，未看到完整示例代码，但函数签名与描述完整）。未登录、未提交、未修改任何内容。",
+      "durationMs": 6913
+    },
+    {
+      "id": "sqlite-wal",
+      "url": "https://www.sqlite.org/wal.html",
+      "pass": false,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://www.sqlite.org/wal.html",
+          "textMatches": false
+        }
+      ],
+      "reply": "根据页面内容（https://www.sqlite.org/wal.html）：\n\n- 页面说明默认情况下，SQLite 数据库连接的 journal_mode 是 `DELETE`。\n- 要转换为 WAL 模式，页面给出的 PRAGMA 语句是：\n\n```sql\nPRAGMA journal_mode=WAL;\n```\n\n说明：页面把该语句作为指向 `PRAGMA journal_mode=WAL` 的链接呈现，即把 `journal_mode` 设为 `WAL`。我实际上只读取了该公开页面，没有登录、提交或修改任何内容。需要补充的是，返回的正文被截断；页面第 3 节“Activating And Configuring WAL Mode”的详细片段未完整显示。以上结论基于已读取的部分。",
+      "durationMs": 5440
+    },
+    {
+      "id": "git-fetch",
+      "url": "https://git-scm.com/docs/git-fetch",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://git-scm.com/docs/git-fetch",
+          "textMatches": true
+        }
+      ],
+      "reply": "长选项是 **`--prune`**。\n\n页面中 `--prune` 的说明原文为：在抓取前，删除所有远程上已不存在的 remote-tracking 引用（原文：“Before fetching, remove any remote-tracking references that no longer exist on the remote.”）。该条目还提到相关的 `--prune-tags` 简写形式。\n\n来源 URL：https://git-scm.com/docs/git-fetch\n\n说明：我只读取了该页面（页面对应 git-fetch 2.56.0 文档），未登录、未提交、未做任何修改；返回的页面文本是节选，`--prune` 说明已完整读到。",
+      "durationMs": 12529
+    },
+    {
+      "id": "mdn-204",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/204",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/204",
+          "textMatches": true
+        }
+      ],
+      "reply": "我实际打开了该页面，并读取了页面正文：\n\n**英文状态名称：`204 No Content`**（页面标题为 “204 No Content - HTTP | MDN”，正文写的是 “The HTTP 204 No Content successful response status code…”）\n\n来源 URL：https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/204\n\n补充说明：本次只读取了页面，未登录、未提交、未修改任何内容；页面摘录有截断，因此我仅根据已读到的正文作答。",
+      "durationMs": 4243
+    },
+    {
+      "id": "python-zipfile",
+      "url": "https://docs.python.org/3.13/library/zipfile.html",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://docs.python.org/3.13/library/zipfile.html",
+          "textMatches": true
+        }
+      ],
+      "reply": "页面已实际打开并读取。\n\n- 方法名：**`ZipFile.extractall(path=None, members=None, pwd=None)`** —— 用于把归档中的所有成员解压到当前工作目录（若指定 `path`，则解压到该目录）。\n- 来源 URL：https://docs.python.org/3.13/library/zipfile.html\n\n说明：本次只进行了只读浏览，未登录、未提交任何表单、未修改页面。页面文本被截断，因此我只依据返回片段中出现的该条签名作答；单个成员解压另有 `extract()` 方法，如需完整参数说明，可以再让我读取该章节的具体段落。",
+      "durationMs": 6074
+    }
+  ]
+}

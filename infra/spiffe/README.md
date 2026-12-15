@@ -74,3 +74,7 @@ python scripts/register-google-calendar.py --agent-id alpha --api https://mymuse
 ## 验收
 
 本地 Go 验收覆盖真实 TLS 握手和证书及信任包替换、Agent 间令牌隔离、真实 PostgreSQL 的审批和凭据撤销，以及模拟 OAuth 提供方的刷新和范围校验。有 Linux/SPIRE 和 Google 专用 OAuth 客户端后，执行真实双 guest 的签发与轮换，确认 A 的令牌只有 A 可用。在 Google 测试日历中新建一条测试事件，读取并核对 ID，随后撤销本地凭据并确认旧令牌失效。
+
+## 2026-11-27 笔记本实测
+
+两台 Cloud Hypervisor guest 在各自的 TAP 子网上独立入网，40 秒 SVID 自动轮换，证书序列号改变且各自的 SPIFFE ID 保持。断开 A 的 TAP 时，B 仍可达。恢复后 A 重新可达并取得自己的身份。真实日历授权与生产部署另需联调。见 [原始报告](../../docs/verification/2026-11-27-laptop/guest-spire-network.json)。

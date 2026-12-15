@@ -1,0 +1,54 @@
+{
+  "kind": "real-kvm-guest-spiffe-rotation",
+  "startedAt": "2026-11-27T06:49:30.447298+00:00",
+  "environment": {
+    "kernel": "6.18.40.1-microsoft-standard-WSL2",
+    "guestMemory": "1 GiB",
+    "guestVCPUs": 2,
+    "spire": "1.14.0",
+    "hypervisor": "v55.0"
+  },
+  "provider": "Cloud Hypervisor + SPIRE",
+  "realCloudHypervisor": true,
+  "samples": 2,
+  "numerator": 2,
+  "denominator": 2,
+  "command": "python3 /tmp/laptop-guest-spire.py <report> /tmp/laptop-guest-bootstrap.py",
+  "limitations": [
+    "Private TAP only, no default route. Tested via short-lived 40 second SVIDs.",
+    "TAP fault verifies targeted management reachability and SVID availability.",
+    "Calendar OAuth and production bootstrap are separate."
+  ],
+  "results": [
+    {
+      "agent": "spire-a",
+      "before": {
+        "serial": "BC02B4A7F56D888F664EC82ADB112970",
+        "spiffeId": "spiffe://mymuse.local/agent/spire-a"
+      },
+      "renewed": {
+        "serial": "B2E6F38F17ED104141E1B3CD9F7CE4D8",
+        "spiffeId": "spiffe://mymuse.local/agent/spire-a"
+      }
+    },
+    {
+      "agent": "spire-b",
+      "before": {
+        "serial": "D01874333EA4EB5A5B71FBB20AE29D12",
+        "spiffeId": "spiffe://mymuse.local/agent/spire-b"
+      },
+      "renewed": {
+        "serial": "811D052BFA423DB7BBD38D5D633DFD8D",
+        "spiffeId": "spiffe://mymuse.local/agent/spire-b"
+      }
+    }
+  ],
+  "networkFault": {
+    "matrixId": 9,
+    "aUnreachableWhileDown": true,
+    "bStayedReachable": true,
+    "aReachableAfterUp": true,
+    "sameSpiffeIdAfterRecovery": true
+  },
+  "error": null
+}

@@ -1,0 +1,27 @@
+{
+  "kind": "real-browser-process-crash",
+  "matrixId": 7,
+  "startedAt": "2026-11-27T06:38:45.977Z",
+  "environment": {
+    "os": "win32",
+    "node": "v24.16.0",
+    "browser": "Installed Chrome via Playwright"
+  },
+  "provider": "MyMuse Playwright Worker browser manager",
+  "samples": 1,
+  "numerator": 1,
+  "denominator": 1,
+  "command": "node --import tsx benchmarks/browser-crash.ts <report.json>",
+  "limitations": [
+    "One standalone worker session and one public read-only page.",
+    "Explicit close/reopen recovery; no background task resumed."
+  ],
+  "target": "https://www.iana.org/help/example-domains",
+  "assertions": {
+    "preCrashPageRead": true,
+    "contextClosedAfterBrowserCrash": true,
+    "readRejectedAfterCrash": true,
+    "sameSessionReopenedAndRead": true
+  },
+  "durationMs": 9901
+}

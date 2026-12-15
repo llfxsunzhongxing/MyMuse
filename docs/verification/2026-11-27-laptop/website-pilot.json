@@ -1,0 +1,83 @@
+{
+  "kind": "public-website-model-pilot",
+  "environment": {
+    "node": "v24.16.0",
+    "os": "win32",
+    "worker": "Playwright with installed Chrome",
+    "model": "openai/deepseek-chat",
+    "database": "isolated PostgreSQL"
+  },
+  "startedAt": "2026-11-27T06:35:11.301Z",
+  "provider": "DeepSeek + public websites via MyMuse browser",
+  "samples": 4,
+  "numerator": 0,
+  "denominator": 4,
+  "command": "node --import tsx benchmarks/website-pilot.ts <report.json>",
+  "acceptance": "Completed model run; real browser result at the declared URL contains expected evidence; final answer matches and cites that result.",
+  "limitations": [
+    "Four fixed read-only tasks; one attempt each with no operator assistance.",
+    "Single-page questions with supplied URLs; no estimate of general autonomous website task success."
+  ],
+  "results": [
+    {
+      "id": "iana-domains",
+      "url": "https://www.iana.org/help/example-domains",
+      "pass": false,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://www.iana.org/help/example-domains",
+          "textMatches": true
+        }
+      ],
+      "reply": "",
+      "durationMs": 7441
+    },
+    {
+      "id": "sqlite-about",
+      "url": "https://www.sqlite.org/about.html",
+      "pass": false,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://www.sqlite.org/about.html",
+          "textMatches": true
+        }
+      ],
+      "reply": "",
+      "durationMs": 7186
+    },
+    {
+      "id": "python-venv",
+      "url": "https://docs.python.org/3.13/library/venv.html",
+      "pass": false,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://docs.python.org/3.13/library/venv.html",
+          "textMatches": true
+        }
+      ],
+      "reply": "",
+      "durationMs": 6858
+    },
+    {
+      "id": "mdn-418",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+      "pass": false,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+          "textMatches": true
+        }
+      ],
+      "reply": "",
+      "durationMs": 6520
+    }
+  ]
+}

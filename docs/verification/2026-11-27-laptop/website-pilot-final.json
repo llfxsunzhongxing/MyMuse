@@ -1,0 +1,83 @@
+{
+  "kind": "public-website-model-pilot",
+  "environment": {
+    "node": "v24.16.0",
+    "os": "win32",
+    "worker": "Playwright with installed Chrome",
+    "model": "openai/deepseek-chat",
+    "database": "isolated PostgreSQL"
+  },
+  "startedAt": "2026-11-27T06:38:11.096Z",
+  "provider": "DeepSeek + public websites via MyMuse browser",
+  "samples": 4,
+  "numerator": 4,
+  "denominator": 4,
+  "command": "node --import tsx benchmarks/website-pilot.ts <report.json>",
+  "acceptance": "Completed model run; real browser result at the declared URL contains expected evidence; final answer matches and cites that result.",
+  "limitations": [
+    "Four fixed read-only tasks; one attempt each with no operator assistance.",
+    "Single-page questions with supplied URLs; no estimate of general autonomous website task success."
+  ],
+  "results": [
+    {
+      "id": "iana-domains",
+      "url": "https://www.iana.org/help/example-domains",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://www.iana.org/help/example-domains",
+          "textMatches": true
+        }
+      ],
+      "reply": "根据页面内容，IANA 的 “Example Domains” 说明在 Further Reading 部分引用的是 **RFC 2606**（*Reserved Top Level DNS Names*），用来解释示例域名如 example.com、example.org。\n\n页面同时列出的是 RFC 6761（*Special-Use Domain Names*），但专门讲保留顶级 DNS 名称的是 RFC 2606。\n\n来源 URL：https://www.iana.org/help/example-domains\n\n说明：仅浏览了该公开页面，未登录、未提交或修改任何内容。",
+      "durationMs": 6017
+    },
+    {
+      "id": "sqlite-about",
+      "url": "https://www.sqlite.org/about.html",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://www.sqlite.org/about.html",
+          "textMatches": true
+        }
+      ],
+      "reply": "根据实际打开页面所读到的内容：\n\n**SQLite 的源代码以「公有领域」（public domain）状态发布**，因此可免费用于任何目的，包括商业或私人用途。\n\n页面原文（About SQLite 页）说明：“The code for SQLite is in the public domain and is thus free for use for any purpose, commercial or private.”，页面的目录中也有“Public domain source code”一项。\n\n来源 URL：https://www.sqlite.org/about.html\n\n说明：我只读取了该页面（返回内容有截断，但上述表述完整可见），未登录、未提交任何内容、未修改网页。",
+      "durationMs": 6769
+    },
+    {
+      "id": "python-venv",
+      "url": "https://docs.python.org/3.13/library/venv.html",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://docs.python.org/3.13/library/venv.html",
+          "textMatches": true
+        }
+      ],
+      "reply": "该配置文件名为 **`pyvenv.cfg`**。\n\n依据来源页面原文：创建虚拟环境时，会在目标目录中放置一个 `pyvenv.cfg` 文件，其中包含一个指向创建该环境的 Python 安装位置的 `home` 键。\n\n来源 URL：https://docs.python.org/3.13/library/venv.html\n\n说明：此次仅做读取，未登录、未提交任何表单、未修改网页。返回的页面文本为节选（可能不完整），以上结论仅基于返回的这段内容。",
+      "durationMs": 4668
+    },
+    {
+      "id": "mdn-418",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+          "textMatches": true
+        }
+      ],
+      "reply": "HTTP 418 的英文状态名称是：**418 I'm a teapot**（即 “I'm a teapot”）。\n\n我实际打开的来源 URL：https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418\n\n页面原文说明：服务器拒绝煮咖啡，因为它永久是一只茶壶；这个状态码源自 RFC 2324 的愚人节玩笑，后来在 RFC 9110 中被正式保留。\n\n说明：页面返回的文本有截断，我读到的是页面前半部分，但状态名称与定义均直接来自该页面内容；本次仅读取，未登录、未提交、未修改任何内容。",
+      "durationMs": 4899
+    }
+  ]
+}

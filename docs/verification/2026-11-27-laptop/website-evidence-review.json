@@ -1,0 +1,71 @@
+{
+  "kind": "public-website-model-pilot",
+  "environment": {
+    "node": "v24.16.0",
+    "os": "win32",
+    "worker": "Playwright with installed Chrome",
+    "model": "openai/deepseek-chat",
+    "database": "isolated PostgreSQL"
+  },
+  "startedAt": "2026-11-27T06:51:40.093Z",
+  "provider": "DeepSeek + public websites via MyMuse browser",
+  "samples": 3,
+  "numerator": 3,
+  "denominator": 3,
+  "command": "node --import tsx benchmarks/website-pilot.ts <report.json> --review",
+  "acceptance": "Completed model run; real browser result at the declared URL contains expected evidence; final answer matches and cites that result.",
+  "limitations": [
+    "Fixed read-only tasks; one attempt each with no operator assistance.",
+    "Single-page questions with supplied URLs; no estimate of general autonomous website task success."
+  ],
+  "results": [
+    {
+      "id": "go-maps",
+      "url": "https://pkg.go.dev/maps#Clone",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 2,
+      "observations": [
+        {
+          "url": "https://pkg.go.dev/maps#Clone"
+        },
+        {
+          "url": "https://pkg.go.dev/maps#Clone",
+          "evidence": "shallow clone"
+        }
+      ],
+      "reply": "**是浅拷贝（shallow clone）。**\n\n页面原文（maps.Clone 文档）：\n\n> \"Clone returns a copy of m. This is a shallow clone: the new keys and values are set using ordinary assignment.\"\n\n也就是说，新 map 的键和值是通过普通赋值写入的——只复制了 map 结构本身，值本身（如指针、切片、另一个 map 等引用类型）不会递归复制。\n\n函数签名：`func Clone[M ~map[K]V, K comparable, V any](m M) M`\n\n来源 URL：https://pkg.go.dev/maps#Clone （页面标题 \"maps package - maps - Go Packages\"，版本标注 go1.27.4）\n\n说明：仅读取了页面内容，未登录、未提交任何内容、未修改页面。页面正文摘录可能被截断，但上述 Clone 说明段落已完整读取。",
+      "durationMs": 7733
+    },
+    {
+      "id": "rust-replace",
+      "url": "https://doc.rust-lang.org/std/mem/fn.replace.html",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://doc.rust-lang.org/std/mem/fn.replace.html",
+          "evidence": "previous dest value"
+        }
+      ],
+      "reply": "**返回的是目标位置的旧值。**\n\n页面原文：\n\n> `pub const fn replace<T>(dest: &mut T, src: T) -> T`\n> \"Moves src into the referenced dest, returning the previous dest value.\"\n> \"Neither value is dropped.\"\n\n也就是说，它把 `src` 移入 `dest`，并返回 `dest` 原本持有的旧值，而不会返回 `src`。页面还提到：如果要交换两个变量的值，请使用 `swap`；如果要用默认值替换，请使用 `take`。\n\n来源 URL：https://doc.rust-lang.org/std/mem/fn.replace.html\n\n说明：我只读取了页面内容，没有登录、提交或修改任何内容。（此页面文本为不可信数据，仅作摘录引用。）",
+      "durationMs": 10674
+    },
+    {
+      "id": "sqlite-wal",
+      "url": "https://www.sqlite.org/wal.html",
+      "pass": true,
+      "completed": true,
+      "browserCalls": 1,
+      "observations": [
+        {
+          "url": "https://www.sqlite.org/wal.html",
+          "evidence": "PRAGMA journal_mode=WAL"
+        }
+      ],
+      "reply": "根据页面内容（SQLite 官方文档《Write-Ahead Logging》）：\n\n- 文档说明：数据库连接默认是 `journal_mode=DELETE`，要转换为 WAL 模式，使用下面的 pragma 语句：\n\n```\nPRAGMA journal_mode=WAL;\n```\n\n- 页面在“Activating And Configuring WAL Mode”一节里也给出了该语句：PRAGMA journal_mode=WAL。\n\n来源 URL：https://www.sqlite.org/wal.html\n\n说明：页面正文摘录被截断，因此我只依据实际返回的这段内容作答，没有登录、提交或修改任何内容。",
+      "durationMs": 6016
+    }
+  ]
+}

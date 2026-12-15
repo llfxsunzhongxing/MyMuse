@@ -1,0 +1,60 @@
+{
+  "kind": "isolated-laptop-fault-injection",
+  "startedAt": "2026-11-27T06:37:07.276029+00:00",
+  "runId": "0a6fd80e66dd",
+  "provider": "real BFF, Python, PostgreSQL and Cloud Hypervisor (when enabled)",
+  "environment": {
+    "host": "Windows-11-10.0.22631-SP0",
+    "python": "3.13.9",
+    "postgresql": "16-alpine",
+    "hypervisor": "v55.0 inside WSL2/KVM"
+  },
+  "samples": 3,
+  "numerator": 3,
+  "denominator": 3,
+  "command": "python benchmarks/laptop-faults.py <report.json>",
+  "limitations": [
+    "One sample per selected fault; durations include harness and readiness.",
+    "BFF uses sample chat with actual service and database; no third-party actions.",
+    "PostgreSQL was paused and resumed, preserving its process and existing data."
+  ],
+  "results": [
+    {
+      "fault": "BFF process forced restart",
+      "matrixId": 2,
+      "pass": true,
+      "details": {
+        "oldPid": 26404,
+        "newPid": 24168,
+        "persistedThread": "c2e43809-8cf4-4f5b-815b-54c5db765c07"
+      },
+      "durationMs": 7346
+    },
+    {
+      "fault": "Python Agent Core forced restart",
+      "matrixId": 4,
+      "pass": true,
+      "details": {
+        "oldPid": 27760,
+        "newPid": 27020,
+        "policyVersions": [
+          "fault-test-sidecar",
+          "fault-test-fallback",
+          "fault-test-sidecar"
+        ]
+      },
+      "durationMs": 2513
+    },
+    {
+      "fault": "PostgreSQL service interruption",
+      "matrixId": 6,
+      "pass": true,
+      "details": {
+        "injected": "PostgreSQL container paused",
+        "interruption": "client deadline elapsed",
+        "readAfterResume": true
+      },
+      "durationMs": 2480
+    }
+  ]
+}

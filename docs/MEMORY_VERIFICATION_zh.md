@@ -54,3 +54,7 @@ participant,arm,scenario,order,elapsed_seconds,last_processed_ok,files_changed_o
 
 
 原稿 3,000 万→600 万缺少同口径报告。现有实验固定 deepseek-chat，使用合成时间线，两组各 500 轮，共 1,000 次真实请求，报告的是总输入 token。缓存命中、未命中各有字段，不能用总输入替代。见 [配对原始结果](verification/2026-11-25/cache-live-500.json)。
+
+## 先导实验材料
+
+提供两类对照任务、四字段交接、计时和盲评的配套材料。首轮应收集匿名参与者的真实记录。见 [交接先导方案](evaluation/laptop/HANDOFF_PILOT_zh.md)。
