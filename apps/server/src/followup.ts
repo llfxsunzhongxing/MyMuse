@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import type { AgentNotification } from "../../../packages/domain/src/agent.ts";
+import type { AgentNotification, Goal } from "../../../packages/domain/src/agent.ts";
 import type { Store } from "./db.ts";
+import { reviewReminder } from "./engine/review-reminder.ts";
 import { AppError } from "./errors.ts";
 import { snapshot, usable } from "./personal.ts";
 
@@ -11,6 +12,8 @@ type Notice = {
   id: string;
   topic: string;
   goalRevision?: number;
+  reviewVersion?: string;
+  reviewCycle?: string;
   createdAt: string;
   read: boolean;
   feedback?: "delivered" | "dismissed" | "replied" | "mute" | "resume";
@@ -24,11 +27,42 @@ function byNewest(a: Notice, b: Notice) {
 function hasTopic(item: AgentNotification): item is AgentNotification & Notice {
   return !!item.topic;
 }
+type Reminder = {
+  key: string;
+  version: number | string;
+  due: number;
+  title: string;
+  body: string;
+  value: string;
+  cycle?: string;
+};
+const versionOf = (n: Notice) => n.goalRevision ?? n.reviewVersion;
+async function remindersFor(db: Store, owner: string, now: number) {
+  const state = await snapshot(db, owner, "default", new Date(now).toISOString());
+  const result: Reminder[] = [];
+  for (const f of state.facts) {
+    if (f.layer !== "goal" || !usable(f) || !f.due) continue;
+    result.push({
+      key: f.key,
+      version: f.revision,
+      due: Date.parse(f.due),
+      value: f.value,
+      title: /^承诺:[a-f0-9]{24}$/.test(f.key) ? "跟进邮件承诺" : "跟进 · " + f.key,
+      body: f.nextStep || f.value,
+    });
+  }
+  const date = localDay(now);
+  for (const goal of await db.listByStatus<Goal>(owner, "goals", "active")) {
+    const reminder = reviewReminder(goal, date, state.isRetired);
+    if (reminder) result.push(reminder);
+  }
+  return result;
+}
 export async function visibleNotifications(db: Store, owner: string, now = Date.now()) {
   const all = await db.list<AgentNotification>(owner, "notifications");
   const reminders = all.filter(hasTopic).sort(byNewest);
   if (!reminders.length) return all;
-  const state = await snapshot(db, owner, "default", new Date(now).toISOString());
+  const candidates = await remindersFor(db, owner, now);
   const visible = new Map<string, AgentNotification>();
   const groups = new Map<string, typeof reminders>();
   for (const r of reminders) {
@@ -36,8 +70,7 @@ export async function visibleNotifications(db: Store, owner: string, now = Date.
     items.push(r);
     groups.set(r.topic, items);
   }
-  for (const fact of state.facts) {
-    if (fact.layer !== "goal" || !usable(fact) || !fact.due) continue;
+  for (const fact of candidates) {
     const items = groups.get(fact.key);
     if (!items) continue;
     if (muted(items)) {
@@ -49,13 +82,19 @@ export async function visibleNotifications(db: Store, owner: string, now = Date.
           createdAt: control.createdAt,
           read: true,
           feedback: "mute",
-          title: "跟进提醒已暂停",
+          title: typeof fact.version === "number" ? "跟进提醒已暂停" : "目标复盘已暂停",
           body: fact.value,
         });
       continue;
     }
-    if (Date.parse(fact.due) > now) continue;
-    const current = items.find((n) => n.goalRevision === fact.revision);
+    if (fact.due > now) continue;
+    const current = items.find(
+      (n) => versionOf(n) === fact.version && n.reviewCycle === fact.cycle,
+    );
+    if (current?.reviewVersion && current.feedback !== "dismissed") {
+      visible.set(current.id, { ...current, title: fact.title, body: fact.body });
+      continue;
+    }
     if (current && current.feedback !== "dismissed") visible.set(current.id, current);
   }
   return all.flatMap((n) => {
@@ -108,13 +147,18 @@ export async function updateNotice(
 
   return (await visibleNotifications(db, owner)).find((n) => n.id === id) ?? { id, read: true };
 }
-export function nextNotice(history: Notice[], topic: string, now: number, revision?: number) {
+export function nextNotice(
+  history: Notice[],
+  topic: string,
+  now: number,
+  revision?: number | string,
+) {
   const local = new Date(now + 8 * hour);
   const date = local.toISOString().slice(0, 10);
   if (local.getUTCHours() < 8 || local.getUTCHours() >= 23) return false;
   const topicHistory = history.filter((n) => n.topic === topic).sort(byNewest);
   const same =
-    revision === undefined ? topicHistory : topicHistory.filter((n) => n.goalRevision === revision);
+    revision === undefined ? topicHistory : topicHistory.filter((n) => versionOf(n) === revision);
   const today = history.filter((n) =>
     new Date(Date.parse(n.createdAt) + 8 * hour).toISOString().startsWith(date),
   );
@@ -133,39 +177,56 @@ export function nextNotice(history: Notice[], topic: string, now: number, revisi
 }
 export async function followGoals(db: Store, now = Date.now()) {
   const owners = await db.query<{ owner: string }>(
-    "SELECT DISTINCT owner FROM personal_events WHERE agent_id='default' AND data->>'layer'='goal'",
+    `SELECT owner FROM personal_events WHERE agent_id='default' AND data->>'layer'='goal'
+    UNION SELECT owner FROM records WHERE kind='goals' AND data->>'status'='active' AND data ? 'schedule'`,
   );
   for (const { owner } of owners.rows) {
-    const state = await snapshot(db, owner, "default", new Date(now).toISOString());
+    const candidates = await remindersFor(db, owner, now);
     const history = (await db.list<Notice>(owner, "notifications")).filter((n) => n.topic);
     const day = localDay(now);
     let used = history.filter((n) => localDay(Date.parse(n.createdAt)) === day).length;
     if (used >= dailyLimit) continue;
     // Prefer goals that have waited longest when the daily limit is reached.
-    const last = new Map<number, number>();
-    for (const n of history)
-      if (n.goalRevision !== undefined)
-        last.set(n.goalRevision, Math.max(last.get(n.goalRevision) ?? 0, Date.parse(n.createdAt)));
-    for (const f of state.facts
-      .filter((f) => usable(f) && f.layer === "goal" && f.due && Date.parse(f.due) <= now)
+    const last = new Map<number | string, number>();
+    for (const n of history) {
+      const version = versionOf(n);
+      if (version !== undefined)
+        last.set(version, Math.max(last.get(version) ?? 0, Date.parse(n.createdAt)));
+    }
+    for (const f of candidates
+      .filter((f) => f.due <= now)
       .sort(
         (a, b) =>
-          (last.get(a.revision) ?? 0) - (last.get(b.revision) ?? 0) ||
-          Date.parse(String(a.due)) - Date.parse(String(b.due)) ||
-          a.revision - b.revision,
+          (last.get(a.version) ?? 0) - (last.get(b.version) ?? 0) ||
+          a.due - b.due ||
+          a.key.localeCompare(b.key),
       )) {
-      if (!nextNotice(history, f.key, now, f.revision)) continue;
+      if (
+        f.cycle &&
+        history.some(
+          (n) =>
+            n.topic === f.key &&
+            (n.reviewCycle === f.cycle ||
+              (f.cycle?.startsWith("check/") &&
+                n.reviewCycle?.startsWith("check/") &&
+                n.reviewCycle > f.cycle)),
+        )
+      )
+        continue;
+      if (!nextNotice(history, f.key, now, f.version)) continue;
       const notice = {
         followupSlot: day + "/" + used,
         id: createHash("sha256")
           .update(JSON.stringify(["follow", f.key, day]))
           .digest("hex"),
         topic: f.key,
-        goalRevision: f.revision,
+        ...(typeof f.version === "number"
+          ? { goalRevision: f.version }
+          : { reviewVersion: f.version, reviewCycle: f.cycle }),
         createdAt: new Date(now).toISOString(),
         read: false,
-        title: /^承诺:[a-f0-9]{24}$/.test(f.key) ? "跟进邮件承诺" : "跟进 · " + f.key,
-        body: f.nextStep || f.value,
+        title: f.title,
+        body: f.body,
       };
       // Another worker can win either the topic or the slot. Never continue with a stale count.
       if (!(await db.insertIfAbsent(owner, "notifications", notice))) break;

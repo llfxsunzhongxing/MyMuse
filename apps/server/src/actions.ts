@@ -8,6 +8,7 @@ import {
 import { checkDestination } from "./address-policy.ts";
 import { calendarPolicy } from "./calendar-policy.ts";
 import type { Store } from "./db.ts";
+import { scheduleStamp } from "./engine/goal-review.ts";
 import { AppError } from "./errors.ts";
 import { bindGoal, settleGoal } from "./goal-receipts.ts";
 import { backgroundFailure } from "./log.ts";
@@ -66,8 +67,12 @@ export class ActionService {
     const binding = goal ? await bindGoal(this.db, owner, goal) : undefined;
     const planned = taskId ? await snapshot(this.db, owner, agentId) : undefined;
     if (planned) checkDestination(parsed, planned.isRetired);
+    const linked = taskId
+      ? await this.db.get<{ goalId?: string; milestoneId?: string }>(owner, "tasks", taskId)
+      : null;
     const personal = {
       agentId,
+      scheduleStamp: await scheduleStamp(this.db, owner, linked, this.now()),
       stamp:
         binding?.stamp ??
         plannedStamp ??
@@ -231,7 +236,11 @@ export class ActionService {
       const input = proposalSchema.parse({ kind: claimed.kind, data: claimed.data });
       const beforeWrite = async () => {
         const assignment = claimed.taskId
-          ? await this.db.get<{ agentId?: string }>(owner, "tasks", claimed.taskId)
+          ? await this.db.get<{ agentId?: string; goalId?: string; milestoneId?: string }>(
+              owner,
+              "tasks",
+              claimed.taskId,
+            )
           : null;
         const agentId = assignment?.agentId ?? "default";
         const current = await snapshot(this.db, owner, agentId);
@@ -241,7 +250,14 @@ export class ActionService {
             : current.revision > 0
         )
           throw new AppError("个人状态已变化，原审批已失效。请按最新信息重新准备并确认。", 409);
-        if (claimed.taskId) checkDestination(input, current.isRetired);
+        if (claimed.taskId) {
+          checkDestination(input, current.isRetired);
+          if (
+            (await scheduleStamp(this.db, owner, assignment, this.now())) !==
+            claimed.personal?.scheduleStamp
+          )
+            throw new AppError("目标进度或期限已变化，请重新准备审批。", 409);
+        }
         if (input.kind === "calendar.update" || input.kind === "calendar.delete") {
           const target = claimed.target ??
             (await this.db.get<CalendarEvent>(owner, "events", input.data.eventId)) ?? {

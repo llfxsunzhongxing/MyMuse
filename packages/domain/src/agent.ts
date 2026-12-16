@@ -61,7 +61,26 @@ export interface RunEvent {
   title: string;
   detail: string;
 }
+export interface GoalReview {
+  asOf: string;
+  version: string;
+  phase:
+    | "unscheduled"
+    | "paused"
+    | "completed"
+    | "awaiting_confirmation"
+    | "needs_steps"
+    | "overdue"
+    | "behind"
+    | "on_track";
+  reviewOn?: string;
+  nextId?: string;
+  compressed: boolean;
+  remaining: { id: string; baseline: string; suggested?: string }[];
+}
 export interface Goal {
+  schedule?: { from: string; target: string; completedAtStart?: string[] };
+  review?: GoalReview;
   id: string;
   title: string;
   description: string;
@@ -121,6 +140,8 @@ export interface AgentArtifact {
 }
 export interface AgentNotification {
   goalRevision?: number;
+  reviewVersion?: string;
+  reviewCycle?: string;
   topic?: string;
   feedback?: "delivered" | "dismissed" | "replied" | "mute" | "resume";
   id: string;
@@ -184,6 +205,7 @@ export const monitorInputSchema = z
       c.addIssue({ code: "custom", message: "Enter a positive price" });
   });
 export const goalInputSchema = z.object({
+  targetDate: z.iso.date().optional(),
   title: z.string().trim().min(1).max(160),
   description: z.string().max(4000).default(""),
   category: z.string().max(80).default("Personal"),

@@ -615,3 +615,27 @@ test("agent workspace and notification endpoints drop a completed personal remin
   await read("/notifications/" + notice.id + "/read", {}, 409);
   await read("/notifications/" + notice.id + "/feedback", { feedback: "mute" }, 409);
 });
+
+test("goal schedule is explicit, refreshable and protected against stale edits", async () => {
+  const targetDate = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+  const g = await read<Goal>(
+    "/goals",
+    { title: "学习计划", targetDate, milestones: ["阅读", "复盘"] },
+    201,
+  );
+  assert.equal(g.review?.phase, "on_track");
+  const path = "/goals/" + g.id;
+  const patch = { targetDate, version: g.review?.version };
+  await read(path + "/milestones/" + g.milestones[0].id, { done: true });
+  assert.equal((await request(path + "/schedule", patch)).status, 409);
+  const latest = await read<NonNullable<Goal["review"]>>(path + "/review");
+  assert.equal(latest.nextId, g.milestones[1].id);
+  const saved = await read<Goal>(path + "/schedule", { targetDate, version: latest.version });
+  assert.equal(saved.review?.remaining.length, 1);
+  assert.equal(
+    (await read<AgentWorkspace>("")).goals.find((item) => item.id === g.id)?.review?.version,
+    saved.review?.version,
+  );
+  await read(path, { status: "paused" });
+  assert.equal((await read<NonNullable<Goal["review"]>>(path + "/review")).phase, "paused");
+});

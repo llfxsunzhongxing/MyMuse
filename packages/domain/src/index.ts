@@ -151,7 +151,7 @@ export type ProposalInput = z.infer<typeof proposalSchema>;
 export interface ActionProposal {
   fulfillment?: { key: string; revision: number; value: string };
   settlement?: "completed" | "review";
-  personal?: { agentId: string; stamp: string };
+  personal?: { agentId: string; stamp: string; scheduleStamp?: string };
   target?: CalendarEvent;
   targetVersion?: string;
   taskId?: string;

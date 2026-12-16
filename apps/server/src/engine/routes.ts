@@ -8,6 +8,7 @@ import {
 } from "../../../../packages/domain/src/agent.ts";
 import { AppError } from "../errors.ts";
 import { updateNotice, visibleNotifications } from "../followup.ts";
+import { loadGoal, rescheduleGoal, reviewGoal } from "./goal-review.ts";
 import type { AgentService } from "./service.ts";
 
 const text = z.string().trim().min(1).max(4000);
@@ -73,6 +74,12 @@ export function agentRoutes(service: AgentService): Hono<{ Variables: { owner: s
   });
   app.post("/goals", async (c) =>
     c.json(await service.createGoal(c.get("owner"), await c.req.json()), 201),
+  );
+  app.get("/goals/:id/review", async (c) =>
+    c.json(reviewGoal(await loadGoal(service.db, c.get("owner"), c.req.param("id")))),
+  );
+  app.post("/goals/:id/schedule", async (c) =>
+    c.json(await rescheduleGoal(service.db, c.get("owner"), c.req.param("id"), await c.req.json())),
   );
   app.post("/goals/:id", async (c) => {
     const body = goalPatchSchema.parse(await c.req.json());

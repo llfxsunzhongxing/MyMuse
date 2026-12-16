@@ -41,6 +41,7 @@ import type { WorkspaceService } from "../workspace.ts";
 import { clipText, type historyInput, historyPage } from "./context.ts";
 import { classifyExternalText, requireAutonomousEgress } from "./external-content.ts";
 import { analyzeSpending } from "./finance.ts";
+import { reviewGoal, scheduleFor, today } from "./goal-review.ts";
 import { executeModelTask, taskAnswers } from "./model.ts";
 import {
   countPageDiff,
@@ -186,7 +187,7 @@ export class AgentService {
     const heartbeat = await this.db.get<{ lastTickAt: string }>("system", "worker-status", "tasks");
     return {
       tasks: tasks.map(withAssignment),
-      goals,
+      goals: goals.map((g) => (g.schedule ? { ...g, review: reviewGoal(g) } : g)),
       monitors,
       ideas,
       memories: [],
@@ -727,11 +728,13 @@ export class AgentService {
       description: input.description,
       category: input.category,
       status: "active",
+      ...(input.targetDate ? { schedule: scheduleFor(input.targetDate, today()) } : {}),
       milestones: input.milestones.map((title) => ({ id: randomUUID(), title, done: false })),
       createdAt: date(),
     };
     await this.db.insertIfAbsent(owner, "goals", goal);
-    return (await this.db.get<Goal>(owner, "goals", goal.id)) ?? goal;
+    const saved = (await this.db.get<Goal>(owner, "goals", goal.id)) ?? goal;
+    return saved.schedule ? { ...saved, review: reviewGoal(saved) } : saved;
   }
   async updateGoal(
     owner: string,
