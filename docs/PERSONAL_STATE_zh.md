@@ -108,3 +108,13 @@ node --import tsx scripts/google-read-check.ts
 - POST /api/agent/goals 接受可选 targetDate（YYYY-MM-DD）和按顺序排列的 milestones。
 - GET /api/agent/goals/:id/review 返回当前评估及 version。POST /api/agent/goals/:id/schedule 提交该 version 和新的 targetDate，显式确认后仅为未完成阶段重新分配时间。目标已暂停或版本过期时返回 409，请获取最新进度。改期会替换上一期排期，不保留独立的排期版本档案。
 - 本机运行 `node --import tsx --import ./tests/setup.ts --test tests/goal-review.test.ts tests/review-reminder.test.ts tests/agent-api.test.ts`。90 天跨年用例使用模拟时钟，未进行真实长期运行或真实邮件发送。
+
+### 落后阶段的补救委派
+
+当首个未完成阶段已落后且目标仍在总期限内，打开「通知 → 查看补救建议」。核对目标和阶段后，点「确认委派」会创建一个关联到原目标和该阶段的后台任务。「暂不委派」只收起建议。每个计划版本复用同一个补救任务，连续确认不会创建多份任务。已取消的任务不会因重复点击而重新执行。
+
+任务使用现有 Agent 和工具权限。实际执行需要运行后台 Worker 并配置模型。没有模型时会等待补充配置。邮件发送和日历变更仍需单独审批。后台重新领取补救任务时校验目标版本、阶段和失效地址，计划已变化时停止继续执行。
+
+任务成功后，在任务详情查看结果。只有点「确认本阶段已完成」才会勾选关联阶段并重新计算下一阶段。目标改期、过期、阶段变化或关联地址失效时，旧结果不能直接更新进度。用户仍需核实交付内容是否满足实际目标。
+
+本地验证可运行 `node --import tsx --import ./tests/setup.ts --test tests/recovery-review.test.ts`。该用例使用模拟模型、内存数据库和真实后台任务处理流程，不访问真实邮箱或日历。

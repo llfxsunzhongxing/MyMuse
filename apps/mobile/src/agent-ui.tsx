@@ -26,6 +26,7 @@ import type { Artifact, BrowserSession } from "../../../packages/domain/src";
 import type {
   AgentArtifact,
   AgentMemory,
+  AgentNotification,
   AgentTask,
   Evidence,
   Goal,
@@ -321,9 +322,8 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   const [fields, setFields] = useState<Record<string, string | boolean>>({});
   const [availableAgents, setAvailableAgents] = useState<string[]>([]);
   const task = data?.tasks.find((item) => item.id === taskId) || detail?.task;
-  const milestone = data?.goals
-    .find((goal) => goal.id === task?.goalId)
-    ?.milestones.find((item) => item.id === task?.milestoneId);
+  const linkedGoal = data?.goals.find((goal) => goal.id === task?.goalId);
+  const milestone = linkedGoal?.milestones.find((item) => item.id === task?.milestoneId);
   useEffect(() => {
     let active = true;
     void api
@@ -476,7 +476,11 @@ export function TaskDetail({ taskId }: { taskId: string }) {
           {task.milestoneId && data && (
             <Text style={s.muted}>
               {milestone?.title
-                ? `里程碑：${milestone.title}。完成状态需要在目标中手动更新。`
+                ? milestone.done
+                  ? `已完成阶段 · ${milestone.title}`
+                  : task.recoveryVersion
+                    ? `待核对阶段 · ${milestone.title}`
+                    : `里程碑：${milestone.title}。完成状态需要在目标中手动更新。`
                 : "关联里程碑已不可用，但任务和结果仍然可以查看。"}
             </Text>
           )}
@@ -623,6 +627,27 @@ export function TaskDetail({ taskId }: { taskId: string }) {
               <Text selectable style={s.text}>
                 {resultSummary(task.result)}
               </Text>
+              {task.status === "succeeded" &&
+                task.recoveryVersion &&
+                milestone &&
+                !milestone.done &&
+                (linkedGoal?.review?.version === task.recoveryVersion &&
+                linkedGoal.review.phase === "behind" ? (
+                  <View style={{ gap: 8, marginTop: 12 }}>
+                    <Text style={s.small}>
+                      确认后只更新「{milestone.title}」的进度，总截止日保持不变。
+                    </Text>
+                    <Button
+                      primary
+                      busy={busy}
+                      onPress={() => void act("confirm-milestone", { confirm: true })}
+                    >
+                      确认本阶段已完成
+                    </Button>
+                  </View>
+                ) : (
+                  <Text style={s.muted}>计划已变化，请按当前目标重新核对结果。</Text>
+                ))}
             </Card>
           )}
           <ErrorNotice error={task.error ?? undefined} />
@@ -1717,6 +1742,64 @@ function MonitorCard({ monitor, onOpenTask }: { monitor: Monitor; onOpenTask?: (
     </Card>
   );
 }
+function ReviewAction({ item }: { item: AgentNotification }) {
+  const { data, mutate } = useAgentWorkspace();
+  const { open } = useWorkspace();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const goal = data?.goals.find((g) => "review/" + g.id === item.topic);
+  const review = goal?.review;
+  if (!item.reviewVersion || review?.phase !== "behind" || review.version !== item.reviewVersion)
+    return null;
+  const existing = data?.tasks.find((t) => t.recoveryVersion === item.reviewVersion);
+  const step = goal?.milestones.find((m) => m.id === review.nextId);
+  if (!step) return null;
+  if (existing)
+    return (
+      <Button small primary onPress={() => open({ type: "task", taskId: existing.id })}>
+        查看补救任务
+      </Button>
+    );
+  async function start() {
+    setBusy(true);
+    setError("");
+    try {
+      const task = await mutate<AgentTask>("/notifications/" + item.id + "/delegate", {
+        version: item.reviewVersion,
+      });
+      open({ type: "task", taskId: task.id });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!preview)
+    return (
+      <Button small primary onPress={() => setPreview(true)}>
+        查看补救建议
+      </Button>
+    );
+  return (
+    <View style={{ gap: 9 }}>
+      <Text style={s.text}>委派「{step.title}」</Text>
+      <Text style={s.text}>
+        MyMuse
+        会核对已有进度，尝试完成这一阶段，缺少资料时向你提问。发信和日历变更仍需审批，成果由你确认。
+      </Text>
+      <ErrorNotice error={error} />
+      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+        <Button small primary busy={busy} onPress={() => void start()}>
+          确认委派
+        </Button>
+        <Button small disabled={busy} onPress={() => setPreview(false)}>
+          暂不委派
+        </Button>
+      </View>
+    </View>
+  );
+}
 export function NotificationsSheet() {
   const { data, mutate } = useAgentWorkspace();
   const { close, open } = useWorkspace();
@@ -1737,11 +1820,12 @@ export function NotificationsSheet() {
           <DynamicContent key={item.id}>
             <Card style={{ gap: 8, backgroundColor: item.read ? colors.card : colors.sky }}>
               <View style={s.between}>
-                <Text style={s.heading}>{item.title}</Text>
+                <Text style={[s.heading, { flex: 1 }]}>{item.title}</Text>
                 {!item.read && <Chip>新</Chip>}
               </View>
               <Text style={s.muted}>{item.body}</Text>
               <Text style={s.small}>{stamp(item.createdAt)}</Text>
+              {item.reviewVersion && <ReviewAction item={item} />}
               {item.topic && (
                 <Button
                   small

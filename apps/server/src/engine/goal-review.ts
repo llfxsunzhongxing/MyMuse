@@ -99,7 +99,7 @@ export async function rescheduleGoal(db: Store, owner: string, id: string, raw: 
 export async function scheduleStamp(
   db: Store,
   owner: string,
-  task: { goalId?: string; milestoneId?: string } | null,
+  task: { goalId?: string; milestoneId?: string; recoveryVersion?: string } | null,
   now: number,
 ) {
   if (!task?.goalId) return;
@@ -107,6 +107,7 @@ export async function scheduleStamp(
   if (!goal?.schedule) return;
   const review = reviewGoal(goal, today(now));
   if (
+    (task.recoveryVersion && task.recoveryVersion !== review.version) ||
     goal.status !== "active" ||
     today(now) > goal.schedule.target ||
     review.phase === "awaiting_confirmation" ||

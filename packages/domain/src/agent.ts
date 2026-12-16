@@ -24,6 +24,7 @@ export interface TaskStep {
   detail?: string;
 }
 export interface AgentTask {
+  recoveryVersion?: string;
   id: string;
   agentId?: string;
   assignmentVersion?: number;

@@ -192,6 +192,19 @@ export function agentRoutes(service: AgentService): Hono<{ Variables: { owner: s
   app.get("/notifications", async (c) =>
     c.json(await visibleNotifications(service.db, c.get("owner"))),
   );
+  app.post("/notifications/:id/delegate", async (c) => {
+    const { version } = z
+      .object({ version: z.string().regex(/^[a-f0-9]{64}$/) })
+      .strict()
+      .parse(await c.req.json());
+    return c.json(await service.delegateReview(c.get("owner"), c.req.param("id"), version));
+  });
+  app.post("/tasks/:id/confirm-milestone", async (c) => {
+    z.object({ confirm: z.literal(true) })
+      .strict()
+      .parse(await c.req.json());
+    return c.json(await service.confirmReviewResult(c.get("owner"), c.req.param("id")));
+  });
   app.post("/notifications/:id/feedback", async (c) => {
     const { feedback } = z
       .object({ feedback: z.enum(["delivered", "dismissed", "replied", "mute", "resume"]) })
