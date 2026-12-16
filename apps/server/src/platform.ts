@@ -23,7 +23,7 @@ import {
 } from "./egress-approval.ts";
 import { AppError } from "./errors.ts";
 import { backgroundFailure } from "./log.ts";
-import { personalContext } from "./personal.ts";
+import { personalProjection } from "./personal.ts";
 import { agentSpiffeId, internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 type CalendarRow = {
@@ -582,9 +582,11 @@ export class PlatformService {
       ),
       this.handoff(owner, agentId, threadId),
     ]);
+    const { entries, isRetired } = await personalProjection(this.db, owner, agentId);
     return {
+      isRetired,
       memories: [
-        ...(await personalContext(this.db, owner, agentId)),
+        ...entries,
         ...memories.rows.map((row) => ({
           id: row.id,
           scope: row.scope,

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { addressKeys, addressPolicy } from "./address-policy.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
 
@@ -39,12 +40,12 @@ export type Fact = Omit<z.infer<typeof change>, "expected" | "agentId" | "depend
   depends: { key: string; revision: number }[];
   blocked?: string[];
 };
-export function resolveFacts(rows: Fact[]) {
+export function resolveFacts(rows: Fact[], stale = new Set<number>()) {
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const children = new Map<string, Fact[]>();
   const queue: string[] = [];
   for (const r of rows) {
-    r.blocked = [];
+    r.blocked = stale.has(r.revision) ? ["地址已变更"] : [];
     for (const d of r.depends) {
       if (byKey.get(d.key)?.revision !== d.revision) r.blocked.push(d.key);
       const list = children.get(d.key) ?? [];
@@ -55,7 +56,7 @@ export function resolveFacts(rows: Fact[]) {
   }
   // Only independent, explicitly confirmed facts can veto another fact.
   for (const source of rows)
-    if (source.status === "active")
+    if (source.status === "active" && !stale.has(source.revision))
       for (const k of source.suspends ?? []) {
         const target = byKey.get(k);
         if (target && !target.blocked?.includes(source.key)) {
@@ -83,7 +84,12 @@ export async function snapshot(
   valid?: string,
   known?: string,
 ) {
-  const { rows } = await db.query<{ revision: number; facts: Fact[]; at: string }>(
+  const { rows } = await db.query<{
+    revision: number;
+    facts: Fact[];
+    at: string;
+    addresses: string[];
+  }>(
     `
  WITH moment AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at),
  visible AS (SELECT * FROM personal_events WHERE owner=$1 AND agent_id=$2
@@ -92,15 +98,26 @@ export async function snapshot(
  WHERE valid_time @> moment.at ORDER BY fact_key,revision DESC)
  SELECT coalesce((SELECT max(revision) FROM visible),0) AS revision,
  to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
- coalesce((SELECT jsonb_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts FROM moment`,
-    [owner, agentId, valid ?? null, known ?? null],
+ coalesce((SELECT jsonb_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses FROM moment`,
+    [owner, agentId, valid ?? null, known ?? null, addressKeys],
   );
   const { revision, facts, at } = rows[0];
   resolveFacts(facts);
+  const isRetired = addressPolicy(rows[0].addresses, facts);
+  const stale = new Set(
+    facts
+      .filter(
+        (f) =>
+          (f.layer === "goal" || f.layer === "conclusion") &&
+          (isRetired(f.value) || isRetired(f.nextStep ?? "")),
+      )
+      .map((f) => f.revision),
+  );
+  if (stale.size) resolveFacts(facts, stale);
   const stamp = createHash("sha256")
     .update(JSON.stringify([agentId, revision, facts.map((f) => f.revision)]))
     .digest("hex");
-  return { revision, facts, at, stamp };
+  return { revision, facts, at, stamp, isRetired };
 }
 export async function remember(db: Store, owner: string, raw: unknown) {
   const { agentId, expected, depends, ...input } = change.parse(raw);
@@ -197,7 +214,11 @@ export function expenseSummary(facts: Fact[], at: string) {
   return { month, quota, approved, pending, available: quota - approved - pending, unsubmitted };
 }
 export async function personalContext(db: Store, owner: string, agentId: string) {
+  return (await personalProjection(db, owner, agentId)).entries;
+}
+export async function personalProjection(db: Store, owner: string, agentId: string) {
   const state = await snapshot(db, owner, agentId);
+  const { isRetired } = state;
   const ledger = expenseSummary(state.facts, state.at);
   const entries = state.facts
     .filter((f) => !f.key.startsWith("交通发票:"))
@@ -205,13 +226,14 @@ export async function personalContext(db: Store, owner: string, agentId: string)
       id: "personal:" + f.revision,
       scope: "thread" as const,
       layer: "task" as const,
-      text: usable(f)
-        ? f.key +
-          " = " +
-          f.value +
-          (f.nextStep ? "；下一步 " + f.nextStep : "") +
-          (f.due ? "；截止 " + f.due : "")
-        : f.key + (f.status === "done" ? " 已完成，不再跟进" : " 当前不可用，请先确认"),
+      text:
+        usable(f) && !isRetired(f.value) && !isRetired(f.nextStep ?? "")
+          ? f.key +
+            " = " +
+            f.value +
+            (f.nextStep ? "；下一步 " + f.nextStep : "") +
+            (f.due ? "；截止 " + f.due : "")
+          : f.key + (f.status === "done" ? " 已完成，不再跟进" : " 当前不可用，请先确认"),
       source: "个人状态 v" + f.revision,
       status:
         f.layer === "profile" || f.layer === "conclusion"
@@ -233,5 +255,5 @@ export async function personalContext(db: Store, owner: string, agentId: string)
       status: "observed",
       updatedAt: state.at,
     });
-  return entries;
+  return { entries, isRetired };
 }

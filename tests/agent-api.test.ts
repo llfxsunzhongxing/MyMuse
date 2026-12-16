@@ -6,6 +6,8 @@ import { after, before, beforeEach, test } from "node:test";
 import { createApp } from "../apps/server/src/app.ts";
 import type { Config } from "../apps/server/src/config.ts";
 import { createStore, type Store } from "../apps/server/src/db.ts";
+import { followGoals } from "../apps/server/src/followup.ts";
+import { remember, snapshot } from "../apps/server/src/personal.ts";
 import type {
   AgentMemory,
   AgentNotification,
@@ -592,4 +594,24 @@ test("a change watch alerts on a change past the saved lines", async () => {
     assert.match(alerts[0]?.body ?? "", /^Condition met at sample:\/\/availability: /);
     await read(`/monitors/${monitor.id}/control`, { action: "stop" });
   }
+});
+
+test("agent workspace and notification endpoints drop a completed personal reminder together", async () => {
+  const owner = "local-user";
+  const date = "2025-09-20T04:00:00.000Z";
+  const goal = { layer: "goal", key: "提醒一致性", value: "核对合同", from: date, due: date };
+  const expected = (await snapshot(db, owner)).revision;
+  await remember(db, owner, { ...goal, expected });
+  await followGoals(db, Date.parse(date));
+  const current = async () =>
+    (await read<AgentNotification[]>("/notifications")).filter((n) => n.topic === goal.key);
+  const [notice] = await current();
+  assert.ok(notice);
+  assert.ok((await read<AgentWorkspace>("")).notifications.some((n) => n.id === notice.id));
+  await read("/notifications/" + notice.id + "/feedback", { feedback: "delivered" });
+  await remember(db, owner, { ...goal, expected: expected + 1, status: "done" });
+  assert.deepEqual(await current(), []);
+  assert.ok(!(await read<AgentWorkspace>("")).notifications.some((n) => n.id === notice.id));
+  await read("/notifications/" + notice.id + "/read", {}, 409);
+  await read("/notifications/" + notice.id + "/feedback", { feedback: "mute" }, 409);
 });

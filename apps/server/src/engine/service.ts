@@ -30,10 +30,10 @@ import type { Config } from "../config.ts";
 import type { Store } from "../db.ts";
 import { AppError } from "../errors.ts";
 import type { Files } from "../files.ts";
-import { followGoals } from "../followup.ts";
+import { followGoals, visibleNotifications } from "../followup.ts";
 import { repairReceipts } from "../goal-receipts.ts";
 import { backgroundFailure } from "../log.ts";
-import { personalContext, snapshot } from "../personal.ts";
+import { personalProjection, snapshot } from "../personal.ts";
 import type { PlatformService } from "../platform.ts";
 import { SearchService } from "../search.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
@@ -180,7 +180,7 @@ export class AgentService {
       this.db.list<Monitor>(owner, "monitors"),
       this.db.list<Idea>(owner, "ideas"),
       this.db.list<AgentArtifact>(owner, "agent-artifacts"),
-      this.db.list<AgentNotification>(owner, "notifications"),
+      visibleNotifications(this.db, owner),
       this.db.get<AgentIdentity>(owner, "agent-settings", "identity"),
     ]);
     const heartbeat = await this.db.get<{ lastTickAt: string }>("system", "worker-status", "tasks");
@@ -277,11 +277,10 @@ export class AgentService {
         },
       };
     const memories = await this.platform.listMemories(owner, agentId, { scope: "shared" });
+    const { entries, isRetired } = await personalProjection(this.db, owner, agentId);
     return {
-      memories: [
-        ...(await personalContext(this.db, owner, agentId)),
-        ...memories.filter((memory) => memory.status !== "stale"),
-      ],
+      isRetired,
+      memories: [...entries, ...memories.filter((memory) => memory.status !== "stale")],
       handoff: {
         lastProcessed: "",
         filesChanged: [],

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { addressKeys } from "./address-policy.ts";
 import type { Store } from "./db.ts";
 import { scope, snapshot, usable } from "./personal.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
@@ -15,20 +16,42 @@ const draft = z.object({
 const judgment = z.object({ fact: draft.nullable(), conflicts: z.array(z.string()).max(8) });
 function extract(text: string) {
   const match = /^(.{1,80}?)[=：:]\s*(.+)$/u.exec(text);
-  const address = /^(?:我)?(?:已经|刚)?搬到(.{2,80}?)了?[。！]?$/u.exec(text);
+  const address = /^(?:我)?(?:已经|刚|现在)?(?:搬到了|搬去了|搬到|住在)(.{2,80}?)了?[。！]?$/u.exec(
+    text,
+  );
+  const changeAddress =
+    /^(?:我的)?(收货地址|家庭住址|办公地址|公司地址|配送地址|住址)(?:已|现在)?(?:改为|改成|变更为|换成)(.{2,80}?)了?[。！]?$/u.exec(
+      text,
+    );
   const result = draft.safeParse(
-    address
-      ? { key: "住址", value: address[1] }
-      : match
-        ? { key: match[1].trim(), value: match[2] }
-        : null,
+    changeAddress
+      ? { key: changeAddress[1], value: changeAddress[2] }
+      : address
+        ? { key: "住址", value: address[1] }
+        : match
+          ? { key: match[1].trim(), value: match[2] }
+          : null,
   );
   return result.success ? result.data : null;
 }
 export function incompatible(text: string, prior: string) {
-  return (
-    /腿.{0,3}(受伤|骨折)|医嘱.{0,4}休息|不能骑车/.test(text) && /骑行|骑车|单车|马拉松/.test(prior)
-  );
+  if (
+    /如果|假如|可能|是否|[?？]|(?:没有|没|并未|未曾|未)(?:受伤|骨折|扭伤|过期|被吊销)|不过敏|没有花生过敏|没有海鲜过敏|并非不能|不是不能|康复|痊愈|恢复正常|已恢复|已经好了|朋友|同事|家人|他受伤|她受伤/.test(
+      text,
+    )
+  )
+    return false;
+  if (/已取消|不骑车|不再骑|取消骑行|不跑步|不吃海鲜|不含花生|无花生/.test(prior)) return false;
+  const rules: [RegExp, RegExp][] = [
+    [
+      /腿.{0,3}(受伤|骨折)|脚踝.{0,3}(扭伤|骨折)|医嘱.{0,4}休息|不能骑车|禁止剧烈运动/,
+      /骑行|骑车|单车|马拉松|跑步|登山|爬山/,
+    ],
+    [/驾照.{0,3}(被吊销|到期了|过期)|不能开车|暂停驾驶/, /开车通勤|自驾|驾车|租车/],
+    [/对花生过敏|花生过敏|不能吃花生/, /花生酱|花生米|花生油|花生糖/],
+    [/对海鲜过敏|海鲜过敏|不能吃海鲜/, /海鲜|螃蟹|龙虾|生蚝|虾仁/],
+  ];
+  return rules.some(([condition, activity]) => condition.test(text) && activity.test(prior));
 }
 export function terms(s: string) {
   const t = s.toLowerCase().replace(/\s/g, "");
@@ -73,11 +96,27 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
   const state = await snapshot(db, owner, agentId);
   let fact = extract(text);
   const query = terms(text);
+  const priorAddress =
+    fact && addressKeys.includes(fact.key)
+      ? state.facts.find((f) => f.key === fact?.key && usable(f))?.value
+      : undefined;
+  const nextAddress = fact?.value;
   const candidates = state.facts
     .filter(usable)
     .map((f) => {
       const label = f.key + " " + f.value;
-      const implicit = incompatible(text, label);
+      const implicit =
+        f.key !== fact?.key &&
+        (incompatible(text, label) ||
+          Boolean(
+            priorAddress &&
+              nextAddress &&
+              priorAddress.length >= 4 &&
+              priorAddress !== nextAddress &&
+              [f.value, f.nextStep ?? ""].some(
+                (value) => value.includes(priorAddress) && !value.includes(nextAddress),
+              ),
+          ));
       const overlap = [...terms(label)].filter((t) => query.has(t)).length;
       return {
         key: f.key,
@@ -134,7 +173,7 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
     fact,
     ranked,
     judged,
-    conflicts: [...conflicts],
+    conflicts: [...conflicts].filter((k) => k !== fact?.key).slice(0, 16),
     related: top.map((c) => c.key),
   };
 }

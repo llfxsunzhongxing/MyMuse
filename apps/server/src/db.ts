@@ -290,6 +290,8 @@ export async function createStore(
       updated_at timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY(owner, agent_id, thread_id)
     );
+    CREATE UNIQUE INDEX IF NOT EXISTS followup_daily_slot ON records(owner,(data->>'followupSlot'))
+    WHERE kind='notifications' AND data ? 'followupSlot';
     CREATE UNIQUE INDEX IF NOT EXISTS actions_one_goal_delivery ON records(owner,(data->'fulfillment'->>'revision'))
     WHERE kind='actions' AND data ? 'fulfillment' AND data->>'status' IN ('executing','outcome_unknown','succeeded');
     CREATE TABLE IF NOT EXISTS personal_events(

@@ -5,6 +5,7 @@ import {
   type ProposalInput,
   proposalSchema,
 } from "../../../packages/domain/src/index.ts";
+import { checkDestination } from "./address-policy.ts";
 import { calendarPolicy } from "./calendar-policy.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
@@ -63,9 +64,15 @@ export class ActionService {
     if (goal && (agentId !== "default" || taskId || parsed.kind !== "email.send"))
       throw new AppError("仅手动发送的邮件可以关联跟进。", 400);
     const binding = goal ? await bindGoal(this.db, owner, goal) : undefined;
+    const planned = taskId ? await snapshot(this.db, owner, agentId) : undefined;
+    if (planned) checkDestination(parsed, planned.isRetired);
     const personal = {
       agentId,
-      stamp: binding?.stamp ?? plannedStamp ?? (await snapshot(this.db, owner, agentId)).stamp,
+      stamp:
+        binding?.stamp ??
+        plannedStamp ??
+        planned?.stamp ??
+        (await snapshot(this.db, owner, agentId)).stamp,
     };
     const connection = await this.options.connection?.(owner);
     const localCalendarCreate = parsed.kind === "calendar.create" && !connection;
@@ -234,6 +241,7 @@ export class ActionService {
             : current.revision > 0
         )
           throw new AppError("个人状态已变化，原审批已失效。请按最新信息重新准备并确认。", 409);
+        if (claimed.taskId) checkDestination(input, current.isRetired);
         if (input.kind === "calendar.update" || input.kind === "calendar.delete") {
           const target = claimed.target ??
             (await this.db.get<CalendarEvent>(owner, "events", input.data.eventId)) ?? {

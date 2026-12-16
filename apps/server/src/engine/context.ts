@@ -1,6 +1,7 @@
 import type { Message } from "@ag-ui/core";
 import { z } from "zod";
 import type { HandoffState } from "../../../../packages/domain/src/platform.ts";
+import { hiddenAddress } from "../address-policy.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
 import { rankCandidates, terms } from "../suggest.ts";
 
@@ -70,11 +71,25 @@ export async function assembleRunContext(options: {
   traceId: string;
   memories: ContextMemory[];
   handoff: HandoffState;
+  isRetired?: (text: string) => boolean;
   olderMessages?: Message[];
   query?: string;
 }) {
-  const { memories, traceId, sidecarUrl } = options;
-  const handoff = boundedHandoff(options.handoff);
+  const { traceId, sidecarUrl, isRetired } = options;
+  const clean = (s: string) => (isRetired?.(s) ? hiddenAddress : s);
+  const memories = options.memories.map((m) =>
+    isRetired?.(m.text) || isRetired?.(m.source)
+      ? { ...m, text: hiddenAddress, source: "历史记忆" }
+      : m,
+  );
+  const raw = options.handoff;
+  const handoff = boundedHandoff({
+    ...raw,
+    lastProcessed: clean(raw.lastProcessed),
+    filesChanged: raw.filesChanged.map(clean),
+    unfinished: raw.unfinished.map(clean),
+    openConclusions: raw.openConclusions.map(clean),
+  });
   const systemPrefix = "MyMuse 当前会话授权上下文";
   const labels = (m: ContextMemory) =>
     JSON.stringify({ id: m.id, text: m.text, source: m.source, status: m.status });
@@ -90,7 +105,12 @@ export async function assembleRunContext(options: {
       .map((m) => ({
         m,
         label: m.text,
-        score: [...terms(m.text)].filter((t) => tokens.has(t)).length / Math.max(1, tokens.size),
+        score:
+          (/地址|住址|寄送|快递|寄到|配送|送到|搬家/.test(query) &&
+          /^(住址|家庭住址|收货地址|配送地址|办公地址|公司地址) /.test(m.text)
+            ? 4
+            : 0) +
+          [...terms(m.text)].filter((t) => tokens.has(t)).length / Math.max(1, tokens.size),
       }))
       .sort((a, b) => b.score - a.score)
       .slice(0, 64);
@@ -127,7 +147,7 @@ export async function assembleRunContext(options: {
       id: m.id,
       source: "会话原文",
       status: "observed",
-      preview: clipText(typeof m.content === "string" ? m.content : "", 100),
+      preview: clipText(typeof m.content === "string" ? clean(m.content) : "", 100),
     }));
   // Give archived messages and durable memory comparable opportunities within the budget.
   const references = Array.from(

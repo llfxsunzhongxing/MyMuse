@@ -120,6 +120,7 @@ export interface AgentArtifact {
   createdAt: string;
 }
 export interface AgentNotification {
+  goalRevision?: number;
   topic?: string;
   feedback?: "delivered" | "dismissed" | "replied" | "mute" | "resume";
   id: string;

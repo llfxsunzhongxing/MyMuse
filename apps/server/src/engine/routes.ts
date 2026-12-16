@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { AgentIdentity, AgentNotification } from "../../../../packages/domain/src/agent.ts";
+import type { AgentIdentity } from "../../../../packages/domain/src/agent.ts";
 import {
   createTaskSchema,
   taskHandoffRequestSchema,
 } from "../../../../packages/domain/src/agent.ts";
 import { AppError } from "../errors.ts";
+import { updateNotice, visibleNotifications } from "../followup.ts";
 import type { AgentService } from "./service.ts";
 
 const text = z.string().trim().min(1).max(4000);
@@ -182,38 +183,17 @@ export function agentRoutes(service: AgentService): Hono<{ Variables: { owner: s
     return c.json(identity);
   });
   app.get("/notifications", async (c) =>
-    c.json(await service.db.list<AgentNotification>(c.get("owner"), "notifications")),
+    c.json(await visibleNotifications(service.db, c.get("owner"))),
   );
   app.post("/notifications/:id/feedback", async (c) => {
     const { feedback } = z
       .object({ feedback: z.enum(["delivered", "dismissed", "replied", "mute", "resume"]) })
       .parse(await c.req.json());
-    const owner = c.get("owner"),
-      id = c.req.param("id");
-    const item = await service.db.get<AgentNotification>(owner, "notifications", id);
-    if (!item?.topic) throw new AppError("找不到跟进提醒。", 404);
-    if (feedback === "delivered" && item.feedback) return c.json(item);
-    const saved = await service.db.compareAndSwap<AgentNotification>(
-      owner,
-      "notifications",
-      id,
-      { ...item },
-      { feedback },
-    );
-    if (!saved) throw new AppError("提醒已更新，请刷新。", 409);
-    return c.json(saved);
+    return c.json(await updateNotice(service.db, c.get("owner"), c.req.param("id"), feedback));
   });
-  app.post("/notifications/:id/read", async (c) => {
-    const notification = await service.db.compareAndSwap<AgentNotification>(
-      c.get("owner"),
-      "notifications",
-      c.req.param("id"),
-      {},
-      { read: true },
-    );
-    if (!notification) throw new AppError("Notification not found", 404);
-    return c.json(notification);
-  });
+  app.post("/notifications/:id/read", async (c) =>
+    c.json(await updateNotice(service.db, c.get("owner"), c.req.param("id"), "read")),
+  );
   app.post("/sample-page", async (c) => {
     if (service.config.mode !== "sample") throw new AppError("Not found", 404);
     const body = z.object({ text: z.string().max(100000) }).parse(await c.req.json());
