@@ -30,6 +30,7 @@ import type {
   AgentTask,
   Evidence,
   Goal,
+  GoalReview,
   Idea,
   Monitor,
   RunEvent,
@@ -1742,6 +1743,137 @@ function MonitorCard({ monitor, onOpenTask }: { monitor: Monitor; onOpenTask?: (
     </Card>
   );
 }
+function DeadlineEditor({ goal, review }: { goal: Goal; review: GoalReview }) {
+  const { api, notify } = useWorkspace();
+  const { mutate } = useAgentWorkspace();
+  const [editing, edit] = useState(false);
+  const [value, setValue] = useState("");
+  const [draft, setDraft] = useState<GoalReview>();
+  const [error, fail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const path = "/goals/" + encodeURIComponent(goal.id) + "/schedule";
+  function change(text: string) {
+    setValue(text);
+    setDraft(undefined);
+    fail("");
+  }
+  async function submit() {
+    if (busy) return;
+    const targetDate = value.trim();
+    const epoch = Date.parse(targetDate);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(targetDate) ||
+      !Number.isFinite(epoch) ||
+      new Date(epoch).toISOString().slice(0, 10) !== targetDate
+    ) {
+      fail("请填写有效日期，格式为年-月-日，例如 2027-03-05。");
+      return;
+    }
+    if (targetDate < review.asOf) {
+      fail("新截止日不能早于今天。");
+      return;
+    }
+    setBusy(true);
+    fail("");
+    try {
+      const request = { version: review.version, targetDate };
+      if (!draft) {
+        setDraft(await api.request<GoalReview>("/api/agent" + path + "/preview", request));
+        return;
+      }
+      await mutate(path, { ...request, previewVersion: draft.version });
+      edit(false);
+      change("");
+      notify("截止日已更新为 " + targetDate);
+    } catch (e) {
+      setDraft(undefined);
+      fail(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!editing)
+    return (
+      <Button small primary onPress={() => edit(true)}>
+        调整截止日
+      </Button>
+    );
+  return (
+    <View style={{ gap: 10 }}>
+      {!draft ? (
+        <>
+          <Field
+            label="新截止日（北京时间）"
+            placeholder="YYYY-MM-DD"
+            value={value}
+            editable={!busy}
+            onChangeText={change}
+            autoCapitalize="none"
+            maxLength={10}
+          />
+          <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+            {[7, 14, 30].map((n) => (
+              <Button
+                key={n}
+                small
+                disabled={busy}
+                onPress={() =>
+                  change(
+                    new Date(Date.parse(review.asOf) + n * 86400000).toISOString().slice(0, 10),
+                  )
+                }
+              >
+                {n + " 天后"}
+              </Button>
+            ))}
+          </View>
+        </>
+      ) : (
+        <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
+          <Text style={s.heading}>新截止日 · {value.trim()}</Text>
+          <Text style={s.muted}>
+            保留已完成的 {goal.milestones.length - draft.remaining.length} 个阶段，仅调整剩余阶段。
+          </Text>
+          {draft.remaining.map((s1, i) => (
+            <View key={s1.id} style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
+              <Text style={[s.text, { flex: 1 }]}>
+                {i + 1}. {goal.milestones.find((m) => m.id === s1.id)?.title}
+              </Text>
+              <Text style={[s.text, { fontVariant: ["tabular-nums"] }]}>{s1.baseline}</Text>
+            </View>
+          ))}
+          {draft.compressed && (
+            <Text style={{ color: colors.danger }}>
+              多个阶段需要在同一天完成，请核对时间是否充足。
+            </Text>
+          )}
+          <Text style={s.small}>确认后，已有的委派审批可能失效，不会自动修改日历。</Text>
+        </View>
+      )}
+      <ErrorNotice error={error} />
+      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+        <Button small primary busy={busy} disabled={!value.trim()} onPress={() => void submit()}>
+          {draft ? "确认改期" : "预览排期"}
+        </Button>
+        {draft && (
+          <Button small disabled={busy} onPress={() => setDraft(undefined)}>
+            修改日期
+          </Button>
+        )}
+        <Button
+          small
+          disabled={busy}
+          onPress={() => {
+            edit(false);
+            change("");
+          }}
+        >
+          取消改期
+        </Button>
+      </View>
+    </View>
+  );
+}
 function ReviewAction({ item }: { item: AgentNotification }) {
   const { data, mutate } = useAgentWorkspace();
   const { open } = useWorkspace();
@@ -1750,6 +1882,8 @@ function ReviewAction({ item }: { item: AgentNotification }) {
   const [preview, setPreview] = useState(false);
   const goal = data?.goals.find((g) => "review/" + g.id === item.topic);
   const review = goal?.review;
+  if (goal && review?.phase === "overdue" && item.reviewVersion === review.version)
+    return <DeadlineEditor key={review.version} goal={goal} review={review} />;
   if (!item.reviewVersion || review?.phase !== "behind" || review.version !== item.reviewVersion)
     return null;
   const existing = data?.tasks.find((t) => t.recoveryVersion === item.reviewVersion);

@@ -109,6 +109,14 @@ node --import tsx scripts/google-read-check.ts
 - GET /api/agent/goals/:id/review 返回当前评估及 version。POST /api/agent/goals/:id/schedule 提交该 version 和新的 targetDate，显式确认后仅为未完成阶段重新分配时间。目标已暂停或版本过期时返回 409，请获取最新进度。改期会替换上一期排期，不保留独立的排期版本档案。
 - 本机运行 `node --import tsx --import ./tests/setup.ts --test tests/goal-review.test.ts tests/review-reminder.test.ts tests/agent-api.test.ts`。90 天跨年用例使用模拟时钟，未进行真实长期运行或真实邮件发送。
 
+### 从逾期通知调整截止日
+
+在「通知」打开已逾期目标，选择「调整截止日」。输入北京时间的具体日期，或选择从今天起 7、14、30 天后。点击「预览排期」核对各个未完成阶段的日期。若多个阶段挤在同一天，预览会提醒你检查可行性。选择「修改日期」可以反复试算，选择「取消改期」不会改动目标。
+
+只有点击「确认改期」才会写入。目标的完成进度保留，原审批可能失效，不会自动修改日历。通知刷新后会隐藏旧的逾期提醒。若另一台设备更新了进度，或预览后跨过北京时间午夜，先重新预览再确认。
+
+界面通过 POST /api/agent/goals/:id/schedule/preview 读取预览，提交原目标 version 和 targetDate。确认时将预览返回的 version 作为 previewVersion 一并提交给原 schedule 接口。为兼容旧客户端，直接调用原接口仍支持仅提交目标版本与日期，只有携带预览版本才会额外校验预览日期是否变化。
+
 ### 落后阶段的补救委派
 
 当首个未完成阶段已落后且目标仍在总期限内，打开「通知 → 查看补救建议」。核对目标和阶段后，点「确认委派」会创建一个关联到原目标和该阶段的后台任务。「暂不委派」只收起建议。每个计划版本复用同一个补救任务，连续确认不会创建多份任务。已取消的任务不会因重复点击而重新执行。

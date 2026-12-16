@@ -74,18 +74,28 @@ export async function loadGoal(db: Store, owner: string, id: string) {
   if (!goal) throw new AppError("未找到目标。", 404);
   return goal;
 }
-export async function rescheduleGoal(db: Store, owner: string, id: string, raw: unknown) {
-  const { version, targetDate } = z
-    .object({ version: z.string().regex(/^[a-f0-9]{64}$/), targetDate: z.iso.date() })
-    .strict()
-    .parse(raw);
-  const goal = await loadGoal(db, owner, id);
-  const conflict = () => new AppError("目标或进度已变化，请重新核对。", 409);
-  if (goal.status !== "active" || reviewGoal(goal).version !== version) throw conflict();
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const scheduleRequest = z.object({ version: digest, targetDate: z.iso.date() }).strict();
+const conflict = () => new AppError("目标或进度已变化，请重新核对。", 409);
+function draftSchedule(goal: Goal, { version, targetDate }: z.infer<typeof scheduleRequest>) {
+  const from = today();
+  if (goal.status !== "active" || reviewGoal(goal, from).version !== version) throw conflict();
   const schedule = {
-    ...scheduleFor(targetDate),
+    ...scheduleFor(targetDate, from),
     completedAtStart: goal.milestones.filter((m) => m.done).map((m) => m.id),
   };
+  return { schedule, review: reviewGoal({ ...goal, schedule }, from) };
+}
+export async function previewSchedule(db: Store, owner: string, id: string, raw: unknown) {
+  const request = scheduleRequest.parse(raw);
+  return draftSchedule(await loadGoal(db, owner, id), request).review;
+}
+export async function rescheduleGoal(db: Store, owner: string, id: string, raw: unknown) {
+  const request = scheduleRequest.extend({ previewVersion: digest.optional() }).parse(raw);
+  const goal = await loadGoal(db, owner, id);
+  const { schedule, review } = draftSchedule(goal, request);
+  if (request.previewVersion && request.previewVersion !== review.version)
+    throw new AppError("排期预览已失效，请重新预览。", 409);
   const saved = await db.query<{ data: Goal }>(
     `UPDATE records SET data=data||$4::jsonb,updated_at=now()
  WHERE owner=$1 AND kind='goals' AND id=$2 AND data=$3::jsonb RETURNING data`,

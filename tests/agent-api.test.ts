@@ -639,3 +639,49 @@ test("goal schedule is explicit, refreshable and protected against stale edits",
   await read(path, { status: "paused" });
   assert.equal((await read<NonNullable<Goal["review"]>>(path + "/review")).phase, "paused");
 });
+test("reschedule preview never writes, guards calendar rollover and concurrent progress", async () => {
+  const day = (n: number) =>
+    new Date(Date.now() + 8 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+  const g = await read<Goal>(
+    "/goals",
+    { title: "调整排期", milestones: ["准备", "执行", "复核"], targetDate: day(1) },
+    201,
+  );
+  const path = "/goals/" + g.id;
+  await read(path + "/milestones/" + g.milestones[0].id, { done: true });
+  const review = await read<NonNullable<Goal["review"]>>(path + "/review");
+  const input = { version: review.version, targetDate: day(20) };
+  const preview = await read<NonNullable<Goal["review"]>>(path + "/schedule/preview", input);
+  assert.deepEqual(
+    preview.remaining.map((m) => m.baseline),
+    [day(10), day(20)],
+  );
+  assert.equal((await db.get<Goal>("local-user", "goals", g.id))?.schedule?.target, day(1));
+  assert.equal(
+    (await request(path + "/schedule/preview", { ...input, targetDate: day(-1) })).status,
+    422,
+  );
+  const compressed = await read<NonNullable<Goal["review"]>>(path + "/schedule/preview", {
+    ...input,
+    targetDate: day(0),
+  });
+  assert.equal(compressed.compressed, true);
+  assert.equal(
+    (await request(path + "/schedule", { ...input, previewVersion: compressed.version })).status,
+    409,
+  );
+  await read(path + "/milestones/" + g.milestones[1].id, { done: true });
+  assert.equal(
+    (await request(path + "/schedule", { ...input, previewVersion: preview.version })).status,
+    409,
+  );
+  const updated = await read<NonNullable<Goal["review"]>>(path + "/review");
+  const fresh = { ...input, version: updated.version };
+  const next = await read<NonNullable<Goal["review"]>>(path + "/schedule/preview", fresh);
+  const saved = await read<Goal>(path + "/schedule", { ...fresh, previewVersion: next.version });
+  assert.deepEqual(saved.review, next);
+  assert.deepEqual(
+    saved.milestones.map((m) => m.done),
+    [true, true, false],
+  );
+});

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { ActionService } from "../apps/server/src/actions.ts";
 import { createStore } from "../apps/server/src/db.ts";
 import {
+  previewSchedule,
   rescheduleGoal,
   reviewGoal,
   scheduleFor,
@@ -132,4 +133,28 @@ test("a changed schedule, finished milestone or elapsed deadline invalidates a p
     assert.equal(outcome.status, owner === "ok" ? "succeeded" : "failed");
   }
   assert.equal(calls, 1);
+});
+
+test("preview from before Beijing midnight cannot commit a different calendar schedule", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const goal = fixture();
+  await db.put("owner", "goals", goal);
+  const input = { version: reviewGoal(goal).version, targetDate: "2027-04-21" };
+  const clock = t.mock.method(Date, "now", () => Date.parse("2027-04-01T15:59:59Z"));
+  const before = await previewSchedule(db, "owner", goal.id, input);
+  clock.mock.mockImplementation(() => Date.parse("2027-04-01T16:00:01Z"));
+  const after = await previewSchedule(db, "owner", goal.id, input);
+  assert.notEqual(before.version, after.version);
+  assert.notDeepEqual(before.remaining, after.remaining);
+  await assert.rejects(
+    rescheduleGoal(db, "owner", goal.id, { ...input, previewVersion: before.version }),
+    /预览已失效/,
+  );
+  assert.deepEqual((await db.get<Goal>("owner", "goals", goal.id))?.schedule, goal.schedule);
+  const fresh = await rescheduleGoal(db, "owner", goal.id, {
+    ...input,
+    previewVersion: after.version,
+  });
+  assert.deepEqual(fresh.review, after);
 });
