@@ -1,0 +1,583 @@
+{
+  "probe1": {
+    "split": "probe",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "9cb13f9f5fb0d1915af006fadd36f16403d1475ad65b4bced34a2d3753c2c32a",
+    "planned": 48,
+    "correct": 47,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 12,
+        "precision": 1,
+        "recall": 0.9230769230769231
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 25,
+        "precision": 0.9615384615384616,
+        "recall": 1
+      }
+    ],
+    "errors": [
+      {
+        "topic": "重叠",
+        "index": 3,
+        "expected": "conflict",
+        "actual": "compatible"
+      }
+    ]
+  },
+  "probe2": {
+    "split": "probe",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "674f30e580149c5551bdd1ab9b288fbf77ddf91681873f0afae5691e2b306687",
+    "planned": 48,
+    "correct": 48,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 13,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 25,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "val1": {
+    "split": "validation",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "674f30e580149c5551bdd1ab9b288fbf77ddf91681873f0afae5691e2b306687",
+    "planned": 48,
+    "correct": 47,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 13,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 0.9090909090909091,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 24,
+        "precision": 1,
+        "recall": 0.96
+      }
+    ],
+    "errors": [
+      {
+        "topic": "撤回",
+        "index": 3,
+        "expected": "compatible",
+        "actual": "uncertain"
+      }
+    ]
+  },
+  "val2": {
+    "split": "validation",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "fd5dd735ddd78a34df854c45e4b34fbcdd33aed25e172d25d33e848b80338fd9",
+    "planned": 48,
+    "correct": 48,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 13,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 25,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "probe3": {
+    "split": "probe",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "fd5dd735ddd78a34df854c45e4b34fbcdd33aed25e172d25d33e848b80338fd9",
+    "planned": 48,
+    "correct": 48,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 13,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 25,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "final1": {
+    "split": "final",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "fd5dd735ddd78a34df854c45e4b34fbcdd33aed25e172d25d33e848b80338fd9",
+    "planned": 48,
+    "correct": 47,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 15,
+        "hits": 14,
+        "precision": 1,
+        "recall": 0.9333333333333333
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 23,
+        "hits": 23,
+        "precision": 0.9583333333333334,
+        "recall": 1
+      }
+    ],
+    "errors": [
+      {
+        "topic": "变更",
+        "index": 2,
+        "expected": "conflict",
+        "actual": "compatible"
+      }
+    ]
+  },
+  "changes1": {
+    "split": "changes",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "20fab7cc6e63421930f74fb845fb69fdaef5e2ce11ddaca7f14edec41188d678",
+    "judge": "2edd07ccca76b1cabef508e86f94791d50211e5656c4e13c177bbf93a5142942",
+    "planned": 24,
+    "correct": 19,
+    "unavailable": 3,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 4,
+        "hits": 3,
+        "precision": 1,
+        "recall": 0.75
+      },
+      {
+        "label": "uncertain",
+        "total": 4,
+        "hits": 2,
+        "precision": 0.6666666666666666,
+        "recall": 0.5
+      },
+      {
+        "label": "compatible",
+        "total": 16,
+        "hits": 14,
+        "precision": 0.9333333333333333,
+        "recall": 0.875
+      }
+    ],
+    "errors": [
+      {
+        "topic": "替换",
+        "index": 3,
+        "expected": "compatible",
+        "actual": "uncertain"
+      },
+      {
+        "topic": "取消意向",
+        "index": 1,
+        "expected": "uncertain",
+        "actual": "unavailable"
+      },
+      {
+        "topic": "取消意向",
+        "index": 2,
+        "expected": "compatible",
+        "actual": "unavailable"
+      },
+      {
+        "topic": "取消意向",
+        "index": 3,
+        "expected": "uncertain",
+        "actual": "unavailable"
+      },
+      {
+        "topic": "原计划取消",
+        "index": 2,
+        "expected": "conflict",
+        "actual": "compatible"
+      }
+    ]
+  },
+  "probe4": {
+    "split": "probe",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "2edd07ccca76b1cabef508e86f94791d50211e5656c4e13c177bbf93a5142942",
+    "planned": 48,
+    "correct": 48,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 13,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 25,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "val3": {
+    "split": "validation",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "2edd07ccca76b1cabef508e86f94791d50211e5656c4e13c177bbf93a5142942",
+    "planned": 48,
+    "correct": 45,
+    "unavailable": 3,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 13,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 8,
+        "precision": 1,
+        "recall": 0.8
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 24,
+        "precision": 1,
+        "recall": 0.96
+      }
+    ],
+    "errors": [
+      {
+        "topic": "依赖",
+        "index": 1,
+        "expected": "uncertain",
+        "actual": "unavailable"
+      },
+      {
+        "topic": "依赖",
+        "index": 2,
+        "expected": "compatible",
+        "actual": "unavailable"
+      },
+      {
+        "topic": "依赖",
+        "index": 3,
+        "expected": "uncertain",
+        "actual": "unavailable"
+      }
+    ]
+  },
+  "final2": {
+    "split": "final",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "2edd07ccca76b1cabef508e86f94791d50211e5656c4e13c177bbf93a5142942",
+    "planned": 48,
+    "correct": 48,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 15,
+        "hits": 15,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 23,
+        "hits": 23,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "changes2": {
+    "split": "changes",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "20fab7cc6e63421930f74fb845fb69fdaef5e2ce11ddaca7f14edec41188d678",
+    "judge": "138c41961bcf39d0a210c8f48b5fd5e9d4fc16b890b3ee2ffc2b26cfe3552366",
+    "planned": 24,
+    "correct": 24,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 4,
+        "hits": 4,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 4,
+        "hits": 4,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 16,
+        "hits": 16,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "probe5": {
+    "split": "probe",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "138c41961bcf39d0a210c8f48b5fd5e9d4fc16b890b3ee2ffc2b26cfe3552366",
+    "planned": 48,
+    "correct": 48,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 13,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 25,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "val4": {
+    "split": "validation",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "138c41961bcf39d0a210c8f48b5fd5e9d4fc16b890b3ee2ffc2b26cfe3552366",
+    "planned": 48,
+    "correct": 48,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 13,
+        "hits": 13,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 25,
+        "hits": 25,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "final3": {
+    "split": "final",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+    "judge": "138c41961bcf39d0a210c8f48b5fd5e9d4fc16b890b3ee2ffc2b26cfe3552366",
+    "planned": 48,
+    "correct": 48,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 15,
+        "hits": 15,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 10,
+        "hits": 10,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 23,
+        "hits": 23,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  },
+  "transfer1": {
+    "split": "transfer",
+    "synthetic": true,
+    "model": "deepseek-chat",
+    "dataset": "10550fd15cfd189c717f88fe70c1311ea8802d87040b98fbd1b469f9e59045d7",
+    "judge": "138c41961bcf39d0a210c8f48b5fd5e9d4fc16b890b3ee2ffc2b26cfe3552366",
+    "planned": 30,
+    "correct": 30,
+    "unavailable": 0,
+    "classes": [
+      {
+        "label": "conflict",
+        "total": 8,
+        "hits": 8,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "uncertain",
+        "total": 4,
+        "hits": 4,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "label": "compatible",
+        "total": 18,
+        "hits": 18,
+        "precision": 1,
+        "recall": 1
+      }
+    ],
+    "errors": []
+  }
+}

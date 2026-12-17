@@ -2,57 +2,69 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { judgeConfigured, judgeMemory } from "../apps/server/src/memory-judge.ts";
 
-const changes = process.argv.at(-1) === "changes";
-const raw = readFileSync(
-  new URL(changes ? "./memory-changes.txt" : "./memory-generalization.txt", import.meta.url),
-  "utf8",
-)
-  .replaceAll("\r\n", "\n")
-  .trim();
 const labels = { x: "conflict", u: "uncertain", o: "compatible" } as const;
-const digest = createHash("sha256").update(raw).digest("hex");
-if (
-  digest !==
-  (changes
-    ? "20fab7cc6e63421930f74fb845fb69fdaef5e2ce11ddaca7f14edec41188d678"
-    : "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152")
-)
-  throw Error("Dataset changed; version the split before evaluation");
 const seen = new Set<string>();
-const groups = raw.split("\n---\n").map((batch) =>
-  batch.split("\n").map((line) => {
-    const [topic, text, ...cards] = line.split("|");
-    if (
-      !topic ||
-      !text ||
-      seen.has(text) ||
-      cards.length !== 3 ||
-      new Set(cards.map((c) => c.slice(1))).size !== 3
-    )
-      throw Error("Invalid scenario");
-    seen.add(text);
-    return {
-      topic,
-      text,
-      cards: cards.map((c, i) => {
-        const expected = labels[c[0] as keyof typeof labels];
-        const [value, nextStep, ...rest] = c.slice(1).split(">");
-        if (!expected || !value || nextStep === "" || rest.length) throw Error("Invalid plan");
-        return { expected, input: { key: `事项${i + 1}`, value, nextStep } };
-      }),
-    };
-  }),
+function readSuite(name: string, expectedHash: string, batches: number, size: number) {
+  const raw = readFileSync(new URL(`./memory-${name}.txt`, import.meta.url), "utf8")
+    .replaceAll("\r\n", "\n")
+    .trim();
+  const digest = createHash("sha256").update(raw).digest("hex");
+  if (digest !== expectedHash) throw Error("Dataset changed; version the split before evaluation");
+  const groups = raw.split("\n---\n").map((batch) =>
+    batch.split("\n").map((line) => {
+      const [topic, text, ...cards] = line.split("|");
+      if (
+        !topic ||
+        !text ||
+        seen.has(text) ||
+        cards.length !== 3 ||
+        new Set(cards.map((c) => c.slice(1))).size !== 3
+      )
+        throw Error("Invalid scenario");
+      seen.add(text);
+      return {
+        topic,
+        text,
+        cards: cards.map((c, i) => {
+          const expected = labels[c[0] as keyof typeof labels];
+          const [value, nextStep, ...rest] = c.slice(1).split(">");
+          if (!expected || !value || nextStep === "" || rest.length) throw Error("Invalid plan");
+          return { expected, input: { key: `事项${i + 1}`, value, nextStep } };
+        }),
+      };
+    }),
+  );
+  if (groups.length !== batches || groups.some((g) => g.length !== size))
+    throw Error("Invalid split");
+  return groups.map((cases) => ({ cases, digest }));
+}
+const [probe, validation, final] = readSuite(
+  "generalization",
+  "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152",
+  3,
+  16,
 );
-if (groups.length !== (changes ? 1 : 3) || groups.some((g) => g.length !== (changes ? 8 : 16)))
-  throw Error("Invalid split");
+const [changes] = readSuite(
+  "changes",
+  "20fab7cc6e63421930f74fb845fb69fdaef5e2ce11ddaca7f14edec41188d678",
+  1,
+  8,
+);
+const [transfer] = readSuite(
+  "transfer",
+  "10550fd15cfd189c717f88fe70c1311ea8802d87040b98fbd1b469f9e59045d7",
+  1,
+  10,
+);
+const suites = { probe, validation, final, changes, transfer };
 const split = process.argv.at(-1) ?? "";
 if (split === "check") {
-  console.log("48 unique observations, 144 candidates");
+  console.log(seen.size, "unique observations,", seen.size * 3, "candidates");
   process.exit(0);
 }
-if ((!changes && !["probe", "validation", "final"].includes(split)) || !judgeConfigured())
-  throw Error("Set memory API credentials and choose probe, validation, final or changes");
-const cases = changes ? groups[0] : groups[["probe", "validation", "final"].indexOf(split)];
+if (!Object.hasOwn(suites, split) || !judgeConfigured())
+  throw Error("Set memory API credentials and choose " + Object.keys(suites).join(", "));
+const { cases, digest } = suites[split as keyof typeof suites];
 type Label = (typeof labels)[keyof typeof labels];
 const outcomes: { topic: string; index: number; expected: Label; actual: Label | "unavailable" }[] =
   [];
