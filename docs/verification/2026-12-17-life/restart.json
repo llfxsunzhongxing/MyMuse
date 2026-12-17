@@ -1,0 +1,29 @@
+{
+  "synthetic": true,
+  "documents": 5000,
+  "runs": [
+    {
+      "mode": "cold",
+      "encoded": 5000,
+      "elapsedMs": 4869,
+      "top": 0,
+      "first": 0.6622974872589111
+    },
+    {
+      "mode": "restart",
+      "encoded": 0,
+      "elapsedMs": 476,
+      "top": 0,
+      "first": 0.6622974872589111
+    },
+    {
+      "mode": "changed",
+      "encoded": 1,
+      "elapsedMs": 495,
+      "top": 3318,
+      "first": 0.33123475313186646
+    }
+  ],
+  "bytes": 20938752,
+  "passed": true
+}

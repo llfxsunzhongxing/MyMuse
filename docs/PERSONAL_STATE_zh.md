@@ -253,3 +253,35 @@ pnpm exec tsx benchmarks/memory-vector.ts --live
 [原始结果](verification/2026-12-17-vector/) 中 editor 和 context 为从 1 开始的排名，0 表示未命中。5000 条合成事实中有 10 条旧事实和 4990 条由 10 种模板加批次号生成的干扰记录。纯词项对照两路均为 0/10。first.json 记录了首次向量召回的 9/10，数字批次挤掉设备事实。将数字归一后按模板分配向量加分，保留原词项分数。cold.json 中编辑器前 8 和上下文前 12 均为 10/10，首个编辑器请求 6569 ms，随后九次 71–87 ms。live.json 中另有三次真实模型冲突判断，两次冲突和一次兼容均符合预期。这是针对性回归，无法估算真实用户总体召回率。
 
 portfolio.json 覆盖三个目标、九个阶段的调度与产物检查，包括优先级、重复请求、限制生效后阻止排队执行、原任务恢复。另用模拟日期验证跨月、补录和跨年。日历与用户确认由测试驱动，没有对外执行真实日程变更，也未经过数月真人使用。
+
+## 方案 B · 持久化、独立评测与 90 天生活回放
+
+在启动 Agent Core 前可额外设置 `$env:MYMUSE_VECTOR_INDEX='D:\MyMuse-work\memory-b\vectors.sqlite'`。目录应已存在且仅限可信本机账户访问。未设置时仍只使用进程内缓存。服务端需按上节启用向量召回。更换模型、分词器或重建索引时先停掉侧车，重新启动后读取新模型指纹。
+
+SQLite 按模型指纹和文本摘要索引归一化向量，最多保留 65536 行，按插入顺序淘汰。每次仍由服务端提供当前授权快照，按摘要批量读取向量并精确计算相似度，原有 8192 条上限不变。它不提供全库近似最近邻搜索。校验失败重算，数据库不可用时退回内存。撤回事实后不会再由历史索引主动召回，但磁盘中的旧向量可能留到淘汰。摘要和向量未经加密，仍属敏感数据。需要物理清除时停服并移除专用索引和相关备份。
+
+### 动态重规划
+
+现有 planning/preview 与 planning/confirm 请求可携带相同的可选字段 `paced: true` 与 `expediteId`。前者尽量沿用未来工作日期，把错过或新增的阶段分散到剩余期限；后者让指定可移动目标本轮优先，不改变长期重要性。不可行时先尝试紧凑安排，再按截止日期优先。冻结和执行中的目标保持固定。没有可用时段时拒绝保存，由用户决定是否延长目标。预览返回 changes 中的阶段时间变化，确认还需携带 version；确认时重算计划并检查目标和记忆版本。未增加后台自动审批或向真实日历写入的行为。
+
+### 复现
+
+在根目录设置上文的 MYMUSE_BGE_DIR 和 PYTHONPATH。重启测试使用临时独立索引。最后两项需通过环境变量提供 DEEPSEEK_API_KEY，会产生费用，输入限仓库合成题。
+
+```powershell
+$env:PYTHON_BIN=(Resolve-Path .\.venv\Scripts\python.exe).Path
+& $env:PYTHON_BIN benchmarks/vector_restart.py
+& $env:PYTHON_BIN benchmarks/vector_retrieval.py
+pnpm exec tsx benchmarks/memory-life.ts --compact
+pnpm run bench:memory:life
+pnpm run bench:memory:portfolio
+pnpm run bench:memory:extended
+pnpm exec tsx benchmarks/memory-rerank.ts --live
+```
+
+[结果与逐题排名](verification/2026-12-17-life/)
+
+- restart 使用三个独立 Python 进程，5000 条短文本的编码量为 5000、0、1。评分阶段分别为 4869、476、495 ms，包含加载模型，不含进程启动和 HTTP。仅单次测量。
+- extended 使用独立编写的 36 道合成题，每类 12 题，仅将观察与旧计划传给判定器，DeepSeek 首次命中 36/36。该集未经过真人独立标注。
+- retrieval 的 24 道新题共有 48 条文本，包含相似干扰项。BGE 首位 19/24，前三 23/24，前八 24/24。rerank 将每题前八条候选及问题发送给 DeepSeek，选中 24/24。重排仅用于评测，不在生产请求自动外发数据。两项均未测千问。
+- life 与 compact 从 2026-09-01 起按北京时间推进 90 天，用内嵌库写入 96 次，核对每日余额、补录、暂停 21 天与恢复、临时插单、冲突和周末延期。模拟时钟驱动排程，事实按有效时间回放，系统获知时间来自实际写入。四个目标累计检查 734 个阶段时段（含重复检查），排期发生变化而脚本确认的次数为 20 与 66，另有四次明确延期。它们不代表真人打扰率或 734 个完成任务。repportfolio 另行验证九个阶段的执行产物。

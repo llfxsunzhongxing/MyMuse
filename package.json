@@ -32,6 +32,8 @@
     "test:go": "go -C services/infra test ./...",
     "test:python": "python -m pytest services/agent_core/tests",
     "bench:memory:vector": "tsx benchmarks/memory-vector.ts",
+    "bench:memory:life": "tsx benchmarks/memory-life.ts",
+    "bench:memory:extended": "tsx benchmarks/memory-holdout.ts --extended",
     "bench:memory:portfolio": "tsx benchmarks/memory-portfolio.ts",
     "bench:memory:scale": "tsx benchmarks/memory-scale.ts",
     "bench:memory": "tsx benchmarks/memory-behavior.ts",

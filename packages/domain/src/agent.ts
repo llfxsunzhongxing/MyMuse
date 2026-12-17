@@ -91,6 +91,8 @@ export interface GoalReview {
   remaining: { id: string; baseline: string; suggested?: string }[];
 }
 export interface GoalCoordination {
+  expediteId?: string;
+  changes?: { goalId: string; milestoneId: string; before?: string; after: string }[];
   version: string;
   deadlineFirst: boolean;
   fixed: { id: string; title: string }[];

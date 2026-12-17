@@ -1,0 +1,152 @@
+{
+  "synthetic": true,
+  "sha256": "221210b1d784bc24a21a11ad1b8b1ca1b9d272d248d618cedad01ab6f2e01e07",
+  "model": "deepseek-chat",
+  "correct": 24,
+  "outcomes": [
+    {
+      "id": 1,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 2,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 3,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 4,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 5,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 6,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 7,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 8,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 9,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 10,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 11,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 12,
+      "rank": 2,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 13,
+      "rank": 2,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 14,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 15,
+      "rank": 8,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 16,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 17,
+      "rank": 2,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 18,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 19,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 20,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 21,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 22,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 23,
+      "rank": 2,
+      "answered": true,
+      "correct": true
+    },
+    {
+      "id": 24,
+      "rank": 1,
+      "answered": true,
+      "correct": true
+    }
+  ]
+}

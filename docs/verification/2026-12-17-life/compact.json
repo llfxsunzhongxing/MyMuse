@@ -1,0 +1,12 @@
+{
+  "synthetic": true,
+  "paced": false,
+  "days": 90,
+  "goals": 4,
+  "revision": 96,
+  "deadlineExtensions": 4,
+  "slotsChecked": 734,
+  "confirmations": 66,
+  "blockedDays": 21,
+  "passed": true
+}

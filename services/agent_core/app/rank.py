@@ -10,6 +10,8 @@ from typing import Annotated
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
+from .vector_index import exchange
+
 Text = Annotated[str, StringConstraints(min_length=1, max_length=800)]
 _lock = Lock()
 _limit = 16384
@@ -73,6 +75,18 @@ def _score(value: SearchRequest | RankRequest):
             if key in _cache:
                 vectors[key] = _cache[key]
                 _cache.move_to_end(key)
+    path = os.getenv("MYMUSE_VECTOR_INDEX")
+    if path:
+        absent = unique.keys() - vectors.keys()
+        if absent:
+            exchange(path, directory, absent, vectors, query.size)
+            with _lock:
+                for key in absent:
+                    if key in vectors:
+                        _cache[key] = vectors[key]
+                while len(_cache) > _limit:
+                    _cache.popitem(last=False)
+    added = []
     missing = sorted(unique.keys() - vectors.keys(), key=lambda k: (len(unique[k]), k))
     for start in range(0, len(missing), 16):
         with _lock:
@@ -80,6 +94,7 @@ def _score(value: SearchRequest | RankRequest):
             fresh = [k for k in batch if k not in _cache]
             if fresh:
                 matrix = encode(directory, [unique[k] for k in fresh])
+                added.extend(fresh)
                 encoded += len(fresh)
                 for k, vec in zip(fresh, matrix):
                     _cache[k] = vec.copy()
@@ -87,6 +102,8 @@ def _score(value: SearchRequest | RankRequest):
                 vectors[k] = _cache[k]
             while len(_cache) > _limit:
                 _cache.popitem(last=False)
+    if path and added:
+        exchange(path, directory, added, vectors, query.size, write=True)
     scores = np.stack([vectors[k] for k in keys]) @ query
     return {"scores": scores.tolist(), "encoded": encoded}
 

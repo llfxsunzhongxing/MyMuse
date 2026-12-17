@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Goal, GoalCoordination, GoalPlan } from "../../../../packages/domain/src/agent.ts";
-import { pendingSlots } from "../../../../packages/domain/src/goal-conflicts.ts";
+import { midnight, pendingSlots } from "../../../../packages/domain/src/goal-conflicts.ts";
 import { AppError } from "../errors.ts";
 import { snapshot } from "../personal.ts";
 import { heldByMemory, planSlots, readBusy } from "./goal-availability.ts";
@@ -15,10 +15,12 @@ export async function coordinate(
   raw: unknown,
   save: boolean,
 ): Promise<GoalCoordination> {
+  const paced = z.boolean().optional();
+  const expediteId = z.string().min(1).max(200).optional();
   const input = (
     save
-      ? z.object({ version: z.string().regex(/^[a-f0-9]{64}$/) }).strict()
-      : z.object({ version: z.never().optional() }).strict()
+      ? z.object({ paced, expediteId, version: z.string().regex(/^[a-f0-9]{64}$/) }).strict()
+      : z.object({ paced, expediteId, version: z.never().optional() }).strict()
   ).parse(raw);
   const all = (await service.db.listByStatus<Goal>(owner, "goals", "active"))
     .filter(
@@ -51,12 +53,15 @@ export async function coordinate(
     return false;
   });
   if (!moving.length) throw new AppError("暂无可调整计划，请核对进行中的时段和个人状态。", 422);
+  // A one-off interruption cannot unfreeze a goal or change its standing priority.
+  if (input.expediteId && !moving.some((g) => g.id === input.expediteId)) throw conflict();
   // Try priority order first, then reserve tight deadlines first if priority alone cannot fit.
-  function allocate(deadlineFirst: boolean) {
+  function allocate(deadlineFirst: boolean, spread = false) {
     const occupied = [...busy];
     return [...moving]
       .sort((a, b) => {
-        const priority = Number(!!b.important) - Number(!!a.important);
+        const urgent = Number(b.id === input.expediteId) - Number(a.id === input.expediteId);
+        const priority = urgent || Number(!!b.important) - Number(!!a.important);
         const deadline = a.schedule.target.localeCompare(b.schedule.target);
         return (
           (deadlineFirst ? deadline || priority : priority || deadline) || a.id.localeCompare(b.id)
@@ -65,7 +70,26 @@ export async function coordinate(
       .map((g) => {
         const { target, plan } = g.schedule;
         const ids = g.milestones.filter((m) => !m.done).map((m) => m.id);
-        const slots = planSlots(from, target, ids, plan.minutes, occupied, now);
+        // Keep future working dates. Redistribute missed steps across remaining days.
+        function spaced() {
+          const existing = new Map(plan.slots.map((s) => [s.id, s.start]));
+          let cursor = now;
+          return ids.map((id, i) => {
+            const old = existing.get(id);
+            const anchor =
+              old && Date.parse(old) >= now
+                ? Date.parse(old)
+                : midnight(from) +
+                  ((midnight(target) - midnight(from)) * (i + 1)) / (ids.length + 1);
+            const [slot] = planSlots(today(anchor), target, [id], plan.minutes, occupied, cursor);
+            cursor = Date.parse(slot.end);
+            return slot;
+          });
+        }
+        const slots =
+          spread && input.expediteId !== g.id
+            ? spaced()
+            : planSlots(from, target, ids, plan.minutes, occupied, now);
         for (const slot of slots) occupied.push({ ...slot, allDay: false });
         return {
           id: g.id,
@@ -83,7 +107,12 @@ export async function coordinate(
   let deadlineFirst = false;
   let entries: ReturnType<typeof allocate>;
   try {
-    entries = allocate(false);
+    try {
+      entries = allocate(false, input.paced);
+    } catch (e) {
+      if (!input.paced || !(e instanceof AppError)) throw e;
+      entries = allocate(false);
+    }
   } catch (e) {
     if (!(e instanceof AppError)) throw e;
     deadlineFirst = true;
@@ -92,6 +121,8 @@ export async function coordinate(
   const version = createHash("sha256")
     .update(
       JSON.stringify([
+        !!input.paced,
+        input.expediteId,
         connectionId,
         state.stamp,
         from,
@@ -112,14 +143,24 @@ export async function coordinate(
  ), updates AS (SELECT * FROM jsonb_to_recordset($3::jsonb) AS p(id text,schedule jsonb))
  UPDATE records r SET data=jsonb_set(r.data,'{schedule}',u.schedule),updated_at=now()
  FROM updates u WHERE r.owner=$1 AND r.kind='goals' AND r.id=u.id
+ AND (SELECT coalesce(max(revision),0) FROM personal_events WHERE owner=$1 AND agent_id='default')=$4
  AND (SELECT jsonb_object_agg(id,data) FROM locked)=$2::jsonb RETURNING r.id`,
       [
         owner,
         JSON.stringify(Object.fromEntries(all.map((g) => [g.id, g]))),
         JSON.stringify(entries),
+        state.revision,
       ],
     );
     if (result.rows.length !== entries.length) throw conflict();
   }
-  return { entries, version, deadlineFirst, fixed };
+  const previous = new Map(all.map((g) => [g.id, new Map(pendingSlots(g).map((s) => [s.id, s]))]));
+  const changes = entries.flatMap((g) =>
+    g.schedule.plan.slots.flatMap((slot) => {
+      const old = previous.get(g.id)?.get(slot.id);
+      if (old?.start === slot.start && old.end === slot.end) return [];
+      return [{ goalId: g.id, milestoneId: slot.id, before: old?.start, after: slot.start }];
+    }),
+  );
+  return { entries, version, deadlineFirst, fixed, changes, expediteId: input.expediteId };
 }

@@ -12,6 +12,7 @@ def test_disabled(monkeypatch):
 
 def test_cache_only_scores_supplied_rows(monkeypatch):
     np = pytest.importorskip("numpy")
+    monkeypatch.delenv("MYMUSE_VECTOR_INDEX", raising=False)
     monkeypatch.setenv("MYMUSE_BGE_DIR", "mock")
     monkeypatch.setattr(rank, "_limit", 2)
     monkeypatch.setattr(rank, "_cache", rank.OrderedDict())
@@ -29,3 +30,35 @@ def test_cache_only_scores_supplied_rows(monkeypatch):
     assert search("新值")["encoded"] == 1
     assert len(rank._cache) == 2
     assert search("目标")["encoded"] == 1
+
+
+def test_disk_scope_integrity_and_model_change(monkeypatch, tmp_path):
+    import sqlite3
+    from contextlib import closing
+    from app.vector_index import fingerprint
+
+    np = pytest.importorskip("numpy")
+    db = tmp_path / "index.sqlite"
+    weights = tmp_path / "model_quantized.onnx"
+    weights.write_bytes(b"one")
+    (tmp_path / "tokenizer.json").write_bytes(b"tokens")
+    monkeypatch.setenv("MYMUSE_BGE_DIR", str(tmp_path))
+    monkeypatch.setenv("MYMUSE_VECTOR_INDEX", str(db))
+    monkeypatch.setattr(rank, "encode", lambda _, texts: np.ones((len(texts), 2)) / np.sqrt(2))
+
+    def restart(*rows):
+        monkeypatch.setattr(rank, "_cache", rank.OrderedDict())
+        fingerprint.cache_clear()
+        return rank._score(rank.SearchRequest(query="查找", candidates=list(rows)))
+
+    assert restart("已撤销", "保留")["encoded"] == 2
+    assert "已撤销".encode() not in db.read_bytes()
+    restored = restart("保留")
+    assert restored["encoded"] == 0 and len(restored["scores"]) == 1
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE embeddings SET data=zeroblob(8)")
+    assert restart("保留")["encoded"] == 1
+    weights.write_bytes(b"two")
+    assert restart("保留")["encoded"] == 1
+    monkeypatch.setenv("MYMUSE_VECTOR_INDEX", str(tmp_path))
+    assert restart("保留")["encoded"] == 1

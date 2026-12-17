@@ -1,0 +1,226 @@
+{
+  "model": "deepseek-chat",
+  "synthetic": true,
+  "suite": "extended",
+  "sha256": "c9a8640c82c0597c3d74efc7c72c6a16430d382aa9a97f748a1cefc704356989",
+  "planned": 36,
+  "answered": 36,
+  "correct": 36,
+  "classes": [
+    {
+      "label": "conflict",
+      "precision": 1,
+      "recall": 1,
+      "counts": {
+        "conflict": 12,
+        "compatible": 0,
+        "uncertain": 0,
+        "unavailable": 0
+      }
+    },
+    {
+      "label": "compatible",
+      "precision": 1,
+      "recall": 1,
+      "counts": {
+        "conflict": 0,
+        "compatible": 12,
+        "uncertain": 0,
+        "unavailable": 0
+      }
+    },
+    {
+      "label": "uncertain",
+      "precision": 1,
+      "recall": 1,
+      "counts": {
+        "conflict": 0,
+        "compatible": 0,
+        "uncertain": 12,
+        "unavailable": 0
+      }
+    }
+  ],
+  "outcomes": [
+    {
+      "id": 1,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 2,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 3,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 4,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 5,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 6,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 7,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 8,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 9,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 10,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 11,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 12,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 13,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 14,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 15,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 16,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 17,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 18,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 19,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 20,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 21,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 22,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 23,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 24,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 25,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 26,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 27,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 28,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 29,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 30,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 31,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 32,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 33,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 34,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 35,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 36,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    }
+  ]
+}

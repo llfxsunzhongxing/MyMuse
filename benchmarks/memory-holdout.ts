@@ -4,9 +4,21 @@ import { z } from "zod";
 import { judgeConfigured, judgeMemory } from "../apps/server/src/memory-judge.ts";
 
 const labels = ["conflict", "compatible", "uncertain"] as const;
+const extended = process.argv.includes("--extended");
+if (extended && process.env.DEEPSEEK_API_KEY) {
+  process.env.MYMUSE_MEMORY_MODEL = "deepseek-chat";
+  process.env.MYMUSE_MEMORY_API_KEY = process.env.DEEPSEEK_API_KEY;
+}
 const scopeRun = process.argv.includes("--scope");
 const source = readFileSync(
-  new URL(scopeRun ? "./memory-scope.json" : "./memory-holdout.json", import.meta.url),
+  new URL(
+    extended
+      ? "./memory-extended.json"
+      : scopeRun
+        ? "./memory-scope.json"
+        : "./memory-holdout.json",
+    import.meta.url,
+  ),
   "utf8",
 )
   .replace(/^\uFEFF/, "")
@@ -21,16 +33,18 @@ const cases = z
       expected: z.enum(labels),
     }),
   )
-  .length(scopeRun ? 12 : 24)
+  .length(extended ? 36 : scopeRun ? 12 : 24)
   .parse(JSON.parse(source));
 if (
   new Set(cases.map((c) => c.id)).size !== cases.length ||
   new Set(cases.map((c) => JSON.stringify([c.text, c.value]))).size !== cases.length ||
-  labels.some((l) => cases.filter((c) => c.expected === l).length !== (scopeRun ? 4 : 8))
+  labels.some(
+    (l) => cases.filter((c) => c.expected === l).length !== (extended ? 12 : scopeRun ? 4 : 8),
+  )
 )
   throw Error("Invalid holdout");
 if (!judgeConfigured()) throw Error("Configure MYMUSE_MEMORY_MODEL and MYMUSE_MEMORY_API_KEY");
-const outcomes = [];
+const outcomes: { id: number; expected: string; actual: string }[] = [];
 for (const { id, text, value, expected } of cases) {
   const result = await judgeMemory(text, [{ key: "计划", value }]);
   const actual = !result
@@ -61,7 +75,7 @@ console.log(
     {
       model: process.env.MYMUSE_MEMORY_MODEL,
       synthetic: true,
-      suite: scopeRun ? "scope" : "holdout",
+      suite: extended ? "extended" : scopeRun ? "scope" : "holdout",
       sha256: createHash("sha256").update(source).digest("hex"),
       planned: cases.length,
       answered: outcomes.filter((c) => c.actual !== "unavailable").length,

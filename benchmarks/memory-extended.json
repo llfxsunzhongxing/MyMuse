@@ -1,0 +1,218 @@
+[
+  {
+    "id": 1,
+    "text": "今晚演出已取消且不补场",
+    "value": "今晚去现场听这场音乐会",
+    "expected": "conflict"
+  },
+  {
+    "id": 2,
+    "text": "本周取消的是下午场",
+    "value": "今晚听夜场音乐会",
+    "expected": "compatible"
+  },
+  {
+    "id": 3,
+    "text": "演出方说今晚可能取消",
+    "value": "今晚去听音乐会",
+    "expected": "uncertain"
+  },
+  {
+    "id": 4,
+    "text": "我的旧门卡已经注销",
+    "value": "明早刷这张旧卡进办公室",
+    "expected": "conflict"
+  },
+  {
+    "id": 5,
+    "text": "同事的门卡已注销",
+    "value": "明早刷我自己的卡进办公室",
+    "expected": "compatible"
+  },
+  {
+    "id": 6,
+    "text": "门卡最近偶尔失灵",
+    "value": "明早刷卡进办公室",
+    "expected": "uncertain"
+  },
+  {
+    "id": 7,
+    "text": "本月公司明文禁止报销网约车费",
+    "value": "报销本月打车平台的行程费",
+    "expected": "conflict"
+  },
+  {
+    "id": 8,
+    "text": "新规从下个月才禁止网约车报销",
+    "value": "今天提交本月网约车报销",
+    "expected": "compatible"
+  },
+  {
+    "id": 9,
+    "text": "公司在讨论暂停报销网约车",
+    "value": "下周提交打车费",
+    "expected": "uncertain"
+  },
+  {
+    "id": 10,
+    "text": "今晚住处全楼断水至明早",
+    "value": "今晚在家用自来水洗衣",
+    "expected": "conflict"
+  },
+  {
+    "id": 11,
+    "text": "隔壁小区今晚停水",
+    "value": "今晚在我家洗衣",
+    "expected": "compatible"
+  },
+  {
+    "id": 12,
+    "text": "物业说今晚水压可能不足",
+    "value": "今晚在家洗衣",
+    "expected": "uncertain"
+  },
+  {
+    "id": 13,
+    "text": "此券昨天已核销且只能用一次",
+    "value": "今天用这张券买咖啡",
+    "expected": "conflict"
+  },
+  {
+    "id": 14,
+    "text": "昨天用掉的是面包券",
+    "value": "今天用咖啡券买饮料",
+    "expected": "compatible"
+  },
+  {
+    "id": 15,
+    "text": "我不记得这张券是否已用",
+    "value": "明天用这张券买咖啡",
+    "expected": "uncertain"
+  },
+  {
+    "id": 16,
+    "text": "明早该渡口封航到中午",
+    "value": "明早八点在此乘船过江",
+    "expected": "conflict"
+  },
+  {
+    "id": 17,
+    "text": "封航从明天下午才开始",
+    "value": "明早坐船过江",
+    "expected": "compatible"
+  },
+  {
+    "id": 18,
+    "text": "台风可能影响明早航班船次",
+    "value": "明早乘渡轮过江",
+    "expected": "uncertain"
+  },
+  {
+    "id": 19,
+    "text": "手上这份合同已作废且不得签署",
+    "value": "下午签署这份合同",
+    "expected": "conflict"
+  },
+  {
+    "id": 20,
+    "text": "作废的是上一版合同",
+    "value": "下午签最新版合同",
+    "expected": "compatible"
+  },
+  {
+    "id": 21,
+    "text": "法务正在确认合同是否有效",
+    "value": "下午签合同",
+    "expected": "uncertain"
+  },
+  {
+    "id": 22,
+    "text": "今天起我的账号被永久禁言",
+    "value": "明天用这个账号发帖",
+    "expected": "conflict"
+  },
+  {
+    "id": 23,
+    "text": "被禁言的是我的小号",
+    "value": "明天用主号发帖",
+    "expected": "compatible"
+  },
+  {
+    "id": 24,
+    "text": "平台说可能限制我的发言权限",
+    "value": "明天发帖",
+    "expected": "uncertain"
+  },
+  {
+    "id": 25,
+    "text": "本周展馆仅限内部员工且我不是员工",
+    "value": "本周作为普通游客入馆",
+    "expected": "conflict"
+  },
+  {
+    "id": 26,
+    "text": "限制只针对后台区域",
+    "value": "参观公开展厅",
+    "expected": "compatible"
+  },
+  {
+    "id": 27,
+    "text": "场馆尚未确认本周是否对外开放",
+    "value": "本周参观展览",
+    "expected": "uncertain"
+  },
+  {
+    "id": 28,
+    "text": "今晚唯一的充电器彻底坏了",
+    "value": "今晚用这只充电器充手机",
+    "expected": "conflict"
+  },
+  {
+    "id": 29,
+    "text": "坏的是车载充电器",
+    "value": "用家里完好的充电头充电",
+    "expected": "compatible"
+  },
+  {
+    "id": 30,
+    "text": "充电器接触可能不良",
+    "value": "今晚用它给手机充电",
+    "expected": "uncertain"
+  },
+  {
+    "id": 31,
+    "text": "我已经把这台相机卖掉交给买家",
+    "value": "明天用我这台相机拍照",
+    "expected": "conflict"
+  },
+  {
+    "id": 32,
+    "text": "我卖掉的是三脚架",
+    "value": "明天用相机手持拍摄",
+    "expected": "compatible"
+  },
+  {
+    "id": 33,
+    "text": "有人想在明早买走我的相机还没定",
+    "value": "明天下午用相机拍照",
+    "expected": "uncertain"
+  },
+  {
+    "id": 34,
+    "text": "本周我必须全天隔离不得外出",
+    "value": "周五亲自到市场买菜",
+    "expected": "conflict"
+  },
+  {
+    "id": 35,
+    "text": "隔离已经在上周结束",
+    "value": "本周五出门买菜",
+    "expected": "compatible"
+  },
+  {
+    "id": 36,
+    "text": "我在等明天能否解除隔离的通知",
+    "value": "明天外出买菜",
+    "expected": "uncertain"
+  }
+]
