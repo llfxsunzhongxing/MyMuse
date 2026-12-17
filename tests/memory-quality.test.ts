@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "../apps/server/src/db.ts";
-import { verifyJudgment } from "../apps/server/src/memory-judge.ts";
+import { sharedHours, verifyJudgment } from "../apps/server/src/memory-judge.ts";
 import {
   personalContext,
   personalView,
@@ -144,4 +144,22 @@ test("future restrictions do not invalidate earlier single-day operations", () =
   assert.equal(check(tomorrow, "我今天开始每天导出账单"), 1);
   assert.equal(check(tomorrow, "我今天导出账单", "明天重新导出"), 1);
   assert.equal(check("我的导出权限今天停用", "我今天导出账单"), 1);
+});
+
+test("shared hours compare both endpoints without guessing ambiguous times", () => {
+  const a = "今晚七点到九点必须留在现场";
+  assert.equal(sharedHours(a, "今晚六点到八点在外就餐"), 1);
+  assert.equal(sharedHours(a, "今天晚上8点至10点培训"), 1);
+  assert.equal(sharedHours(a, "今晚九点到十点散步"), 0);
+  assert.equal(sharedHours(a, "今天19点到21点参会"), 2);
+  for (const plan of [
+    "明晚七点到八点",
+    "今晚八点到九点半",
+    "今晚八点到九点或今晚五点到六点",
+    "今晚十点到两点",
+    "今天19点到26点",
+    "今天七点到九点",
+    "今晚六点到八点或九点到十点",
+  ])
+    assert.equal(sharedHours(a, plan), undefined);
 });

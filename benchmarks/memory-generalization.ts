@@ -6,6 +6,9 @@ const raw = readFileSync(new URL("./memory-generalization.txt", import.meta.url)
   .replaceAll("\r\n", "\n")
   .trim();
 const labels = { x: "conflict", u: "uncertain", o: "compatible" } as const;
+const digest = createHash("sha256").update(raw).digest("hex");
+if (digest !== "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152")
+  throw Error("Dataset changed; version the split before evaluation");
 const seen = new Set<string>();
 const groups = raw.split("\n---\n").map((batch) =>
   batch.split("\n").map((line) => {
@@ -40,7 +43,9 @@ if (split === "check") {
 if (!["probe", "validation", "final"].includes(split) || !judgeConfigured())
   throw Error("Set memory API credentials and choose probe, validation or final");
 const cases = groups[["probe", "validation", "final"].indexOf(split)];
-const outcomes = [];
+type Label = (typeof labels)[keyof typeof labels];
+const outcomes: { topic: string; index: number; expected: Label; actual: Label | "unavailable" }[] =
+  [];
 for (const { topic, text, cards } of cases) {
   const result = await judgeMemory(
     text,
@@ -77,7 +82,7 @@ console.log(
       split,
       synthetic: true,
       model: process.env.MYMUSE_MEMORY_MODEL,
-      dataset: hash(raw),
+      dataset: digest,
       judge: hash(
         readFileSync(
           new URL("../apps/server/src/memory-judge.ts", import.meta.url),
