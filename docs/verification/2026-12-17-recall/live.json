@@ -1,0 +1,205 @@
+{
+  "synthetic": true,
+  "model": "deepseek-chat",
+  "initial": 5000,
+  "added": 1000,
+  "ranks": [
+    {
+      "key": "采购邮箱",
+      "suggest": 1,
+      "context": 1,
+      "ms": 164
+    },
+    {
+      "key": "保修卡",
+      "suggest": 1,
+      "context": 1,
+      "ms": 136
+    },
+    {
+      "key": "交通",
+      "suggest": 1,
+      "context": 1,
+      "ms": 111
+    },
+    {
+      "key": "复查",
+      "suggest": 1,
+      "context": 1,
+      "ms": 145
+    },
+    {
+      "key": "付款",
+      "suggest": 1,
+      "context": 1,
+      "ms": 135
+    },
+    {
+      "key": "选课",
+      "suggest": 1,
+      "context": 1,
+      "ms": 188
+    },
+    {
+      "key": "寄件",
+      "suggest": 1,
+      "context": 1,
+      "ms": 152
+    },
+    {
+      "key": "餐食",
+      "suggest": 1,
+      "context": 1,
+      "ms": 140
+    },
+    {
+      "key": "仪器",
+      "suggest": 1,
+      "context": 1,
+      "ms": 150
+    },
+    {
+      "key": "饮品",
+      "suggest": 1,
+      "context": 1,
+      "ms": 173
+    },
+    {
+      "key": "约定",
+      "suggest": 1,
+      "context": 1,
+      "ms": 165
+    },
+    {
+      "key": "资质",
+      "suggest": 1,
+      "context": 1,
+      "ms": 166
+    }
+  ],
+  "transfer": [
+    {
+      "target": "仪器",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "付款",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "资质",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "餐食",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "复查",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "寄件",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "约定",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "保修卡",
+      "suggest": 1,
+      "context": 1
+    }
+  ],
+  "judgments": [
+    {
+      "target": "复查",
+      "position": 1,
+      "expected": true,
+      "conflicts": [
+        "复查"
+      ],
+      "judged": true,
+      "passed": true
+    },
+    {
+      "target": "选课",
+      "position": 1,
+      "expected": true,
+      "conflicts": [
+        "选课"
+      ],
+      "judged": true,
+      "passed": true
+    },
+    {
+      "target": "寄件",
+      "position": 1,
+      "expected": false,
+      "conflicts": [],
+      "judged": true,
+      "passed": true
+    },
+    {
+      "target": "约定",
+      "position": 1,
+      "expected": true,
+      "conflicts": [
+        "约定"
+      ],
+      "judged": true,
+      "passed": true
+    }
+  ],
+  "phases": [
+    {
+      "phase": "initial",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "updated",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "afterNoise",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "disputed",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "restored",
+      "found": true,
+      "correct": true,
+      "passed": true
+    }
+  ],
+  "pendingBlocked": true,
+  "oldBlocked": true,
+  "disputedBlocked": true,
+  "replacedBlocked": true,
+  "writes": [
+    "north-archive@example.com",
+    "lunar-mail@example.com",
+    "lunar-mail@example.com",
+    "north-archive@example.com"
+  ],
+  "passed": true
+}

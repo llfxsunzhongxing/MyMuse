@@ -2,8 +2,9 @@ import type { Message } from "@ag-ui/core";
 import { z } from "zod";
 import type { HandoffState } from "../../../../packages/domain/src/platform.ts";
 import { hiddenAddress } from "../address-policy.ts";
+import { rankLocal } from "../memory-rank.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
-import { rankCandidates, terms } from "../suggest.ts";
+import { rankCandidates } from "../suggest.ts";
 
 export type ContextMemory = {
   id: string;
@@ -99,7 +100,7 @@ export async function assembleRunContext(options: {
   let task = memories.filter((m) => m.layer === "task" && m.status !== "stale");
   if (options.query) {
     const query = options.query.slice(0, 800);
-    const tokens = terms(query);
+
     // Protect direct matches before both retrieval cutoffs. A stream of topical summaries
     // must not displace the current fact or the user's computed ledger.
     function anchored(m: ContextMemory) {
@@ -116,14 +117,13 @@ export async function assembleRunContext(options: {
         label: m.text,
         anchor: anchored(m),
         score:
-          (/地址|住址|寄送|快递|寄到|配送|送到|搬家/.test(query) &&
+          /地址|住址|寄送|快递|寄到|配送|送到|搬家/.test(query) &&
           /^(住址|家庭住址|收货地址|配送地址|办公地址|公司地址) /.test(m.text)
             ? 4
-            : 0) +
-          [...terms(m.text)].filter((t) => tokens.has(t)).length / Math.max(1, tokens.size),
-      }))
-      .sort((a, b) => Number(b.anchor) - Number(a.anchor) || b.score - a.score)
-      .slice(0, 64);
+            : 0,
+      }));
+    rankLocal(query, personal);
+    personal.sort((a, b) => Number(b.anchor) - Number(a.anchor) || b.score - a.score).splice(64);
     if (personal.length) {
       if (process.env.MYMUSE_RANK_CONTEXT === "true")
         await rankCandidates(sidecarUrl, query, personal);

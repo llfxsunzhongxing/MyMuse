@@ -1,0 +1,123 @@
+{
+  "synthetic": true,
+  "model": null,
+  "initial": 5000,
+  "added": 1000,
+  "ranks": [
+    {
+      "key": "采购邮箱",
+      "suggest": 0,
+      "context": 0,
+      "ms": 156
+    },
+    {
+      "key": "保修卡",
+      "suggest": 0,
+      "context": 0,
+      "ms": 131
+    },
+    {
+      "key": "交通",
+      "suggest": 0,
+      "context": 0,
+      "ms": 142
+    },
+    {
+      "key": "复查",
+      "suggest": 0,
+      "context": 0,
+      "ms": 117
+    },
+    {
+      "key": "付款",
+      "suggest": 0,
+      "context": 0,
+      "ms": 136
+    },
+    {
+      "key": "选课",
+      "suggest": 0,
+      "context": 0,
+      "ms": 130
+    },
+    {
+      "key": "寄件",
+      "suggest": 0,
+      "context": 0,
+      "ms": 120
+    },
+    {
+      "key": "餐食",
+      "suggest": 0,
+      "context": 0,
+      "ms": 118
+    },
+    {
+      "key": "仪器",
+      "suggest": 0,
+      "context": 0,
+      "ms": 132
+    },
+    {
+      "key": "饮品",
+      "suggest": 0,
+      "context": 0,
+      "ms": 131
+    },
+    {
+      "key": "约定",
+      "suggest": 0,
+      "context": 0,
+      "ms": 152
+    },
+    {
+      "key": "资质",
+      "suggest": 0,
+      "context": 0,
+      "ms": 120
+    }
+  ],
+  "phases": [
+    {
+      "phase": "initial",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "updated",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "afterNoise",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "disputed",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "restored",
+      "found": true,
+      "correct": true,
+      "passed": true
+    }
+  ],
+  "pendingBlocked": true,
+  "oldBlocked": false,
+  "disputedBlocked": false,
+  "replacedBlocked": false,
+  "writes": [
+    "north-archive@example.com",
+    "lunar-mail@example.com",
+    "lunar-mail@example.com",
+    "north-archive@example.com"
+  ],
+  "passed": false
+}

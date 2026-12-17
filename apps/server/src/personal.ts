@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { addressKeys, addressPolicy } from "./address-policy.ts";
+import { addressKeys, addressPolicy, retiredMailboxPolicy } from "./address-policy.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { suspensionPolicy } from "./suspension-policy.ts";
@@ -91,6 +91,7 @@ export async function snapshot(
     facts: Fact[];
     at: string;
     addresses: string[];
+    mailboxes: string[];
   }>(
     `
  WITH moment AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at),
@@ -100,12 +101,15 @@ export async function snapshot(
  WHERE valid_time @> moment.at ORDER BY fact_key,revision DESC)
  SELECT coalesce((SELECT max(revision) FROM visible),0) AS revision,
  to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
- coalesce((SELECT jsonb_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses FROM moment`,
+ coalesce((SELECT jsonb_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
+ ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key ~ '(邮箱|邮件地址)$' AND lower(valid_time)<=moment.at AND data->>'status'='active' AND data->>'value' LIKE '%@%') AS mailboxes FROM moment`,
     [owner, agentId, valid ?? null, known ?? null, addressKeys],
   );
   const { revision, facts, at } = rows[0];
   resolveFacts(facts);
-  const isRetired = addressPolicy(rows[0].addresses, facts);
+  const retiredAddress = addressPolicy(rows[0].addresses, facts);
+  const retiredMailbox = retiredMailboxPolicy(rows[0].mailboxes, facts);
+  const isRetired = (text: string) => retiredAddress(text) || retiredMailbox(text);
   const stale = new Set(
     facts
       .filter(

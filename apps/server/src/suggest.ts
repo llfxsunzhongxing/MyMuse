@@ -1,4 +1,5 @@
 import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
+import { rankLocal } from "./memory-rank.ts";
 import { incompatible } from "./suspension-policy.ts";
 
 export { incompatible };
@@ -39,12 +40,6 @@ function extract(text: string) {
   );
   return result.success ? result.data : null;
 }
-export function terms(s: string) {
-  const t = s.toLowerCase().replace(/\s/g, "");
-  return new Set(
-    t.length < 2 ? [t] : Array.from({ length: t.length - 1 }, (_, i) => t.slice(i, i + 2)),
-  );
-}
 export async function rankCandidates(
   url: string | undefined,
   text: string,
@@ -82,19 +77,19 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
     .parse(raw);
   const state = await snapshot(db, owner, agentId, from);
   const fact = extract(text);
-  const query = terms(text);
+
   const priorAddress =
     fact && addressKeys.includes(fact.key)
       ? state.facts.find((f) => f.key === fact?.key && usable(f))?.value
       : undefined;
   const nextAddress = fact?.value;
   const candidates = state.facts
-    .filter(usable)
+    .filter((f) => usable(f) && !state.isRetired(f.value) && !state.isRetired(f.nextStep ?? ""))
     .map((f) => {
-      const label = f.key + " " + f.value;
+      const label = [f.key, f.value, f.nextStep].filter(Boolean).join(" ");
       const implicit =
         f.key !== fact?.key &&
-        (incompatible(text, label) ||
+        (incompatible(text, f.key + " " + f.value) ||
           incompatible(text, f.nextStep ?? "") ||
           Boolean(
             priorAddress &&
@@ -105,18 +100,18 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
                 (value) => value.includes(priorAddress) && !value.includes(nextAddress),
               ),
           ));
-      const overlap = [...terms(label)].filter((t) => query.has(t)).length;
+
       return {
         key: f.key,
         value: f.value,
         nextStep: f.nextStep,
         label,
         implicit,
-        score: (fact?.key === f.key ? 10 : implicit ? 5 : 0) + overlap / query.size,
+        score: fact?.key === f.key ? 10 : implicit ? 5 : 0,
       };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 64);
+    });
+  rankLocal(text, candidates);
+  candidates.sort((a, b) => b.score - a.score).splice(64);
   const ranked = await rankCandidates(url, text, candidates);
 
   const top = candidates.sort((a, b) => b.score - a.score).slice(0, 8);

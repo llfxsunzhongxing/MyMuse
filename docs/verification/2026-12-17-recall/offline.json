@@ -1,0 +1,166 @@
+{
+  "synthetic": true,
+  "model": null,
+  "initial": 5000,
+  "added": 1000,
+  "ranks": [
+    {
+      "key": "采购邮箱",
+      "suggest": 1,
+      "context": 1,
+      "ms": 160
+    },
+    {
+      "key": "保修卡",
+      "suggest": 1,
+      "context": 1,
+      "ms": 126
+    },
+    {
+      "key": "交通",
+      "suggest": 1,
+      "context": 1,
+      "ms": 112
+    },
+    {
+      "key": "复查",
+      "suggest": 1,
+      "context": 1,
+      "ms": 117
+    },
+    {
+      "key": "付款",
+      "suggest": 1,
+      "context": 1,
+      "ms": 107
+    },
+    {
+      "key": "选课",
+      "suggest": 1,
+      "context": 1,
+      "ms": 117
+    },
+    {
+      "key": "寄件",
+      "suggest": 1,
+      "context": 1,
+      "ms": 125
+    },
+    {
+      "key": "餐食",
+      "suggest": 1,
+      "context": 1,
+      "ms": 125
+    },
+    {
+      "key": "仪器",
+      "suggest": 1,
+      "context": 1,
+      "ms": 120
+    },
+    {
+      "key": "饮品",
+      "suggest": 1,
+      "context": 1,
+      "ms": 227
+    },
+    {
+      "key": "约定",
+      "suggest": 1,
+      "context": 1,
+      "ms": 155
+    },
+    {
+      "key": "资质",
+      "suggest": 1,
+      "context": 1,
+      "ms": 120
+    }
+  ],
+  "transfer": [
+    {
+      "target": "仪器",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "付款",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "资质",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "餐食",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "复查",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "寄件",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "约定",
+      "suggest": 1,
+      "context": 1
+    },
+    {
+      "target": "保修卡",
+      "suggest": 1,
+      "context": 1
+    }
+  ],
+  "judgments": [],
+  "phases": [
+    {
+      "phase": "initial",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "updated",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "afterNoise",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "disputed",
+      "found": true,
+      "correct": true,
+      "passed": true
+    },
+    {
+      "phase": "restored",
+      "found": true,
+      "correct": true,
+      "passed": true
+    }
+  ],
+  "pendingBlocked": true,
+  "oldBlocked": true,
+  "disputedBlocked": true,
+  "replacedBlocked": true,
+  "writes": [
+    "north-archive@example.com",
+    "lunar-mail@example.com",
+    "lunar-mail@example.com",
+    "north-archive@example.com"
+  ],
+  "passed": true
+}
