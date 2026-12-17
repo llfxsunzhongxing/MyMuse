@@ -15,7 +15,12 @@ const answer = z
             })
             .strict(),
           z
-            .object({ id: z.int().nonnegative(), relation: z.enum(["compatible", "uncertain"]) })
+            .object({
+              id: z.int().nonnegative(),
+              relation: z.enum(["compatible", "uncertain"]),
+              observation: quote.optional(),
+              prior: quote.optional(),
+            })
             .strict(),
         ]),
       )
@@ -39,12 +44,15 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
     const item = prior[d.id];
     if (!item) throw new Error("Unknown candidate");
     if (d.relation === "uncertain") uncertain.push(item.key);
-    if (d.relation !== "conflict") continue;
+    if (!d.observation && !d.prior) continue;
+    if (!d.observation || !d.prior) throw new Error("Incomplete quotation");
+    const priorQuote = d.prior;
     if (
       !text.includes(d.observation) ||
-      ![item.value, item.nextStep ?? ""].some((s) => s.includes(d.prior))
+      ![item.value, item.nextStep ?? ""].some((s) => s.includes(priorQuote))
     )
       throw new Error("Unsupported quotation");
+    if (d.relation !== "conflict") continue;
     evidence.push({ key: item.key, observation: d.observation, prior: d.prior });
   }
   return { evidence, uncertain };

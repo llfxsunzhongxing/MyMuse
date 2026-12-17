@@ -32,7 +32,7 @@ import { AgentService } from "./engine/service.ts";
 import { AppError } from "./errors.ts";
 import { Files } from "./files.ts";
 import { GoogleAuth } from "./google-auth.ts";
-import { change, personalView, remember } from "./personal.ts";
+import { change, personalView, remember, reviewInput, reviewMemory } from "./personal.ts";
 import { PlatformService, policyVersion } from "./platform.ts";
 import { rateLimit } from "./rate-limit.ts";
 import { reviewSent } from "./sent-insights.ts";
@@ -364,6 +364,18 @@ export async function createApp(
     const raw = await c.req.json();
     if (raw?.semantic === true) await requireAutonomousEgress(platform, c.get("owner"));
     return c.json(await suggest(db, c.get("owner"), raw, config.agentCoreUrl));
+  });
+  app.post("/api/personal/review", async (c) => {
+    const owner = c.get("owner");
+    const input = reviewInput.parse(await c.req.json());
+    const result = await reviewMemory(db, owner, input);
+    await platform.publishSync(
+      owner,
+      "memory.created",
+      { agentId: input.agentId, revision: result.revision },
+      randomUUID(),
+    );
+    return c.json(result);
   });
   app.post("/api/personal", async (c) => {
     const owner = c.get("owner");

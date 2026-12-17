@@ -40,6 +40,7 @@ export type Fact = Omit<z.infer<typeof change>, "expected" | "agentId" | "depend
   from: string;
   depends: { key: string; revision: number }[];
   blocked?: string[];
+  review?: { action: "incorrect" | "outdated" | "restore"; revision: number };
 };
 export function resolveFacts(rows: Fact[], stale = new Set<number>()) {
   const byKey = new Map(rows.map((r) => [r.key, r]));
@@ -120,7 +121,7 @@ export async function snapshot(
     .digest("hex");
   return { revision, facts, at, stamp, isRetired, isSuspended: suspensionPolicy(facts) };
 }
-export async function remember(db: Store, owner: string, raw: unknown) {
+export async function remember(db: Store, owner: string, raw: unknown, review?: Fact["review"]) {
   const { agentId, expected, depends, ...input } = change.parse(raw);
   const state = await snapshot(db, owner, agentId, input.from);
   const conflict = () => new AppError("记忆已发生变化，请刷新后重新确认。", 409);
@@ -146,7 +147,7 @@ export async function remember(db: Store, owner: string, raw: unknown) {
   const index = new Map(state.facts.map((f) => [f.key, f]));
   for (const k of closure) for (const d of index.get(k)?.depends ?? []) closure.add(d.key);
   if (closure.has(input.key)) throw new AppError("发现循环依赖。", 409);
-  const data = { ...input, revision: expected + 1, from, depends: refs };
+  const data = { ...input, review, revision: expected + 1, from, depends: refs };
   const result = await db.query<{ data: Fact }>(
     `
  WITH tick AS (SELECT greatest(date_trunc('milliseconds',clock_timestamp()),
@@ -159,6 +160,145 @@ export async function remember(db: Store, owner: string, raw: unknown) {
   );
   if (!result.rows.length) throw conflict();
   return result.rows[0].data;
+}
+export const reviewInput = z.discriminatedUnion("action", [
+  z
+    .object({
+      agentId: scope,
+      expected: z.int().nonnegative(),
+      key,
+      revision: z.int().positive(),
+      action: z.enum(["helpful", "incorrect", "outdated"]),
+    })
+    .strict(),
+  z
+    .object({
+      agentId: scope,
+      expected: z.int().nonnegative(),
+      key,
+      revision: z.int().positive(),
+      action: z.literal("restore"),
+      confirm: z.literal(true),
+    })
+    .strict(),
+]);
+export async function reviewMemory(db: Store, owner: string, raw: unknown) {
+  const input = reviewInput.parse(raw);
+  const { agentId, key, expected, revision, action } = input;
+  const state = await snapshot(db, owner, agentId);
+  const current = state.facts.find((f) => f.key === key);
+  if (!current || state.revision !== expected) throw new AppError("记忆已变化，请刷新。", 409);
+  if (action === "restore") {
+    const target = (
+      await db.query<{ data: Fact }>(
+        "SELECT data FROM personal_events WHERE owner=$1 AND agent_id=$2 AND fact_key=$3 AND revision=$4",
+        [owner, agentId, key, revision],
+      )
+    ).rows[0]?.data;
+    if (
+      !target ||
+      revision >= current.revision ||
+      target.status !== "active" ||
+      Date.parse(target.from) > Date.parse(state.at) ||
+      (target.until && Date.parse(target.until) <= Date.parse(state.at))
+    )
+      throw new AppError("该版本已过期或不可恢复。", 409);
+    if (
+      target.depends.some(
+        (d) => !state.facts.some((f) => f.key === d.key && f.revision === d.revision && usable(f)),
+      )
+    )
+      throw new AppError("依赖已变化，请手动核对并修正。", 409);
+    if (
+      target.suspends?.length ||
+      current.suspends?.length ||
+      target.layer === "goal" ||
+      current.layer === "goal"
+    )
+      throw new AppError("涉及自动跟进或暂停关系，请手动修正。", 409);
+    const { value, source, evidence, layer, until, due, nextStep } = target;
+    return remember(
+      db,
+      owner,
+      {
+        agentId,
+        expected,
+        key,
+        value,
+        source,
+        evidence,
+        layer,
+        until,
+        due,
+        nextStep,
+        from: state.at,
+        depends: target.depends.map((d) => d.key),
+      },
+      { action, revision },
+    );
+  }
+  if (current.revision !== revision || !usable(current))
+    throw new AppError("请先核对当前版本。", 409);
+  if (action === "helpful") {
+    await db.query(
+      "INSERT INTO records(owner,kind,id,data) VALUES($1,'memory-helpful',$2,$3::jsonb) ON CONFLICT DO NOTHING",
+      [owner, agentId + ":" + revision, JSON.stringify({ revision })],
+    );
+    return { revision: expected };
+  }
+  if (current.suspends?.length) throw new AppError("该记录会暂停其他事项，请手动修正。", 409);
+  const { value, source, evidence, layer, until, due, nextStep } = current;
+  return remember(
+    db,
+    owner,
+    {
+      agentId,
+      expected,
+      key,
+      value,
+      source,
+      evidence,
+      layer,
+      until,
+      due,
+      nextStep,
+      status: "disputed",
+      depends: current.depends.map((d) => d.key),
+      from: state.at,
+    },
+    { action, revision },
+  );
+}
+async function memoryQuality(
+  db: Store,
+  owner: string,
+  agentId: string,
+  facts: Fact[],
+  known?: string,
+) {
+  const pool = facts.filter((f) => !["done", "retracted"].includes(f.status));
+  const active = pool.filter(usable);
+  const ids = active.map((f) => agentId + ":" + f.revision);
+  const helpful = ids.length
+    ? (
+        await db.query<{ data: { revision: number } }>(
+          "SELECT data FROM records WHERE owner=$1 AND kind='memory-helpful' AND id=ANY($2::text[]) AND ($3::timestamptz IS NULL OR updated_at<=$3)",
+          [owner, ids, known ?? null],
+        )
+      ).rows.map((r) => r.data.revision)
+    : [];
+  const evidenced = active.filter((f) => f.evidence?.trim()).length;
+  const score = pool.length
+    ? Math.round((60 * active.length + 20 * evidenced + 20 * helpful.length) / pool.length)
+    : null;
+  return {
+    score,
+    total: pool.length,
+    active: active.length,
+    evidenced,
+    helpful,
+    needsReview: pool.filter((f) => f.status === "disputed").length,
+  };
 }
 export const queryMoment = z.object({
   agentId: scope,
@@ -178,7 +318,12 @@ export async function personalView(db: Store, owner: string, query: unknown) {
       ).rows.map((r) => r.data)
     : [];
   const ledger = expenseSummary(state.facts, state.at);
-  return { ...state, versions, ledger };
+  return {
+    ...state,
+    versions,
+    ledger,
+    quality: await memoryQuality(db, owner, agentId, state.facts, known),
+  };
 }
 // Monetary values are summed in integer cents. An ambiguous entry blocks a balance.
 export function expenseSummary(facts: Fact[], at: string) {

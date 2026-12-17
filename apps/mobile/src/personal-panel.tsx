@@ -19,6 +19,7 @@ type Review = {
 const title = (key: string) =>
   /^(承诺|偏好):[a-f0-9]{24}$/.test(key) ? (key.startsWith("承诺") ? "邮件承诺" : "邮件偏好") : key;
 type Entry = {
+  review?: { action: "incorrect" | "outdated" | "restore"; revision: number };
   evidence?: string;
   key: string;
   value: string;
@@ -36,6 +37,14 @@ type Entry = {
   depends: { key: string; revision: number }[];
 };
 type State = {
+  quality?: {
+    score: number | null;
+    total: number;
+    active: number;
+    evidenced: number;
+    helpful: number[];
+    needsReview: number;
+  };
   ledger?: { month: string; available: number; pending: number; unsubmitted: string[] };
   revision: number;
   facts: Entry[];
@@ -70,6 +79,7 @@ export function PersonalPanel() {
   const [importing, toggle] = useState(false);
   const [raw, write] = useState("");
   const [items, list] = useState<{ key: string; value: string }[]>([]);
+  const [pending, confirm] = useState<{ expected: number; revision: number }>();
   const [history, select] = useState("");
   const [review, setReview] = useState<Review>();
   const [draft, edit] = useState<{
@@ -168,6 +178,27 @@ export function PersonalPanel() {
       throw new Error("日期格式请使用 2026-12-01 或 2026-12-01 09:00");
     return d.toISOString();
   }
+  function rate(f: Entry, action: "incorrect" | "outdated" | "helpful" | "restore") {
+    if (!state || busy) return;
+    void run(async () => {
+      await api.request("/api/personal/review", {
+        key: f.key,
+        revision: f.revision,
+        expected: state.revision,
+        action,
+        confirm: action === "restore" ? true : undefined,
+      });
+      confirm(undefined);
+      await load();
+      notify(
+        action === "helpful"
+          ? "已记录反馈"
+          : action === "restore"
+            ? "已恢复为新版本"
+            : "已暂停使用，可修正或查看历史",
+      );
+    });
+  }
   async function submit(status: string) {
     if (!draft) return;
     await run(async () => {
@@ -211,6 +242,20 @@ export function PersonalPanel() {
         </View>
       </View>
       <ErrorNotice error={error} />
+      {state?.quality && state.quality.score !== null && (
+        <View style={{ gap: 4 }}>
+          <Text style={s.text}>
+            记忆质量 {state.quality.score} / 100 · 待确认 {state.quality.needsReview} 条
+          </Text>
+          <Text style={s.small}>
+            共 {state.quality.total} 条 · 可用 {state.quality.active}（60%） · 有原文{" "}
+            {state.quality.evidenced}（20%） · 有帮助 {state.quality.helpful.length}（20%）
+          </Text>
+          <Text style={s.small}>
+            评分反映记录完整度。标错或标过期后，将暂停使用该条和依赖它的计划。
+          </Text>
+        </View>
+      )}
       {!state ? (
         <Text style={s.muted}>正在读取个人状态…</Text>
       ) : (
@@ -570,10 +615,47 @@ export function PersonalPanel() {
             <Button small disabled={busy} onPress={() => start(f)}>
               修正
             </Button>
-            <Button small onPress={() => select(history === f.key ? "" : f.key)}>
+            <Button
+              small
+              onPress={() => {
+                confirm(undefined);
+                select(history === f.key ? "" : f.key);
+              }}
+            >
               {history === f.key ? "收起历史" : "查看历史"}
             </Button>
           </View>
+          {f.status === "active" && !f.blocked.length && (
+            <View style={row}>
+              <Button
+                small
+                disabled={busy || state.quality?.helpful.includes(f.revision)}
+                onPress={() => rate(f, "helpful")}
+              >
+                {state.quality?.helpful.includes(f.revision) ? "已标有帮助" : "有帮助"}
+              </Button>
+              {!f.suspends?.length && (
+                <>
+                  <Button small disabled={busy} onPress={() => rate(f, "incorrect")}>
+                    记错了
+                  </Button>
+                  <Button small disabled={busy} onPress={() => rate(f, "outdated")}>
+                    已过期
+                  </Button>
+                </>
+              )}
+            </View>
+          )}
+          {f.review && (
+            <Text style={s.small}>
+              {f.review.action === "restore"
+                ? "已恢复自"
+                : f.review.action === "incorrect"
+                  ? "已标错"
+                  : "已标过期"}{" "}
+              v{f.review.revision}
+            </Text>
+          )}
           {history === f.key &&
             state.versions
               .filter((v) => v.key === f.key)
@@ -588,11 +670,49 @@ export function PersonalPanel() {
                   }}
                 >
                   <Text style={s.text}>
-                    {v.value} · {v.revision === f.revision ? "当前版本" : "历史版本"}
+                    {v.value} · {v.revision === f.revision ? "当前版本" : "历史版本"} · v
+                    {v.revision} · {labels[v.status]}
                   </Text>
                   <Text style={s.small}>
                     {v.source} · 生效于 {time(v.from)} · 记录于 {time(v.known)}
                   </Text>
+                  {v.revision < f.revision &&
+                    v.status === "active" &&
+                    !v.suspends?.length &&
+                    !f.suspends?.length &&
+                    f.layer !== "goal" &&
+                    v.layer !== "goal" &&
+                    (!v.until || Date.parse(v.until) > Date.now()) &&
+                    (pending?.revision === v.revision && pending.expected === state.revision ? (
+                      <View style={{ gap: 6 }}>
+                        <Text style={s.text}>
+                          {f.value === v.value
+                            ? "重新启用此版本"
+                            : "将“" + f.value + "”改为“" + v.value + "”"}
+                          。保留历史，关联计划需重新核对。
+                        </Text>
+                        <View style={row}>
+                          <Button small primary disabled={busy} onPress={() => rate(v, "restore")}>
+                            确认恢复
+                          </Button>
+                          <Button small onPress={() => confirm(undefined)}>
+                            取消恢复
+                          </Button>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={row}>
+                        <Button
+                          small
+                          disabled={busy}
+                          onPress={() =>
+                            confirm({ revision: v.revision, expected: state.revision })
+                          }
+                        >
+                          恢复此版本
+                        </Button>
+                      </View>
+                    ))}
                   {v.evidence && (
                     <Text selectable style={s.small}>
                       {v.evidence}

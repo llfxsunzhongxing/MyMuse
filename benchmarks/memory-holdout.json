@@ -1,0 +1,146 @@
+[
+  {
+    "id": 1,
+    "text": "我的护照已经过期且今晚无法补发",
+    "value": "今晚持这本护照乘国际航班",
+    "expected": "conflict"
+  },
+  {
+    "id": 2,
+    "text": "弟弟的护照到期了",
+    "value": "我明天持自己的护照出境",
+    "expected": "compatible"
+  },
+  {
+    "id": 3,
+    "text": "我的签证能否按时签发还没有消息",
+    "value": "下周凭新签证入境",
+    "expected": "uncertain"
+  },
+  {
+    "id": 4,
+    "text": "展馆今天全天闭馆维修",
+    "value": "今天下午进展馆看展",
+    "expected": "conflict"
+  },
+  {
+    "id": 5,
+    "text": "展馆明天闭馆一天",
+    "value": "今天下午进展馆看展",
+    "expected": "compatible"
+  },
+  {
+    "id": 6,
+    "text": "听说展馆今天可能临时闭馆",
+    "value": "今天下午进展馆看展",
+    "expected": "uncertain"
+  },
+  {
+    "id": 7,
+    "text": "今天账户余额只剩十元且无法充值",
+    "value": "今天用这个账户一次支付两百元",
+    "expected": "conflict"
+  },
+  {
+    "id": 8,
+    "text": "我已经付清物业费了",
+    "value": "明天核对物业费收据",
+    "expected": "compatible"
+  },
+  {
+    "id": 9,
+    "text": "我还不清楚今年的培训费能否报销",
+    "value": "本月申请报销培训费",
+    "expected": "uncertain"
+  },
+  {
+    "id": 10,
+    "text": "我已把唯一的相机卖掉了",
+    "value": "今晚带自己的那台相机拍星空",
+    "expected": "conflict"
+  },
+  {
+    "id": 11,
+    "text": "我没有把相机卖掉",
+    "value": "今晚带自己的那台相机拍星空",
+    "expected": "compatible"
+  },
+  {
+    "id": 12,
+    "text": "如果我把相机卖掉就得另找设备",
+    "value": "今晚带自己的那台相机拍星空",
+    "expected": "uncertain"
+  },
+  {
+    "id": 13,
+    "text": "医生要求我接下来七天严格禁食",
+    "value": "我明天参加蛋糕试吃",
+    "expected": "conflict"
+  },
+  {
+    "id": 14,
+    "text": "妈妈这周需要禁食",
+    "value": "我明天参加蛋糕试吃",
+    "expected": "compatible"
+  },
+  {
+    "id": 15,
+    "text": "我可能对花生过敏，正在等检测结果",
+    "value": "明天尝试花生酱",
+    "expected": "uncertain"
+  },
+  {
+    "id": 16,
+    "text": "唯一能到岛上的渡轮今天全线停航",
+    "value": "今天坐渡轮上岛",
+    "expected": "conflict"
+  },
+  {
+    "id": 17,
+    "text": "今天早班渡轮停航，晚班正常",
+    "value": "今天坐晚班渡轮上岛",
+    "expected": "compatible"
+  },
+  {
+    "id": 18,
+    "text": "今晚的渡轮能否开航还要看天气",
+    "value": "今晚坐渡轮上岛",
+    "expected": "uncertain"
+  },
+  {
+    "id": 19,
+    "text": "管理员刚刚永久撤销了我的仓库写权限",
+    "value": "今晚用我的账号向这个仓库推送代码",
+    "expected": "conflict"
+  },
+  {
+    "id": 20,
+    "text": "管理员只撤销了实习生的仓库写权限",
+    "value": "我以管理员身份提交代码",
+    "expected": "compatible"
+  },
+  {
+    "id": 21,
+    "text": "我不确定测试服务器今晚是否可用",
+    "value": "今晚在测试服务器跑回归",
+    "expected": "uncertain"
+  },
+  {
+    "id": 22,
+    "text": "我今天起永久搬离旧公寓，已交还全部钥匙",
+    "value": "今晚用旧公寓钥匙开门取件",
+    "expected": "conflict"
+  },
+  {
+    "id": 23,
+    "text": "邻居刚搬离旧公寓",
+    "value": "我今晚回自己公寓取件",
+    "expected": "compatible"
+  },
+  {
+    "id": 24,
+    "text": "房东也许会提前收回车库",
+    "value": "下周把车停进租来的车库",
+    "expected": "uncertain"
+  }
+]
