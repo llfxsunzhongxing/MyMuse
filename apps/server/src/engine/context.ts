@@ -100,11 +100,21 @@ export async function assembleRunContext(options: {
   if (options.query) {
     const query = options.query.slice(0, 800);
     const tokens = terms(query);
+    // Protect direct matches before both retrieval cutoffs. A stream of topical summaries
+    // must not displace the current fact or the user's computed ledger.
+    function anchored(m: ContextMemory) {
+      if (m.id === "personal:balance") return /报销|发票|额度|余额/.test(query);
+      const key = m.text.split(" = ", 1)[0];
+      return (
+        m.status === "observed" && m.text.includes(" = ") && key.length >= 2 && query.includes(key)
+      );
+    }
     const personal = task
       .filter((m) => m.id.startsWith("personal:"))
       .map((m) => ({
         m,
         label: m.text,
+        anchor: anchored(m),
         score:
           (/地址|住址|寄送|快递|寄到|配送|送到|搬家/.test(query) &&
           /^(住址|家庭住址|收货地址|配送地址|办公地址|公司地址) /.test(m.text)
@@ -112,16 +122,19 @@ export async function assembleRunContext(options: {
             : 0) +
           [...terms(m.text)].filter((t) => tokens.has(t)).length / Math.max(1, tokens.size),
       }))
-      .sort((a, b) => b.score - a.score)
+      .sort((a, b) => Number(b.anchor) - Number(a.anchor) || b.score - a.score)
       .slice(0, 64);
     if (personal.length) {
       if (process.env.MYMUSE_RANK_CONTEXT === "true")
         await rankCandidates(sidecarUrl, query, personal);
+      personal.sort((a, b) => b.score - a.score);
+      const selected = new Set(personal.filter((c) => c.anchor).slice(0, 4));
+      for (const c of personal) {
+        if (selected.size === 12) break;
+        selected.add(c);
+      }
       task = [
-        ...personal
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 12)
-          .map((c) => c.m),
+        ...Array.from(selected, (c) => c.m),
         ...task.filter((m) => !m.id.startsWith("personal:")),
       ];
     }

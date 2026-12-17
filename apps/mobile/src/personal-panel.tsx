@@ -42,6 +42,10 @@ type State = {
   versions: Entry[];
 };
 type Hint = {
+  semanticAvailable: boolean;
+  semanticStatus: "off" | "unconfigured" | "empty" | "verified" | "unavailable";
+  evidence: { key: string; observation: string; prior: string }[];
+  uncertain: string[];
   fact: { key: string; value: string } | null;
   conflicts: string[];
   affected?: string[];
@@ -134,6 +138,20 @@ export function PersonalPanel() {
     } finally {
       working(false);
     }
+  }
+  async function checkDraft(semantic: boolean) {
+    if (!draft || busy) return;
+    await run(async () => {
+      const h = await api.request<Hint>("/api/personal/suggest", {
+        from: instant(draft.from),
+        semantic,
+        text: draft.key ? draft.key + "：" + draft.value : draft.value,
+      });
+      if (currentDraft.current !== draft) return;
+      if (h.revision !== draft.expected) throw new Error("记录已变化，请重新打开。");
+      preview(h);
+      if (!draft.key && h.fact) edit({ ...draft, ...h.fact });
+    });
   }
   function instant(value: string) {
     if (!value.trim()) return undefined;
@@ -359,24 +377,54 @@ export function PersonalPanel() {
           <Button
             small
             disabled={busy || !draft.value.trim()}
-            onPress={() =>
-              void run(async () => {
-                const h = await api.request<Hint>("/api/personal/suggest", {
-                  from: instant(draft.from),
-                  text: draft.key ? draft.key + "：" + draft.value : draft.value,
-                });
-                if (currentDraft.current !== draft) return;
-                if (h.revision !== draft.expected) throw new Error("记录已变化，请重新打开。");
-                preview(h);
-                if (!draft.key && h.fact) edit({ ...draft, ...h.fact });
-              })
-            }
+            onPress={() => void checkDraft(false)}
           >
             检查关联与冲突
           </Button>
+          {hint?.semanticAvailable &&
+            hint.related.length > 0 &&
+            hint.semanticStatus !== "verified" && (
+              <View style={{ gap: 8 }}>
+                <Text style={s.muted}>
+                  可选语义复核会将本次输入及最多 8 条候选的名称、内容和下一步发给
+                  DeepSeek。仅本次生效。
+                </Text>
+                <Button
+                  small
+                  disabled={busy || draft.expected !== state?.revision}
+                  onPress={() => void checkDraft(true)}
+                >
+                  同意发送并复核一次
+                </Button>
+              </View>
+            )}
+          {hint?.semanticStatus === "unavailable" && (
+            <Text accessibilityLiveRegion="polite" style={s.muted}>
+              本次未取得可核对的模型结果，仅展示本地判断。
+            </Text>
+          )}
+          {hint?.semanticStatus === "empty" && <Text style={s.muted}>暂无可复核的其他记录。</Text>}
+          {hint?.evidence?.map((e) => (
+            <View key={e.key} style={{ gap: 3 }}>
+              <Text style={s.heading}>可能冲突 · {title(e.key)}</Text>
+              <Text style={s.muted}>
+                新情况「{e.observation}」与原记录「{e.prior}」
+              </Text>
+            </View>
+          ))}
+          {!!hint?.uncertain?.length && (
+            <Text style={s.muted}>
+              信息不足，暂不建议暂停 · {hint.uncertain.map(title).join("、")}
+            </Text>
+          )}
           {hint && (
             <Text accessibilityLiveRegion="polite" style={s.muted}>
-              {hint.ranked ? "语义与规则匹配" : "本地规则匹配"} ·{" "}
+              {hint.semanticStatus === "verified"
+                ? "已核对模型引用"
+                : hint.ranked
+                  ? "本地排序与规则匹配"
+                  : "本地规则匹配"}{" "}
+              ·{" "}
               {hint.conflicts.length
                 ? "请核对是否需要暂停 " + hint.conflicts.join("、")
                 : "相关记录 " + (hint.related.join("、") || "暂无")}

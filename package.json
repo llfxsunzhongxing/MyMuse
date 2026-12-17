@@ -31,6 +31,8 @@
     "test:computer": "tsx --test apps/computer/smoke.test.ts",
     "test:go": "go -C services/infra test ./...",
     "test:python": "python -m pytest services/agent_core/tests",
+    "bench:memory": "tsx benchmarks/memory-behavior.ts",
+    "bench:memory:semantic": "tsx benchmarks/memory-semantic.ts",
     "bench:risk": "python services/agent_core/benchmarks/risk_eval.py",
     "bench:attribution": "tsx benchmarks/attribution.ts",
     "bench:capacity": "go -C services/infra run ./cmd/capacity",

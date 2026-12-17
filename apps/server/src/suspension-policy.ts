@@ -65,7 +65,9 @@ export function suspensionPolicy(facts: Fact[]) {
       (f) =>
         f.blocked?.length &&
         f.status === "active" &&
-        (f.layer === "goal" || f.layer === "conclusion"),
+        (f.layer === "goal" ||
+          f.layer === "conclusion" ||
+          f.blocked.some((k) => index.get(k)?.suspends?.includes(f.key))),
     )
     .flatMap((f) => [f.value, f.nextStep ?? ""])
     .map(normalize)

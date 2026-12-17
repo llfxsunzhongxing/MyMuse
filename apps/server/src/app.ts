@@ -26,6 +26,7 @@ import {
   prepareEgressApproval,
   reviewEgressApproval,
 } from "./egress-approval.ts";
+import { requireAutonomousEgress } from "./engine/external-content.ts";
 import { agentRoutes } from "./engine/routes.ts";
 import { AgentService } from "./engine/service.ts";
 import { AppError } from "./errors.ts";
@@ -359,9 +360,11 @@ export async function createApp(
       ),
     );
   });
-  app.post("/api/personal/suggest", async (c) =>
-    c.json(await suggest(db, c.get("owner"), await c.req.json(), config.agentCoreUrl)),
-  );
+  app.post("/api/personal/suggest", async (c) => {
+    const raw = await c.req.json();
+    if (raw?.semantic === true) await requireAutonomousEgress(platform, c.get("owner"));
+    return c.json(await suggest(db, c.get("owner"), raw, config.agentCoreUrl));
+  });
   app.post("/api/personal", async (c) => {
     const owner = c.get("owner");
     const input = change.parse(await c.req.json());
