@@ -2,12 +2,21 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { judgeConfigured, judgeMemory } from "../apps/server/src/memory-judge.ts";
 
-const raw = readFileSync(new URL("./memory-generalization.txt", import.meta.url), "utf8")
+const changes = process.argv.at(-1) === "changes";
+const raw = readFileSync(
+  new URL(changes ? "./memory-changes.txt" : "./memory-generalization.txt", import.meta.url),
+  "utf8",
+)
   .replaceAll("\r\n", "\n")
   .trim();
 const labels = { x: "conflict", u: "uncertain", o: "compatible" } as const;
 const digest = createHash("sha256").update(raw).digest("hex");
-if (digest !== "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152")
+if (
+  digest !==
+  (changes
+    ? "20fab7cc6e63421930f74fb845fb69fdaef5e2ce11ddaca7f14edec41188d678"
+    : "87c6b970815e7780bd4a86146fe15dea0127408f87441158ce918a96e44a9152")
+)
   throw Error("Dataset changed; version the split before evaluation");
 const seen = new Set<string>();
 const groups = raw.split("\n---\n").map((batch) =>
@@ -34,15 +43,16 @@ const groups = raw.split("\n---\n").map((batch) =>
     };
   }),
 );
-if (groups.length !== 3 || groups.some((g) => g.length !== 16)) throw Error("Invalid split");
+if (groups.length !== (changes ? 1 : 3) || groups.some((g) => g.length !== (changes ? 8 : 16)))
+  throw Error("Invalid split");
 const split = process.argv.at(-1) ?? "";
 if (split === "check") {
   console.log("48 unique observations, 144 candidates");
   process.exit(0);
 }
-if (!["probe", "validation", "final"].includes(split) || !judgeConfigured())
-  throw Error("Set memory API credentials and choose probe, validation or final");
-const cases = groups[["probe", "validation", "final"].indexOf(split)];
+if ((!changes && !["probe", "validation", "final"].includes(split)) || !judgeConfigured())
+  throw Error("Set memory API credentials and choose probe, validation, final or changes");
+const cases = changes ? groups[0] : groups[["probe", "validation", "final"].indexOf(split)];
 type Label = (typeof labels)[keyof typeof labels];
 const outcomes: { topic: string; index: number; expected: Label; actual: Label | "unavailable" }[] =
   [];
