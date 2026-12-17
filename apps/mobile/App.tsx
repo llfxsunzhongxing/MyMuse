@@ -11,6 +11,7 @@ import {
   Monitor,
   PanelsTopLeft,
   ShieldCheck,
+  Target,
   X,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -25,7 +26,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { Section, Workspace } from "../../packages/domain/src";
-import { AgentActivityScreen, AgentStatus } from "./src/agent-ui";
+import { AgentActivityScreen, AgentStatus, GoalsScreen } from "./src/agent-ui";
 import { AgentWorkspaceProvider, useAgentWorkspace } from "./src/agent-workspace";
 import { API_URL, createSession, getPublicHealth, MuseApi } from "./src/api";
 import { ChatScreen, WorkspaceTools } from "./src/chat";
@@ -55,6 +56,7 @@ import { type Detail, useWorkspace, WorkspaceContext } from "./src/workspace";
 const nav: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: "chat", label: "对话", icon: MessageCircle },
   { id: "activity", label: "任务", icon: PanelsTopLeft },
+  { id: "goals", label: "目标", icon: Target },
   { id: "computer", label: "电脑", icon: Monitor },
   { id: "calendar", label: "日历", icon: CalendarDays },
   { id: "memory", label: "记忆", icon: Brain },
@@ -62,6 +64,7 @@ const nav: { id: Section; label: string; icon: LucideIcon }[] = [
 ];
 const titles: Partial<Record<Section, { title: string; subtitle: string }>> = {
   activity: { title: "任务", subtitle: "查看计划、进度、审批和结果。" },
+  goals: { title: "目标", subtitle: "查看长期目标、阶段排期和时间冲突。" },
   computer: { title: "电脑", subtitle: "浏览器、终端和私有文件。" },
   calendar: { title: "日历", subtitle: "本地日程与跨小时任务安排。" },
   memory: { title: "记忆", subtitle: "交接状态、来源与长期上下文。" },
@@ -371,15 +374,17 @@ function WorkspaceShell({
       : "随时可以开始";
   const title = titles[section] || titles.computer;
   const Screen =
-    section === "calendar"
-      ? LocalCalendarScreen
-      : section === "computer"
-        ? ComputerScreen
-        : section === "memory"
-          ? MemoryScreen
-          : section === "security"
-            ? SecurityScreen
-            : AgentActivityScreen;
+    section === "goals"
+      ? GoalsScreen
+      : section === "calendar"
+        ? LocalCalendarScreen
+        : section === "computer"
+          ? ComputerScreen
+          : section === "memory"
+            ? MemoryScreen
+            : section === "security"
+              ? SecurityScreen
+              : AgentActivityScreen;
   return (
     <>
       <WorkspaceTools />

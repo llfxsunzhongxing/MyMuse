@@ -35,6 +35,7 @@ import type {
   Monitor,
   RunEvent,
 } from "../../../packages/domain/src/agent";
+import { type Conflict, goalConflicts } from "../../../packages/domain/src/goal-conflicts";
 import { useAgentWorkspace } from "./agent-workspace";
 import { localizeError, localizeRunEventText } from "./localization";
 import { ActivityScreen, ConnectionsScreen } from "./screens";
@@ -1268,12 +1269,19 @@ function IdeaCard({ idea }: { idea: Idea }) {
   );
 }
 export function GoalsScreen() {
+  const { workspace } = useWorkspace();
   const { data } = useAgentWorkspace();
   const [adding, setAdding] = useState<string>();
   const [selectedGoal, setSelectedGoal] = useState<string>();
   const [selectedMonitor, setSelectedMonitor] = useState<string>();
   const [showAll, setShowAll] = useState(false);
-  const goal = data?.goals.find((item) => item.id === selectedGoal);
+  const goals = data?.goals ?? [];
+  const conflicts = goalConflicts(goals, workspace.events, Date.now());
+  const first = (g: Goal) => conflicts.get(g.id)?.[0].slot.start ?? "~";
+  const ordered = [...goals].sort((a, b) =>
+    first(a) < first(b) ? -1 : first(a) > first(b) ? 1 : 0,
+  );
+  const goal = goals.find((item) => item.id === selectedGoal);
   const monitor = data?.monitors.find((item) => item.id === selectedMonitor);
   const monitors = data?.monitors || [];
   return (
@@ -1344,11 +1352,11 @@ export function GoalsScreen() {
           />
           <Text style={[s.heading, { color: colors.blueDark }]}>目标</Text>
         </View>
-        {data?.goals.map((item) => (
+        {ordered.map((item) => (
           <Pressable
             key={item.id}
             accessibilityRole="button"
-            accessibilityLabel={`打开目标：${item.title}`}
+            accessibilityLabel={`打开目标：${item.title}${conflicts.has(item.id) ? "，排期有冲突" : ""}`}
             onPress={() => setSelectedGoal(item.id)}
             style={[s.row, { gap: 12, paddingVertical: 13 }]}
           >
@@ -1362,6 +1370,11 @@ export function GoalsScreen() {
               <Text numberOfLines={2} style={s.muted}>
                 {item.description || statusLabel(item.status)}
               </Text>
+              {conflicts.has(item.id) && (
+                <Text style={{ color: colors.danger }}>
+                  {conflicts.get(item.id)?.length} 个阶段时间冲突
+                </Text>
+              )}
             </View>
             <ChevronRight size={18} color="#A3A6A8" />
           </Pressable>
@@ -1404,7 +1417,11 @@ export function GoalsScreen() {
       )}
       {goal && (
         <Sheet title={goal.title} onClose={() => setSelectedGoal(undefined)}>
-          <GoalCard goal={goal} onOpenTask={() => setSelectedGoal(undefined)} />
+          <GoalCard
+            goal={goal}
+            conflicts={conflicts.get(goal.id)}
+            onOpenTask={() => setSelectedGoal(undefined)}
+          />
         </Sheet>
       )}
       {monitor && (
@@ -1459,7 +1476,15 @@ function GoalForm({ onDone, category }: { onDone: () => void; category?: string 
     </Card>
   );
 }
-function GoalCard({ goal, onOpenTask }: { goal: Goal; onOpenTask?: () => void }) {
+function GoalCard({
+  goal,
+  onOpenTask,
+  conflicts = [],
+}: {
+  goal: Goal;
+  onOpenTask?: () => void;
+  conflicts?: Conflict[];
+}) {
   const { data, mutate, delegate } = useAgentWorkspace();
   const { open } = useWorkspace();
   const [busy, setBusy] = useState(false);
@@ -1498,15 +1523,22 @@ function GoalCard({ goal, onOpenTask }: { goal: Goal; onOpenTask?: () => void })
   return (
     <Card style={{ gap: 12 }}>
       <View style={s.between}>
-        <Text style={[s.heading, { flex: 1 }]}>{goal.title}</Text>
+        <Text style={s.muted}>
+          已完成 {done} / {goal.milestones.length} 个里程碑
+        </Text>
         <Chip tint={goal.status === "completed" ? colors.green : colors.sky}>
           {statusLabel(goal.status)}
         </Chip>
       </View>
-      <Text style={s.muted}>{goal.description}</Text>
-      <Text style={s.small}>
-        已完成 {done} / {goal.milestones.length} 个里程碑
-      </Text>
+      {!!goal.description && <Text style={s.muted}>{goal.description}</Text>}
+      {goal.status === "active" && goal.review && done < goal.milestones.length && (
+        <DeadlineEditor
+          key={goal.review.version}
+          goal={goal}
+          review={goal.review}
+          conflicts={conflicts}
+        />
+      )}
       {goal.milestones.map((milestone) => (
         <View key={milestone.id} style={{ gap: 8 }}>
           <CheckRow
@@ -1516,6 +1548,14 @@ function GoalCard({ goal, onOpenTask }: { goal: Goal; onOpenTask?: () => void })
               if (!busy) void update({ done: !milestone.done }, milestone.id);
             }}
           />
+          {!milestone.done &&
+            goal.schedule?.plan?.slots
+              .filter((slot) => slot.id === milestone.id)
+              .map((slot) => (
+                <Text key={slot.id} style={s.muted}>
+                  当前安排 · {slotText(slot)}
+                </Text>
+              ))}
           {!milestone.done && (
             <Button
               small
@@ -1743,12 +1783,26 @@ function MonitorCard({ monitor, onOpenTask }: { monitor: Monitor; onOpenTask?: (
     </Card>
   );
 }
-function DeadlineEditor({ goal, review }: { goal: Goal; review: GoalReview }) {
+function slotText(slot: { start: string; end: string }) {
+  const local = (iso: string) =>
+    new Date(Date.parse(iso) + 8 * 3600000).toISOString().replace("T", " ");
+  return local(slot.start).slice(0, 16) + "–" + local(slot.end).slice(11, 16);
+}
+function DeadlineEditor({
+  goal,
+  review,
+  conflicts = [],
+}: {
+  goal: Goal;
+  review: GoalReview;
+  conflicts?: Conflict[];
+}) {
   const { api, notify } = useWorkspace();
   const { mutate } = useAgentWorkspace();
   const [editing, edit] = useState(false);
   const [value, setValue] = useState("");
   const [draft, setDraft] = useState<GoalReview>();
+  const [minutes, setMinutes] = useState(0);
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
   const path = "/goals/" + encodeURIComponent(goal.id) + "/schedule";
@@ -1776,7 +1830,11 @@ function DeadlineEditor({ goal, review }: { goal: Goal; review: GoalReview }) {
     setBusy(true);
     fail("");
     try {
-      const request = { version: review.version, targetDate };
+      const request = {
+        version: review.version,
+        targetDate,
+        calendarMinutes: minutes || undefined,
+      };
       if (!draft) {
         setDraft(await api.request<GoalReview>("/api/agent" + path + "/preview", request));
         return;
@@ -1784,7 +1842,9 @@ function DeadlineEditor({ goal, review }: { goal: Goal; review: GoalReview }) {
       await mutate(path, { ...request, previewVersion: draft.version });
       edit(false);
       change("");
-      notify("截止日已更新为 " + targetDate);
+      notify(
+        goal.schedule?.target === targetDate ? "阶段时间已更新" : "截止日已更新为 " + targetDate,
+      );
     } catch (e) {
       setDraft(undefined);
       fail(errorText(e));
@@ -1794,9 +1854,33 @@ function DeadlineEditor({ goal, review }: { goal: Goal; review: GoalReview }) {
   }
   if (!editing)
     return (
-      <Button small primary onPress={() => edit(true)}>
-        调整截止日
-      </Button>
+      <View style={{ gap: 8 }}>
+        {conflicts.map(({ slot, reason }) => (
+          <View key={slot.id} style={{ gap: 3 }}>
+            <Text style={{ color: colors.danger }}>
+              {reason} · {goal.milestones.find((m) => m.id === slot.id)?.title}
+            </Text>
+            <Text style={s.muted}>{slotText(slot)} · 北京时间</Text>
+          </View>
+        ))}
+        <Button
+          small
+          primary
+          onPress={() => {
+            setMinutes(goal.schedule?.plan?.minutes ?? 0);
+            change(
+              goal.schedule && goal.schedule.target >= review.asOf ? goal.schedule.target : "",
+            );
+            edit(true);
+          }}
+        >
+          {review.phase === "overdue"
+            ? "调整截止日"
+            : conflicts.length
+              ? "重新安排时间"
+              : "安排阶段时间"}
+        </Button>
+      </View>
     );
   return (
     <View style={{ gap: 10 }}>
@@ -1827,22 +1911,64 @@ function DeadlineEditor({ goal, review }: { goal: Goal; review: GoalReview }) {
               </Button>
             ))}
           </View>
+          <CheckRow
+            checked={minutes > 0}
+            label="避开主日历中的日程"
+            onPress={() => {
+              if (!busy) {
+                setMinutes(minutes ? 0 : 60);
+                fail("");
+              }
+            }}
+          />
+          {minutes > 0 && (
+            <>
+              <Text style={s.muted}>每阶段连续用时 · 工作日 9–12 点、14–18 点</Text>
+              <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+                {[30, 60, 90].map((n) => (
+                  <Button
+                    small
+                    key={n}
+                    primary={minutes === n}
+                    disabled={busy}
+                    onPress={() => {
+                      setMinutes(n);
+                      fail("");
+                    }}
+                  >
+                    {n + " 分钟"}
+                  </Button>
+                ))}
+              </View>
+              <Text style={s.small}>预览和确认时只读主日历，最多 90 天。不会创建日程。</Text>
+            </>
+          )}
         </>
       ) : (
         <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
-          <Text style={s.heading}>新截止日 · {value.trim()}</Text>
+          <Text style={s.heading}>排期预览 · 截止 {value.trim()}</Text>
           <Text style={s.muted}>
             保留已完成的 {goal.milestones.length - draft.remaining.length} 个阶段，仅调整剩余阶段。
           </Text>
+          {draft.plan && (
+            <Text style={s.muted}>
+              {draft.plan.source} 主日历 · 北京时间 · 每阶段 {draft.plan.minutes} 分钟
+            </Text>
+          )}
           {draft.remaining.map((s1, i) => (
-            <View key={s1.id} style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
-              <Text style={[s.text, { flex: 1 }]}>
+            <View
+              key={s1.id}
+              style={draft.plan ? { gap: 3 } : [s.row, { gap: 10, alignItems: "flex-start" }]}
+            >
+              <Text style={[s.text, !draft.plan && { flex: 1 }]}>
                 {i + 1}. {goal.milestones.find((m) => m.id === s1.id)?.title}
               </Text>
-              <Text style={[s.text, { fontVariant: ["tabular-nums"] }]}>{s1.baseline}</Text>
+              <Text style={[s.text, { fontVariant: ["tabular-nums"] }]}>
+                {draft.plan ? slotText(draft.plan.slots[i]) : s1.baseline}
+              </Text>
             </View>
           ))}
-          {draft.compressed && (
+          {draft.compressed && !draft.plan && (
             <Text style={{ color: colors.danger }}>
               多个阶段需要在同一天完成，请核对时间是否充足。
             </Text>

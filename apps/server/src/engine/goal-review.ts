@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { Goal, GoalReview } from "../../../../packages/domain/src/agent.ts";
 import type { Store } from "../db.ts";
 import { AppError } from "../errors.ts";
+import { availablePlan } from "./goal-availability.ts";
+import type { AgentService } from "./service.ts";
 
 const day = 86400000;
 export const today = (now = Date.now()) => new Date(now + 8 * 3600000).toISOString().slice(0, 10);
@@ -26,6 +28,13 @@ export function reviewGoal(goal: Goal, asOf = today()): GoalReview {
         schedule?.target,
         schedule?.completedAtStart,
         milestones.map((m) => [m.id, m.title, m.done]),
+        ...(schedule?.plan
+          ? [
+              schedule.plan.source,
+              schedule.plan.minutes,
+              schedule.plan.slots.map((s) => [s.id, s.start, s.end]),
+            ]
+          : []),
       ]),
     )
     .digest("hex");
@@ -37,10 +46,13 @@ export function reviewGoal(goal: Goal, asOf = today()): GoalReview {
   const { from, target } = schedule;
   // Use calendar dates, never the host time zone. Original targets remain anchored to the start.
   const steps = milestones.filter((m) => !m.done || !schedule.completedAtStart?.includes(m.id));
+  const plan = schedule.plan;
+  const dates = new Map(plan?.slots.map((s) => [s.id, today(Date.parse(s.start))]));
   const baseline = steps
     .map((m, i) => ({
       ...m,
-      baseline: add(from, Math.ceil((days(from, target) * (i + 1)) / steps.length)),
+      baseline:
+        dates.get(m.id) ?? add(from, Math.ceil((days(from, target) * (i + 1)) / steps.length)),
     }))
     .filter((m) => !m.done);
   const overdue = asOf > target;
@@ -59,6 +71,7 @@ export function reviewGoal(goal: Goal, asOf = today()): GoalReview {
     ...base,
     phase: overdue ? "overdue" : behind ? "behind" : "on_track",
     remaining,
+    ...(plan ? { plan } : {}),
     nextId: pending[0].id,
     compressed: !overdue && new Set(remaining.map((m) => m.suggested)).size < remaining.length,
     reviewOn: behind
@@ -75,25 +88,54 @@ export async function loadGoal(db: Store, owner: string, id: string) {
   return goal;
 }
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
-const scheduleRequest = z.object({ version: digest, targetDate: z.iso.date() }).strict();
+const scheduleRequest = z
+  .object({
+    version: digest,
+    targetDate: z.iso.date(),
+    calendarMinutes: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
+  })
+  .strict();
 const conflict = () => new AppError("目标或进度已变化，请重新核对。", 409);
-function draftSchedule(goal: Goal, { version, targetDate }: z.infer<typeof scheduleRequest>) {
+async function draftSchedule(
+  goal: Goal,
+  { version, targetDate, calendarMinutes }: z.infer<typeof scheduleRequest>,
+  owner: string,
+  service?: AgentService,
+) {
   const from = today();
   if (goal.status !== "active" || reviewGoal(goal, from).version !== version) throw conflict();
+  if (calendarMinutes && !service) throw new AppError("日历服务不可用。", 503);
   const schedule = {
     ...scheduleFor(targetDate, from),
+    ...(calendarMinutes && service
+      ? { plan: await availablePlan(service, owner, goal, from, targetDate, calendarMinutes) }
+      : {}),
     completedAtStart: goal.milestones.filter((m) => m.done).map((m) => m.id),
   };
   return { schedule, review: reviewGoal({ ...goal, schedule }, from) };
 }
-export async function previewSchedule(db: Store, owner: string, id: string, raw: unknown) {
+export async function previewSchedule(
+  db: Store,
+  owner: string,
+  id: string,
+  raw: unknown,
+  service?: AgentService,
+) {
   const request = scheduleRequest.parse(raw);
-  return draftSchedule(await loadGoal(db, owner, id), request).review;
+  return (await draftSchedule(await loadGoal(db, owner, id), request, owner, service)).review;
 }
-export async function rescheduleGoal(db: Store, owner: string, id: string, raw: unknown) {
+export async function rescheduleGoal(
+  db: Store,
+  owner: string,
+  id: string,
+  raw: unknown,
+  service?: AgentService,
+) {
   const request = scheduleRequest.extend({ previewVersion: digest.optional() }).parse(raw);
   const goal = await loadGoal(db, owner, id);
-  const { schedule, review } = draftSchedule(goal, request);
+  if (request.calendarMinutes && !request.previewVersion)
+    throw new AppError("请先预览日历排期。", 409);
+  const { schedule, review } = await draftSchedule(goal, request, owner, service);
   if (request.previewVersion && request.previewVersion !== review.version)
     throw new AppError("排期预览已失效，请重新预览。", 409);
   const saved = await db.query<{ data: Goal }>(

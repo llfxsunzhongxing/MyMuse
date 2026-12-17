@@ -62,7 +62,18 @@ export interface RunEvent {
   title: string;
   detail: string;
 }
+export interface GoalSlot {
+  id: string;
+  start: string;
+  end: string;
+}
+export interface GoalPlan {
+  minutes: number;
+  source: string;
+  slots: GoalSlot[];
+}
 export interface GoalReview {
+  plan?: GoalPlan;
   asOf: string;
   version: string;
   phase:
@@ -80,7 +91,7 @@ export interface GoalReview {
   remaining: { id: string; baseline: string; suggested?: string }[];
 }
 export interface Goal {
-  schedule?: { from: string; target: string; completedAtStart?: string[] };
+  schedule?: { from: string; target: string; completedAtStart?: string[]; plan?: GoalPlan };
   review?: GoalReview;
   id: string;
   title: string;

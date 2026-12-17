@@ -685,3 +685,69 @@ test("reschedule preview never writes, guards calendar rollover and concurrent p
     [true, true, false],
   );
 });
+test("calendar previews recheck conflicts before save, preserve privacy and skip other plans", async () => {
+  const day = (n: number) =>
+    new Date(Date.now() + 8 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+  const g = await read<Goal>(
+    "/goals",
+    { title: "日历排期", milestones: ["准备", "执行"], targetDate: day(10) },
+    201,
+  );
+  const path = "/goals/" + g.id + "/schedule";
+  const input = { version: g.review?.version, targetDate: day(14), calendarMinutes: 60 };
+  assert.equal((await request(path, input)).status, 409);
+  const preview = await read<NonNullable<Goal["review"]>>(path + "/preview", input);
+  assert.ok(preview.plan);
+  const slot = preview.plan.slots[0];
+  await db.put("local-user", "events", {
+    id: "conflict",
+    calendarId: "primary",
+    title: "敏感会议标题",
+    allDay: false,
+    start: slot.start,
+    end: slot.end,
+  });
+  assert.equal((await request(path, { ...input, previewVersion: preview.version })).status, 409);
+  assert.equal((await db.get<Goal>("local-user", "goals", g.id))?.schedule?.target, day(10));
+  const next = await read<NonNullable<Goal["review"]>>(path + "/preview", input);
+  assert.ok(next.plan);
+  assert.ok(next.plan.slots[0].start >= slot.end);
+  assert.ok(!JSON.stringify(next).includes("敏感会议标题"));
+  const saved = await read<Goal>(path, { ...input, previewVersion: next.version });
+  assert.deepEqual(saved.schedule?.plan, next.plan);
+  assert.equal(
+    (await read<NonNullable<Goal["review"]>>("/goals/" + g.id + "/review")).version,
+    next.version,
+  );
+  const other = await read<Goal>(
+    "/goals",
+    { title: "另一计划", milestones: ["执行"], targetDate: day(10) },
+    201,
+  );
+  const later = await read<NonNullable<Goal["review"]>>(
+    "/goals/" + other.id + "/schedule/preview",
+    { ...input, version: other.review?.version },
+  );
+  assert.ok(later.plan);
+  assert.ok(later.plan.slots[0].start >= next.plan.slots[1].end);
+  assert.equal(
+    (await request(path + "/preview", { ...input, version: next.version, targetDate: day(90) }))
+      .status,
+    422,
+  );
+  const page = server.agent.workspace.eventsPage.bind(server.agent.workspace);
+  try {
+    server.agent.workspace.eventsPage = async () => ({ events: [], truncated: true });
+    assert.equal(
+      (await request(path + "/preview", { ...input, version: next.version })).status,
+      422,
+    );
+    server.agent.workspace.eventsPage = async () => null;
+    assert.equal(
+      (await request(path + "/preview", { ...input, version: next.version })).status,
+      409,
+    );
+  } finally {
+    server.agent.workspace.eventsPage = page;
+  }
+});

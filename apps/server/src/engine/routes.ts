@@ -80,11 +80,25 @@ export function agentRoutes(service: AgentService): Hono<{ Variables: { owner: s
   );
   app.post("/goals/:id/schedule/preview", async (c) =>
     c.json(
-      await previewSchedule(service.db, c.get("owner"), c.req.param("id"), await c.req.json()),
+      await previewSchedule(
+        service.db,
+        c.get("owner"),
+        c.req.param("id"),
+        await c.req.json(),
+        service,
+      ),
     ),
   );
   app.post("/goals/:id/schedule", async (c) =>
-    c.json(await rescheduleGoal(service.db, c.get("owner"), c.req.param("id"), await c.req.json())),
+    c.json(
+      await rescheduleGoal(
+        service.db,
+        c.get("owner"),
+        c.req.param("id"),
+        await c.req.json(),
+        service,
+      ),
+    ),
   );
   app.post("/goals/:id", async (c) => {
     const body = goalPatchSchema.parse(await c.req.json());
