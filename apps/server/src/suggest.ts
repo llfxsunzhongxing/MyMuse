@@ -40,6 +40,50 @@ function extract(text: string) {
   );
   return result.success ? result.data : null;
 }
+// Both channels search the same authorized rows. Never turn a cache hit into a fact.
+export async function recallVectors(
+  url: string | undefined,
+  query: string,
+  rows: { label: string; score: number }[],
+) {
+  if (
+    !url ||
+    process.env.MYMUSE_VECTOR_RECALL !== "true" ||
+    !query.trim() ||
+    !rows.length ||
+    rows.length > 8192
+  )
+    return false;
+  const ms = Number(process.env.MYMUSE_VECTOR_TIMEOUT_MS ?? 3500);
+  try {
+    const response = await internalJson(url, "/v1/memory/search", {
+      traceId: randomUUID(),
+      spiffeId: runtimeSpiffeId(),
+      timeoutMs: Number.isFinite(ms) ? Math.max(100, Math.min(120000, ms)) : 3500,
+      body: { query: query.slice(0, 800), candidates: rows.map((r) => r.label.slice(0, 800)) },
+    });
+    if (response.status !== 200) return false;
+    const scores = z
+      .array(z.number().min(-1.001).max(1.001))
+      .length(rows.length)
+      .parse((response.body as { scores: unknown }).scores);
+    // Reserve semantic hits without displacing confirmed rule matches or exact keys.
+    const order = scores.map((s, i) => ({ s, i })).sort((a, b) => b.s - a.s);
+    const families = new Set<string>();
+    for (const { s, i } of order) {
+      if (s < 0.38 || families.size >= 64) break;
+      // Keep recurring forms from taking every dense slot. Exact IDs retain their lexical score.
+      const family = rows[i].label.normalize("NFKC").replace(/\d+/g, "#");
+      if (families.has(family)) continue;
+      const rank = families.size;
+      families.add(family);
+      rows[i].score += rank < 4 ? 1.1 + 0.3 * s - 0.04 * rank : 0.45 * s;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 export async function rankCandidates(
   url: string | undefined,
   text: string,
@@ -111,8 +155,9 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
       };
     });
   rankLocal(text, candidates);
+  const vectorRecall = await recallVectors(url, text, candidates);
   candidates.sort((a, b) => b.score - a.score).splice(64);
-  const ranked = await rankCandidates(url, text, candidates);
+  const ranked = vectorRecall || (await rankCandidates(url, text, candidates));
 
   const top = candidates.sort((a, b) => b.score - a.score).slice(0, 8);
   const conflicts = new Set(candidates.filter((c) => c.implicit).map((c) => c.key));
@@ -160,6 +205,7 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
     revision: state.revision,
     fact,
     ranked,
+    vectorRecall,
     judged,
     conflicts: direct,
     related: top.map((c) => c.key),

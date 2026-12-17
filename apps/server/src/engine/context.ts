@@ -4,7 +4,7 @@ import type { HandoffState } from "../../../../packages/domain/src/platform.ts";
 import { hiddenAddress } from "../address-policy.ts";
 import { rankLocal } from "../memory-rank.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
-import { rankCandidates } from "../suggest.ts";
+import { rankCandidates, recallVectors } from "../suggest.ts";
 
 export type ContextMemory = {
   id: string;
@@ -104,6 +104,8 @@ export async function assembleRunContext(options: {
     // Protect direct matches before both retrieval cutoffs. A stream of topical summaries
     // must not displace the current fact or the user's computed ledger.
     function anchored(m: ContextMemory) {
+      if (m.id === "personal:carry")
+        return /跨月|上月|上个月|往月|结转|遗留|待办|未完成|逾期|待审批|未提交/.test(query);
       if (m.id === "personal:balance") return /报销|发票|额度|余额/.test(query);
       const key = m.text.split(" = ", 1)[0];
       return (
@@ -114,7 +116,7 @@ export async function assembleRunContext(options: {
       .filter((m) => m.id.startsWith("personal:"))
       .map((m) => ({
         m,
-        label: m.text,
+        label: m.text.replace(" = ", " ").replace("；下一步 ", " "),
         anchor: anchored(m),
         score:
           /地址|住址|寄送|快递|寄到|配送|送到|搬家/.test(query) &&
@@ -123,9 +125,10 @@ export async function assembleRunContext(options: {
             : 0,
       }));
     rankLocal(query, personal);
+    const vectorRecall = await recallVectors(sidecarUrl, query, personal);
     personal.sort((a, b) => Number(b.anchor) - Number(a.anchor) || b.score - a.score).splice(64);
     if (personal.length) {
-      if (process.env.MYMUSE_RANK_CONTEXT === "true")
+      if (!vectorRecall && process.env.MYMUSE_RANK_CONTEXT === "true")
         await rankCandidates(sidecarUrl, query, personal);
       personal.sort((a, b) => b.score - a.score);
       const selected = new Set(personal.filter((c) => c.anchor).slice(0, 4));

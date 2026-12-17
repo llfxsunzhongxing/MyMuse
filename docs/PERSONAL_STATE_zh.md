@@ -35,7 +35,7 @@ $env:PYTHONPATH='D:\MyMuse-work\memory-b\cpu'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir services/agent_core --host 127.0.0.1 --port 8792
 ```
 
-服务端进程设置 AGENT_CORE_URL=http://127.0.0.1:8792。编辑器检查关联会使用配置的侧车。对话及委托任务按词项选取至多 64 条候选，设置 MYMUSE_RANK_CONTEXT=true 后将当前查询和候选发送至该侧车进行重排，保留至多 12 条进入上下文预算。未启用向量数据库。POST /api/personal/suggest 仅返回草案；服务端同时设置 MYMUSE_MEMORY_MODEL 和 MYMUSE_MEMORY_API_KEY 且请求明确 semantic=true 时才向 DeepSeek 发送文本与至多 8 个候选。默认界面不请求外部判断。
+服务端进程设置 AGENT_CORE_URL=http://127.0.0.1:8792。编辑器检查关联会使用配置的侧车。未开启全量向量召回时，对话及委托任务按词项选取至多 64 条候选，设置 MYMUSE_RANK_CONTEXT=true 后将当前查询和候选发送至该侧车进行重排，保留至多 12 条进入上下文预算。未启用向量数据库。POST /api/personal/suggest 仅返回草案；服务端同时设置 MYMUSE_MEMORY_MODEL 和 MYMUSE_MEMORY_API_KEY 且请求明确 semantic=true 时才向 DeepSeek 发送文本与至多 8 个候选。默认界面不请求外部判断。
 
 ## 回归
 
@@ -225,3 +225,31 @@ tests/longitudinal-memory.test.ts 使用 90 个模拟日期验证追溯更正、
 - **执行**：联网时从 5,000 条记录中找出旧计划并判断三条冲突、一条相容。五次委托依次使用原邮箱、新邮箱、追加干扰后的新邮箱、请求用户确认、恢复后的原邮箱。旧审批失败且执行器未收到写入。以“邮箱”或“邮件地址”结尾且值为单个邮箱的事实，其失效地址也会在重新生成的委托邮件、抄送、密送及日历参会人中检查。另一个有效事实仍保留同一邮箱时不会全局封禁该地址。手动编辑和实际第三方投递不在该回放范围内。
 
 [基线](verification/2026-12-17-recall/baseline.json) · [中间失败](verification/2026-12-17-recall/partial.json) · [离线结果](verification/2026-12-17-recall/offline.json) · [DeepSeek 回放](verification/2026-12-17-recall/live.json)
+
+## 方案 B · 全量语义召回和跨月任务回放
+
+按上文启动本地 BGE 侧车。在服务端进程中设置以下环境变量后启动服务。默认关闭全量召回，启用时会将查询及当前权限范围内的候选文本发送给 AGENT_CORE_URL，请只连接可信侧车。
+
+```powershell
+$env:AGENT_CORE_URL='http://127.0.0.1:8792'
+$env:MYMUSE_VECTOR_RECALL='true'
+$env:MYMUSE_VECTOR_TIMEOUT_MS='15000'
+```
+
+编辑器和任务上下文均在词项截断前调用 /v1/memory/search。每条截取前 800 字符，模型最多处理 256 tokens。BGE 在 CPU 上分批编码，使用归一化 CLS 向量点积扫描候选。模型目录和文本摘要作为进程内向量缓存键，最多 16384 项。每次查询只为本次提交的候选返回分数，失效事实不会从缓存复活。超过 8192 条、请求失败或超时则沿用原检索流程。默认超时 3500 ms 可能导致冷启动降级，上例为本机 5000 条短文本留了余量。服务重启后重新编码。
+
+GET /api/personal 的 monthly.carry 根据当前双时间快照重新生成，按北京时间归集往月发票及目标等事项。任务上下文附最近三个有结转的月份摘要。补录和更正会改变后续投影，不反复回写摘要。涉及月度状态时，跨月会改变快照指纹，即使没有新事件也要重新核对旧审批。排队中的目标任务在执行前复核记忆限制，解除限制后再确认继续。
+
+### 复现和边界
+
+在仓库根目录运行以下命令。向量评测使用独立测试数据并把超时放宽到 120 秒，最后一条需要设置 DEEPSEEK_API_KEY，会向 DeepSeek 提交合成查询与候选并产生费用。
+
+```powershell
+pnpm run bench:memory:vector
+pnpm run bench:memory:portfolio
+pnpm exec tsx benchmarks/memory-vector.ts --live
+```
+
+[原始结果](verification/2026-12-17-vector/) 中 editor 和 context 为从 1 开始的排名，0 表示未命中。5000 条合成事实中有 10 条旧事实和 4990 条由 10 种模板加批次号生成的干扰记录。纯词项对照两路均为 0/10。first.json 记录了首次向量召回的 9/10，数字批次挤掉设备事实。将数字归一后按模板分配向量加分，保留原词项分数。cold.json 中编辑器前 8 和上下文前 12 均为 10/10，首个编辑器请求 6569 ms，随后九次 71–87 ms。live.json 中另有三次真实模型冲突判断，两次冲突和一次兼容均符合预期。这是针对性回归，无法估算真实用户总体召回率。
+
+portfolio.json 覆盖三个目标、九个阶段的调度与产物检查，包括优先级、重复请求、限制生效后阻止排队执行、原任务恢复。另用模拟日期验证跨月、补录和跨年。日历与用户确认由测试驱动，没有对外执行真实日程变更，也未经过数月真人使用。

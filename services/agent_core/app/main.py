@@ -23,7 +23,7 @@ from .models import (
     RiskDecision,
     RiskRequest,
 )
-from .rank import rank
+from .rank import rank, search
 from .policy import classify_content, evaluate_risk
 
 
@@ -45,6 +45,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="MyMuse Agent Core", version="0.1.0", lifespan=lifespan)
 app.post("/v1/memory/rank")(rank)
+app.post("/v1/memory/search")(search)
 FastAPIInstrumentor.instrument_app(app)
 
 

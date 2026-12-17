@@ -41,6 +41,7 @@ import type { WorkspaceService } from "../workspace.ts";
 import { clipText, type historyInput, historyPage } from "./context.ts";
 import { classifyExternalText, requireAutonomousEgress } from "./external-content.ts";
 import { analyzeSpending } from "./finance.ts";
+import { heldByMemory } from "./goal-availability.ts";
 import { loadGoal, reviewGoal, scheduleFor, today } from "./goal-review.ts";
 import { executeModelTask, taskAnswers } from "./model.ts";
 import {
@@ -1249,7 +1250,8 @@ export class AgentService {
     task: AgentTask,
     context: TaskContext,
   ): Promise<Partial<AgentTask>> {
-    context.personalStamp = (await snapshot(this.db, owner, task.agentId)).stamp;
+    const currentMemory = await snapshot(this.db, owner, task.agentId);
+    context.personalStamp = currentMemory.stamp;
     await context.event("status", task.attempts === 1 ? "开始执行" : "继续执行", task.prompt);
     if (!task.actionId) {
       // The action may have committed before a worker lost its task checkpoint.
@@ -1275,6 +1277,20 @@ export class AgentService {
       } else if (action.status !== "awaiting_review" && action.status !== "executing")
         throw new Error(`已审批动作状态 ${action.status}：${action.error ?? "未继续执行其他动作"}`);
       else return { status: "waiting_approval" };
+    }
+    // Reconcile any existing action first. A newly queued step must still be safe to start.
+    if (task.goalId && !task.recoveryVersion) {
+      const goal = await loadGoal(this.db, owner, task.goalId);
+      if (
+        goal.status !== "active" ||
+        (task.milestoneId && !goal.milestones.some((m) => m.id === task.milestoneId && !m.done))
+      )
+        return { status: "cancelled", error: "目标或阶段已结束，未继续执行。" };
+      if (heldByMemory(goal, currentMemory))
+        return {
+          status: "waiting_input",
+          question: "目标涉及已暂停的安排或失效地址，请先核对个人状态，再回复继续。",
+        };
     }
     if (task.recoveryVersion && task.goalId) {
       const goal = await loadGoal(this.db, owner, task.goalId);

@@ -1,0 +1,24 @@
+{
+  "synthetic": true,
+  "goals": 3,
+  "milestones": 9,
+  "checks": {
+    "priority": true,
+    "noOverlap": true,
+    "rejectStale": true,
+    "held": true,
+    "stopQueued": true,
+    "round0": true,
+    "remaining0": true,
+    "resumed": true,
+    "round1": true,
+    "remaining1": true,
+    "round2": true,
+    "outputs": true,
+    "complete": true,
+    "rollover": true,
+    "correction": true,
+    "yearBoundary": true
+  },
+  "passed": true
+}

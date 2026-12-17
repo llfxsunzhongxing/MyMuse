@@ -120,8 +120,19 @@ export async function snapshot(
       .map((f) => f.revision),
   );
   if (stale.size) resolveFacts(facts, stale);
+  // Rolling quotas and carry-over change at Beijing midnight without an event.
+  const monthly = facts.some(
+    (f) => f.key === "交通报销额度" || f.key.startsWith("交通发票:") || f.layer === "goal",
+  );
   const stamp = createHash("sha256")
-    .update(JSON.stringify([agentId, revision, facts.map((f) => f.revision)]))
+    .update(
+      JSON.stringify([
+        agentId,
+        revision,
+        facts.map((f) => f.revision),
+        ...(monthly ? [monthOf(at)] : []),
+      ]),
+    )
     .digest("hex");
   return { revision, facts, at, stamp, isRetired, isSuspended: suspensionPolicy(facts) };
 }
@@ -326,8 +337,92 @@ export async function personalView(db: Store, owner: string, query: unknown) {
     ...state,
     versions,
     ledger,
+    monthly: monthlyReview(state),
     quality: await memoryQuality(db, owner, agentId, state.facts, known),
   };
+}
+// Rebuild from the bitemporal snapshot; never feed prior summaries back as facts.
+const monthOf = (date: string) =>
+  new Date(Date.parse(date) + 8 * 3600000).toISOString().slice(0, 7);
+export function monthlyReview(state: Awaited<ReturnType<typeof snapshot>>) {
+  const { at, facts, isSuspended, isRetired } = state;
+  const month = monthOf(at);
+  type Ref = { key: string; revision: number };
+  const periods = new Map<
+    string,
+    { pending: Ref[]; unsubmitted: Ref[]; open: Ref[]; review: Ref[]; overdue: number }
+  >();
+  function bucket(m: string) {
+    let row = periods.get(m);
+    if (!row) {
+      row = { pending: [], unsubmitted: [], open: [], review: [], overdue: 0 };
+      periods.set(m, row);
+    }
+    return row;
+  }
+  for (const f of facts) {
+    if (f.status === "done" || f.status === "retracted") continue;
+    const ref = { key: f.key, revision: f.revision };
+    if (f.key.startsWith("交通发票:")) {
+      const [date, amount, status, ...extra] = f.value.split(/\s+/);
+      if (
+        !/^\d{4}-\d\d-\d\d$/.test(date) ||
+        !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date
+      )
+        continue;
+      const m = date.slice(0, 7);
+      if (m >= month) continue;
+      if (
+        !usable(f) ||
+        extra.length ||
+        !/^\d{1,8}(?:\.\d{1,2})?元?$/.test(amount) ||
+        !["未提交", "待审批", "已通过"].includes(status)
+      )
+        bucket(m).review.push(ref);
+      else if (status === "未提交") bucket(m).unsubmitted.push(ref);
+      else if (status === "待审批") bucket(m).pending.push(ref);
+      continue;
+    }
+    if (f.layer !== "goal") continue;
+    const m = monthOf(f.from);
+    if (m >= month) continue;
+    const row = bucket(m);
+    if (!usable(f) || [f.value, f.nextStep ?? ""].some((s) => isSuspended(s) || isRetired(s)))
+      row.review.push(ref);
+    else {
+      row.open.push(ref);
+      if (f.due && Date.parse(f.due) < Date.parse(at)) row.overdue++;
+    }
+  }
+  const carry = Array.from(periods, ([period, row]) => ({ period, ...row })).sort((a, b) =>
+    b.period.localeCompare(a.period),
+  );
+  return { month, carry };
+}
+function monthText(review: ReturnType<typeof monthlyReview>) {
+  const lines = review.carry
+    .slice(0, 3)
+    .map(
+      (r) =>
+        r.period +
+        " 未提交票据 " +
+        r.unsubmitted.length +
+        "，待审批 " +
+        r.pending.length +
+        "，未完成跟进 " +
+        r.open.length +
+        "（已到期 " +
+        r.overdue +
+        "），待核对 " +
+        r.review.length,
+    );
+  return (
+    review.month +
+    " 跨月待办（往月票据不占本月额度，待核对项不可执行）：" +
+    lines.join("；") +
+    (review.carry.length > 3 ? "；另有更早月份，请查原始记录" : "")
+  );
 }
 // Monetary values are summed in integer cents. An ambiguous entry blocks a balance.
 export function expenseSummary(facts: Fact[], at: string) {
@@ -408,6 +503,17 @@ export async function personalProjection(db: Store, owner: string, agentId: stri
         (ledger.available / 100).toFixed(2) +
         " 元",
       source: "个人台账",
+      status: "observed",
+      updatedAt: state.at,
+    });
+  const review = monthlyReview(state);
+  if (review.carry.length)
+    entries.unshift({
+      id: "personal:carry",
+      scope: "thread",
+      layer: "task",
+      text: monthText(review),
+      source: "个人状态跨月汇总",
       status: "observed",
       updatedAt: state.at,
     });

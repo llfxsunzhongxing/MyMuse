@@ -1,0 +1,208 @@
+{
+  "synthetic": true,
+  "documents": 5000,
+  "results": [
+    {
+      "key": "出行",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 83,
+        "totalMs": 101,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 169,
+        "totalMs": 234,
+        "vector": true
+      }
+    },
+    {
+      "key": "饮食",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 73,
+        "totalMs": 93,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 108,
+        "totalMs": 161,
+        "vector": true
+      }
+    },
+    {
+      "key": "居住",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 70,
+        "totalMs": 91,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 106,
+        "totalMs": 164,
+        "vector": true
+      }
+    },
+    {
+      "key": "照护",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 61,
+        "totalMs": 78,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 97,
+        "totalMs": 150,
+        "vector": true
+      }
+    },
+    {
+      "key": "学习",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 94,
+        "totalMs": 127,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 122,
+        "totalMs": 191,
+        "vector": true
+      }
+    },
+    {
+      "key": "设备",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 75,
+        "totalMs": 99,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 2,
+        "context": 2,
+        "editorMs": 127,
+        "totalMs": 182,
+        "vector": true
+      }
+    },
+    {
+      "key": "证件",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 61,
+        "totalMs": 81,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 107,
+        "totalMs": 156,
+        "vector": true
+      }
+    },
+    {
+      "key": "运动",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 55,
+        "totalMs": 71,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 93,
+        "totalMs": 136,
+        "vector": true
+      }
+    },
+    {
+      "key": "账单",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 52,
+        "totalMs": 72,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 83,
+        "totalMs": 131,
+        "vector": true
+      }
+    },
+    {
+      "key": "园艺",
+      "lexical": {
+        "editor": 0,
+        "context": 0,
+        "editorMs": 63,
+        "totalMs": 77,
+        "vector": false
+      },
+      "hybrid": {
+        "editor": 1,
+        "context": 1,
+        "editorMs": 122,
+        "totalMs": 179,
+        "vector": true
+      }
+    }
+  ],
+  "decisions": [
+    {
+      "target": "照护",
+      "expected": true,
+      "rank": 1,
+      "judged": true,
+      "conflicts": [
+        "照护"
+      ],
+      "passed": true
+    },
+    {
+      "target": "运动",
+      "expected": true,
+      "rank": 2,
+      "judged": true,
+      "conflicts": [
+        "运动"
+      ],
+      "passed": true
+    },
+    {
+      "target": "出行",
+      "expected": false,
+      "rank": 1,
+      "judged": true,
+      "conflicts": [],
+      "passed": true
+    }
+  ],
+  "invalidated": true,
+  "passed": true
+}
