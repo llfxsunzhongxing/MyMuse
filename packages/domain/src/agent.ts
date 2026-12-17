@@ -90,7 +90,19 @@ export interface GoalReview {
   compressed: boolean;
   remaining: { id: string; baseline: string; suggested?: string }[];
 }
+export interface GoalCoordination {
+  version: string;
+  deadlineFirst: boolean;
+  fixed: { id: string; title: string }[];
+  entries: {
+    id: string;
+    title: string;
+    important: boolean;
+    schedule: { target: string; plan: GoalPlan };
+  }[];
+}
 export interface Goal {
+  important?: boolean;
   schedule?: { from: string; target: string; completedAtStart?: string[]; plan?: GoalPlan };
   review?: GoalReview;
   id: string;

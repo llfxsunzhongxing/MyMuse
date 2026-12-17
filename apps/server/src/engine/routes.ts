@@ -8,6 +8,7 @@ import {
 } from "../../../../packages/domain/src/agent.ts";
 import { AppError } from "../errors.ts";
 import { updateNotice, visibleNotifications } from "../followup.ts";
+import { coordinate } from "./goal-coordination.ts";
 import { loadGoal, previewSchedule, rescheduleGoal, reviewGoal } from "./goal-review.ts";
 import type { AgentService } from "./service.ts";
 
@@ -19,6 +20,7 @@ const memorySchema = z.object({
   threadId: z.uuid().optional(),
 });
 const goalPatchSchema = z.object({
+  important: z.boolean().optional(),
   status: z.enum(["active", "paused", "completed"]).optional(),
   milestones: z
     .array(
@@ -72,6 +74,12 @@ export function agentRoutes(service: AgentService): Hono<{ Variables: { owner: s
       await service.answer(c.get("owner"), c.req.param("id"), body.answer, body.fields),
     );
   });
+  app.post("/planning/preview", async (c) =>
+    c.json(await coordinate(service, c.get("owner"), await c.req.json(), false)),
+  );
+  app.post("/planning/confirm", async (c) =>
+    c.json(await coordinate(service, c.get("owner"), await c.req.json(), true)),
+  );
   app.post("/goals", async (c) =>
     c.json(await service.createGoal(c.get("owner"), await c.req.json()), 201),
   );

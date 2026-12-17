@@ -751,3 +751,120 @@ test("calendar previews recheck conflicts before save, preserve privacy and skip
     server.agent.workspace.eventsPage = page;
   }
 });
+test("coordinated calendar plans respect importance, reject stale progress and recheck reservations", async () => {
+  const day = (n: number) =>
+    new Date(Date.now() + 8 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+  const agent = server.agent;
+  const owner = "local-user";
+  for (const g of await db.list<Goal>(owner, "goals"))
+    if (g.schedule?.plan) await agent.updateGoal(owner, g.id, { status: "paused" });
+  async function make(title: string, important: boolean) {
+    const g = await agent.createGoal(owner, {
+      title,
+      targetDate: day(14),
+      milestones: ["完成", "待办"],
+    });
+    g.important = important;
+    g.milestones[0].done = true;
+    assert.ok(g.schedule);
+    g.schedule.plan = { minutes: 60, source: "示例", slots: [] };
+    await db.put(owner, "goals", g);
+    return g;
+  }
+  const a = await make("常规", false),
+    b = await make("重点", true);
+  const preview = () =>
+    read<import("../packages/domain/src/agent.ts").GoalCoordination>("/planning/preview", {});
+  const first = await preview();
+  assert.deepEqual(
+    first.entries.map((e) => e.id),
+    [b.id, a.id],
+  );
+  const slot = first.entries[0].schedule.plan.slots[0];
+  assert.ok(first.entries[1].schedule.plan.slots[0].start >= slot.end);
+  const confirm = "/planning/confirm";
+  await db.put(owner, "events", {
+    id: "new-block",
+    title: "private",
+    calendarId: "primary",
+    start: slot.start,
+    end: slot.end,
+    allDay: false,
+  });
+  assert.equal((await request(confirm, { version: first.version })).status, 409);
+  const next = await preview();
+  await agent.updateGoal(owner, a.id, { important: true });
+  assert.equal((await request(confirm, { version: next.version })).status, 409);
+  assert.equal((await db.get<Goal>(owner, "goals", b.id))?.schedule?.plan?.slots.length, 0);
+  const concurrent = await preview();
+  const original = agent.workspace.eventsPage.bind(agent.workspace);
+  try {
+    agent.workspace.eventsPage = async (...args) => {
+      const page = await original(...args);
+      await agent.setMilestoneDone(owner, a.id, a.milestones[1].id, true);
+      return page;
+    };
+    assert.equal((await request(confirm, { version: concurrent.version })).status, 409);
+    assert.equal((await db.get<Goal>(owner, "goals", b.id))?.schedule?.plan?.slots.length, 0);
+    assert.equal((await db.get<Goal>(owner, "goals", a.id))?.milestones[1].done, true);
+  } finally {
+    agent.workspace.eventsPage = original;
+  }
+  await agent.setMilestoneDone(owner, a.id, a.milestones[1].id, false);
+  const current = await preview();
+  await read(confirm, { version: current.version });
+  for (const entry of current.entries) {
+    const saved = await db.get<Goal>(owner, "goals", entry.id);
+    assert.deepEqual(saved?.schedule, entry.schedule);
+    assert.equal(saved?.milestones[0].done, true);
+    assert.equal(saved?.schedule?.target, day(14));
+  }
+});
+test("coordination protects ongoing work and falls back to deadlines when only one early slot fits", async () => {
+  const owner = "deadline-test";
+  const day = (n: number) =>
+    new Date(Date.now() + 8 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+  let n = 2;
+  while ([0, 6].includes(new Date(day(n)).getUTCDay())) n++;
+  const make = async (title: string, important: boolean, targetDate: string, ongoing = false) => {
+    const g = await server.agent.createGoal(owner, { title, milestones: ["阶段"], targetDate });
+    assert.ok(g.schedule);
+    g.important = important;
+    g.schedule.plan = {
+      minutes: 60,
+      source: "示例",
+      slots: ongoing
+        ? [
+            {
+              id: g.milestones[0].id,
+              start: new Date(Date.now() - 60000).toISOString(),
+              end: new Date(Date.now() + 3540000).toISOString(),
+            },
+          ]
+        : [],
+    };
+    await db.put(owner, "goals", g);
+    return g;
+  };
+  const frozen = await make("进行中", true, day(14), true);
+  const urgent = await make("即将到期", false, day(n));
+  const later = await make("重点", true, day(14));
+  await db.put(owner, "events", {
+    id: "limited",
+    calendarId: "primary",
+    start: day(0) + "T00:00:00+08:00",
+    end: day(n) + "T17:00:00+08:00",
+    allDay: false,
+    timeZone: "Asia/Shanghai",
+  });
+  const { coordinate } = await import("../apps/server/src/engine/goal-coordination.ts");
+  const result = await coordinate(server.agent, owner, {}, false);
+  assert.equal(result.deadlineFirst, true);
+  assert.deepEqual(
+    result.entries.map((g) => g.id),
+    [urgent.id, later.id],
+  );
+  assert.equal(result.fixed[0].id, frozen.id);
+  await coordinate(server.agent, owner, { version: result.version }, true);
+  assert.deepEqual((await db.get<Goal>(owner, "goals", frozen.id))?.schedule, frozen.schedule);
+});

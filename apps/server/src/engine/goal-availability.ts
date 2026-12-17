@@ -69,6 +69,14 @@ export async function availablePlan(
 ) {
   const ids = goal.milestones.filter((m) => !m.done).map((m) => m.id);
   if (!ids.length) throw new AppError("没有待安排的阶段。", 422);
+  const { busy, source } = await readBusy(service, owner, from, target);
+  for (const other of await service.db.list<Goal>(owner, "goals")) {
+    if (other.id !== goal.id)
+      for (const slot of pendingSlots(other)) busy.push({ ...slot, allDay: false });
+  }
+  return { minutes, source, slots: planSlots(from, target, ids, minutes, busy, Date.now()) };
+}
+export async function readBusy(service: AgentService, owner: string, from: string, target: string) {
   if (midnight(target) - midnight(from) >= 90 * day)
     throw new AppError("日历排期最多覆盖 90 天（含今天）。", 422);
   const live = service.config.mode === "live";
@@ -83,14 +91,9 @@ export async function availablePlan(
   if (!page || connection.id !== (await service.workspace.connection(owner))?.id)
     throw new AppError("日历连接有变化，请重新预览。", 409);
   if (page.truncated) throw new AppError("日历结果不完整，请缩短排期范围。", 422);
-  const busy: Busy[] = [...page.events];
-  for (const other of await service.db.list<Goal>(owner, "goals")) {
-    if (other.id !== goal.id)
-      for (const slot of pendingSlots(other)) busy.push({ ...slot, allDay: false });
-  }
   return {
-    minutes,
+    busy: page.events.map(({ start, end, allDay }) => ({ start, end, allDay })),
+    connectionId: connection.id,
     source: live ? "Google" : "示例",
-    slots: planSlots(from, target, ids, minutes, busy, Date.now()),
   };
 }

@@ -30,6 +30,7 @@ import type {
   AgentTask,
   Evidence,
   Goal,
+  GoalCoordination,
   GoalReview,
   Idea,
   Monitor,
@@ -1268,6 +1269,90 @@ function IdeaCard({ idea }: { idea: Idea }) {
     </View>
   );
 }
+function Coordination({ goals }: { goals: Goal[] }) {
+  const { api, notify } = useWorkspace();
+  const { mutate } = useAgentWorkspace();
+  const [draft, setDraft] = useState<GoalCoordination>();
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+  async function run() {
+    if (busy) return;
+    setBusy(true);
+    fail("");
+    try {
+      if (draft) {
+        await mutate("/planning/confirm", { version: draft.version });
+        setDraft(undefined);
+        notify("已更新各目标的阶段时间");
+      } else setDraft(await api.request<GoalCoordination>("/api/agent/planning/preview", {}));
+    } catch (e) {
+      setDraft(undefined);
+      fail(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={s.muted}>
+        协调未过期的日历计划。优先安排重要目标，保留进行中的计划。只读主日历，不修改会议。
+      </Text>
+      {draft && (
+        <View accessibilityLiveRegion="polite" style={{ gap: 12 }}>
+          <Text style={s.heading}>
+            {draft.deadlineFirst ? "为避免逾期，按截止日优先" : "按重要性优先"} · 北京时间
+          </Text>
+          {draft.fixed.map(({ title, id }) => (
+            <Text key={id} style={s.muted}>
+              保留进行中的计划 · {title}
+            </Text>
+          ))}
+          {draft.entries.map((entry) => {
+            const g = goals.find((v) => v.id === entry.id);
+            return (
+              <View key={entry.id} style={{ gap: 5 }}>
+                <Text style={s.heading}>
+                  {entry.important ? "重要 · " : ""}
+                  {entry.title}
+                </Text>
+                <Text style={s.small}>截止 {entry.schedule.target}</Text>
+                {entry.schedule.plan.slots.map((slot) => {
+                  const old = g?.schedule?.plan?.slots.find((p) => p.id === slot.id);
+                  return (
+                    <View key={slot.id} style={{ gap: 3 }}>
+                      <Text style={s.text}>
+                        {g?.milestones.find((m) => m.id === slot.id)?.title}
+                      </Text>
+                      {old && old.start !== slot.start && (
+                        <Text style={s.small}>原定 {slotText(old)}</Text>
+                      )}
+                      <Text style={s.muted}>
+                        {old?.start === slot.start ? "保留" : "拟定"} {slotText(slot)}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            );
+          })}
+          <Text style={s.small}>确认会同时更新以上计划，已有委派审批可能失效。</Text>
+        </View>
+      )}
+      <ErrorNotice error={error} />
+      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+        <Button primary small busy={busy} onPress={() => void run()}>
+          {draft ? "确认全部排期" : "预览协调排期"}
+        </Button>
+        {draft && (
+          <Button small disabled={busy} onPress={() => setDraft(undefined)}>
+            取消
+          </Button>
+        )}
+      </View>
+    </View>
+  );
+}
+
 export function GoalsScreen() {
   const { workspace } = useWorkspace();
   const { data } = useAgentWorkspace();
@@ -1279,7 +1364,11 @@ export function GoalsScreen() {
   const conflicts = goalConflicts(goals, workspace.events, Date.now());
   const first = (g: Goal) => conflicts.get(g.id)?.[0].slot.start ?? "~";
   const ordered = [...goals].sort((a, b) =>
-    first(a) < first(b) ? -1 : first(a) > first(b) ? 1 : 0,
+    first(a) < first(b)
+      ? -1
+      : first(a) > first(b)
+        ? 1
+        : Number(!!b.important) - Number(!!a.important),
   );
   const goal = goals.find((item) => item.id === selectedGoal);
   const monitor = data?.monitors.find((item) => item.id === selectedMonitor);
@@ -1352,6 +1441,9 @@ export function GoalsScreen() {
           />
           <Text style={[s.heading, { color: colors.blueDark }]}>目标</Text>
         </View>
+        {goals.some(
+          (g) => g.status === "active" && g.schedule?.plan && g.milestones.some((m) => !m.done),
+        ) && <Coordination goals={goals} />}
         {ordered.map((item) => (
           <Pressable
             key={item.id}
@@ -1366,7 +1458,10 @@ export function GoalsScreen() {
               fill={item.status === "completed" ? colors.green : "transparent"}
             />
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={s.text}>{item.title}</Text>
+              <Text style={s.text}>
+                {item.important ? "重要 · " : ""}
+                {item.title}
+              </Text>
               <Text numberOfLines={2} style={s.muted}>
                 {item.description || statusLabel(item.status)}
               </Text>
@@ -1530,6 +1625,15 @@ function GoalCard({
           {statusLabel(goal.status)}
         </Chip>
       </View>
+      {goal.status === "active" && (
+        <CheckRow
+          checked={!!goal.important}
+          label="重要目标 · 协调排期时优先"
+          onPress={() => {
+            if (!busy) void update({ important: !goal.important });
+          }}
+        />
+      )}
       {!!goal.description && <Text style={s.muted}>{goal.description}</Text>}
       {goal.status === "active" && goal.review && done < goal.milestones.length && (
         <DeadlineEditor
@@ -2008,7 +2112,13 @@ function ReviewAction({ item }: { item: AgentNotification }) {
   const [preview, setPreview] = useState(false);
   const goal = data?.goals.find((g) => "review/" + g.id === item.topic);
   const review = goal?.review;
-  if (goal && review?.phase === "overdue" && item.reviewVersion === review.version)
+  if (
+    goal &&
+    review &&
+    (review.phase === "overdue" ||
+      (review.phase === "on_track" && item.reviewCycle?.startsWith("slot/"))) &&
+    item.reviewVersion === review.version
+  )
     return <DeadlineEditor key={review.version} goal={goal} review={review} />;
   if (!item.reviewVersion || review?.phase !== "behind" || review.version !== item.reviewVersion)
     return null;
@@ -2086,6 +2196,18 @@ export function NotificationsSheet() {
               <Text style={s.muted}>{item.body}</Text>
               <Text style={s.small}>{stamp(item.createdAt)}</Text>
               {item.reviewVersion && <ReviewAction item={item} />}
+              {item.topic && item.feedback !== "mute" && (
+                <Button
+                  small
+                  onPress={() =>
+                    void mutate("/notifications/" + item.id + "/feedback", {
+                      feedback: "dismissed",
+                    }).catch((e) => setError(errorText(e)))
+                  }
+                >
+                  略过这次提醒
+                </Button>
+              )}
               {item.topic && (
                 <Button
                   small

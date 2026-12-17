@@ -156,3 +156,56 @@ test("90 days of delivered but unread reviews stop after five and restart only w
   assert.ok(resumed.every((n) => n.body.includes("练习") && n.body.includes("建议在")));
   assert.equal((await store.get<Goal>(owner, "goals", "g"))?.schedule?.target, g.schedule?.target);
 });
+test("calendar follow-ups wait for slot end and do not replay after completion", async () => {
+  const owner = "slot-review";
+  const g = plan();
+  assert.ok(g.schedule);
+  g.schedule.plan = {
+    minutes: 60,
+    source: "示例",
+    slots: [
+      {
+        id: "阅读",
+        start: new Date(time(2, 11)).toISOString(),
+        end: new Date(time(2, 12)).toISOString(),
+      },
+    ],
+  };
+  await db.put(owner, "goals", g);
+  await followGoals(db, time(2, 12) - 1);
+  assert.equal((await list(owner)).length, 0);
+  await followGoals(db, time(2, 12));
+  const [n] = await visible(owner, 2);
+  assert.match(n.title, /阶段待确认/);
+  await db.compareAndSwap(
+    owner,
+    "notifications",
+    n.id,
+    { read: false },
+    { feedback: "dismissed", read: true },
+  );
+  assert.equal((await visible(owner, 2)).length, 0);
+  await followGoals(db, time(3));
+  assert.equal((await list(owner)).length, 1);
+  await followGoals(db, time(24));
+  assert.equal((await list(owner)).length, 2);
+  assert.equal((await visible(owner, 24)).length, 1);
+  g.milestones[0].done = true;
+  await db.put(owner, "goals", g);
+  assert.equal((await visible(owner, 24)).length, 0);
+});
+
+test("important reviews get a daily slot without bypassing quiet hours or starving other goals", async () => {
+  const owner = "rank";
+  for (const id of ["a", "b", "c", "z"]) {
+    await db.put(owner, "goals", { ...plan(id), important: id === "z" });
+  }
+  await followGoals(db, time(8, 7));
+  assert.equal((await list(owner)).length, 0);
+  await followGoals(db, time(8));
+  const rows = await list(owner);
+  assert.equal(rows.length, 3);
+  assert.ok(rows.some((n) => n.topic === "review/z"));
+  await followGoals(db, time(9));
+  assert.equal(new Set((await list(owner)).map((n) => n.topic)).size, 4);
+});

@@ -15,6 +15,27 @@ export function reviewReminder(goal: Goal, date: string, isRetired: (text: strin
   const weekly = new Date(Date.parse(from) + weeks * week).toISOString().slice(0, 10);
   const due = step.baseline <= date;
   const expired = date > target;
+  const slot = goal.schedule.plan?.slots.find((s) => s.id === step.id);
+  if (slot && due && !expired) {
+    const end = Date.parse(slot.end);
+    // Anchor weekly catch-up to this milestone rather than the original goal start.
+    const round = Math.floor((Date.parse(date) - Date.parse(step.baseline)) / week);
+    const local = new Date(end + 8 * 3600000).toISOString();
+    return {
+      key: "review/" + goal.id,
+      version: review.version,
+      due: end + round * week,
+      cycle: "slot/" + slot.end + "/" + round,
+      title: "阶段待确认 · " + goal.title,
+      body:
+        "「" +
+        next.title +
+        "」的计划时段已于 " +
+        local.slice(5, 16).replace("T", " ") +
+        " 结束（北京时间）。请核对进度，未完成可重新排期。",
+      value: goal.title,
+    };
+  }
   const checkpoint = expired
     ? target
     : due && step.baseline >= weekly

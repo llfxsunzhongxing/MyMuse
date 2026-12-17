@@ -813,7 +813,7 @@ export class AgentService {
   async updateGoal(
     owner: string,
     id: string,
-    patch: { status?: Goal["status"]; milestones?: Goal["milestones"] },
+    patch: { important?: boolean; status?: Goal["status"]; milestones?: Goal["milestones"] },
   ) {
     const saved = await this.db.compareAndSwap<Goal>(owner, "goals", id, {}, patch);
     if (!saved) throw new AppError("未找到目标。", 404);

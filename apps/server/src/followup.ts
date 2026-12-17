@@ -35,6 +35,7 @@ type Reminder = {
   body: string;
   value: string;
   cycle?: string;
+  important?: boolean;
 };
 const versionOf = (n: Notice) => n.goalRevision ?? n.reviewVersion;
 async function remindersFor(db: Store, owner: string, now: number) {
@@ -54,7 +55,7 @@ async function remindersFor(db: Store, owner: string, now: number) {
   const date = localDay(now);
   for (const goal of await db.listByStatus<Goal>(owner, "goals", "active")) {
     const reminder = reviewReminder(goal, date, state.isRetired);
-    if (reminder) result.push(reminder);
+    if (reminder) result.push({ ...reminder, important: goal.important });
   }
   return result;
 }
@@ -198,7 +199,7 @@ export async function followGoals(db: Store, now = Date.now()) {
       .sort(
         (a, b) =>
           (last.get(a.version) ?? 0) - (last.get(b.version) ?? 0) ||
-          a.due - b.due ||
+          a.due - (a.important ? 24 * hour : 0) - (b.due - (b.important ? 24 * hour : 0)) ||
           a.key.localeCompare(b.key),
       )) {
       if (

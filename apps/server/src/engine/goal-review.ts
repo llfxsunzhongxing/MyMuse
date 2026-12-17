@@ -27,6 +27,7 @@ export function reviewGoal(goal: Goal, asOf = today()): GoalReview {
         schedule?.from,
         schedule?.target,
         schedule?.completedAtStart,
+        ...(goal.important ? ["important"] : []),
         milestones.map((m) => [m.id, m.title, m.done]),
         ...(schedule?.plan
           ? [
