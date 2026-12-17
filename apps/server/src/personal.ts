@@ -3,6 +3,7 @@ import { z } from "zod";
 import { addressKeys, addressPolicy } from "./address-policy.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
+import { suspensionPolicy } from "./suspension-policy.ts";
 
 const key = z
   .string()
@@ -117,7 +118,7 @@ export async function snapshot(
   const stamp = createHash("sha256")
     .update(JSON.stringify([agentId, revision, facts.map((f) => f.revision)]))
     .digest("hex");
-  return { revision, facts, at, stamp, isRetired };
+  return { revision, facts, at, stamp, isRetired, isSuspended: suspensionPolicy(facts) };
 }
 export async function remember(db: Store, owner: string, raw: unknown) {
   const { agentId, expected, depends, ...input } = change.parse(raw);
@@ -218,7 +219,7 @@ export async function personalContext(db: Store, owner: string, agentId: string)
 }
 export async function personalProjection(db: Store, owner: string, agentId: string) {
   const state = await snapshot(db, owner, agentId);
-  const { isRetired } = state;
+  const { isRetired, isSuspended } = state;
   const ledger = expenseSummary(state.facts, state.at);
   const entries = state.facts
     .filter((f) => !f.key.startsWith("交通发票:"))
@@ -227,7 +228,13 @@ export async function personalProjection(db: Store, owner: string, agentId: stri
       scope: "thread" as const,
       layer: "task" as const,
       text:
-        usable(f) && !isRetired(f.value) && !isRetired(f.nextStep ?? "")
+        usable(f) &&
+        !(
+          ["goal", "conclusion"].includes(f.layer) &&
+          (isSuspended(f.value) || isSuspended(f.nextStep ?? ""))
+        ) &&
+        !isRetired(f.value) &&
+        !isRetired(f.nextStep ?? "")
           ? f.key +
             " = " +
             f.value +

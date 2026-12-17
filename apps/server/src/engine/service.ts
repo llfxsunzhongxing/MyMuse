@@ -468,6 +468,8 @@ export class AgentService {
     const state = await snapshot(this.db, owner);
     if (
       !step ||
+      state.isSuspended(goal.title) ||
+      state.isSuspended(step.title) ||
       state.isRetired(goal.title) ||
       state.isRetired(step.title) ||
       review.version !== task.recoveryVersion ||
@@ -1284,6 +1286,8 @@ export class AgentService {
         review.version !== task.recoveryVersion ||
         review.phase !== "behind" ||
         review.nextId !== step.id ||
+        state.isSuspended(goal.title) ||
+        state.isSuspended(step.title) ||
         state.isRetired(step.title) ||
         state.isRetired(goal.title)
       )

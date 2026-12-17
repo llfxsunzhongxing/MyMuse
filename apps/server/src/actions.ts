@@ -13,6 +13,7 @@ import { AppError } from "./errors.ts";
 import { bindGoal, settleGoal } from "./goal-receipts.ts";
 import { backgroundFailure } from "./log.ts";
 import { snapshot } from "./personal.ts";
+import { checkSuspension } from "./suspension-policy.ts";
 
 interface Options {
   execute: (
@@ -66,7 +67,10 @@ export class ActionService {
       throw new AppError("仅手动发送的邮件可以关联跟进。", 400);
     const binding = goal ? await bindGoal(this.db, owner, goal) : undefined;
     const planned = taskId ? await snapshot(this.db, owner, agentId) : undefined;
-    if (planned) checkDestination(parsed, planned.isRetired);
+    if (planned) {
+      checkDestination(parsed, planned.isRetired);
+      checkSuspension(parsed, planned.isSuspended);
+    }
     const linked = taskId
       ? await this.db.get<{ goalId?: string; milestoneId?: string }>(owner, "tasks", taskId)
       : null;
@@ -252,6 +256,7 @@ export class ActionService {
           throw new AppError("个人状态已变化，原审批已失效。请按最新信息重新准备并确认。", 409);
         if (claimed.taskId) {
           checkDestination(input, current.isRetired);
+          checkSuspension(input, current.isSuspended);
           if (
             (await scheduleStamp(this.db, owner, assignment, this.now())) !==
             claimed.personal?.scheduleStamp

@@ -42,7 +42,14 @@ async function remindersFor(db: Store, owner: string, now: number) {
   const state = await snapshot(db, owner, "default", new Date(now).toISOString());
   const result: Reminder[] = [];
   for (const f of state.facts) {
-    if (f.layer !== "goal" || !usable(f) || !f.due) continue;
+    if (
+      f.layer !== "goal" ||
+      !usable(f) ||
+      !f.due ||
+      state.isSuspended(f.value) ||
+      state.isSuspended(f.nextStep ?? "")
+    )
+      continue;
     result.push({
       key: f.key,
       version: f.revision,
@@ -54,7 +61,11 @@ async function remindersFor(db: Store, owner: string, now: number) {
   }
   const date = localDay(now);
   for (const goal of await db.listByStatus<Goal>(owner, "goals", "active")) {
-    const reminder = reviewReminder(goal, date, state.isRetired);
+    const reminder = reviewReminder(
+      goal,
+      date,
+      (text) => state.isRetired(text) || state.isSuspended(text),
+    );
     if (reminder) result.push({ ...reminder, important: goal.important });
   }
   return result;

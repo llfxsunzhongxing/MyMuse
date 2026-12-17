@@ -44,6 +44,7 @@ type State = {
 type Hint = {
   fact: { key: string; value: string } | null;
   conflicts: string[];
+  affected?: string[];
   related: string[];
   ranked: boolean;
   revision: number;
@@ -82,6 +83,8 @@ export function PersonalPanel() {
     depends: string;
   }>();
   const [hint, preview] = useState<Hint>();
+  const currentDraft = useRef(draft);
+  currentDraft.current = draft;
   const sequence = useRef(0);
   const load = useCallback(async () => {
     const n = ++sequence.current;
@@ -359,8 +362,11 @@ export function PersonalPanel() {
             onPress={() =>
               void run(async () => {
                 const h = await api.request<Hint>("/api/personal/suggest", {
+                  from: instant(draft.from),
                   text: draft.key ? draft.key + "：" + draft.value : draft.value,
                 });
+                if (currentDraft.current !== draft) return;
+                if (h.revision !== draft.expected) throw new Error("记录已变化，请重新打开。");
                 preview(h);
                 if (!draft.key && h.fact) edit({ ...draft, ...h.fact });
               })
@@ -376,13 +382,27 @@ export function PersonalPanel() {
                 : "相关记录 " + (hint.related.join("、") || "暂无")}
             </Text>
           )}
+          {!!hint?.affected?.length && (
+            <Text accessibilityLiveRegion="polite" style={s.muted}>
+              保存变更{hint.conflicts.length ? "并采纳建议" : ""}后，以下记录将连带暂停：
+              {hint.affected.join("、")}。历史记录会保留。
+            </Text>
+          )}
           {!!hint?.conflicts.length && (
             <Button
               small
               onPress={() =>
                 edit({
                   ...draft,
-                  suspends: hint.conflicts.filter((k) => k !== draft.key).join(", "),
+                  suspends: [
+                    ...new Set([
+                      ...draft.suspends
+                        .split(/[,，]/)
+                        .map((x) => x.trim())
+                        .filter(Boolean),
+                      ...hint.conflicts.filter((k) => k !== draft.key),
+                    ]),
+                  ].join(", "),
                 })
               }
             >
@@ -413,7 +433,10 @@ export function PersonalPanel() {
             label="生效时间（留空为现在）"
             placeholder="2026-12-01"
             value={draft.from}
-            onChangeText={(from) => edit({ ...draft, from })}
+            onChangeText={(from) => {
+              edit({ ...draft, from });
+              preview(undefined);
+            }}
           />
           <Field
             label="失效时间（留空为长期）"

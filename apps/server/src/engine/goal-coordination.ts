@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { Goal, GoalCoordination, GoalPlan } from "../../../../packages/domain/src/agent.ts";
 import { pendingSlots } from "../../../../packages/domain/src/goal-conflicts.ts";
 import { AppError } from "../errors.ts";
-import { planSlots, readBusy } from "./goal-availability.ts";
+import { snapshot } from "../personal.ts";
+import { heldByMemory, planSlots, readBusy } from "./goal-availability.ts";
 import { reviewGoal, today } from "./goal-review.ts";
 import type { AgentService } from "./service.ts";
 
@@ -34,17 +35,22 @@ export async function coordinate(
     .sort()
     .slice(-1)[0];
   const { busy, source, connectionId } = await readBusy(service, owner, from, until);
+  const state = await snapshot(service.db, owner);
   const now = Date.now();
   if (today(now) !== from) throw conflict();
   const fixed: GoalCoordination["fixed"] = [];
   const moving = groups.filter((g) => {
     const slots = pendingSlots(g);
-    if (!slots.some((s) => Date.parse(s.start) <= now && Date.parse(s.end) > now)) return true;
+    if (
+      !heldByMemory(g, state) &&
+      !slots.some((s) => Date.parse(s.start) <= now && Date.parse(s.end) > now)
+    )
+      return true;
     fixed.push({ id: g.id, title: g.title });
     for (const slot of slots) busy.push({ ...slot, allDay: false });
     return false;
   });
-  if (!moving.length) throw new AppError("所有计划都有进行中的时段，请稍后再试。", 422);
+  if (!moving.length) throw new AppError("暂无可调整计划，请核对进行中的时段和个人状态。", 422);
   // Try priority order first, then reserve tight deadlines first if priority alone cannot fit.
   function allocate(deadlineFirst: boolean) {
     const occupied = [...busy];
@@ -87,6 +93,7 @@ export async function coordinate(
     .update(
       JSON.stringify([
         connectionId,
+        state.stamp,
         from,
         all.map((g) => [g.id, g.title, reviewGoal(g).version]),
         entries,

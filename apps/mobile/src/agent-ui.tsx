@@ -1295,7 +1295,7 @@ function Coordination({ goals }: { goals: Goal[] }) {
   return (
     <View style={{ gap: 10 }}>
       <Text style={s.muted}>
-        协调未过期的日历计划。优先安排重要目标，保留进行中的计划。只读主日历，不修改会议。
+        协调未过期的日历计划。优先安排重要目标，保留进行中或受个人状态限制的计划。只读主日历，不修改会议。
       </Text>
       {draft && (
         <View accessibilityLiveRegion="polite" style={{ gap: 12 }}>
@@ -1304,7 +1304,7 @@ function Coordination({ goals }: { goals: Goal[] }) {
           </Text>
           {draft.fixed.map(({ title, id }) => (
             <Text key={id} style={s.muted}>
-              保留进行中的计划 · {title}
+              暂不调整 · {title}
             </Text>
           ))}
           {draft.entries.map((entry) => {

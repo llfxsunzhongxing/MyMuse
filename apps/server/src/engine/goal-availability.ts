@@ -7,6 +7,7 @@ import {
 } from "../../../../packages/domain/src/goal-conflicts.ts";
 import type { CalendarEvent } from "../../../../packages/domain/src/index.ts";
 import { AppError } from "../errors.ts";
+import { snapshot } from "../personal.ts";
 import { requireAutonomousEgress } from "./external-content.ts";
 import type { AgentService } from "./service.ts";
 
@@ -59,6 +60,14 @@ export function planSlots(
   return slots;
 }
 
+export function heldByMemory(goal: Goal, state: Awaited<ReturnType<typeof snapshot>>) {
+  const fields = [
+    goal.title,
+    goal.description,
+    ...goal.milestones.filter((m) => !m.done).map((m) => m.title),
+  ];
+  return fields.some((text) => state.isSuspended(text) || state.isRetired(text));
+}
 export async function availablePlan(
   service: AgentService,
   owner: string,
@@ -70,6 +79,8 @@ export async function availablePlan(
   const ids = goal.milestones.filter((m) => !m.done).map((m) => m.id);
   if (!ids.length) throw new AppError("没有待安排的阶段。", 422);
   const { busy, source } = await readBusy(service, owner, from, target);
+  if (heldByMemory(goal, await snapshot(service.db, owner)))
+    throw new AppError("目标涉及已暂停的安排或旧地址，请先核对个人状态。", 409);
   for (const other of await service.db.list<Goal>(owner, "goals")) {
     if (other.id !== goal.id)
       for (const slot of pendingSlots(other)) busy.push({ ...slot, allDay: false });

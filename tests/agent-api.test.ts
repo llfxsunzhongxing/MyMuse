@@ -868,3 +868,60 @@ test("coordination protects ongoing work and falls back to deadlines when only o
   await coordinate(server.agent, owner, { version: result.version }, true);
   assert.deepEqual((await db.get<Goal>(owner, "goals", frozen.id))?.schedule, frozen.schedule);
 });
+test("a confirmed change removes unlinked reminders and freezes only conflicting calendar plans", async () => {
+  const owner = "memory-planning";
+  const plus = (n: number) =>
+    new Date(Date.now() + 8 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+  const g = await server.agent.createGoal(owner, {
+    title: "骑车通勤",
+    targetDate: plus(12),
+    milestones: ["出发"],
+  });
+  const other = await server.agent.createGoal(owner, {
+    title: "准备报告",
+    targetDate: plus(12),
+    milestones: ["校对"],
+  });
+  for (const goal of [g, other]) {
+    assert.ok(goal.schedule);
+    goal.schedule.plan = { source: "示例", minutes: 60, slots: [] };
+    await db.put(owner, "goals", goal);
+  }
+  const { coordinate } = await import("../apps/server/src/engine/goal-coordination.ts");
+  const { previewSchedule, reviewGoal } = await import("../apps/server/src/engine/goal-review.ts");
+  const before = await coordinate(server.agent, owner, {}, false);
+  await remember(db, owner, { expected: 0, key: "通勤", value: "骑自行车" });
+  await remember(db, owner, {
+    expected: 1,
+    key: "周末",
+    layer: "goal",
+    value: "骑车出游",
+    due: new Date().toISOString(),
+  });
+  await remember(db, owner, { expected: 2, key: "健康", value: "腿受伤了", suspends: ["通勤"] });
+  await assert.rejects(
+    coordinate(server.agent, owner, { version: before.version }, true),
+    /已变化/,
+  );
+  const result = await coordinate(server.agent, owner, {}, false);
+  assert.equal(result.fixed[0].id, g.id);
+  assert.deepEqual(
+    result.entries.map((e) => e.id),
+    [other.id],
+  );
+  await assert.rejects(
+    previewSchedule(
+      db,
+      owner,
+      g.id,
+      { version: reviewGoal(g).version, targetDate: plus(10), calendarMinutes: 60 },
+      server.agent,
+    ),
+    /已暂停/,
+  );
+  await followGoals(db, Date.parse(plus(1) + "T11:00:00+08:00"));
+  assert.equal(
+    (await db.list<AgentNotification>(owner, "notifications")).some((n) => n.topic === "周末"),
+    false,
+  );
+});

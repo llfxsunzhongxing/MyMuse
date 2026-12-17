@@ -1,8 +1,12 @@
+import { incompatible } from "./suspension-policy.ts";
+
+export { incompatible };
+
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { addressKeys } from "./address-policy.ts";
 import type { Store } from "./db.ts";
-import { scope, snapshot, usable } from "./personal.ts";
+import { resolveFacts, scope, snapshot, usable } from "./personal.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 const draft = z.object({
@@ -33,25 +37,6 @@ function extract(text: string) {
           : null,
   );
   return result.success ? result.data : null;
-}
-export function incompatible(text: string, prior: string) {
-  if (
-    /如果|假如|可能|是否|[?？]|(?:没有|没|并未|未曾|未)(?:受伤|骨折|扭伤|过期|被吊销)|不过敏|没有花生过敏|没有海鲜过敏|并非不能|不是不能|康复|痊愈|恢复正常|已恢复|已经好了|朋友|同事|家人|他受伤|她受伤/.test(
-      text,
-    )
-  )
-    return false;
-  if (/已取消|不骑车|不再骑|取消骑行|不跑步|不吃海鲜|不含花生|无花生/.test(prior)) return false;
-  const rules: [RegExp, RegExp][] = [
-    [
-      /腿.{0,3}(受伤|骨折)|脚踝.{0,3}(扭伤|骨折)|医嘱.{0,4}休息|不能骑车|禁止剧烈运动/,
-      /骑行|骑车|单车|马拉松|跑步|登山|爬山/,
-    ],
-    [/驾照.{0,3}(被吊销|到期了|过期)|不能开车|暂停驾驶/, /开车通勤|自驾|驾车|租车/],
-    [/对花生过敏|花生过敏|不能吃花生/, /花生酱|花生米|花生油|花生糖/],
-    [/对海鲜过敏|海鲜过敏|不能吃海鲜/, /海鲜|螃蟹|龙虾|生蚝|虾仁/],
-  ];
-  return rules.some(([condition, activity]) => condition.test(text) && activity.test(prior));
 }
 export function terms(s: string) {
   const t = s.toLowerCase().replace(/\s/g, "");
@@ -86,14 +71,15 @@ export async function rankCandidates(
   }
 }
 export async function suggest(db: Store, owner: string, raw: unknown, url?: string) {
-  const { agentId, text, semantic } = z
+  const { agentId, text, semantic, from } = z
     .object({
       agentId: scope,
       text: z.string().trim().min(1).max(800),
+      from: z.iso.datetime({ offset: true }).optional(),
       semantic: z.boolean().default(false),
     })
     .parse(raw);
-  const state = await snapshot(db, owner, agentId);
+  const state = await snapshot(db, owner, agentId, from);
   let fact = extract(text);
   const query = terms(text);
   const priorAddress =
@@ -108,6 +94,7 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
       const implicit =
         f.key !== fact?.key &&
         (incompatible(text, label) ||
+          incompatible(text, f.nextStep ?? "") ||
           Boolean(
             priorAddress &&
               nextAddress &&
@@ -168,12 +155,24 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
       /* Never promote an unverified model answer. */
     }
   }
+  const direct = [...conflicts].filter((k) => k !== fact?.key).slice(0, 16);
+  // Simulate replacing the edited fact and pausing suggested roots without changing stored history.
+  const simulated = state.facts.map((f) => ({
+    ...f,
+    ...(f.key === fact?.key ? { revision: state.revision + 1, suspends: [], depends: [] } : {}),
+    ...(direct.includes(f.key) ? { status: "suspended" as const } : {}),
+  }));
+  const prior = new Set(state.facts.filter(usable).map((f) => f.key));
+  const affected = resolveFacts(simulated)
+    .filter((f) => prior.has(f.key) && f.key !== fact?.key && !direct.includes(f.key) && !usable(f))
+    .map((f) => f.key);
   return {
+    affected,
     revision: state.revision,
     fact,
     ranked,
     judged,
-    conflicts: [...conflicts].filter((k) => k !== fact?.key).slice(0, 16),
+    conflicts: direct,
     related: top.map((c) => c.key),
   };
 }
