@@ -4,7 +4,11 @@ import { z } from "zod";
 import { judgeConfigured, judgeMemory } from "../apps/server/src/memory-judge.ts";
 
 const labels = ["conflict", "compatible", "uncertain"] as const;
-const source = readFileSync(new URL("./memory-holdout.json", import.meta.url), "utf8")
+const scopeRun = process.argv.includes("--scope");
+const source = readFileSync(
+  new URL(scopeRun ? "./memory-scope.json" : "./memory-holdout.json", import.meta.url),
+  "utf8",
+)
   .replace(/^\uFEFF/, "")
   .replaceAll("\r\n", "\n")
   .trim();
@@ -17,12 +21,12 @@ const cases = z
       expected: z.enum(labels),
     }),
   )
-  .length(24)
+  .length(scopeRun ? 12 : 24)
   .parse(JSON.parse(source));
 if (
   new Set(cases.map((c) => c.id)).size !== cases.length ||
   new Set(cases.map((c) => JSON.stringify([c.text, c.value]))).size !== cases.length ||
-  labels.some((l) => cases.filter((c) => c.expected === l).length !== 8)
+  labels.some((l) => cases.filter((c) => c.expected === l).length !== (scopeRun ? 4 : 8))
 )
   throw Error("Invalid holdout");
 if (!judgeConfigured()) throw Error("Configure MYMUSE_MEMORY_MODEL and MYMUSE_MEMORY_API_KEY");
@@ -57,6 +61,7 @@ console.log(
     {
       model: process.env.MYMUSE_MEMORY_MODEL,
       synthetic: true,
+      suite: scopeRun ? "scope" : "holdout",
       sha256: createHash("sha256").update(source).digest("hex"),
       planned: cases.length,
       answered: outcomes.filter((c) => c.actual !== "unavailable").length,

@@ -99,3 +99,49 @@ test("cannot rebind a stale dependency or revive expired versions", async (t) =>
   await reviewMemory(db, owner, { key, expected: 5, revision: 5, action: "outdated" });
   assert.equal((await personalView(db, owner, {})).quality.needsReview, 1);
 });
+
+test("verified quotes alone cannot turn a revoker into an affected role", () => {
+  const observation = "管理员只撤销了实习生的仓库写权限";
+  const value = "我以管理员身份提交代码";
+  const evaluate = (text: string, plan: string, nextStep?: string) =>
+    verifyJudgment(
+      { decisions: [{ id: 0, relation: "conflict", observation: text, prior: plan }] },
+      text,
+      [{ key: "计划", value: plan, nextStep }],
+    );
+  assert.deepEqual(evaluate(observation, value), { evidence: [], uncertain: [] });
+  assert.equal(evaluate("系统仅收回了访客的下载权限", "我以编辑身份下载文件").evidence.length, 0);
+  for (const [text, plan, step] of [
+    [observation, "我以实习生身份提交代码"],
+    ["管理员只撤销了管理员的仓库写权限", value],
+    ["系统撤销了所有人的写权限", value],
+    ["管理员只撤销了实习生的仓库写权限，随后冻结了我的账号", value],
+    [observation, value, "实习生提交代码"],
+    [observation, "我以管理员身份协助实习生提交代码"],
+    [observation, "我提交代码"],
+  ])
+    assert.equal(evaluate(text, plan, step).evidence.length, 1);
+  assert.throws(() =>
+    verifyJudgment(
+      { decisions: [{ id: 0, relation: "conflict", observation, prior: "伪造引文" }] },
+      observation,
+      [{ key: "计划", value }],
+    ),
+  );
+});
+
+test("future restrictions do not invalidate earlier single-day operations", () => {
+  const check = (observation: string, prior: string, nextStep?: string) =>
+    verifyJudgment(
+      { decisions: [{ id: 0, relation: "conflict", observation, prior }] },
+      observation,
+      [{ key: "操作", value: prior, nextStep }],
+    ).evidence.length;
+  const tomorrow = "我的导出权限明天才会停用";
+  assert.equal(check(tomorrow, "我今天导出账单"), 0);
+  assert.equal(check("我的下载权限从后天起失效", "我明天下载文件"), 0);
+  assert.equal(check(tomorrow, "我明天导出账单"), 1);
+  assert.equal(check(tomorrow, "我今天开始每天导出账单"), 1);
+  assert.equal(check(tomorrow, "我今天导出账单", "明天重新导出"), 1);
+  assert.equal(check("我的导出权限今天停用", "我今天导出账单"), 1);
+});

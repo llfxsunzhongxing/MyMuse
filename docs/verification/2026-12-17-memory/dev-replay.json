@@ -1,0 +1,33 @@
+{
+  "model": "deepseek-chat",
+  "synthetic": true,
+  "planned": 6,
+  "answered": 6,
+  "correct": 6,
+  "outcomes": [
+    {
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "expected": "uncertain",
+      "actual": "uncertain"
+    }
+  ]
+}

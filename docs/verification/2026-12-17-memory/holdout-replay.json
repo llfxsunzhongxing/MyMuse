@@ -1,0 +1,166 @@
+{
+  "model": "deepseek-chat",
+  "synthetic": true,
+  "suite": "holdout",
+  "sha256": "5b06d588afd1ed2309ff500e798c59321822c55771ebbeb709bd7d09f68aa024",
+  "planned": 24,
+  "answered": 24,
+  "correct": 24,
+  "classes": [
+    {
+      "label": "conflict",
+      "precision": 1,
+      "recall": 1,
+      "counts": {
+        "conflict": 8,
+        "compatible": 0,
+        "uncertain": 0,
+        "unavailable": 0
+      }
+    },
+    {
+      "label": "compatible",
+      "precision": 1,
+      "recall": 1,
+      "counts": {
+        "conflict": 0,
+        "compatible": 8,
+        "uncertain": 0,
+        "unavailable": 0
+      }
+    },
+    {
+      "label": "uncertain",
+      "precision": 1,
+      "recall": 1,
+      "counts": {
+        "conflict": 0,
+        "compatible": 0,
+        "uncertain": 8,
+        "unavailable": 0
+      }
+    }
+  ],
+  "outcomes": [
+    {
+      "id": 1,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 2,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 3,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 4,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 5,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 6,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 7,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 8,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 9,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 10,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 11,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 12,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 13,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 14,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 15,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 16,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 17,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 18,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 19,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 20,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 21,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    },
+    {
+      "id": 22,
+      "expected": "conflict",
+      "actual": "conflict"
+    },
+    {
+      "id": 23,
+      "expected": "compatible",
+      "actual": "compatible"
+    },
+    {
+      "id": 24,
+      "expected": "uncertain",
+      "actual": "uncertain"
+    }
+  ]
+}

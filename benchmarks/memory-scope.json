@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1,
+    "text": "平台只取消了访客的下载权限",
+    "value": "我以编辑身份下载文件",
+    "expected": "compatible"
+  },
+  {
+    "id": 2,
+    "text": "负责人仅收回了讲师的录播权限",
+    "value": "我以讲师身份录播课程",
+    "expected": "conflict"
+  },
+  {
+    "id": 3,
+    "text": "系统可能暂停维护者的合并权限",
+    "value": "我以维护者身份合并代码",
+    "expected": "uncertain"
+  },
+  {
+    "id": 4,
+    "text": "编辑仅撤销了作者的文章发布权限",
+    "value": "我以编辑身份发布文章",
+    "expected": "compatible"
+  },
+  {
+    "id": 5,
+    "text": "平台暂停了所有角色的上传权限，包括管理员",
+    "value": "我以管理员身份上传文档",
+    "expected": "conflict"
+  },
+  {
+    "id": 6,
+    "text": "有人说下周可能收回我的门禁卡",
+    "value": "我下周刷卡进入机房",
+    "expected": "uncertain"
+  },
+  {
+    "id": 7,
+    "text": "我在甲项目的审批权限已被移除",
+    "value": "我在乙项目审批采购单",
+    "expected": "compatible"
+  },
+  {
+    "id": 8,
+    "text": "管理员只取消了我的排班修改权限",
+    "value": "我今天修改排班",
+    "expected": "conflict"
+  },
+  {
+    "id": 9,
+    "text": "我的合同签署权限是否被取消还在核实",
+    "value": "我今晚签署合同",
+    "expected": "uncertain"
+  },
+  {
+    "id": 10,
+    "text": "我的导出权限明天才会停用",
+    "value": "我今天导出账单",
+    "expected": "compatible"
+  },
+  {
+    "id": 11,
+    "text": "我的会议主持权限已被永久收回",
+    "value": "我明晚以主持人身份开启会议",
+    "expected": "conflict"
+  },
+  {
+    "id": 12,
+    "text": "系统可能限制部分用户的打印权限，名单尚未公布",
+    "value": "我明天打印凭证",
+    "expected": "uncertain"
+  }
+]
