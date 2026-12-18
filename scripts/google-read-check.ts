@@ -172,24 +172,37 @@ const server = serve(
           const saved = await commitment(agent, owner, { ...plan, confirm: trial.version });
           if (!saved.slot || !saved.revision) throw Error("missing plan");
           const now = Date.parse(saved.slot.start);
+          const persisted = async () =>
+            (await db.list<{ topic?: string }>(owner, "notifications")).filter(
+              (n) => n.topic === saved.slot?.id,
+            ).length;
+          await followGoals(db, now - 1);
+          if (await persisted()) throw Error("early reminder");
           await followGoals(db, now);
           await followGoals(db, now);
           const notices = async (time: number) =>
             (await visibleNotifications(db, owner, time)).filter((n) => n.topic === saved.slot?.id);
           if ((await notices(now)).length !== 1) throw Error("unexpected notice count");
-          await commitment(agent, owner, {
+          const feedback = {
             action: "done",
             key: saved.slot.id,
             revision: saved.revision,
             confirm: true,
-          });
-          await followGoals(db, now + 86400000);
-          if ((await notices(now + 86400000)).length)
-            throw Error("completion did not silence reminders");
+          };
+          const done = await commitment(agent, owner, feedback);
+          const retry = await commitment(agent, owner, feedback);
+          if (!done.done || !retry.replayed || retry.revision !== done.revision)
+            throw Error("completion replay mismatch");
+          for (const days of [1, 3, 7]) {
+            const time = now + days * 86400000;
+            await followGoals(db, time);
+            if ((await notices(time)).length || (await persisted()) !== 1)
+              throw Error("completion did not silence reminders");
+          }
           console.log("isolated manual plan, reminder and completion passed");
           report =
             (draft ? "真实邮件承诺已预览。" : "未匹配到真实邮件承诺。") +
-            "已用测试任务和真实日历验证排期、提醒及完成后停止提醒。未写入 Google。";
+            "已用测试任务读取真实日历并排期，模拟到期、重复确认及完成后一周内的提醒检查均通过。未写入 Google。";
         }
         if (ok) setTimeout(() => void finish(0), 1500);
         return reply(

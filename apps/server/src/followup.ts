@@ -55,7 +55,11 @@ async function remindersFor(db: Store, owner: string, now: number) {
       version: f.revision,
       due: Date.parse(f.due),
       value: f.value,
-      title: /^承诺:[a-f0-9]{24}$/.test(f.key) ? "跟进邮件承诺" : "跟进 · " + f.key,
+      title: /^承诺:[a-f0-9]{24}$/.test(f.key)
+        ? f.source === "本人手动录入"
+          ? "跟进个人承诺"
+          : "跟进邮件承诺"
+        : "跟进 · " + f.key,
       body: f.nextStep || f.value,
     });
   }

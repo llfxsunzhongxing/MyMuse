@@ -40,6 +40,7 @@ export type Fact = Omit<z.infer<typeof change>, "expected" | "agentId" | "depend
   from: string;
   depends: { key: string; revision: number }[];
   blocked?: string[];
+  completedFrom?: number;
   review?: { action: "incorrect" | "outdated" | "restore"; revision: number };
 };
 export function resolveFacts(rows: Fact[], stale = new Set<number>()) {
@@ -136,7 +137,13 @@ export async function snapshot(
     .digest("hex");
   return { revision, facts, at, stamp, isRetired, isSuspended: suspensionPolicy(facts) };
 }
-export async function remember(db: Store, owner: string, raw: unknown, review?: Fact["review"]) {
+export async function remember(
+  db: Store,
+  owner: string,
+  raw: unknown,
+  review?: Fact["review"],
+  completedFrom?: number,
+) {
   const { agentId, expected, depends, ...input } = change.parse(raw);
   const state = await snapshot(db, owner, agentId, input.from);
   const conflict = () => new AppError("记忆已发生变化，请刷新后重新确认。", 409);
@@ -162,7 +169,7 @@ export async function remember(db: Store, owner: string, raw: unknown, review?: 
   const index = new Map(state.facts.map((f) => [f.key, f]));
   for (const k of closure) for (const d of index.get(k)?.depends ?? []) closure.add(d.key);
   if (closure.has(input.key)) throw new AppError("发现循环依赖。", 409);
-  const data = { ...input, review, revision: expected + 1, from, depends: refs };
+  const data = { ...input, review, completedFrom, revision: expected + 1, from, depends: refs };
   const result = await db.query<{ data: Fact }>(
     `
  WITH tick AS (SELECT greatest(date_trunc('milliseconds',clock_timestamp()),

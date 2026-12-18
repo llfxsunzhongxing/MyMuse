@@ -352,7 +352,7 @@ export async function createApp(
   app.post("/api/personal/commitment", async (c) => {
     const owner = c.get("owner");
     const result = await commitment(agent, owner, await c.req.json());
-    if (result.revision)
+    if (result.revision && !result.replayed)
       await platform.publishSync(
         owner,
         "memory.created",

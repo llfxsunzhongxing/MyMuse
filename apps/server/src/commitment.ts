@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { Goal, GoalSlot } from "../../../packages/domain/src/agent.ts";
 import { pendingSlots } from "../../../packages/domain/src/goal-conflicts.ts";
 import { planSlots, readBusy } from "./engine/goal-availability.ts";
 import { today } from "./engine/goal-review.ts";
@@ -42,27 +43,67 @@ const request = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
-export async function commitment(agent: AgentService, owner: string, raw: unknown) {
+type Result =
+  | {
+      version: string;
+      slot: GoalSlot;
+      value: string;
+      revision?: never;
+      replayed?: never;
+      done?: never;
+    }
+  | {
+      key: string;
+      revision: number;
+      slot: GoalSlot;
+      version?: never;
+      replayed?: never;
+      done?: never;
+    }
+  | { revision: number; done: boolean; replayed: boolean; slot?: never; version?: never };
+export async function commitment(
+  agent: AgentService,
+  owner: string,
+  raw: unknown,
+): Promise<Result> {
   const input = request.parse(raw);
   const stale = () => new AppError("承诺、授权或日历已变化，请重新预览。", 409);
   const state = await snapshot(agent.db, owner);
   if (input.action === "done") {
-    const f = state.facts.find(
-      (f) => f.key === input.key && f.revision === input.revision && f.layer === "goal",
-    );
-    if (!f) throw stale();
-    if (f.status === "done") return { revision: f.revision, done: true };
-    if (!usable(f)) throw stale();
-    const result = await remember(agent.db, owner, {
-      key: f.key,
-      value: f.value,
-      layer: "goal",
-      status: "done",
-      source: f.source,
-      evidence: f.evidence,
-      expected: state.revision,
-    });
-    return { revision: result.revision, done: true };
+    const current = (s: typeof state) =>
+      s.facts.find((f) => f.key === input.key && f.layer === "goal");
+    const replay = (f: ReturnType<typeof current>) =>
+      f?.status === "done" && (f.completedFrom === input.revision || f.revision === input.revision)
+        ? { revision: f.revision, done: true, replayed: true }
+        : undefined;
+    const f = current(state);
+    const previous = replay(f);
+    if (previous) return previous;
+    if (!f || f.revision !== input.revision || !usable(f)) throw stale();
+    try {
+      const result = await remember(
+        agent.db,
+        owner,
+        {
+          key: f.key,
+          value: f.value,
+          layer: "goal",
+          status: "done",
+          source: f.source,
+          evidence: f.evidence,
+          expected: state.revision,
+        },
+        undefined,
+        f.revision,
+      );
+      return { revision: result.revision, done: true, replayed: false };
+    } catch (error) {
+      if (error instanceof AppError && error.status === 409) {
+        const winner = replay(current(await snapshot(agent.db, owner)));
+        if (winner) return winner;
+      }
+      throw error;
+    }
   }
   const now = Date.now(),
     from = today(now);
@@ -106,10 +147,7 @@ export async function commitment(agent: AgentService, owner: string, raw: unknow
   )
     throw stale();
   const { busy, connectionId } = await readBusy(agent, owner, from, input.through);
-  for (const goal of await agent.db.list<import("../../../packages/domain/src/agent.ts").Goal>(
-    owner,
-    "goals",
-  )) {
+  for (const goal of await agent.db.list<Goal>(owner, "goals")) {
     for (const slot of pendingSlots(goal)) busy.push({ ...slot, allDay: false });
   }
   for (const f of state.facts)

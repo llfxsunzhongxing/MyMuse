@@ -333,15 +333,41 @@ test("manual promise needs no mail, binds confirmation to content and rejects du
   assert.ok(result.slot && result.revision);
   await assert.rejects(commitment(agent, owner, confirmed), /变化/);
   const now = Date.parse(result.slot.start);
+  const notices = async () => db.list<{ topic: string }>(owner, "notifications");
+  await followGoals(db, now - 1);
+  assert.equal((await notices()).length, 0);
   await followGoals(db, now);
   await followGoals(db, now);
-  assert.equal((await visibleNotifications(db, owner, now)).length, 1);
-  await commitment(agent, owner, {
+  const visible = await visibleNotifications(db, owner, now);
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].title, "跟进个人承诺");
+  const feedback = {
     action: "done",
     key: result.slot.id,
     revision: result.revision,
     confirm: true,
+  };
+  const responses = await Promise.all([
+    commitment(agent, owner, feedback),
+    commitment(agent, owner, feedback),
+  ]);
+  assert.equal(responses.filter((r) => r.replayed).length, 1);
+  assert.equal(responses[0].revision, responses[1].revision);
+  assert.equal((await commitment(agent, owner, feedback)).replayed, true);
+  const completed = await snapshot(db, owner);
+  assert.equal(completed.revision, result.revision + 1);
+  assert.equal(completed.facts[0].status, "done");
+  for (const days of [1, 3, 7]) {
+    await followGoals(db, now + days * 86400000);
+    assert.equal((await visibleNotifications(db, owner, now + days * 86400000)).length, 0);
+    assert.equal((await notices()).length, 1);
+  }
+  await remember(db, owner, {
+    expected: completed.revision,
+    key: feedback.key,
+    layer: "goal",
+    value: "再次整理",
   });
-  await followGoals(db, now + 86400000);
-  assert.equal((await visibleNotifications(db, owner, now + 86400000)).length, 0);
+  await assert.rejects(commitment(agent, owner, feedback), /变化/);
+  assert.equal((await snapshot(db, owner)).facts[0].status, "active");
 });
