@@ -2,6 +2,8 @@
   "expo": {
     "name": "MyMuse",
     "slug": "mymuse",
+    "owner": "llfxsunzhongxings-team",
+    "extra": { "eas": { "projectId": "91a87084-ee2d-41f3-8b1c-a6fc6660c690" } },
     "scheme": "mymuse",
     "version": "0.1.0",
     "orientation": "default",
