@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Goal, GoalSlot } from "../../../packages/domain/src/agent.ts";
 import { pendingSlots } from "../../../packages/domain/src/goal-conflicts.ts";
-import { planSlots, readBusy } from "./engine/goal-availability.ts";
+import { planSlots, readBusy, reserveCommitments } from "./engine/goal-availability.ts";
 import { today } from "./engine/goal-review.ts";
 import type { AgentService } from "./engine/service.ts";
 import { AppError } from "./errors.ts";
@@ -11,6 +11,18 @@ import { reviewSent } from "./sent-insights.ts";
 
 const key = z.string().regex(/^承诺:[a-f0-9]{24}$/);
 const request = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("reschedule"),
+      key,
+      revision: z.int().positive(),
+      through: z.iso.date(),
+      confirm: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+    })
+    .strict(),
   z
     .object({
       action: z.literal("plan"),
@@ -113,8 +125,32 @@ export async function commitment(
     input.action === "plan"
       ? await reviewSent(agent.db, agent.workspace, agent.platform, owner, randomUUID())
       : undefined;
-  const draft =
-    input.action === "manual"
+  const prior =
+    input.action === "reschedule"
+      ? state.facts.find(
+          (f) =>
+            f.key === input.key &&
+            f.revision === input.revision &&
+            f.layer === "goal" &&
+            usable(f) &&
+            f.due,
+        )
+      : undefined;
+  if (input.action === "reschedule" && !prior) throw stale();
+  const draft = prior
+    ? {
+        key: prior.key,
+        value: prior.value,
+        layer: "goal" as const,
+        source: prior.source,
+        evidence: prior.evidence,
+        nextStep: prior.nextStep,
+        depends: prior.depends.map((d) => d.key),
+        until: prior.until,
+        suspends: prior.suspends,
+        dates: [] as string[],
+      }
+    : input.action === "manual"
       ? {
           key:
             "承诺:" +
@@ -143,21 +179,18 @@ export async function commitment(
     !draft ||
     (review && state.revision !== review.revision) ||
     state.isRetired(draft.value) ||
-    state.isSuspended(draft.value)
+    state.isSuspended(draft.value) ||
+    state.isSuspended(prior?.nextStep ?? "") ||
+    state.isRetired(prior?.nextStep ?? "")
   )
     throw stale();
   const { busy, connectionId } = await readBusy(agent, owner, from, input.through);
   for (const goal of await agent.db.list<Goal>(owner, "goals")) {
     for (const slot of pendingSlots(goal)) busy.push({ ...slot, allDay: false });
   }
-  for (const f of state.facts)
-    if (f.layer === "goal" && usable(f) && f.due && f.key.startsWith("承诺:"))
-      busy.push({
-        start: f.due,
-        end: new Date(Date.parse(f.due) + 1800000).toISOString(),
-        allDay: false,
-      });
+  reserveCommitments(busy, state);
   const [slot] = planSlots(from, input.through, [draft.key], 30, busy, now);
+  if (prior?.until && Date.parse(slot.end) > Date.parse(prior.until)) throw stale();
   const version = createHash("sha256")
     .update(JSON.stringify([owner, connectionId, state.stamp, draft, slot, input.through]))
     .digest("hex");

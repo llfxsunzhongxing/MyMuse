@@ -35,6 +35,7 @@ import { Files } from "./files.ts";
 import { GoogleAuth } from "./google-auth.ts";
 import { change, personalView, remember, reviewInput, reviewMemory } from "./personal.ts";
 import { PlatformService, policyVersion } from "./platform.ts";
+import { pushSettings } from "./push.ts";
 import { rateLimit } from "./rate-limit.ts";
 import { reviewSent } from "./sent-insights.ts";
 import { runtimeSpiffeId } from "./service-client.ts";
@@ -348,6 +349,12 @@ export async function createApp(
   });
   app.get("/api/personal", async (c) =>
     c.json(await personalView(db, c.get("owner"), c.req.query())),
+  );
+  app.get("/api/personal/push", async (c) =>
+    c.json(await pushSettings(db, c.get("owner"), config.encryptionKey)),
+  );
+  app.post("/api/personal/push", async (c) =>
+    c.json(await pushSettings(db, c.get("owner"), config.encryptionKey, await c.req.json())),
   );
   app.post("/api/personal/commitment", async (c) => {
     const owner = c.get("owner");

@@ -1,0 +1,23 @@
+# 我的日程 · 移动端验收
+
+从「记忆 → 我的日程」输入任务，选搜索范围，查看可用时间后确认。当前按北京时间安排 30 分钟。确认时重新检查日历，冲突后重新预览。改期需要用户确认，完成后停止后续提醒。安排保存在 MyMuse，不向 Google 写事件。
+
+## 本次覆盖
+
+- 浏览器运行个人面板，接真实处理函数、隔离数据库和模拟日历。390 像素宽度下录入、[预览](preview18.png)、确认、[改期](moved18.png)、[完成](done18.png)后查看记录，另检查了 [900 像素布局](wide18.png)。一次创建加一次改期计两次排期操作。
+- 真实时钟测试用合成任务运行 122.946 秒，首次站内提醒晚于到期时间 50.020 秒，共生成一条，完成后可见数为零。后台按分钟轮询。这是一次观测，不代表延迟上限。
+- 回归 426 通过，4 跳过，0 失败。推送服务测试模拟 Expo 响应。Android 和 iOS 已导出 Hermes 包，尚未签名安装或验证手机收件。
+- 仓库根目录复测，计时测试请在北京时间 08:00 至 22:58 运行。
+
+```powershell
+node --experimental-transform-types --import ./tests/setup.ts --test --test-concurrency=3 tests/*.test.ts apps/mobile/test/*.test.ts
+node --experimental-transform-types --import ./tests/setup.ts benchmarks/mobile-clock.ts
+```
+
+## 接入真机
+
+1. 在可持续运行的环境启动 API 和后台 worker，使用同一持久化数据库、访问密钥和稳定的 MYMUSE_ENCRYPTION_KEY（32 随机字节的 Base64）。启用 MYMUSE_PUSH=true。若启用了 Expo 推送访问保护，仅在服务端配置 EXPO_ACCESS_TOKEN。日常账号需在这个环境连接 Google Calendar，先确认能读到真实忙闲。临时验收会话的授权不会自动迁移。
+2. 在 apps/mobile 使用 EAS 登录并关联自己的项目。为构建环境设置 EXPO_PUBLIC_EAS_PROJECT_ID 和手机可达的 EXPO_PUBLIC_API_URL（HTTPS）。公开变量里不能放密钥。核对应用标识 app.mymuse.mobile 与自己的注册信息一致。
+3. Android 在 EAS 配置 FCM v1 服务凭据，构建时用文件变量 GOOGLE_SERVICES_JSON 指向对应 google-services.json。iOS 需 Apple 签名、APNs 密钥及内部分发设备注册。执行 eas build --platform android --profile preview 或 eas build --platform ios --profile preview。使用安装包在真机测试，勿用 Expo Go。不要提交凭据、推送令牌和个人日历。
+4. 登录后展开「提醒与记录」，开启推送并允许系统通知。检查设备绑定数。锁屏等待一项真实任务到期，核对锁屏不含任务正文，点开后确认完成，跨两个轮询周期检查没有新增提醒。关闭推送后再验证站内提醒仍可见。
+5. 连续七天每天按需记录实际任务。至少一次在预览与确认之间改变日历忙闲，检查旧时段被拒绝。另测改期、断网恢复、重启服务和撤销通知权限。按天核对「近 30 天」操作天数、排期次数、完成次数、推送尝试、平台接收、点开及失败数。平台接收仅说明推送服务回执成功，真机展示需人工核对。回执可能延迟 15 分钟以上，未知结果不自动重发以防重复。只记录匿名汇总，未使用的日期留空。

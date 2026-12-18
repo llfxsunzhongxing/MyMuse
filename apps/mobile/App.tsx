@@ -33,6 +33,7 @@ import { ChatScreen, WorkspaceTools } from "./src/chat";
 import { ComputerEntry } from "./src/computer";
 import { ComputerDraftProvider } from "./src/computer-drafts";
 import { Details } from "./src/details";
+import { listenPush } from "./src/phone-push";
 import {
   ComputerScreen,
   LocalCalendarScreen,
@@ -274,6 +275,14 @@ function WorkspaceApp({ token }: { token: string }) {
     (next: Section) =>
       setSection(next === "today" ? "chat" : next === "connections" ? "apps" : next),
     [],
+  );
+  useEffect(
+    () =>
+      listenPush(api, () => {
+        setDetail(undefined);
+        navigate("memory");
+      }),
+    [api, navigate],
   );
   const open = useCallback((next: Detail) => setDetail(next), []);
   const close = useCallback(() => setDetail(undefined), []);

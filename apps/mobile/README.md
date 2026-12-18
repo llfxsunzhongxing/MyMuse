@@ -1,6 +1,6 @@
-# MyMuse Web Client
+# MyMuse 客户端
 
-该目录保留 React Native Web 组件结构，但 MyMuse 首版只构建和验收桌面 Web。原生 iOS/Android 构建入口已移除。
+使用 Expo 和 React Native。打开「记忆 → 我的日程」安排任务、改期和确认完成。Web 支持站内提醒，原生版可选择开启手机推送。参见[配置和验收步骤](../../docs/verification/2026-12-18-mobile/README.md)。
 
 ## 页面
 

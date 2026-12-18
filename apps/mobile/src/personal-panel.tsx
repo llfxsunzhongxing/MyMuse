@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { previewPersonal } from "../../../packages/domain/src/personal-import";
+import { Agenda } from "./agenda";
 import { Button, Card, colors, ErrorNotice, Field, s } from "./ui";
 import { useSyncRefresh } from "./use-sync-refresh";
 import { useWorkspace } from "./workspace";
@@ -228,7 +229,7 @@ export function PersonalPanel() {
   }
   const visible = state?.facts.filter((f) => !["done", "retracted"].includes(f.status)) ?? [];
   const goals = visible.filter((f) => f.layer === "goal");
-  return (
+  const personal = (
     <Card style={{ gap: 14 }}>
       <View style={[row, { alignItems: "center", justifyContent: "space-between" }]}>
         <Text style={s.heading}>个人状态</Text>
@@ -398,7 +399,8 @@ export function PersonalPanel() {
         <View style={{ gap: 10 }}>
           {title(draft.key) !== draft.key ? (
             <Text style={s.muted}>
-              {title(draft.key)} · {draft.source ?? "修正记录"}。请将相对时间改成具体日期。
+              {draft.source === "本人手动录入" ? "个人承诺" : title(draft.key)} ·{" "}
+              {draft.source ?? "修正记录"}。请将相对时间改成具体日期。
             </Text>
           ) : (
             <Field
@@ -582,7 +584,8 @@ export function PersonalPanel() {
           style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 12, gap: 6 }}
         >
           <Text style={s.heading}>
-            {title(f.key)} · {f.blocked.length ? "需重新核对" : labels[f.status]}
+            {f.source === "本人手动录入" ? "个人承诺" : title(f.key)} ·{" "}
+            {f.blocked.length ? "需重新核对" : labels[f.status]}
           </Text>
           <Text style={s.text}>{f.value}</Text>
           {f.due && (
@@ -723,5 +726,11 @@ export function PersonalPanel() {
         </View>
       ))}
     </Card>
+  );
+  return (
+    <>
+      {state && <Agenda facts={state.facts} reload={load} />}
+      {personal}
+    </>
   );
 }

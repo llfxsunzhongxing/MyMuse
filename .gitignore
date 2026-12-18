@@ -23,4 +23,10 @@ MyMuse-source-*.zip
 # Local Google OAuth downloads and private source archives
 /[Oo][Aa][Uu][Tt][Hh]/
 client_secret*.json
+google-services.json
+GoogleService-Info.plist
+*.p8
+*.jks
+credentials.json
+*firebase-adminsdk*.json
 /MyMuse-source.zip

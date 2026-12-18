@@ -4,7 +4,7 @@ import type { Goal, GoalCoordination, GoalPlan } from "../../../../packages/doma
 import { midnight, pendingSlots } from "../../../../packages/domain/src/goal-conflicts.ts";
 import { AppError } from "../errors.ts";
 import { snapshot } from "../personal.ts";
-import { heldByMemory, planSlots, readBusy } from "./goal-availability.ts";
+import { heldByMemory, planSlots, readBusy, reserveCommitments } from "./goal-availability.ts";
 import { reviewGoal, today } from "./goal-review.ts";
 import type { AgentService } from "./service.ts";
 
@@ -38,6 +38,7 @@ export async function coordinate(
     .slice(-1)[0];
   const { busy, source, connectionId } = await readBusy(service, owner, from, until);
   const state = await snapshot(service.db, owner);
+  reserveCommitments(busy, state);
   const now = Date.now();
   if (today(now) !== from) throw conflict();
   const fixed: GoalCoordination["fixed"] = [];

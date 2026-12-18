@@ -35,6 +35,7 @@ import { repairReceipts } from "../goal-receipts.ts";
 import { backgroundFailure } from "../log.ts";
 import { personalProjection, snapshot } from "../personal.ts";
 import type { PlatformService } from "../platform.ts";
+import { deliverPush } from "../push.ts";
 import { SearchService } from "../search.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
 import type { WorkspaceService } from "../workspace.ts";
@@ -127,6 +128,9 @@ export class AgentService {
         backgroundFailure("repair goal receipts", error),
       );
       await followGoals(this.db).catch((error) => backgroundFailure("goal reminders", error));
+      await deliverPush(this.db, this.config.encryptionKey).catch((error) =>
+        backgroundFailure("mobile push", error),
+      );
       // Recover publications if the process exited after committing an outcome.
       for (const { owner, value } of await this.db.scan<AgentTask>("tasks"))
         await this.publishOutcome(owner, value);
