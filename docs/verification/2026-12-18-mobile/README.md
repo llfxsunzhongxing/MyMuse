@@ -43,3 +43,15 @@ Check 仅检查本地配置。Link 核对账号后输入 LINK，写入 EAS 项�
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\android-preview.ps1 -ProjectId $project -ApiUrl $api -Step Build
 ```
+
+## USB 真机通知测试
+
+仅安装 EAS 的 usb 构建。手机需联网并允许本机 USB 调试。使用 Google Platform Tools，adb.exe 可在 PATH 或本机 LocalAppData 下的 MyMuse/android/platform-tools 目录。仓库根目录执行：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\android-usb.ps1
+```
+
+只连接一台 USB 手机。脚本仅反向转发 TCP 18787，遇到已有转发会停止。等出现 USB API ready 后打开 MyMuse，在「记忆 → 我的日程 → 提醒与记录」开启本机推送，允许系统通知。使用独立的临时样例会话，不输入日常密钥或个人数据。注册后自动生成一条 30 秒后到期的测试任务，锁屏并保持 USB 连接。后台按分钟扫描，建议北京时间 08:00 至 22:55 操作。
+
+点开通知，必要时点「刷新记录」，完成测试任务。终端显示 devices、attempts、opened、completed 等匿名计数。accepted 依赖异步回执，至少等 15 分钟，不能用它推断手机已展示。服务限时 30 分钟，Ctrl+C 可提前停止。断线后如需清理，仅移除本次建立的转发 adb -d reverse --remove tcp:18787。完成后关闭 USB 调试。此版本断开 USB 后无法访问测试后端。
