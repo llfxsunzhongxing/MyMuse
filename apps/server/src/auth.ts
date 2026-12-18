@@ -53,7 +53,10 @@ export class Auth {
       owner: "local-user",
       expiresAt: Date.now() + 24 * 60 * 60 * 1000,
     });
-    return { token, mode: this.config.mode };
+    const feedbackScope = createHmac("sha256", this.signingKey)
+      .update("feedback:v1:local-user:" + this.config.mode)
+      .digest("hex");
+    return { token, mode: this.config.mode, feedbackScope };
   }
   async owner(authorization?: string) {
     if (!authorization?.startsWith("Bearer ")) throw new AppError("Sign in to MyMuse", 401);

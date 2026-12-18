@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
+import { FeedbackQueue } from "../apps/mobile/src/feedback-queue.ts";
 import { commitment } from "../apps/server/src/commitment.ts";
-import { taskEvidence } from "../apps/server/src/task-evidence.ts";
 import { createStore } from "../apps/server/src/db.ts";
 import { availablePlan } from "../apps/server/src/engine/goal-availability.ts";
 import { today } from "../apps/server/src/engine/goal-review.ts";
 import type { AgentService } from "../apps/server/src/engine/service.ts";
 import { followGoals } from "../apps/server/src/followup.ts";
 import { deliverPush, pushSettings } from "../apps/server/src/push.ts";
+import { taskEvidence } from "../apps/server/src/task-evidence.ts";
 import type { Goal } from "../packages/domain/src/agent.ts";
 
 test("calendar changes, mobile delivery evidence and completion are independent", async (t) => {
@@ -64,7 +65,25 @@ test("calendar changes, mobile delivery evidence and completion are independent"
     revision: original.revision,
     through,
   };
+  let persisted = "";
+  const storage = {
+    getItem: () => persisted || null,
+    setItem: (_: string, data: string) => {
+      persisted = data;
+    },
+  };
+  const scope = "1".repeat(64);
+  const pending = new FeedbackQueue(scope, storage);
+  pending.enqueue({ action: "done", key: original.slot.id, revision: tracked, confirm: true });
   const changed = await save(move);
+  const outcomes: string[] = [];
+  await pending.flush(
+    async (body) => {
+      await commitment(agent, owner, body);
+    },
+    (_, result) => outcomes.push(result),
+  );
+  assert.deepEqual(outcomes, ["conflict"]);
   assert.ok(changed.slot && changed.slot.start >= original.slot.end);
   assert.equal((await taskEvidence(db, owner, tracked))?.due?.toISOString(), changed.slot.start);
   await assert.rejects(commitment(agent, owner, move));
@@ -101,12 +120,34 @@ test("calendar changes, mobile delivery evidence and completion are independent"
   assert.ok(opened?.openedAt && opened.opened && opened.receiptAt);
   await pushSettings(db, owner, key, { action: "opened", ...proof });
   assert.deepEqual((await taskEvidence(db, owner, tracked))?.reminders[0], opened);
-  await commitment(agent, owner, {
+  assert.ok(changed.revision);
+  pending.enqueue({
     action: "done",
     key: changed.slot.id,
     revision: changed.revision,
     confirm: true,
   });
+  let applied = false;
+  await pending.flush(
+    async (body) => {
+      const r = await commitment(agent, owner, body);
+      applied = r.done === true && !r.replayed;
+      throw Error("lost response");
+    },
+    () => assert.fail(),
+  );
+  assert.ok(applied);
+  const restarted = new FeedbackQueue(scope, storage);
+  let replay = false;
+  await restarted.flush(
+    async (body) => {
+      const r = await commitment(agent, owner, body);
+      replay = r.done === true && r.replayed;
+    },
+    (_, result) => outcomes.push(result),
+  );
+  assert.ok(replay);
+  assert.deepEqual(outcomes, ["conflict", "saved"]);
   await followGoals(db, now + 3 * 86400000);
   await deliverPush(db, key, now + 3 * 86400000, send);
   assert.equal(calls, 1);

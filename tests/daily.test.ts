@@ -32,7 +32,13 @@ test("daily USB code expires, requires opt-in and only opens one session under c
   const attempts = await Promise.allSettled([a.session(code), a.session(code)]);
   assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1);
   await assert.rejects(a.session(code));
-  assert.ok((await a.session(accessKey)).token);
+  const first = await a.session(accessKey);
+  const renewed = await a.session(accessKey);
+  assert.notEqual(first.token, renewed.token);
+  assert.match(first.feedbackScope, /^[a-f0-9]{64}$/);
+  assert.equal(first.feedbackScope, renewed.feedbackScope);
+  const other = new Auth(db, { mode: "live", accessKey } as Config, "other");
+  assert.notEqual((await other.session(accessKey)).feedbackScope, first.feedbackScope);
 });
 
 test("calendar consent excludes Gmail, writing and incremental grants, and requires offline access", async (t) => {

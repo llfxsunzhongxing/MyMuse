@@ -72,6 +72,8 @@ const labels: Record<string, string> = {
   suspended: "暂停",
   disputed: "待确认",
 };
+// Keep only the active agenda in memory for this login, never the full personal history on disk.
+const recentAgenda = new WeakMap<object, { at: number; facts: Entry[] }>();
 export function PersonalPanel() {
   const { api, notify, open, workspace } = useWorkspace();
   const [state, set] = useState<State>();
@@ -108,7 +110,16 @@ export function PersonalPanel() {
         "/api/personal?agentId=default" +
           (history ? "&history=" + encodeURIComponent(history) : ""),
       );
-      if (n === sequence.current) set(data);
+      if (n === sequence.current) {
+        if (api.feedback)
+          recentAgenda.set(api, {
+            at: Date.now(),
+            facts: data.facts.filter(
+              (f) => f.status === "active" && f.key.startsWith("承诺:") && f.due,
+            ),
+          });
+        set(data);
+      }
     } catch (e) {
       fail(String(e));
     }
@@ -229,6 +240,8 @@ export function PersonalPanel() {
   }
   const visible = state?.facts.filter((f) => !["done", "retracted"].includes(f.status)) ?? [];
   const goals = visible.filter((f) => f.layer === "goal");
+  const cached = recentAgenda.get(api);
+  const fallback = !state && cached && Date.now() - cached.at < 86400000 ? cached.facts : undefined;
   const personal = (
     <Card style={{ gap: 14 }}>
       <View style={[row, { alignItems: "center", justifyContent: "space-between" }]}>
@@ -729,7 +742,14 @@ export function PersonalPanel() {
   );
   return (
     <>
-      {state && <Agenda facts={state.facts} reload={load} />}
+      {fallback?.length ? (
+        <>
+          <Text style={s.muted}>上次加载的日程 · 连接后核对最新排期</Text>
+          <Agenda facts={fallback} reload={load} />
+        </>
+      ) : (
+        state && <Agenda facts={state.facts} reload={load} />
+      )}
       {personal}
     </>
   );

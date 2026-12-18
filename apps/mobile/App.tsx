@@ -73,6 +73,7 @@ const titles: Partial<Record<Section, { title: string; subtitle: string }>> = {
   security: { title: "安全", subtitle: "身份、策略、审批与操作归因。" },
 };
 export default function App() {
+  const [scope, setScope] = useState<string>();
   const [token, setToken] = useState("");
   const [accessKey, setAccessKey] = useState("");
   const [busy, setBusy] = useState(true);
@@ -82,6 +83,7 @@ export default function App() {
     setError("");
     try {
       const session = await createSession(key);
+      setScope(session.feedbackScope);
       setToken(session.token);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -115,7 +117,7 @@ export default function App() {
           runtimeUrl={`${API_URL}/api/copilotkit`}
           headers={{ Authorization: `Bearer ${token}` }}
         >
-          <WorkspaceApp token={token} />
+          <WorkspaceApp token={token} scope={scope} />
         </CopilotKitProvider>
       ) : (
         <SafeAreaView
@@ -163,8 +165,8 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
-function WorkspaceApp({ token }: { token: string }) {
-  const api = useMemo(() => new MuseApi(token), [token]);
+function WorkspaceApp({ token, scope }: { token: string; scope?: string }) {
+  const api = useMemo(() => new MuseApi(token, scope), [token, scope]);
   const [workspace, setWorkspace] = useState<Workspace>();
   const [section, setSection] = useState<Section>("chat");
   const [detail, setDetail] = useState<Detail>();
@@ -273,6 +275,61 @@ function WorkspaceApp({ token }: { token: string }) {
     const timer = setTimeout(() => setToast(""), 5500);
     return () => clearTimeout(timer);
   }, [toast]);
+  useEffect(() => {
+    const queue = api.feedback;
+    if (!queue) return;
+    let stopped = false;
+    let controller: AbortController | undefined;
+    const sync = () => {
+      if (stopped || AppState.currentState === "background") return;
+      void queue
+        .flush(
+          async (body) => {
+            if (stopped) throw Error("closed");
+            controller = new AbortController();
+            const timer = setTimeout(() => controller?.abort(), 12000);
+            try {
+              const res = await api.request<{ done?: boolean; opened?: number }>(
+                body.action === "done" ? "/api/personal/commitment" : "/api/personal/push",
+                body,
+                "POST",
+                controller.signal,
+              );
+              if (body.action === "done" ? res?.done !== true : typeof res?.opened !== "number")
+                throw Error("missing confirmation");
+            } finally {
+              clearTimeout(timer);
+            }
+          },
+          (body, result) => {
+            if (!stopped && body.action === "done")
+              setToast(
+                result === "saved"
+                  ? "已同步完成，后续提醒已停止"
+                  : result === "expired"
+                    ? "离线记录已超过七天，请重新确认"
+                    : "任务已变更，请核对最新日程",
+              );
+          },
+        )
+        .catch(() => {
+          if (!stopped) setToast("无法更新本机反馈记录，请重新连接并核对");
+        });
+    };
+    const unsubscribe = queue.subscribe(sync);
+    const listener = AppState.addEventListener("change", (s) => {
+      if (s === "active") sync();
+    });
+    const timer = setInterval(sync, 15000);
+    sync();
+    return () => {
+      stopped = true;
+      controller?.abort();
+      clearInterval(timer);
+      listener.remove();
+      unsubscribe();
+    };
+  }, [api]);
   const navigate = useCallback(
     (next: Section) =>
       setSection(next === "today" ? "chat" : next === "connections" ? "apps" : next),

@@ -32,15 +32,23 @@ export function listenPush(api: MuseApi, open: () => void) {
       seen.has(payload.id)
     )
       return;
+    if (!/^[a-f0-9]{64}$/.test(payload.id) || !/^[a-f0-9-]{36}$/i.test(payload.proof)) return;
     seen.add(payload.id);
+    open();
     try {
-      await api.request("/api/personal/push", {
-        action: "opened",
-        id: payload.id,
-        proof: payload.proof,
-      });
-      open();
-      await Notifications.clearLastNotificationResponseAsync();
+      if (api.feedback)
+        api.feedback.enqueue({ action: "opened", id: payload.id, proof: payload.proof });
+      else
+        await api.request("/api/personal/push", {
+          action: "opened",
+          id: payload.id,
+          proof: payload.proof,
+        });
+      if (
+        (await Notifications.getLastNotificationResponseAsync())?.notification.request
+          .identifier === response?.notification.request.identifier
+      )
+        await Notifications.clearLastNotificationResponseAsync();
     } catch {
       seen.delete(payload.id);
     }

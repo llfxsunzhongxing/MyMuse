@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { readApiPayload } from "./api-response";
+import { feedbackStore } from "./feedback-store";
 import { fetchWithNetworkRetry } from "./fetch-retry";
 
 export const API_URL = (
@@ -8,14 +9,26 @@ export const API_URL = (
 ).replace(/\/$/, "");
 
 export class MuseApi {
-  constructor(readonly token: string) {}
-  async request<T>(path: string, body?: unknown, method?: string): Promise<T> {
+  readonly feedback: ReturnType<typeof feedbackStore>;
+  constructor(
+    readonly token: string,
+    scope?: string,
+  ) {
+    this.feedback = feedbackStore(scope);
+  }
+  async request<T>(
+    path: string,
+    body?: unknown,
+    method?: string,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const traceId = Array.from({ length: 32 }, () =>
       Math.floor(Math.random() * 16).toString(16),
     ).join("");
     const requestMethod = method ?? (body === undefined ? "GET" : "POST");
     const requestInit: RequestInit = {
       method: requestMethod,
+      signal,
       headers: {
         Authorization: `Bearer ${this.token}`,
         traceparent: `00-${traceId}-${"1".repeat(16)}-01`,
@@ -80,15 +93,16 @@ export async function getPublicHealth(): Promise<{ ok: true; mode: "sample" | "l
 
 export async function createSession(
   accessKey?: string,
-): Promise<{ token: string; mode: "sample" | "live" }> {
+): Promise<{ token: string; feedbackScope?: string; mode: "sample" | "live" }> {
   const response = await fetch(`${API_URL}/api/session`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ accessKey }),
   });
-  const payload = await readApiPayload<{ token: string; mode: "sample" | "live" }>(
-    response,
-    "Could not open your workspace.",
-  );
+  const payload = await readApiPayload<{
+    token: string;
+    feedbackScope?: string;
+    mode: "sample" | "live";
+  }>(response, "Could not open your workspace.");
   return payload;
 }

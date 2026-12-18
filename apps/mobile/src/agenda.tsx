@@ -53,6 +53,16 @@ export function Agenda({ facts, reload }: { facts: Fact[]; reload: () => Promise
     [stats, setStats] = useState<Stats>(),
     [finish, ask] = useState<string>(),
     [details, expand] = useState(false);
+  const [waiting, pending] = useState(() => api.feedback?.snapshot() ?? []);
+  useEffect(() => {
+    const q = api.feedback;
+    if (!q) return;
+    pending(q.snapshot());
+    return q.subscribe(() => {
+      pending(q.snapshot());
+      if (!q.snapshot().length) void reload();
+    });
+  }, [api, reload]);
   const all = facts.filter((f) => f.key.startsWith("承诺:") && f.due);
   const active = all
     .filter((f) => f.status === "active")
@@ -106,6 +116,11 @@ export function Agenda({ facts, reload }: { facts: Fact[]; reload: () => Promise
         <Text style={s.heading}>我的日程</Text>
         <Text style={s.muted}>{active.length} 项待办</Text>
       </View>
+      {waiting.length > 0 && (
+        <Text accessibilityLiveRegion="polite" style={s.muted}>
+          {waiting.length} 条反馈待同步。连接电脑并保持应用在前台，确认同步前仍可能收到提醒。
+        </Text>
+      )}
       {!target && (
         <Field
           label="要跟进什么？"
@@ -195,44 +210,66 @@ export function Agenda({ facts, reload }: { facts: Fact[]; reload: () => Promise
                 ? " · 已到期"
                 : ""}
           </Text>
-          {!f.blocked.length && (
-            <View style={row}>
-              {finish === f.key ? (
-                <>
-                  <Button
-                    disabled={busy}
-                    primary
-                    onPress={() =>
-                      void run(async () => {
-                        await api.request(path, {
-                          action: "done",
-                          key: f.key,
-                          revision: f.revision,
-                          confirm: true,
-                        });
-                        cancel();
-                        await reload();
-                        notify("已完成，后续提醒已停止");
-                      })
-                    }
-                  >
-                    确认完成
-                  </Button>
-                  <Button disabled={busy} onPress={() => ask(undefined)}>
-                    取消
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button small icon={Check} disabled={busy} onPress={() => ask(f.key)}>
-                    已完成
-                  </Button>
-                  <Button small disabled={busy} onPress={() => plan(f)}>
-                    重新排期
-                  </Button>
-                </>
-              )}
-            </View>
+          {waiting.some(
+            ({ body }) =>
+              body.action === "done" && body.key === f.key && body.revision === f.revision,
+          ) ? (
+            <Text style={s.text}>已在本机记录完成 · 待同步</Text>
+          ) : (
+            !f.blocked.length && (
+              <View style={row}>
+                {finish === `${f.key}/${f.revision}` ? (
+                  <>
+                    <Button
+                      disabled={busy}
+                      primary
+                      onPress={() =>
+                        void run(async () => {
+                          if (api.feedback) {
+                            api.feedback.enqueue({
+                              action: "done",
+                              key: f.key,
+                              revision: f.revision,
+                              confirm: true,
+                            });
+                            cancel();
+                            return;
+                          }
+                          await api.request(path, {
+                            action: "done",
+                            key: f.key,
+                            revision: f.revision,
+                            confirm: true,
+                          });
+                          cancel();
+                          await reload();
+                          notify("已完成，后续提醒已停止");
+                        })
+                      }
+                    >
+                      确认完成
+                    </Button>
+                    <Button disabled={busy} onPress={() => ask(undefined)}>
+                      取消
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      small
+                      icon={Check}
+                      disabled={busy}
+                      onPress={() => ask(`${f.key}/${f.revision}`)}
+                    >
+                      已完成
+                    </Button>
+                    <Button small disabled={busy} onPress={() => plan(f)}>
+                      重新排期
+                    </Button>
+                  </>
+                )}
+              </View>
+            )
           )}
         </View>
       ))}
