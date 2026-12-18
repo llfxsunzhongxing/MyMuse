@@ -4,9 +4,12 @@ import { randomBytes } from "node:crypto";
 import { serve } from "@hono/node-server";
 import { createApp } from "../apps/server/src/app.ts";
 import { readConnector } from "../apps/server/src/budget.ts";
+import { commitment } from "../apps/server/src/commitment.ts";
 import { readConfig } from "../apps/server/src/config.ts";
 import { createStore } from "../apps/server/src/db.ts";
+import { today } from "../apps/server/src/engine/goal-review.ts";
 import { GoogleAuth } from "../apps/server/src/google-auth.ts";
+import { reviewSent } from "../apps/server/src/sent-insights.ts";
 import { encryptSecret } from "../packages/integrations/src/vault.ts";
 
 const cfg = readConfig();
@@ -21,7 +24,7 @@ if (
 encryptSecret("preflight", cfg.encryptionKey);
 process.env.MYMUSE_EMBEDDED_DB = "true";
 const db = await createStore();
-const { app } = await createApp(db, {
+const { app, agent, workspace, platform } = await createApp(db, {
   ...cfg,
   databaseUrl: undefined,
   embeddedDatabase: true,
@@ -136,6 +139,26 @@ const server = serve(
           await res.body?.cancel();
         }
         const ok = replay.status === 400 && statuses.every(Boolean);
+        if (ok && process.argv.includes("--commitment-preview")) {
+          const owner = "local-user";
+          const review = await reviewSent(
+            db,
+            workspace,
+            platform,
+            owner,
+            randomBytes(16).toString("hex"),
+          );
+          const draft = review.candidates.find((c) => c.layer === "goal");
+          console.log("checked", review.checked, "candidate available", !!draft);
+          if (draft) {
+            const preview = await commitment(agent, owner, {
+              action: "plan",
+              key: draft.key,
+              through: today(Date.now() + 14 * 86400000),
+            });
+            console.log("calendar slot available", !!preview.slot);
+          }
+        }
         if (ok) setTimeout(() => void finish(0), 1500);
         return reply(
           ok

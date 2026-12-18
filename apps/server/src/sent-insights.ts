@@ -127,9 +127,22 @@ export async function reviewSent(
     [owner, candidates.map((c) => c.key)],
   );
   const [{ revision, seen }] = rows;
+  const excluded = new Set(
+    (
+      await db.query<{ digest: string }>(
+        "SELECT jsonb_array_elements_text(data->'excluded') digest FROM personal_events WHERE owner=$1 AND agent_id='default' AND fact_key=''",
+        [owner],
+      )
+    ).rows.map((r) => r.digest),
+  );
   return {
     revision,
     checked: mail.length,
-    candidates: candidates.filter((c) => !seen.includes(c.key)).slice(0, 60),
+    candidates: candidates
+      .filter(
+        (c) =>
+          !seen.includes(c.key) && !excluded.has(createHash("sha256").update(c.key).digest("hex")),
+      )
+      .slice(0, 60),
   };
 }

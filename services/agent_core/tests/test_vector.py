@@ -38,6 +38,7 @@ def test_disk_scope_integrity_and_model_change(monkeypatch, tmp_path):
     from app.vector_index import fingerprint
 
     np = pytest.importorskip("numpy")
+    monkeypatch.setenv("MYMUSE_VECTOR_KEY", "ac" * 32)
     db = tmp_path / "index.sqlite"
     weights = tmp_path / "model_quantized.onnx"
     weights.write_bytes(b"one")
@@ -51,7 +52,15 @@ def test_disk_scope_integrity_and_model_change(monkeypatch, tmp_path):
         fingerprint.cache_clear()
         return rank._score(rank.SearchRequest(query="查找", candidates=list(rows)))
 
+    monkeypatch.delenv("MYMUSE_VECTOR_KEY")
+    assert restart("无密钥")["encoded"] == 1 and not db.exists()
+    monkeypatch.setenv("MYMUSE_VECTOR_KEY", "ac" * 32)
     assert restart("已撤销", "保留")["encoded"] == 2
+    monkeypatch.setenv("MYMUSE_VECTOR_KEY", "ad" * 32)
+    assert restart("保留")["encoded"] == 1
+    monkeypatch.setenv("MYMUSE_VECTOR_KEY", "ac" * 32)
+    from hashlib import sha256
+    assert sha256("保留".encode()).digest() not in db.read_bytes()
     assert "已撤销".encode() not in db.read_bytes()
     restored = restart("保留")
     assert restored["encoded"] == 0 and len(restored["scores"]) == 1
@@ -59,6 +68,15 @@ def test_disk_scope_integrity_and_model_change(monkeypatch, tmp_path):
         conn.execute("UPDATE embeddings SET data=zeroblob(8)")
     assert restart("保留")["encoded"] == 1
     weights.write_bytes(b"two")
+    assert restart("保留")["encoded"] == 1
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    subprocess.run([sys.executable, str(Path(__file__).resolve().parents[3] /
+                    "scripts/clear-vector-cache.py")], check=True)
+    with closing(sqlite3.connect(db)) as conn:
+        assert conn.execute("SELECT count(*) FROM embeddings").fetchone()[0] == 0
     assert restart("保留")["encoded"] == 1
     monkeypatch.setenv("MYMUSE_VECTOR_INDEX", str(tmp_path))
     assert restart("保留")["encoded"] == 1

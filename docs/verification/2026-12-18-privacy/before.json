@@ -1,0 +1,69 @@
+{
+  "synthetic": true,
+  "runs": [
+    {
+      "count": 10000,
+      "query": 0,
+      "encoded": 10000,
+      "rank": 1,
+      "elapsedMs": 5525,
+      "bytes": 41893888
+    },
+    {
+      "count": 10000,
+      "query": 1,
+      "encoded": 0,
+      "rank": 1,
+      "elapsedMs": 331,
+      "bytes": 41893888
+    },
+    {
+      "count": 10000,
+      "query": 2,
+      "encoded": 0,
+      "rank": 1,
+      "elapsedMs": 43,
+      "bytes": 41893888
+    },
+    {
+      "count": 10000,
+      "query": 3,
+      "encoded": 0,
+      "rank": 1,
+      "elapsedMs": 40,
+      "bytes": 41893888
+    },
+    {
+      "count": 100000,
+      "query": 0,
+      "encoded": 90000,
+      "rank": 1,
+      "elapsedMs": 65009,
+      "bytes": 418959360
+    },
+    {
+      "count": 100000,
+      "query": 1,
+      "encoded": 0,
+      "rank": 1,
+      "elapsedMs": 4039,
+      "bytes": 418959360
+    },
+    {
+      "count": 100000,
+      "query": 2,
+      "encoded": 0,
+      "rank": 1,
+      "elapsedMs": 3913,
+      "bytes": 418959360
+    },
+    {
+      "count": 100000,
+      "query": 3,
+      "encoded": 0,
+      "rank": 1,
+      "elapsedMs": 3720,
+      "bytes": 418959360
+    }
+  ]
+}

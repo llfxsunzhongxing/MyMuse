@@ -14,7 +14,7 @@ from .vector_index import exchange
 
 Text = Annotated[str, StringConstraints(min_length=1, max_length=800)]
 _lock = Lock()
-_limit = 16384
+_limit = 110000
 # Only hashes and vectors. Never enumerate cache entries for retrieval.
 _cache = OrderedDict()
 
@@ -26,7 +26,7 @@ class RankRequest(BaseModel):
 
 class SearchRequest(BaseModel):
     query: Text
-    candidates: list[Text] = Field(min_length=1, max_length=8192)
+    candidates: list[Text] = Field(min_length=1, max_length=100000)
 
 
 @lru_cache(maxsize=1)
@@ -104,8 +104,11 @@ def _score(value: SearchRequest | RankRequest):
                 _cache.popitem(last=False)
     if path and added:
         exchange(path, directory, added, vectors, query.size, write=True)
-    scores = np.stack([vectors[k] for k in keys]) @ query
-    return {"scores": scores.tolist(), "encoded": encoded}
+    scores = []
+    for start in range(0, len(keys), 4096):
+        block = np.stack([vectors[k] for k in keys[start:start + 4096]])
+        scores.extend((block @ query).tolist())
+    return {"scores": scores, "encoded": encoded}
 
 
 def search(value: SearchRequest):

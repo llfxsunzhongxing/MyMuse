@@ -243,3 +243,63 @@ test("an expired or future commitment stays excluded from subsequent reviews", a
     assert.equal((await review()).candidates.length, 0);
   }
 });
+
+import { commitment } from "../apps/server/src/commitment.ts";
+import { today } from "../apps/server/src/engine/goal-review.ts";
+import type { AgentService } from "../apps/server/src/engine/service.ts";
+import { followGoals, visibleNotifications } from "../apps/server/src/followup.ts";
+import { erase, previewErase } from "../apps/server/src/forget.ts";
+
+test("offline erase removes dependent histories and receipts without recycling versions", async () => {
+  const owner = "erase";
+  for (const agentId of ["default", "other"])
+    await remember(db, owner, { key: "出行", value: "公交", expected: 0, agentId });
+  await remember(db, owner, { key: "出行", value: "步行", expected: 1 });
+  await remember(db, owner, { key: "线路", value: "小路", depends: ["出行"], expected: 2 });
+  const plan = await previewErase(db, owner, "default", "出行");
+  await remember(db, owner, { key: "计划", value: "步行", depends: ["线路"], expected: 3 });
+  await assert.rejects(erase(db, owner, "default", "出行", plan.version));
+  const final = await previewErase(db, owner, "default", "出行");
+  await db.put(owner, "notifications", { id: "old", topic: "线路" });
+  assert.equal((await erase(db, owner, "default", "出行", final.version)).removed, 4);
+  assert.equal((await db.list(owner, "notifications")).length, 0);
+  assert.equal((await snapshot(db, owner)).revision, 5);
+  assert.equal((await snapshot(db, owner)).facts.length, 0);
+  assert.equal((await snapshot(db, owner, "other")).facts.length, 1);
+  assert.equal((await remember(db, owner, { key: "新", value: "保留", expected: 5 })).revision, 6);
+});
+test("sent promise rechecks calendar, reminds once, closes on explicit feedback", async () => {
+  const owner = "promise";
+  let events: unknown[] = [];
+  const workspace = {
+    connection: async () => ({ id: "sample", account }),
+    sentForReview: async () => [sent(1, "我会提交报告。")],
+    eventsPage: async () => ({ events }),
+  } as unknown as WorkspaceService;
+  const platform = {
+    autonomy: async () => ({}),
+    inspectContent: async () => ({ contaminated: false }),
+  } as unknown as PlatformService;
+  const agent = { db, workspace, platform, config: { mode: "sample" } } as unknown as AgentService;
+  const {
+    candidates: [{ key }],
+  } = await reviewSent(db, workspace, platform, owner, "trace");
+  const request = { key, action: "plan", through: today(Date.now() + 10 * 86400000) };
+  const first = await commitment(agent, owner, request);
+  assert.ok(first.slot);
+  events = [{ ...first.slot, allDay: false }];
+  await assert.rejects(commitment(agent, owner, { ...request, confirm: first.version }), /变化/);
+  const next = await commitment(agent, owner, request);
+  assert.ok(next.slot && next.slot.start >= first.slot.end);
+  const saved = await commitment(agent, owner, { ...request, confirm: next.version });
+  const now = Date.parse(next.slot.start);
+  await followGoals(db, now);
+  await followGoals(db, now);
+  assert.equal((await visibleNotifications(db, owner, now)).length, 1);
+  await commitment(agent, owner, { key, action: "done", revision: saved.revision, confirm: true });
+  await followGoals(db, now + 86400000);
+  assert.equal((await visibleNotifications(db, owner, now + 86400000)).length, 0);
+  const removal = await previewErase(db, owner, "default", key);
+  await erase(db, owner, "default", key, removal.version);
+  assert.equal((await reviewSent(db, workspace, platform, owner, "trace")).candidates.length, 0);
+});

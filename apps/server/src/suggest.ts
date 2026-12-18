@@ -51,7 +51,7 @@ export async function recallVectors(
     process.env.MYMUSE_VECTOR_RECALL !== "true" ||
     !query.trim() ||
     !rows.length ||
-    rows.length > 8192
+    rows.length > 100000
   )
     return false;
   const ms = Number(process.env.MYMUSE_VECTOR_TIMEOUT_MS ?? 3500);
@@ -59,7 +59,7 @@ export async function recallVectors(
     const response = await internalJson(url, "/v1/memory/search", {
       traceId: randomUUID(),
       spiffeId: runtimeSpiffeId(),
-      timeoutMs: Number.isFinite(ms) ? Math.max(100, Math.min(120000, ms)) : 3500,
+      timeoutMs: Number.isFinite(ms) ? Math.max(100, Math.min(600000, ms)) : 3500,
       body: { query: query.slice(0, 800), candidates: rows.map((r) => r.label.slice(0, 800)) },
     });
     if (response.status !== 200) return false;

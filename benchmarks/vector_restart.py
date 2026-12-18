@@ -28,7 +28,7 @@ if __name__ == "__main__":
     else:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "vectors.sqlite"
-            env = dict(os.environ, MYMUSE_VECTOR_INDEX=str(path),
+            env = dict(os.environ, MYMUSE_VECTOR_INDEX=str(path), MYMUSE_VECTOR_KEY=os.urandom(32).hex(),
                        PYTHONPATH=os.pathsep.join(["services/agent_core", os.getenv("PYTHONPATH", "")]))
             runs = [json.loads(subprocess.check_output([sys.executable, __file__, mode], env=env))
                     for mode in ("cold", "restart", "changed")]

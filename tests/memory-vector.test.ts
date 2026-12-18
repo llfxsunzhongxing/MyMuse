@@ -59,6 +59,15 @@ test("dense search scores the authorized universe before lexical cutoffs, invali
     { score: 1, label: "a" },
     { score: 2, label: "b" },
   ];
+  const bulk = Array.from({ length: 100000 }, (_, i) => ({
+    score: 0,
+    label: i === 99999 ? "去兽医站" : "杂项" + i,
+  }));
+  assert.equal(await recallVectors(url, query, bulk), true);
+  assert.ok(bulk[99999].score > 1);
+  const calls = seen.length;
+  assert.equal(await recallVectors(url, query, [...bulk, bulk[0]]), false);
+  assert.equal(seen.length, calls);
   broken = true;
   assert.equal(await recallVectors(url, query, rows), false);
   assert.deepEqual(
@@ -67,7 +76,7 @@ test("dense search scores the authorized universe before lexical cutoffs, invali
   );
   process.env.MYMUSE_VECTOR_RECALL = "false";
   assert.equal(await recallVectors(url, query, rows), false);
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, calls + 1);
 });
 test("monthly projection is derived, scoped, and correctable without promoting stale dependencies", async (t) => {
   const db = await createStore();

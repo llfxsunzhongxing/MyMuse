@@ -1,6 +1,8 @@
 """Optional disk-backed exact index. Only probe keys from the authorized snapshot."""
 import hashlib
+import hmac
 import logging
+import os
 import sqlite3
 from contextlib import closing
 from functools import lru_cache
@@ -18,9 +20,24 @@ def fingerprint(directory):
 def exchange(path, directory, keys, vectors, dimension, write=False):
     import numpy as np
 
+    secret = os.getenv("MYMUSE_VECTOR_KEY", "")
+    if not secret:
+        return
     try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.exceptions import InvalidTag
+
+        raw = bytes.fromhex(secret)
+        if len(raw) != 32:
+            raise ValueError("Expected 32-byte key")
+        cipher = AESGCM(hmac.digest(raw, b"mymuse/vector/aes", "sha256"))
+
+        def token(key):
+            return hmac.digest(raw, b"mymuse/vector/id" + key[1], "sha256")
+
         model = fingerprint(directory)
         with closing(sqlite3.connect(path, timeout=0.3)) as db, db:
+            db.execute("PRAGMA secure_delete=ON")
             db.execute("""CREATE TABLE IF NOT EXISTS embeddings(
                 model BLOB, digest BLOB, data BLOB NOT NULL, checksum BLOB NOT NULL,
                 PRIMARY KEY(model,digest))""")
@@ -28,13 +45,15 @@ def exchange(path, directory, keys, vectors, dimension, write=False):
                 def records():
                     for key in keys:
                         data = vectors[key].astype("<f4").tobytes()
-                        yield model, key[1], data, hashlib.sha256(model + key[1] + data).digest()
+                        digest = token(key)
+                        nonce = os.urandom(12)
+                        yield model, digest, cipher.encrypt(nonce, data, model + digest), nonce
 
                 db.executemany("INSERT OR REPLACE INTO embeddings VALUES(?,?,?,?)", records())
                 db.execute("""DELETE FROM embeddings WHERE rowid <=
-                    (SELECT rowid FROM embeddings ORDER BY rowid DESC LIMIT 1 OFFSET 65536)""")
+                    (SELECT rowid FROM embeddings ORDER BY rowid DESC LIMIT 1 OFFSET 250000)""")
                 return
-            by_hash = {key[1]: key for key in keys}
+            by_hash = {token(key): key for key in keys}
             hashes = list(by_hash)
             for start in range(0, len(hashes), 400):
                 batch = hashes[start:start + 400]
@@ -43,12 +62,16 @@ def exchange(path, directory, keys, vectors, dimension, write=False):
                     "SELECT digest,data,checksum FROM embeddings WHERE model=? "
                     f"AND digest IN ({marks})", [model, *batch])
                 for digest, data, checksum in rows:
-                    if not isinstance(data, bytes) or len(data) != dimension * 4:
+                    if not isinstance(data, bytes) or len(data) != dimension * 4 + 16:
                         continue
-                    if hashlib.sha256(model + digest + data).digest() != checksum:
+                    if not isinstance(checksum, bytes) or len(checksum) != 12:
+                        continue
+                    try:
+                        data = cipher.decrypt(checksum, data, model + digest)
+                    except InvalidTag:
                         continue
                     vector = np.frombuffer(data, dtype="<f4")
                     if np.isfinite(vector).all():
                         vectors[by_hash[digest]] = vector
-    except (sqlite3.Error, OSError):
+    except (sqlite3.Error, OSError, ValueError, ImportError):
         logging.getLogger(__name__).warning("Vector index unavailable, using memory only")

@@ -17,6 +17,7 @@ import { createAuth } from "./auth.ts";
 import { BrowserService } from "./browser.ts";
 import { chatThreadRoutes } from "./chat-routes.ts";
 import { ChatThreadService, ThreadRevisionConflict } from "./chat-threads.ts";
+import { commitment } from "./commitment.ts";
 import { ComputerService, type DockerRunner, resolveComputerDeployment } from "./computer.ts";
 import { computerRoutes } from "./computer-routes.ts";
 import { assertApiDeploymentConfig, type Config } from "./config.ts";
@@ -348,6 +349,18 @@ export async function createApp(
   app.get("/api/personal", async (c) =>
     c.json(await personalView(db, c.get("owner"), c.req.query())),
   );
+  app.post("/api/personal/commitment", async (c) => {
+    const owner = c.get("owner");
+    const result = await commitment(agent, owner, await c.req.json());
+    if (result.revision)
+      await platform.publishSync(
+        owner,
+        "memory.created",
+        { agentId: "default", revision: result.revision },
+        randomUUID(),
+      );
+    return c.json(result);
+  });
   app.post("/api/personal/sent-review", async (c) => {
     z.object({ confirm: z.literal(true) }).parse(await c.req.json());
     return c.json(

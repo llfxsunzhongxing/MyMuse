@@ -1,0 +1,95 @@
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { pendingSlots } from "../../../packages/domain/src/goal-conflicts.ts";
+import { planSlots, readBusy } from "./engine/goal-availability.ts";
+import { today } from "./engine/goal-review.ts";
+import type { AgentService } from "./engine/service.ts";
+import { AppError } from "./errors.ts";
+import { remember, snapshot, usable } from "./personal.ts";
+import { reviewSent } from "./sent-insights.ts";
+
+const key = z.string().regex(/^承诺:[a-f0-9]{24}$/);
+const request = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("plan"),
+      key,
+      through: z.iso.date(),
+      confirm: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("done"),
+      key,
+      revision: z.int().positive(),
+      confirm: z.literal(true),
+    })
+    .strict(),
+]);
+export async function commitment(agent: AgentService, owner: string, raw: unknown) {
+  const input = request.parse(raw);
+  const stale = () => new AppError("承诺、授权或日历已变化，请重新预览。", 409);
+  const state = await snapshot(agent.db, owner);
+  if (input.action === "done") {
+    const f = state.facts.find(
+      (f) => f.key === input.key && f.revision === input.revision && f.layer === "goal",
+    );
+    if (!f) throw stale();
+    if (f.status === "done") return { revision: f.revision, done: true };
+    if (!usable(f)) throw stale();
+    const result = await remember(agent.db, owner, {
+      key: f.key,
+      value: f.value,
+      layer: "goal",
+      status: "done",
+      source: f.source,
+      evidence: f.evidence,
+      expected: state.revision,
+    });
+    return { revision: result.revision, done: true };
+  }
+  const now = Date.now(),
+    from = today(now);
+  if (input.through < from) throw stale();
+  if (!agent.platform) throw stale();
+  const review = await reviewSent(agent.db, agent.workspace, agent.platform, owner, randomUUID());
+  const draft = review.candidates.find((c) => c.key === input.key && c.layer === "goal");
+  if (
+    !draft ||
+    state.revision !== review.revision ||
+    state.isRetired(draft.value) ||
+    state.isSuspended(draft.value)
+  )
+    throw stale();
+  const { busy, connectionId } = await readBusy(agent, owner, from, input.through);
+  for (const goal of await agent.db.list<import("../../../packages/domain/src/agent.ts").Goal>(
+    owner,
+    "goals",
+  )) {
+    for (const slot of pendingSlots(goal)) busy.push({ ...slot, allDay: false });
+  }
+  for (const f of state.facts)
+    if (f.layer === "goal" && usable(f) && f.due && f.key.startsWith("承诺:"))
+      busy.push({
+        start: f.due,
+        end: new Date(Date.parse(f.due) + 1800000).toISOString(),
+        allDay: false,
+      });
+  const [slot] = planSlots(from, input.through, [draft.key], 30, busy, now);
+  const version = createHash("sha256")
+    .update(JSON.stringify([owner, connectionId, state.stamp, draft, slot, input.through]))
+    .digest("hex");
+  if (!input.confirm) return { version, slot, value: draft.value };
+  if (version !== input.confirm || Date.parse(slot.start) <= Date.now()) throw stale();
+  const { dates, ...fact } = draft;
+  const saved = await remember(agent.db, owner, {
+    ...fact,
+    due: slot.start,
+    expected: state.revision,
+  });
+  return { revision: saved.revision, slot };
+}
