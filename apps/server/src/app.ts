@@ -631,7 +631,9 @@ export async function createApp(
     return c.json(await workspace.importAttachment(c.get("owner"), body.reference), 201);
   });
   app.post("/api/google/connect", async (c) => {
-    const body = z.object({ capability: z.enum(["read", "write"]) }).parse(await c.req.json());
+    const body = z
+      .object({ capability: z.enum(["read", "write", "calendar"]) })
+      .parse(await c.req.json());
     if (config.mode === "sample") {
       await db.put(c.get("owner"), "settings", {
         id: "google",
@@ -640,7 +642,13 @@ export async function createApp(
       });
       return c.json({ url: null, connected: true });
     }
-    return c.json(await google.connect(c.get("owner"), body.capability === "write"));
+    return c.json(
+      await google.connect(
+        c.get("owner"),
+        body.capability === "write",
+        body.capability === "calendar",
+      ),
+    );
   });
   app.post("/api/google/disconnect", async (c) => {
     if (config.mode === "sample")

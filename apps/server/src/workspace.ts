@@ -311,6 +311,13 @@ export class WorkspaceService {
       const connection = await this.connection(owner);
       if (!connection) throw new AppError("Google is disconnected", 409);
       const google = this.google(owner, connection.id);
+      if (
+        wantMail &&
+        !(await this.googleAuth.tokens(owner))?.scopes.some((scope) =>
+          scope.endsWith("/gmail.readonly"),
+        )
+      )
+        wantMail = false;
       const [mailResult, eventResult] = await Promise.all([
         wantMail ? google.listMail(query) : Promise.resolve([] as Mail[]),
         wantEvents ? google.listEvents() : Promise.resolve([] as CalendarEvent[]),

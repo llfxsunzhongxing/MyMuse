@@ -24,6 +24,7 @@ interface OAuthState {
   id: string;
   owner: string;
   expiresAt: number;
+  calendarOnly?: boolean;
   verifier: string;
   scopes: string[];
   generation: string;
@@ -99,7 +100,7 @@ export class GoogleAuth {
       }
     }
   }
-  async connect(owner: string, write: boolean) {
+  async connect(owner: string, write: boolean, calendarOnly = false) {
     if (!this.configured())
       throw new AppError(
         "Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEY to connect Google",
@@ -111,11 +112,11 @@ export class GoogleAuth {
     const existing = this.decodeTokens(previous);
     const scopes = Array.from(
       new Set([
-        "https://www.googleapis.com/auth/gmail.readonly",
+        ...(calendarOnly ? [] : ["https://www.googleapis.com/auth/gmail.readonly"]),
         "https://www.googleapis.com/auth/calendar.events.readonly",
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
-        ...(existing?.scopes ?? []),
-        ...(write
+        ...(calendarOnly ? [] : (existing?.scopes ?? [])),
+        ...(write && !calendarOnly
           ? [
               "https://www.googleapis.com/auth/gmail.send",
               "https://www.googleapis.com/auth/calendar.events",
@@ -128,6 +129,7 @@ export class GoogleAuth {
       owner,
       expiresAt: Date.now() + 10 * 60 * 1000,
       verifier,
+      calendarOnly,
       scopes,
       generation,
     });
@@ -140,7 +142,7 @@ export class GoogleAuth {
       state,
       access_type: "offline",
       prompt: "consent",
-      include_granted_scopes: "true",
+      include_granted_scopes: calendarOnly ? "false" : "true",
       code_challenge_method: "S256",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     }).toString();
@@ -169,13 +171,33 @@ export class GoogleAuth {
     });
     if (!response.ok) throw new AppError("Google could not complete sign-in. Connect again.", 502);
     const token = tokenSchema.parse(await response.json());
-    const profile = await readConnector("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
-      headers: { Authorization: `Bearer ${token.access_token}` },
-      signal: childSignal(15000),
-    });
-    if (!profile.ok)
-      throw new AppError("Google did not grant Gmail read access. Connect again.", 403);
-    const { emailAddress } = z.object({ emailAddress: z.email() }).parse(await profile.json());
+    let emailAddress: string;
+    if (state.calendarOnly) {
+      const granted = token.scope?.split(" ") ?? state.scopes;
+      if (
+        !token.refresh_token ||
+        state.scopes.some((scope) => !granted.includes(scope)) ||
+        granted.some((scope) => !state.scopes.includes(scope))
+      )
+        throw new AppError("Please grant offline read access to Calendar only.", 403);
+      const primary = await readConnector(
+        "https://www.googleapis.com/calendar/v3/users/me/calendarList/primary?fields=id",
+        { headers: { Authorization: `Bearer ${token.access_token}` }, signal: childSignal(15000) },
+      );
+      if (!primary.ok) throw new AppError("Calendar API not available", 403);
+      emailAddress = z.object({ id: z.string().min(1) }).parse(await primary.json()).id;
+    } else {
+      const profile = await readConnector(
+        "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        {
+          headers: { Authorization: `Bearer ${token.access_token}` },
+          signal: childSignal(15000),
+        },
+      );
+      if (!profile.ok)
+        throw new AppError("Google did not grant Gmail read access. Connect again.", 403);
+      emailAddress = z.object({ emailAddress: z.email() }).parse(await profile.json()).emailAddress;
+    }
     const previous = await this.tokens(state.owner);
     await this.save(
       state.owner,

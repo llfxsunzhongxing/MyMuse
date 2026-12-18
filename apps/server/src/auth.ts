@@ -12,12 +12,39 @@ export class Auth {
     private readonly config: Config,
     private readonly signingKey: string,
   ) {}
+  private async consumeUsbCode(code?: string) {
+    if (
+      !this.config.accessKey ||
+      !code ||
+      !/^\d{12}$/.test(code) ||
+      process.env.MYMUSE_USB_LOGIN !== "true"
+    )
+      return false;
+    const entry = await this.db.get<{ hash: string; until: number }>(
+      "system",
+      "usb-login",
+      "current",
+    );
+    if (!entry || entry.until <= Date.now()) return false;
+    const hash = createHmac("sha256", this.config.accessKey)
+      .update("usb:" + code)
+      .digest("hex");
+    if (hash !== entry.hash) return false;
+    return !!(await this.db.compareAndSwap(
+      "system",
+      "usb-login",
+      "current",
+      { hash, until: entry.until },
+      { hash: "", until: 0 },
+    ));
+  }
   async session(accessKey?: string) {
     if (
       this.config.mode === "live" &&
       (!accessKey ||
         !this.config.accessKey ||
-        !timingSafeEqual(digest(accessKey), digest(this.config.accessKey)))
+        !timingSafeEqual(digest(accessKey), digest(this.config.accessKey))) &&
+      !(await this.consumeUsbCode(accessKey))
     )
       throw new AppError("Access key is incorrect", 401);
     const token = randomBytes(32).toString("base64url");
