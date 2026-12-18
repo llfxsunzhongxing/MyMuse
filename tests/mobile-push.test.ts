@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { commitment } from "../apps/server/src/commitment.ts";
+import { taskEvidence } from "../apps/server/src/task-evidence.ts";
 import { createStore } from "../apps/server/src/db.ts";
 import { availablePlan } from "../apps/server/src/engine/goal-availability.ts";
 import { today } from "../apps/server/src/engine/goal-review.ts";
@@ -40,7 +41,10 @@ test("calendar changes, mobile delivery evidence and completion are independent"
   const save = async (body: object) =>
     commitment(agent, owner, { ...body, confirm: (await commitment(agent, owner, body)).version });
   const original = await save(plan);
-  assert.ok(original.slot);
+  assert.ok(original.slot && original.revision);
+  const tracked = original.revision;
+  assert.equal(await taskEvidence(db, "other", tracked), null);
+  assert.equal(await taskEvidence(db, owner, tracked + 999), null);
   const competing = await availablePlan(
     agent,
     owner,
@@ -62,6 +66,7 @@ test("calendar changes, mobile delivery evidence and completion are independent"
   };
   const changed = await save(move);
   assert.ok(changed.slot && changed.slot.start >= original.slot.end);
+  assert.equal((await taskEvidence(db, owner, tracked))?.due?.toISOString(), changed.slot.start);
   await assert.rejects(commitment(agent, owner, move));
   let calls = 0,
     proof: Record<string, string> = {};
@@ -71,6 +76,7 @@ test("calendar changes, mobile delivery evidence and completion are independent"
     calls++;
     assert.ok(!String(init?.body).includes(plan.value));
     const [payload] = JSON.parse(String(init?.body));
+    assert.equal(payload.ttl, 3600);
     proof = payload.data;
     return Response.json({ data: [{ status: "ok", id: "t1" }] });
   };
@@ -79,6 +85,9 @@ test("calendar changes, mobile delivery evidence and completion are independent"
   await deliverPush(db, key, Date.parse(original.slot.start), send);
   assert.equal(calls, 0);
   await followGoals(db, now);
+  const before = await db.list<{ since: number }>(owner, "push-device");
+  await pushSettings(db, owner, key, { action: "enable", token });
+  assert.equal((await db.list<{ since: number }>(owner, "push-device"))[0].since, before[0].since);
   await Promise.all([deliverPush(db, key, now, send), deliverPush(db, key, now, send)]);
   assert.equal(calls, 1);
   assert.equal((await pushSettings(db, owner, key)).accepted, 0);
@@ -88,6 +97,10 @@ test("calendar changes, mobile delivery evidence and completion are independent"
   await assert.rejects(pushSettings(db, "other", key, { action: "opened", ...proof }));
   await pushSettings(db, owner, key, { action: "opened", ...proof });
   assert.equal((await pushSettings(db, owner, key)).opened, 1);
+  const opened = (await taskEvidence(db, owner, tracked))?.reminders[0];
+  assert.ok(opened?.openedAt && opened.opened && opened.receiptAt);
+  await pushSettings(db, owner, key, { action: "opened", ...proof });
+  assert.deepEqual((await taskEvidence(db, owner, tracked))?.reminders[0], opened);
   await commitment(agent, owner, {
     action: "done",
     key: changed.slot.id,
@@ -130,4 +143,11 @@ test("calendar changes, mobile delivery evidence and completion are independent"
     });
   }
   assert.equal((await pushSettings(db, owner, key)).failed, 2);
+  const evidence = await taskEvidence(db, owner, tracked);
+  assert.equal(evidence?.status, "done");
+  assert.ok(evidence?.completed);
+  assert.equal(evidence.reminders.length, 1);
+  assert.equal(evidence.reminders[0].delivery, "accepted");
+  for (const secret of [token, plan.value, proof.proof, proof.id, changed.slot.id])
+    assert.ok(!JSON.stringify(evidence).includes(secret));
 });

@@ -13,6 +13,8 @@ type Delivery = {
   status: "sending" | "ticket" | "accepted" | "failed" | "unknown";
   ticket?: string;
   opened?: boolean;
+  openedAt?: number;
+  receiptAt?: number;
 };
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const input = z.discriminatedUnion("action", [
@@ -39,19 +41,24 @@ export async function pushSettings(
         throw new AppError("请先配置服务端手机推送", 503);
       const id = hash(data.token);
       const device = { id, secret: encryptSecret(data.token, key), since: Date.now() };
-      await db.put(owner, "push-device", device);
+      // A second enable must not skip a notice created between registration and delivery.
+      await db.query(
+        `INSERT INTO records(owner,kind,id,data) VALUES($1,'push-device',$2,$3::jsonb)
+        ON CONFLICT(owner,kind,id) DO UPDATE SET updated_at=now(),
+        data=records.data || jsonb_build_object('renewed', (excluded.data->>'since')::bigint)`,
+        [owner, id, JSON.stringify(device)],
+      );
       registered = id;
     }
     if (data.action === "disable") await db.remove(owner, "push-device", data.device);
     if (data.action === "opened") {
-      const saved = await db.compareAndSwap(
-        owner,
-        "push-log",
-        data.id,
-        { proof: hash(data.proof) },
-        { opened: true },
+      const saved = await db.query(
+        `UPDATE records SET
+        data=data || jsonb_build_object('opened',true,'openedAt',coalesce((data->>'openedAt')::bigint,$4::bigint)),
+        updated_at=now() WHERE owner=$1 AND kind='push-log' AND id=$2 AND data->>'proof'=$3 RETURNING id`,
+        [owner, data.id, hash(data.proof), Date.now()],
       );
-      if (!saved) throw new AppError("推送记录不存在", 404);
+      if (!saved.rows.length) throw new AppError("推送记录不存在", 404);
     }
   }
   const {
@@ -138,11 +145,11 @@ export async function deliverPush(
         "push-log",
         r.id,
         { status: "ticket" },
-        { status: receipt.status === "ok" ? "accepted" : "failed" },
+        { status: receipt.status === "ok" ? "accepted" : "failed", receiptAt: now },
       );
       if (receipt.details?.error === "DeviceNotRegistered")
         await db.query(
-          "DELETE FROM records WHERE owner=$1 AND kind='push-device' AND id=$2 AND (data->>'since')::bigint<=$3",
+          "DELETE FROM records WHERE owner=$1 AND kind='push-device' AND id=$2 AND coalesce(data->>'renewed',data->>'since')::bigint<=$3",
           [owner, r.device, r.created],
         );
     }
@@ -187,6 +194,7 @@ export async function deliverPush(
               title: "MyMuse",
               body: "有待跟进的任务，点按查看。",
               sound: "default",
+              ttl: Math.max(1, Math.floor((at + 60 * minute - now) / 1000)),
               channelId: "commitments",
               data: { id, proof },
             },
@@ -205,8 +213,8 @@ export async function deliverPush(
         );
         if (ticket?.details?.error === "DeviceNotRegistered")
           await db.query(
-            "DELETE FROM records WHERE owner=$1 AND kind='push-device' AND id=$2 AND data->>'secret'=$3",
-            [owner, d.id, d.secret],
+            "DELETE FROM records WHERE owner=$1 AND kind='push-device' AND id=$2 AND data->>'secret'=$3 AND coalesce(data->>'renewed',data->>'since')::bigint<=$4",
+            [owner, d.id, d.secret, now],
           );
       } catch {
         // Unknown delivery must never be resent automatically.

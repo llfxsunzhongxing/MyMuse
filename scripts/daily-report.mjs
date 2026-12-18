@@ -1,5 +1,6 @@
 // Aggregate only. Never emit task text, calendar content, tokens or device identifiers.
 import { Client } from "pg";
+import { taskEvidence } from "../apps/server/src/task-evidence.ts";
 const url = new URL(process.env.DATABASE_URL);
 if (url.hostname !== "127.0.0.1" || url.port !== "55487" || url.pathname !== "/mymuse")
   throw Error("Expected MyMuse daily database");
@@ -62,6 +63,9 @@ try {
   console.log(
     JSON.stringify({
       ...state,
+      firstTask: process.env.MYMUSE_TRACK_REVISION
+        ? await taskEvidence(db, "local-user", Number(process.env.MYMUSE_TRACK_REVISION))
+        : undefined,
       live: health?.mode === "live",
       activeDays: rows.filter((r) => r.plans + r.completed > 0).length,
       days: rows,
