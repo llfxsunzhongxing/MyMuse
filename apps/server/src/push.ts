@@ -10,7 +10,10 @@ type Delivery = {
   id: string;
   device: string;
   created: number;
-  status: "sending" | "ticket" | "accepted" | "failed" | "unknown";
+  notice?: string;
+  tries?: number;
+  nextAt?: number;
+  status: "queued" | "cancelled" | "sending" | "ticket" | "accepted" | "failed" | "unknown";
   ticket?: string;
   opened?: boolean;
   openedAt?: number;
@@ -80,14 +83,29 @@ export async function pushSettings(
     device: registered,
     enabled: !!key && process.env.MYMUSE_PUSH === "true",
     devices: devices.map((d) => d.id),
-    attempts: rows.length,
-    pending: rows.filter((r) => r.status === "ticket" || r.status === "sending").length,
+    attempts: rows.filter((r) => r.tries !== 0).length,
+    pending: rows.filter(
+      (r) => r.status === "queued" || r.status === "ticket" || r.status === "sending",
+    ).length,
     accepted: rows.filter((r) => r.status === "accepted").length,
     opened: rows.filter((r) => r.opened).length,
     failed: rows.filter((r) => ["failed", "unknown"].includes(r.status)).length,
   };
 }
-async function expo(route: string, body: unknown, send: typeof fetch) {
+const minute = 60000;
+const horizon = 48 * 60 * minute;
+function remaining(ms: number, at: number) {
+  const local = new Date(ms + 8 * 3600000);
+  if (local.getUTCHours() < 8) return 0;
+  return Math.floor(
+    Math.min(3600000, local.setUTCHours(23, 0, 0, 0) - (ms + 8 * 3600000), at + horizon - ms) /
+      1000,
+  );
+}
+class NotSubmitted extends Error {
+  retryAt = 0;
+}
+async function expo(route: string, body: unknown, send: typeof fetch, clock = Date.now) {
   const token = process.env.EXPO_ACCESS_TOKEN;
   const res = await send("https://exp.host/--/api/v2/push/" + route, {
     method: "POST",
@@ -98,18 +116,37 @@ async function expo(route: string, body: unknown, send: typeof fetch) {
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
+  }).catch((error) => {
+    // Only failures before a connection was made are safe to replay.
+    const code = error?.cause?.code ?? error?.code;
+    if (
+      [
+        "EAI_AGAIN",
+        "ENOTFOUND",
+        "ENETUNREACH",
+        "EHOSTUNREACH",
+        "ENETDOWN",
+        "ECONNREFUSED",
+        "UND_ERR_CONNECT_TIMEOUT",
+      ].includes(code)
+    )
+      throw new NotSubmitted();
+    throw error;
   });
+  if (res.status === 429) {
+    const error = new NotSubmitted();
+    const after = res.headers.get("Retry-After");
+    if (after)
+      error.retryAt = /^\d+$/.test(after) ? clock() + Number(after) * 1000 : Date.parse(after) || 0;
+    throw error;
+  }
   if (!res.ok) throw Error("Push provider unavailable");
   return (await res.json()).data;
 }
-export async function deliverPush(
-  db: Store,
-  key: string | undefined,
-  now = Date.now(),
-  send = fetch,
-) {
+export async function deliverPush(db: Store, key: string | undefined, time?: number, send = fetch) {
   if (!key || process.env.MYMUSE_PUSH !== "true") return;
-  const minute = 60000;
+  const clock = () => time ?? Date.now();
+  const now = clock();
   await db.query(
     "DELETE FROM records WHERE kind='push-log' AND updated_at<now()-interval '30 days'",
   );
@@ -119,7 +156,13 @@ export async function deliverPush(
       (r.status === "sending" && now - r.created > minute) ||
       (r.status === "ticket" && now - r.created > 24 * 60 * minute)
     ) {
-      await db.compareAndSwap(owner, "push-log", r.id, { status: r.status }, { status: "unknown" });
+      await db.compareAndSwap(
+        owner,
+        "push-log",
+        r.id,
+        { status: r.status, tries: r.tries },
+        { status: "unknown" },
+      );
     }
   }
   const pending = jobs
@@ -154,78 +197,124 @@ export async function deliverPush(
         );
     }
   }
+  const stale = new Set(jobs.filter((j) => j.value.status === "queued"));
+  const existing = new Map(jobs.map((j) => [`${j.owner}/${j.value.id}`, j]));
   for (const { owner, value: d } of await db.scan<Device>("push-device")) {
-    const hour = new Date(now + 8 * 3600000).getUTCHours();
-    if (hour < 8 || hour >= 23) continue;
-    const visible = await visibleNotifications(db, owner, now);
-    for (const n of visible) {
+    for (const n of await visibleNotifications(db, owner, clock())) {
       const at = Date.parse(n.createdAt);
+      const start = clock();
       if (
         !n.topic?.startsWith("承诺:") ||
         n.read ||
         n.feedback === "dismissed" ||
         at < d.since ||
-        now - at > 60 * minute ||
-        at > now
+        at > start ||
+        start - at >= horizon
       )
         continue;
-      const id = hash(d.id + "/" + n.id),
-        proof = randomUUID();
-      const claimed = await db.insertIfAbsent(owner, "push-log", {
-        id,
-        device: d.id,
-        created: now,
-        status: "sending",
-        proof: hash(proof),
-      });
-      if (!claimed) continue;
+      const id = hash(`${d.id}/${n.id}`);
+      const prior = existing.get(`${owner}/${id}`);
+      if (prior) stale.delete(prior);
+      let job = prior?.value;
+      if (!job) {
+        job = { id, notice: n.id, device: d.id, created: start, status: "queued", tries: 0 };
+        if (!(await db.insertIfAbsent(owner, "push-log", job))) continue;
+      }
+      if (job.status !== "queued" || (job.nextAt ?? 0) > start || remaining(start, at) < 1)
+        continue;
+      const proof = randomUUID();
+      const tries = (job.tries ?? 0) + 1;
+      const sending = { status: "sending", proof: hash(proof), tries };
+      const to = decryptSecret(d.secret, key);
+      const claimedAt = clock();
+      if (remaining(claimedAt, at) < 1) continue;
+      if (
+        !(await db.compareAndSwap(
+          owner,
+          "push-log",
+          id,
+          { status: "queued", tries: job.tries },
+          { ...sending, created: claimedAt },
+        ))
+      )
+        continue;
+      const finish = (patch: Record<string, unknown>) =>
+        db.compareAndSwap(owner, "push-log", id, sending, patch);
+      // The process may have slept waiting for the claim. Check the live state again
+      // before starting I/O. Only this pre-submit phase may release a failed claim.
+      const release = (status: "queued" | "cancelled") =>
+        finish({ status, tries: tries - 1, created: job.created });
+      let valid: boolean;
       try {
-        const current = await db.get<Device>(owner, "push-device", d.id);
-        if (
-          current?.secret !== d.secret ||
-          !(await visibleNotifications(db, owner, now)).some((r) => r.id === n.id && !r.read)
-        )
-          throw Error("stale");
+        valid =
+          (await db.get<Device>(owner, "push-device", d.id))?.secret === d.secret &&
+          (await visibleNotifications(db, owner, clock())).some((r) => r.id === n.id && !r.read);
+      } catch (error) {
+        await release("queued");
+        throw error;
+      }
+      if (!valid) {
+        await release("cancelled");
+        continue;
+      }
+      const ttl = remaining(clock(), at);
+      if (ttl < 1 || clock() - claimedAt >= minute) {
+        await release("queued");
+        continue;
+      }
+      const defer = (retryAt = 0) =>
+        finish({
+          status: "queued",
+          nextAt: Math.max(retryAt, clock() + minute * Math.min(15, 2 ** (tries - 1))),
+        });
+      let ticket: { status?: string; id?: string; details?: { error?: string } } | undefined;
+      try {
         const result = await expo(
           "send",
           [
             {
-              to: decryptSecret(d.secret, key),
+              to,
               title: "MyMuse",
               body: "有待跟进的任务，点按查看。",
               sound: "default",
-              ttl: Math.max(1, Math.floor((at + 60 * minute - now) / 1000)),
+              ttl,
               channelId: "commitments",
               data: { id, proof },
             },
           ],
           send,
+          clock,
         );
-        const ticket = result?.[0];
-        await db.compareAndSwap(
-          owner,
-          "push-log",
-          id,
-          { status: "sending" },
-          ticket?.status === "ok" && typeof ticket.id === "string"
-            ? { status: "ticket", ticket: ticket.id }
-            : { status: "failed" },
-        );
-        if (ticket?.details?.error === "DeviceNotRegistered")
-          await db.query(
-            "DELETE FROM records WHERE owner=$1 AND kind='push-device' AND id=$2 AND data->>'secret'=$3 AND coalesce(data->>'renewed',data->>'since')::bigint<=$4",
-            [owner, d.id, d.secret, now],
-          );
-      } catch {
-        // Unknown delivery must never be resent automatically.
-        await db.compareAndSwap(
-          owner,
-          "push-log",
-          id,
-          { status: "sending" },
-          { status: "unknown" },
-        );
+        ticket = result?.[0];
+      } catch (error) {
+        // A timeout after submission may hide a successful delivery. Never replay it.
+        if (error instanceof NotSubmitted) await defer(error.retryAt);
+        else await finish({ status: "unknown" });
+        continue;
       }
+      if (ticket?.status === "error" && ticket.details?.error === "MessageRateExceeded") {
+        await defer();
+        continue;
+      }
+      await finish(
+        ticket?.status === "ok" && typeof ticket.id === "string"
+          ? { status: "ticket", ticket: ticket.id }
+          : { status: ticket?.status === "error" ? "failed" : "unknown" },
+      );
+      if (ticket?.details?.error === "DeviceNotRegistered")
+        await db.query(
+          "DELETE FROM records WHERE owner=$1 AND kind='push-device' AND id=$2 AND data->>'secret'=$3 AND coalesce(data->>'renewed',data->>'since')::bigint<=$4",
+          [owner, d.id, d.secret, start],
+        );
     }
+  }
+  for (const { owner, value: r } of stale) {
+    await db.compareAndSwap(
+      owner,
+      "push-log",
+      r.id,
+      { status: "queued", tries: r.tries },
+      { status: "cancelled" },
+    );
   }
 }

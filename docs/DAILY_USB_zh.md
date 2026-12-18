@@ -37,3 +37,15 @@ node --env-file="$env:LOCALAPPDATA\MyMuse\daily\daily.env" scripts/daily-report.
 在私有 daily.env 中用 MYMUSE_TRACK_REVISION 指定首次排期记录的版本号。daily-report.mjs 的 firstTask 只输出该任务当前排期的状态和时间（ISO UTC，换算北京时间加 8 小时）。改期后跟随新版本，完成后按 completedFrom 关联原排期。原记录已被遗忘时输出 null，不自动改查其他任务。taskEvidence 使用既有的设备与通知组合哈希匹配投递记录，无需在通知载荷或报告中添加任务标题、标识或设备令牌。
 
 notice 表示站内提醒生成，sent 表示领取发送任务的时间，delivery 为 ticket 时仍待平台回执。receiptAt 表示查到回执的时间，openedAt 是服务端首次收到有效点击反馈的时间，离线时可能晚于实际点击。completed 只取任务完成记录。sentAfterCompletion 用于排查完成后仍启动发送的情况。没有点击回传不能直接判定未读；手机脱离 USB 后无法访问本机后端，恢复连接后再核对。推送日志只保留约 30 天。
+
+### 休眠、断网和重启
+
+Windows 登录后启动 MyMuse Daily，需要 Docker Desktop 和日常数据库可用。后端启动和每分钟扫描到期事项。休眠期间无法发送，唤醒后按北京时间 08:00 至 23:00 前的提醒时段和现有每日限额处理。已生成的站内提醒仅补发最新、未读且仍有效的版本，恢复窗口为 48 小时。超过窗口交给常规跟进策略。迟发后按实际领取时间推迟下一轮。发给 Expo 的有效期最多一小时，且不跨静默开始时间。
+
+同一设备与提醒共用一条持久记录。queued 等待发送，确认未连上或明确限流时按 1、2、4、8、15 分钟退避，之后每 15 分钟再试，尊重更长的 Retry-After。发送前复查设备和任务，完成、改期、已读或解绑后撤销旧队列。sending 超过一分钟、请求结果不明确或 ticket 超过 24 小时未查到回执均标为 unknown，不自动重放。进程在领取后、回写前中断，仍可能漏发。已经交给平台的通知无法撤回。
+
+日报 attempts 按发生过尝试的设备与提醒组合计数，归入最近一次尝试当天。pending 包含 queued，uncertain 和 cancelled 分别统计结果未知和已撤销。首条任务的 tries 记录尝试次数，retryAt 为排队时下次最早重试时间，未尝试时 sent 为空。旧记录可能没有 tries。隔离回归可在仓库根目录执行以下命令，无需连接手机。
+
+```powershell
+node --experimental-transform-types --import ./tests/setup.ts --test tests/mobile-push.test.ts tests/push-recovery.test.ts
+```

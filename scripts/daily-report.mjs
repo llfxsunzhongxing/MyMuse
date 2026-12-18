@@ -1,6 +1,7 @@
 // Aggregate only. Never emit task text, calendar content, tokens or device identifiers.
 import { Client } from "pg";
 import { taskEvidence } from "../apps/server/src/task-evidence.ts";
+
 const url = new URL(process.env.DATABASE_URL);
 if (url.hostname !== "127.0.0.1" || url.port !== "55487" || url.pathname !== "/mymuse")
   throw Error("Expected MyMuse daily database");
@@ -43,14 +44,18 @@ try {
         count(*) FILTER(WHERE status='done')::int AS completed FROM goals GROUP BY d
     ), pushes AS (
       SELECT (to_timestamp((data->>'created')::double precision/1000) AT TIME ZONE 'Asia/Shanghai')::date AS d,
-        count(*)::int AS attempts,
+        count(*) FILTER(WHERE coalesce((data->>'tries')::int,1)>0)::int AS attempts,
+        count(*) FILTER(WHERE data->>'status'='queued')::int AS queued,
+        count(*) FILTER(WHERE data->>'status'='unknown')::int AS uncertain,
+        count(*) FILTER(WHERE data->>'status'='cancelled')::int AS cancelled,
         count(*) FILTER(WHERE data->>'status'='accepted')::int AS accepted,
         count(*) FILTER(WHERE data->>'opened'='true')::int AS opened,
-        count(*) FILTER(WHERE data->>'status' IN ('failed','unknown'))::int AS failed,
-        count(*) FILTER(WHERE data->>'status' IN ('sending','ticket'))::int AS pending
+        count(*) FILTER(WHERE data->>'status' ='failed')::int AS failed,
+        count(*) FILTER(WHERE data->>'status' IN ('queued','sending','ticket'))::int AS pending
       FROM records WHERE owner='local-user' AND kind='push-log' GROUP BY 1
     ) SELECT days.d::text AS day, coalesce(plans,0) AS plans, coalesce(completed,0) AS completed,
       coalesce(attempts,0) AS attempts, coalesce(accepted,0) AS accepted, coalesce(opened,0) AS opened,
+      coalesce(queued,0) AS queued, coalesce(uncertain,0) AS uncertain, coalesce(cancelled,0) AS cancelled,
       coalesce(failed,0) AS failed, coalesce(pending,0) AS pending
       ,coalesce(notices,0) AS notices, observed AS "observedWindows", expected-observed AS "missingWindows"
     FROM days LEFT JOIN operations USING(d) LEFT JOIN pushes USING(d)

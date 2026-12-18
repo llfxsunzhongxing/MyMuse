@@ -12,6 +12,7 @@ type Notice = {
   id: string;
   topic: string;
   goalRevision?: number;
+  pushedAt?: number;
   reviewVersion?: string;
   reviewCycle?: string;
   createdAt: string;
@@ -189,7 +190,9 @@ export function nextNotice(
   const last = same[0];
   // Unknown receipt never counts as a negative signal.
   const delay = last.read || last.feedback ? Math.min(168, 12 * 2 ** Math.min(5, misses)) : 48;
-  return misses < 5 && now - Date.parse(last.createdAt) >= delay * hour;
+  return (
+    misses < 5 && now - Math.max(Date.parse(last.createdAt), last.pushedAt ?? 0) >= delay * hour
+  );
 }
 export async function followGoals(db: Store, now = Date.now()) {
   const owners = await db.query<{ owner: string }>(
@@ -202,6 +205,18 @@ export async function followGoals(db: Store, now = Date.now()) {
     const day = localDay(now);
     let used = history.filter((n) => localDay(Date.parse(n.createdAt)) === day).length;
     if (used >= dailyLimit) continue;
+    // A late recovery must not be followed immediately by the next scheduled reminder.
+    if (history.some((n) => n.topic.startsWith("承诺:"))) {
+      const notices = new Map(history.map((n) => [n.id, n]));
+      for (const job of await db.list<{ notice?: string; created: number; status: string }>(
+        owner,
+        "push-log",
+      )) {
+        const notice = job.notice && notices.get(job.notice);
+        if (notice && ["sending", "ticket", "accepted", "unknown"].includes(job.status))
+          notice.pushedAt = Math.max(notice.pushedAt ?? 0, job.created);
+      }
+    }
     // Prefer goals that have waited longest when the daily limit is reached.
     const last = new Map<number | string, number>();
     for (const n of history) {

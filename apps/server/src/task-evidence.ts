@@ -13,6 +13,8 @@ export async function taskEvidence(
     completed: Date | null;
     notice: Date | null;
     sent: Date | null;
+    tries: number | null;
+    retryAt: Date | null;
     delivery: string | null;
     opened: boolean | null;
     openedAt: Date | null;
@@ -37,7 +39,9 @@ export async function taskEvidence(
   )
   SELECT g.status,(e.data->>'due')::timestamptz AS due,
     CASE WHEN g.status='done' THEN g.known_at END AS completed,
-    n.created AS notice,to_timestamp((p.data->>'created')::double precision/1000) AS sent,
+    n.created AS notice, CASE WHEN coalesce((p.data->>'tries')::int,1)>0 THEN to_timestamp((p.data->>'created')::double precision/1000) END AS sent,
+    (p.data->>'tries')::int AS tries,
+    CASE WHEN p.data->>'status'='queued' THEN to_timestamp((p.data->>'nextAt')::double precision/1000) END AS "retryAt",
     p.data->>'status' AS delivery,(p.data->>'opened')::boolean AS opened,
     to_timestamp((p.data->>'openedAt')::double precision/1000) AS "openedAt",
     to_timestamp((p.data->>'receiptAt')::double precision/1000) AS "receiptAt"
@@ -56,9 +60,11 @@ export async function taskEvidence(
     completed,
     reminders: rows
       .filter((r) => r.notice)
-      .map(({ notice, sent, delivery, opened, openedAt, receiptAt }) => ({
+      .map(({ notice, sent, tries, retryAt, delivery, opened, openedAt, receiptAt }) => ({
         notice,
         sent,
+        tries,
+        retryAt,
         delivery,
         opened: !!opened,
         openedAt,
