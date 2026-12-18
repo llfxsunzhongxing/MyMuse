@@ -70,3 +70,42 @@ test("calendar consent excludes Gmail, writing and incremental grants, and requi
   }
   assert.equal((await new GoogleAuth(db, config).tokens("user"))?.refreshToken, "refresh");
 });
+test("device binding survives database reopen and is removed only for its owner", async (t) => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { pushSettings } = await import("../apps/server/src/push.ts");
+  const { decryptSecret } = await import("../packages/integrations/src/vault.ts");
+  const dataDir = await mkdtemp(join(tmpdir(), "mymuse-binding-"));
+  const key = randomBytes(32).toString("base64");
+  const token = "ExpoPushToken[test-device-1234]";
+  const old = process.env.MYMUSE_PUSH;
+  process.env.MYMUSE_PUSH = "true";
+  t.after(async () => {
+    if (old === undefined) delete process.env.MYMUSE_PUSH;
+    else process.env.MYMUSE_PUSH = old;
+    await rm(dataDir, { recursive: true, force: true });
+  });
+  const first = await createStore({ dataDir });
+  try {
+    for (let i = 0; i < 2; i++)
+      await pushSettings(first, "owner", key, { action: "enable", token });
+  } finally {
+    await first.close();
+  }
+  const db = await createStore({ dataDir });
+  try {
+    const { devices } = await pushSettings(db, "owner", key);
+    assert.equal(devices.length, 1);
+    const record = await db.get<{ secret: string }>("owner", "push-device", devices[0]);
+    assert.ok(record);
+    assert.ok(!JSON.stringify(record).includes(token));
+    assert.equal(decryptSecret(record.secret, key), token);
+    await pushSettings(db, "other", key, { action: "disable", device: devices[0] });
+    assert.equal((await pushSettings(db, "owner", key)).devices.length, 1);
+    await pushSettings(db, "owner", key, { action: "disable", device: devices[0] });
+    assert.equal((await pushSettings(db, "owner", key)).devices.length, 0);
+  } finally {
+    await db.close();
+  }
+});
