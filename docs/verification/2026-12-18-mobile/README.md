@@ -21,3 +21,25 @@ node --experimental-transform-types --import ./tests/setup.ts benchmarks/mobile-
 3. Android 在 EAS 配置 FCM v1 服务凭据，构建时用文件变量 GOOGLE_SERVICES_JSON 指向对应 google-services.json。iOS 需 Apple 签名、APNs 密钥及内部分发设备注册。执行 eas build --platform android --profile preview 或 eas build --platform ios --profile preview。使用安装包在真机测试，勿用 Expo Go。不要提交凭据、推送令牌和个人日历。
 4. 登录后展开「提醒与记录」，开启推送并允许系统通知。检查设备绑定数。锁屏等待一项真实任务到期，核对锁屏不含任务正文，点开后确认完成，跨两个轮询周期检查没有新增提醒。关闭推送后再验证站内提醒仍可见。
 5. 连续七天每天按需记录实际任务。至少一次在预览与确认之间改变日历忙闲，检查旧时段被拒绝。另测改期、断网恢复、重启服务和撤销通知权限。按天核对「近 30 天」操作天数、排期次数、完成次数、推送尝试、平台接收、点开及失败数。平台接收仅说明推送服务回执成功，真机展示需人工核对。回执可能延迟 15 分钟以上，未知结果不自动重发以防重复。只记录匿名汇总，未使用的日期留空。
+
+## Android 首次联调
+
+在电脑浏览器登录 Expo，选择自己的账号，创建 slug 为 mymuse 的项目，复制 Project ID。Firebase 控制台添加包名 app.mymuse.mobile，下载 google-services.json 到用户下载目录。另在 Firebase 项目设置的服务账号页生成 FCM v1 所需的服务账号密钥，保存在仓库外，仅交给 EAS 凭据管理器。两份 JSON 不能混用。
+
+在仓库根目录打开 PowerShell。准备手机可访问的 HTTPS 服务地址，建议用仅本人设备可访问的私有网络。手机浏览器先检查 /api/health。后端需要 live 模式、MYMUSE_PUSH=true、持久数据库和运行中的任务处理器。
+
+```powershell
+npx.cmd --yes eas-cli@28.5.0 login --browser
+$project = Read-Host 'Expo Project ID'
+$api = Read-Host 'HTTPS API origin'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\android-preview.ps1 -ProjectId $project -ApiUrl $api -Step Check
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\android-preview.ps1 -ProjectId $project -ApiUrl $api -Step Link
+```
+
+Check 仅检查本地配置。Link 核对账号后输入 LINK，写入 EAS 项目的三个 preview 变量。在凭据菜单选择 preview，找到 Google Service Account，选择管理 Android Push Notifications (FCM V1) 并上传服务账号密钥。已配置过变量时先检查控制台，避免覆盖已有值。脚本只在执行期间注入本机环境变量，每次构建都要传入相同的项目 ID 和地址。
+
+确认 EAS 构建额度、代码上传范围和凭据后在同一个窗口执行下方命令。首次构建可让 EAS 生成 Android Keystore。下载并安装 APK，登录后在记忆页开启本机推送。若手机缺少可正常运行的 Google Play 服务，需另行评估厂商推送。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\android-preview.ps1 -ProjectId $project -ApiUrl $api -Step Build
+```
