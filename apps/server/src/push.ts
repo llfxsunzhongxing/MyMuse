@@ -90,7 +90,7 @@ async function expo(route: string, body: unknown, send: typeof fetch) {
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) throw Error("Push provider unavailable");
   return (await res.json()).data;

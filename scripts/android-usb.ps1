@@ -1,4 +1,5 @@
-param([switch]$CheckOnly)
+param([switch]$CheckOnly, [int]$LocalProxyPort = 0)
+if ($LocalProxyPort -lt 0 -or $LocalProxyPort -gt 65535) { throw "Invalid proxy port." }
 $ErrorActionPreference = "Stop"
 $adb = Join-Path $env:LOCALAPPDATA "MyMuse\android\platform-tools\adb.exe"
 if (!(Test-Path -LiteralPath $adb)) {
@@ -21,7 +22,17 @@ if ($LASTEXITCODE -ne 0) { throw "USB reverse failed." }
 try {
   Push-Location (Join-Path $PSScriptRoot "..")
   try {
-    node --experimental-transform-types --import ./tests/setup.ts benchmarks/android-usb.ts --send
+    $prior = @($env:HTTPS_PROXY, $env:NO_PROXY, $env:NODE_USE_ENV_PROXY)
+    try {
+      if ($LocalProxyPort) {
+        $env:HTTPS_PROXY = "http://127.0.0.1:$LocalProxyPort"
+        $env:NO_PROXY = "localhost,127.0.0.1"
+        $env:NODE_USE_ENV_PROXY = "1"
+      }
+      node --experimental-transform-types --import ./tests/setup.ts benchmarks/android-usb.ts --send
+    } finally {
+      $env:HTTPS_PROXY, $env:NO_PROXY, $env:NODE_USE_ENV_PROXY = $prior
+    }
     if ($LASTEXITCODE -ne 0) { throw "USB session ended unexpectedly." }
   } finally { Pop-Location }
 } finally {
