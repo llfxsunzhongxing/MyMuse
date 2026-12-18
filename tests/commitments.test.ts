@@ -303,3 +303,45 @@ test("sent promise rechecks calendar, reminds once, closes on explicit feedback"
   await erase(db, owner, "default", key, removal.version);
   assert.equal((await reviewSent(db, workspace, platform, owner, "trace")).candidates.length, 0);
 });
+test("manual promise needs no mail, binds confirmation to content and rejects duplicate submission", async () => {
+  const owner = "manual-empty";
+  const workspace = {
+    connection: async () => ({ id: "calendar", account }),
+    sentForReview: async () => {
+      throw Error("unexpected mail access");
+    },
+    eventsPage: async () => ({ events: [] }),
+  } as unknown as WorkspaceService;
+  const agent = {
+    db,
+    workspace,
+    platform: { autonomy: async () => ({}) },
+    config: { mode: "live" },
+  } as unknown as AgentService;
+  const plan = {
+    action: "manual",
+    requestId: crypto.randomUUID(),
+    value: "整理清单",
+    through: today(Date.now() + 14 * 86400000),
+  };
+  const preview = await commitment(agent, owner, plan);
+  assert.ok(preview.version);
+  assert.equal((await snapshot(db, owner)).revision, 0);
+  const confirmed = { ...plan, confirm: preview.version };
+  await assert.rejects(commitment(agent, owner, { ...confirmed, value: "另一件事" }), /变化/);
+  const result = await commitment(agent, owner, confirmed);
+  assert.ok(result.slot && result.revision);
+  await assert.rejects(commitment(agent, owner, confirmed), /变化/);
+  const now = Date.parse(result.slot.start);
+  await followGoals(db, now);
+  await followGoals(db, now);
+  assert.equal((await visibleNotifications(db, owner, now)).length, 1);
+  await commitment(agent, owner, {
+    action: "done",
+    key: result.slot.id,
+    revision: result.revision,
+    confirm: true,
+  });
+  await followGoals(db, now + 86400000);
+  assert.equal((await visibleNotifications(db, owner, now + 86400000)).length, 0);
+});

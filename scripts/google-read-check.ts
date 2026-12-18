@@ -8,6 +8,7 @@ import { commitment } from "../apps/server/src/commitment.ts";
 import { readConfig } from "../apps/server/src/config.ts";
 import { createStore } from "../apps/server/src/db.ts";
 import { today } from "../apps/server/src/engine/goal-review.ts";
+import { followGoals, visibleNotifications } from "../apps/server/src/followup.ts";
 import { GoogleAuth } from "../apps/server/src/google-auth.ts";
 import { reviewSent } from "../apps/server/src/sent-insights.ts";
 import { encryptSecret } from "../packages/integrations/src/vault.ts";
@@ -139,6 +140,7 @@ const server = serve(
           await res.body?.cancel();
         }
         const ok = replay.status === 400 && statuses.every(Boolean);
+        let report = "Google 只读接口验证成功。";
         if (ok && process.argv.includes("--commitment-preview")) {
           const owner = "local-user";
           const review = await reviewSent(
@@ -158,11 +160,41 @@ const server = serve(
             });
             console.log("calendar slot available", !!preview.slot);
           }
+          // Only synthetic commitments may be auto-confirmed in this isolated store.
+          const plan = {
+            action: "manual",
+            value: "验证用：整理测试清单",
+            requestId: crypto.randomUUID(),
+            through: today(Date.now() + 14 * 86400000),
+          };
+          const trial = await commitment(agent, owner, plan);
+          if (!trial.version) throw Error("missing preview");
+          const saved = await commitment(agent, owner, { ...plan, confirm: trial.version });
+          if (!saved.slot || !saved.revision) throw Error("missing plan");
+          const now = Date.parse(saved.slot.start);
+          await followGoals(db, now);
+          await followGoals(db, now);
+          const notices = async (time: number) =>
+            (await visibleNotifications(db, owner, time)).filter((n) => n.topic === saved.slot?.id);
+          if ((await notices(now)).length !== 1) throw Error("unexpected notice count");
+          await commitment(agent, owner, {
+            action: "done",
+            key: saved.slot.id,
+            revision: saved.revision,
+            confirm: true,
+          });
+          await followGoals(db, now + 86400000);
+          if ((await notices(now + 86400000)).length)
+            throw Error("completion did not silence reminders");
+          console.log("isolated manual plan, reminder and completion passed");
+          report =
+            (draft ? "真实邮件承诺已预览。" : "未匹配到真实邮件承诺。") +
+            "已用测试任务和真实日历验证排期、提醒及完成后停止提醒。未写入 Google。";
         }
         if (ok) setTimeout(() => void finish(0), 1500);
         return reply(
           ok
-            ? "只读验证成功。测试会话即将结束，可关闭本页。"
+            ? report + "测试会话即将结束，可关闭本页。"
             : "部分接口不可用，请检查 Google API 和授权范围。",
         );
       } catch (e) {

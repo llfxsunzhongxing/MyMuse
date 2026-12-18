@@ -23,6 +23,18 @@ const request = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
+      action: z.literal("manual"),
+      value: z.string().trim().min(2).max(600),
+      requestId: z.uuid(),
+      through: z.iso.date(),
+      confirm: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({
       action: z.literal("done"),
       key,
       revision: z.int().positive(),
@@ -56,11 +68,39 @@ export async function commitment(agent: AgentService, owner: string, raw: unknow
     from = today(now);
   if (input.through < from) throw stale();
   if (!agent.platform) throw stale();
-  const review = await reviewSent(agent.db, agent.workspace, agent.platform, owner, randomUUID());
-  const draft = review.candidates.find((c) => c.key === input.key && c.layer === "goal");
+  const review =
+    input.action === "plan"
+      ? await reviewSent(agent.db, agent.workspace, agent.platform, owner, randomUUID())
+      : undefined;
+  const draft =
+    input.action === "manual"
+      ? {
+          key:
+            "承诺:" +
+            createHash("sha256")
+              .update("manual:" + input.requestId)
+              .digest("hex")
+              .slice(0, 24),
+          value: input.value,
+          source: "本人手动录入",
+          layer: "goal" as const,
+          dates: [] as string[],
+        }
+      : review?.candidates.find((c) => c.key === input.key && c.layer === "goal");
+  if (
+    input.action === "manual" &&
+    draft &&
+    (
+      await agent.db.query(
+        "SELECT 1 FROM personal_events WHERE owner=$1 AND agent_id='default' AND fact_key=$2 LIMIT 1",
+        [owner, draft.key],
+      )
+    ).rows.length
+  )
+    throw stale();
   if (
     !draft ||
-    state.revision !== review.revision ||
+    (review && state.revision !== review.revision) ||
     state.isRetired(draft.value) ||
     state.isSuspended(draft.value)
   )
@@ -91,5 +131,5 @@ export async function commitment(agent: AgentService, owner: string, raw: unknow
     due: slot.start,
     expected: state.revision,
   });
-  return { revision: saved.revision, slot };
+  return { key: saved.key, revision: saved.revision, slot };
 }
