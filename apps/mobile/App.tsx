@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -180,6 +181,7 @@ function WorkspaceApp({ token }: { token: string }) {
   }, [refresh]);
   useEffect(() => {
     let disposed = false;
+    if (Platform.OS !== "web") return;
     let streamController = new AbortController();
     let cursor = 0;
     let wasOffline = !navigator.onLine;

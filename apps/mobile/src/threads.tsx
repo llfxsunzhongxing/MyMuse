@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import type { ConversationThread, ConversationThreadPage } from "../../../packages/domain/src/chat";
 import { Button, colors, DynamicContent, ErrorNotice, Field, LinkRow, Sheet, s } from "./ui";
 import { useWorkspace } from "./workspace";
@@ -102,7 +102,7 @@ export function ThreadsProvider({ children }: { children: ReactNode }) {
   }, [archivedView, fetchPage]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
     const listener = (event: Event) => {
       const detail = (event as CustomEvent<{ type?: string }>).detail;
       if (!detail?.type?.startsWith("chat.thread.")) return;

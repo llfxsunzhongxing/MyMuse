@@ -321,10 +321,12 @@ export function ChatScreen({
       }
       void loadSnapshot().catch(() => {});
     };
-    if (typeof window !== "undefined") window.addEventListener("mymuse:chat-thread", listener);
+    if (Platform.OS === "web" && typeof window !== "undefined")
+      window.addEventListener("mymuse:chat-thread", listener);
     return () => {
       mounted = false;
-      if (typeof window !== "undefined") window.removeEventListener("mymuse:chat-thread", listener);
+      if (Platform.OS === "web" && typeof window !== "undefined")
+        window.removeEventListener("mymuse:chat-thread", listener);
       void agent.detachActiveRun().catch(() => {});
     };
   }, [agent, historyAttempt, isReady, loadSnapshot, threadId]);
