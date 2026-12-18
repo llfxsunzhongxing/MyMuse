@@ -23,6 +23,20 @@ try {
     ), days AS (
       SELECT min(d)+i AS d FROM goals CROSS JOIN generate_series(0,6) AS i
       GROUP BY i HAVING min(d)+i <= (now() AT TIME ZONE 'Asia/Shanghai')::date
+    ), bounds AS (
+      SELECT (data->>'slot')::bigint AS first_slot FROM records
+      WHERE owner='system' AND kind='daily-start' AND id='v1'
+    ), windows AS (
+      SELECT (to_timestamp(s.n*300) AT TIME ZONE 'Asia/Shanghai')::date AS d,
+        count(*)::int AS expected, count(r.id)::int AS observed
+      FROM bounds b CROSS JOIN LATERAL generate_series(b.first_slot,
+        least(b.first_slot+2015,floor(extract(epoch FROM now())/300)::bigint-1)) AS s(n)
+      LEFT JOIN records r ON r.owner='system' AND r.kind='daily-sweep' AND r.id=s.n::text
+      GROUP BY 1
+    ), reminders AS (
+      SELECT ((data->>'createdAt')::timestamptz AT TIME ZONE 'Asia/Shanghai')::date AS d,
+        count(*)::int AS notices FROM records WHERE owner='local-user' AND kind='notifications'
+        AND data->>'topic' LIKE '承诺:%' GROUP BY 1
     ), operations AS (
       SELECT d, count(*) FILTER(WHERE status='active' AND planned)::int AS plans,
         count(*) FILTER(WHERE status='done')::int AS completed FROM goals GROUP BY d
@@ -37,7 +51,9 @@ try {
     ) SELECT days.d::text AS day, coalesce(plans,0) AS plans, coalesce(completed,0) AS completed,
       coalesce(attempts,0) AS attempts, coalesce(accepted,0) AS accepted, coalesce(opened,0) AS opened,
       coalesce(failed,0) AS failed, coalesce(pending,0) AS pending
-    FROM days LEFT JOIN operations USING(d) LEFT JOIN pushes USING(d) ORDER BY days.d`);
+      ,coalesce(notices,0) AS notices, observed AS "observedWindows", expected-observed AS "missingWindows"
+    FROM days LEFT JOIN operations USING(d) LEFT JOIN pushes USING(d)
+    LEFT JOIN windows USING(d) LEFT JOIN reminders USING(d) ORDER BY days.d`);
   const health = await fetch("http://127.0.0.1:8787/api/health", {
     signal: AbortSignal.timeout(5000),
   })

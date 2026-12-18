@@ -25,3 +25,9 @@ node --env-file="$env:LOCALAPPDATA\MyMuse\daily\daily.env" scripts/daily-report.
 日常配置 daily.env 和受限日志位于当前用户 LocalAppData 的 MyMuse/daily 下。服务还依赖仓库根目录的私有 .env，尤其是稳定的加密密钥和 Google OAuth 客户端。不要把这些文件、服务账号、数据库备份或访问码上传。代理只用于该进程，若本机代理地址变更需要相应更新。登录启动项和桌面入口可用 scripts/daily-shortcuts.ps1 重建，依赖 PowerShell 7、Node 24、Docker Desktop 和本机已部署的 PostgreSQL。仅复制仓库不会复制这些本机配置。
 
 维护前确认无正在执行的任务。在 daily.env 同目录创建空文件 stop 可停止监护进程和 API，恢复时移除该标记并运行启动项。若不再使用，请同时移除 MyMuse Daily 登录启动项和手机连接快捷方式。切勿删除数据库卷或加密密钥。
+
+### 七天后台观测
+
+日常服务设置 MYMUSE_DAILY_CHECKS=true，推送开启且密钥已配置时生效。从首次扫描开始最多记录 2016 个五分钟时段。每个时段只保留一个编号，不写入任务内容。报告只统计已结束的时段。observedWindows 表示提醒和推送扫描均返回过的时段数，missingWindows 表示未观测到扫描的时段数。null 表示该日尚无已结束的观测时段。缺口可能来自电脑休眠、服务中断或扫描异常，不能据此断言漏发。notices 是站内承诺提醒数，attempts 是手机发送尝试数，多台设备可能对应同一提醒。
+
+当前正式验证从北京时间 2026-12-18 首次任务排期开始，到 12 月 24 日结束，首日仅覆盖部分时段。12 月 25 日复核最后一天的异步回执。不会用模拟数据补齐真实使用记录。

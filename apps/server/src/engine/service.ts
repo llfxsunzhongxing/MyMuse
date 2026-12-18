@@ -36,6 +36,7 @@ import { backgroundFailure } from "../log.ts";
 import { personalProjection, snapshot } from "../personal.ts";
 import type { PlatformService } from "../platform.ts";
 import { deliverPush } from "../push.ts";
+import { recordDailySweep } from "../daily-sweep.ts";
 import { SearchService } from "../search.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
 import type { WorkspaceService } from "../workspace.ts";
@@ -127,10 +128,23 @@ export class AgentService {
       await repairReceipts(this.db).catch((error) =>
         backgroundFailure("repair goal receipts", error),
       );
-      await followGoals(this.db).catch((error) => backgroundFailure("goal reminders", error));
-      await deliverPush(this.db, this.config.encryptionKey).catch((error) =>
-        backgroundFailure("mobile push", error),
-      );
+      let swept = true;
+      await followGoals(this.db).catch((error) => {
+        swept = false;
+        backgroundFailure("goal reminders", error);
+      });
+      await deliverPush(this.db, this.config.encryptionKey).catch((error) => {
+        swept = false;
+        backgroundFailure("mobile push", error);
+      });
+      if (
+        swept &&
+        process.env.MYMUSE_DAILY_CHECKS === "true" &&
+        process.env.MYMUSE_PUSH === "true" &&
+        this.config.encryptionKey
+      ) {
+        await recordDailySweep(this.db).catch((error) => backgroundFailure("daily sweep", error));
+      }
       // Recover publications if the process exited after committing an outcome.
       for (const { owner, value } of await this.db.scan<AgentTask>("tasks"))
         await this.publishOutcome(owner, value);
