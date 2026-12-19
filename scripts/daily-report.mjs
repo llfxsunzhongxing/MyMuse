@@ -1,5 +1,7 @@
 // Aggregate only. Never emit task text, calendar content, tokens or device identifiers.
+
 import { Client } from "pg";
+import { sweepGaps } from "../apps/server/src/daily-sweep.ts";
 import { taskEvidence } from "../apps/server/src/task-evidence.ts";
 
 const url = new URL(process.env.DATABASE_URL);
@@ -68,6 +70,7 @@ try {
   console.log(
     JSON.stringify({
       ...state,
+      gaps: await sweepGaps(db),
       firstTask: process.env.MYMUSE_TRACK_REVISION
         ? await taskEvidence(db, "local-user", Number(process.env.MYMUSE_TRACK_REVISION))
         : undefined,

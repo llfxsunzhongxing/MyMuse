@@ -58,3 +58,17 @@ Windows 登录后启动 MyMuse Daily，需要 Docker Desktop 和日常数据库�
 ```powershell
 node --experimental-transform-types --import ./tests/setup.ts --test tests/mobile-push.test.ts tests/push-recovery.test.ts
 ```
+
+### 七天内监护程序意外退出
+
+日常登录入口仍是 daily-service.ps1。可在项目根目录用下面的命令启用限时恢复检查，截止时间必须在未来七天内。脚本在当前窗口运行，登录入口会在有效期内自动恢复检查。
+
+```powershell
+./scripts/daily-recovery.ps1 -Until '2026-12-25T09:00:00'
+```
+
+恢复检查使用独立的用户会话互斥锁，每 20 秒检查一次主监护锁。监护意外退出时，检查进程重新启动监护。若原 API 仍在运行，监护会核实已记录的进程号、启动时间、Node 程序、脚本和日常配置路径后接管。API 退出后仍按原流程重新拉起。recovery.status 只保留最后一次检查时间、检查进程号和状态，starting 代表请求启动，supervised 代表找到了监护锁。两者都不能替代 API 健康检查和数据库扫描证据。
+
+截止时间保存在 daily.env 同目录的 recovery.until。提前移除该文件会在下一轮结束额外检查，日常服务仍然运行。手动停用使用原有 stop 文件，移除后运行登录启动项恢复。额外检查不会主动唤醒电脑、重启 Docker 或更改 WSL 配置。两个监护进程同时退出后需要重新运行登录启动项。Docker 引擎停机时，主监护等待数据库就绪。可用 `docker inspect --format '{{.State.Status}}' mymuse-daily-db` 和 `Invoke-RestMethod http://127.0.0.1:8787/api/health` 核对。
+
+日报 gaps 将连续缺失的已结束时段合并为 UTC 起止时间，左闭右开。minutes 是没有扫描证据的分钟数，精度五分钟，不能据此确定实际停机时长。due 统计这些时段内按当时所知仍有效的到期承诺版本，排除到期前已改期、完成或到期后才补录的版本。withNotice 统计其中后来至少有一次同版本站内提醒的数量。静默期、用户暂停、每日上限和设备投递状态仍需另查。历史被彻底遗忘后，无法从已删除的版本回溯。
