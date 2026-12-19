@@ -11,6 +11,7 @@
 | 基线提交 | `0a2a30f`，标签 `baseline-plan-b-20261219` |
 | 开发分支 | `feat/memory-scale-b` |
 | P0–P2 里程碑提交 | `521a0e1 feat(memory): add plan B scale harness and incremental projection (P0-P2)` |
+| P3–P6 里程碑提交 | `4cd9406 feat(memory): complete plan B ANN, scale build, load/fault and blind replay (P3-P6)` |
 | 未提交的无关改动 | `benchmarks/android-usb.ts`、`scripts/daily-phone.ps1`、`scripts/android-update.ps1`，保存在 `stash@{0}`，不纳入方案 B 提交 |
 | 隔离工作目录 | `D:\MyMuse-work\memory-scale-b\{corpus,postgres,index,checkpoints,reports,tmp}` |
 | 模型 | 本机 BGE-small-zh-v1.5 量化 ONNX：`D:\MyMuse-work\memory-b\model_quantized.onnx` 与 `tokenizer.json` |
@@ -253,6 +254,7 @@
 - 回归命令：
   `npx tsx --import ./tests/setup.ts --test tests/retrieval-switch.test.ts tests/memory-projection.test.ts tests/memory-vector.test.ts tests/memory-scale.test.ts tests/vector-pages.test.ts tests/memory-behavior.test.ts`
   结果：22/22 通过（含 P2 投影 4 项、检索开关 5 项、既有记忆/向量/页面/行为 13 项）。
+- 类型检查：`npx tsc --noEmit` 通过。
 - 其他自检：生成器 10k 统计；盲测封存 600/1800；构建续跑 292 分块；ANN 合成 20k 与真实 10k；pgvector 5k；load smoke 6 场景×5 并发；故障注入 11/11；盲测 v1/v2；行为回放 v1/v2。全部原始报告位于 `D:\MyMuse-work\memory-scale-b\reports`（不提交 Git）。
 
 ## 9. 未完成项与后续建议
@@ -264,7 +266,7 @@
 5. **侧车 ANN 端到端**：用构建好的 `ivf_index.npz` 启动侧车，验证 `/v1/memory/ann/search`、`MYMUSE_RETRIEVAL_BACKEND=hybrid` 与 `suggest` 分支、超时/损坏降级在真实 HTTP 路径上生效。
 6. **模型代际隔离**：当前 `memory_index_state` 按模型指纹分离水位，但 `memory_chunks` 无模型代际列；如需物理上禁止旧代/新代混用，应补充代际列与重建切换校验。
 7. **长文与混合检索质量**：长文尾标命中约 88–90%，混合 Hit@8 绝对值偏低（0.308）；需在真实查询上改进词项/分块/合并权重，而非仅依赖合成模板。
-8. **Git 提交**：P0–P2 已提交 `521a0e1`；P3–P6 变更需按里程碑选择性提交，排除安卓/USB 未提交改动。
+8. **Git 提交**：P0–P2 已提交 `521a0e1`；P3–P6 已选择性提交 `4cd9406`，安卓/USB 未提交改动（`benchmarks/android-usb.ts`、`scripts/daily-phone.ps1`、`scripts/android-update.ps1`）仍留在工作区未纳入。
 
 ## 10. 最终状态汇总
 
