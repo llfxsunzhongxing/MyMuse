@@ -200,29 +200,38 @@ async function runLevel(
   let pendingWrites = 0;
   let consumerRunning = true;
   const pendingScopes = new Set<string>();
-  const consumer = (async () => {
-    while (consumerRunning || pendingScopes.size) {
-      const next = pendingScopes.values().next().value as string | undefined;
+  const activeScopes = new Set<string>();
+  // Real PostgreSQL can process independent scopes in parallel so multi-tenant
+  // visibility no longer queues behind a single sequential consumer loop.
+  // PGlite shares one embedded connection, so it stays single-worker.
+  const consumerWorkers = databaseUrl ? num("consumer-workers", 4) : 1;
+  const workers = Array.from({ length: consumerWorkers }, async () => {
+    while (consumerRunning || pendingScopes.size || activeScopes.size) {
+      const next = [...pendingScopes].find((scope) => !activeScopes.has(scope));
       if (!next) {
+        if (!consumerRunning && activeScopes.size === 0) break;
         await new Promise((resolve) => setTimeout(resolve, 5));
         continue;
       }
       pendingScopes.delete(next);
+      activeScopes.add(next);
       const [owner, agentId] = next.split("|");
       try {
-        await processOutbox(consumerDb, owner, agentId, { maxEvents: 50 });
-        const left = await consumerDb.query<{ count: string | number }>(
-          "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL",
-          [owner, agentId],
-        );
-        const remaining = Number(left.rows[0].count);
-        metrics.backlog.max = Math.max(metrics.backlog.max, remaining);
-        if (remaining > 0) {
-          // Keep draining until the scope has no pending events; otherwise a
-          // maxEvents cap would leave a tail waiting for the next write.
-          pendingScopes.add(next);
-          if (!pendingSince.has(next)) pendingSince.set(next, performance.now());
-          continue;
+        while (true) {
+          await processOutbox(consumerDb, owner, agentId, { maxEvents: 50 });
+          const left = await consumerDb.query<{ count: string | number }>(
+            "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL",
+            [owner, agentId],
+          );
+          const remaining = Number(left.rows[0].count);
+          metrics.backlog.max = Math.max(metrics.backlog.max, remaining);
+          if (remaining > 0) {
+            // Keep draining until the scope has no pending events; otherwise a
+            // maxEvents cap would leave a tail waiting for the next write.
+            if (!pendingSince.has(next)) pendingSince.set(next, performance.now());
+            continue;
+          }
+          break;
         }
         const since = pendingSince.get(next);
         if (since !== undefined) {
@@ -232,9 +241,12 @@ async function runLevel(
         pendingWrites = Math.max(0, pendingWrites - 1);
       } catch {
         pendingScopes.add(next);
+      } finally {
+        activeScopes.delete(next);
       }
     }
-  })();
+  });
+  const consumer = Promise.all(workers);
 
   const deadline = performance.now() + durationMs;
   const resources: { atMs: number; rssMiB: number; heapUsedMiB: number; pendingWrites: number }[] = [];
@@ -482,6 +494,7 @@ async function main() {
       totalSeconds,
       sampleMs: totalSeconds > 0 ? undefined : sampleMs,
       sampleIntervalMs,
+      consumerWorkers: databaseUrl ? num("consumer-workers", 4) : 1,
       rateLimit,
       annDelayMs,
     },

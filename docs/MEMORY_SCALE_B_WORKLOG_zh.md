@@ -391,6 +391,20 @@
   - 结论：除 multiTenant c4/c8 的可见性 P95（1.49 s / 2.98 s）略高于 2 s 目标外，其余场景与并发级别均达标；multiTenant 4 租户共享单消费者，单批 50 事件在 4 个作用域轮转时产生 1.5–3 s 排队。后续可将消费者按租户分片或改为批量 SQL 写入以进一步降低尾延迟。
   - 消费者批量调参对比（5 s × multiTenant c4/8/16/32）：`maxEvents=10` 时 c8 可见性 P95 约 5.5 s 且积压 14；25 时约 4.1 s；100 时约 2.9 s；50 综合最好（报告 `reports/load-pg-consumer-fix.json`、`load-pg-consumer-10.json`、`load-pg-consumer-25.json`、`load-pg-consumer-100.json`），最终代码固定为 50。
 
+### 11.6.1 多租户消费者分片与 15 分钟复跑（最终版）
+
+- 针对 multiTenant c4/c8 仍略超 2 s 的问题，继续改造 `scripts/memory-scale-b/load_harness.ts` 消费者：
+  - 真实 PostgreSQL 下启动 `--consumer-workers`（默认 4）个并行消费者，按作用域领取任务；通过 `activeScopes` 保证同一作用域同一时刻只有一个消费者，保持单作用域事件顺序；多租户/多作用域可并行排空。
+  - PGlite 共享单一嵌入连接，仍固定为 1 个消费者；报告 `config.consumerWorkers` 记录实际并发数。
+- 分片后定向验证（multiTenant、dailyMixed × 并发 4/8/16/32 × 5 s，报告 `reports/load-pg-consumer-sharded.json`）：
+  - 全部 `reconcileOk=true`、0 错误/泄露/丢失更新、积压峰值 1/结束 0。
+  - multiTenant 可见性 P95 45.5–52.6 ms（此前 1.49–2.98 s），dailyMixed 36.1–60.8 ms；multiTenant c32 吞吐 478.6 req/s（此前 288.4），dailyMixed c32 507.8 req/s（此前 234.9）。
+- 分片后 15 分钟完整复跑（`--plan 15m --total-seconds 900 --warmup-s 5 --sample-ms 5000 --consumer-workers 4`，输出 `reports/load-pg-15m-v2.json`，墙钟 947.0 s / 15.8 min）：
+  - 总请求 197,466；6 场景全部 `reconcileOk=true`；`serverError=0`、`degraded=0`、`leaks=0`、`staleAdopted=0`、`lostUpdates=0`；峰值 RSS 209.2 MiB；积压峰值 1、每级结束积压 0；长文命中 32,335/36,936（87.55%）。
+  - 读 P95 最高 112.4 ms、P99 最高 137.0 ms；写 P95 最高 541.6 ms。
+  - 可见性 P95：全场景/全并发最高 80.0 ms（readHeavy c16），各场景最高 50.5–80.0 ms；单次观测最大 1,768.8 ms（readHeavy），均低于 2 s 目标。此前 multiTenant c8 的 2.98 s 问题已消除。
+  - 结论：15 分钟稳定性、可见性 ≤2 s、0 错误/泄露/丢失更新目标在真实 PostgreSQL 容器上全部达标。
+
 ### 11.7 300k 语料生成与部分建库/续跑验证（P4 补强）
 
 - 生成 300k 时发现并修复 `benchmarks/memory-scale-b/generator.ts` 的可扩展性缺陷：
@@ -408,11 +422,11 @@
 - 本轮新增/更新报告（均位于 `D:\MyMuse-work\memory-scale-b\reports`）：
   - `ann-save-real.json`、`ivf_index_real.npz`、`sidecar-e2e.json`：真实 IVF 索引保存与侧车 HTTP 端到端。
   - `pg-real-dataset\manifest.json`、`pg-real-smoke.json`、`pgvector-real-10k.json`：真实 10k 语料 pgvector HNSW/IVFFlat 调参与过滤实验。
-  - `fault-injection-pg.json`、`load-pg-short.json`、`load-pg-rate40.json`、`load-pg-rate2.json`、`load-pg-consumer-fix.json`、`load-pg-15m.json`、`load-pg-15m-fixed.json`、`load-pg-consumer-{10,25,100}.json`：真实 PostgreSQL 故障注入、负载、固定到达率与 15 分钟长稳（含消费者修复前后与批量调参对比）。
+  - `fault-injection-pg.json`、`load-pg-short.json`、`load-pg-rate40.json`、`load-pg-rate2.json`、`load-pg-consumer-fix.json`、`load-pg-consumer-sharded.json`、`load-pg-15m.json`、`load-pg-15m-fixed.json`、`load-pg-15m-v2.json`、`load-pg-consumer-{10,25,100}.json`：真实 PostgreSQL 故障注入、负载、固定到达率与 15 分钟长稳（含消费者修复、分片前后与批量调参对比）。
   - `index\cap300k`：300k 部分建库检查点与 2,560 块部分向量（未完成全量）。
 - 仍未完成（诚实口径）：
   1. 300k 全量建库（约 3 小时）与 1M 端到端（约 10 小时以上）。
-  2. 2h/8h/24h 长稳（需独立机器时长）；multiTenant c4/c8 可见性 P95 1.49 s / 2.98 s 仍略高于 2 s，需按租户分片消费者或批量写入优化。
+  2. 2h/8h/24h 长稳（需独立机器时长）；15 分钟可见性 P95 已全部达标（最高 80 ms，单次观测最大 1.77 s）。
   3. 百万级 pgvector 调参复测（当前结论来自 10k 真实语料）。
   4. 真实独立盲测与外部模型行为对比（不调用付费/外部模型，仍以本地封存协议与离线重放验证）。
   5. 真实 PostgreSQL 上侧车混合联压（当前真实 PG 压测使用模拟 ANN 延迟，侧车 HTTP 由 `sidecar_e2e.ts` 单独验证）。
