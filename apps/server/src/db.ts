@@ -10,8 +10,17 @@ interface Database {
   close: () => Promise<void>;
 }
 
+type TransactionRunner = <T>(fn: (tx: Store) => Promise<T>) => Promise<T>;
+
 export class Store {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly runTransaction?: TransactionRunner,
+  ) {}
+  transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
+    if (!this.runTransaction) throw new Error("Nested transactions are not supported");
+    return this.runTransaction(fn);
+  }
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> {
     return this.db.query<T>(sql, params);
   }
@@ -190,6 +199,7 @@ export async function createStore(
   options: { dataDir?: string; databaseUrl?: string } = {},
 ): Promise<Store> {
   let database: Database;
+  let runTransaction: TransactionRunner | undefined;
   if (options.databaseUrl) {
     const pool = createPool(options.databaseUrl);
     database = {
@@ -199,6 +209,28 @@ export async function createStore(
         await pool.query(sql);
       },
       close: () => pool.end(),
+    };
+    runTransaction = async (fn) => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const tx = new Store({
+          query: async <T>(sql: string, params?: unknown[]) =>
+            client.query(sql, params) as unknown as Promise<{ rows: T[] }>,
+          exec: async (sql) => {
+            await client.query(sql);
+          },
+          close: async () => {},
+        });
+        const result = await fn(tx);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
     };
   } else {
     if (process.env.MYMUSE_EMBEDDED_DB !== "true")
@@ -216,6 +248,19 @@ export async function createStore(
       },
       close: () => embedded.close(),
     };
+    runTransaction = (fn) =>
+      embedded.transaction((tx) =>
+        fn(
+          new Store({
+            query: async <T>(sql: string, params?: unknown[]) =>
+              tx.query(sql, params) as unknown as Promise<{ rows: T[] }>,
+            exec: async (sql) => {
+              await tx.exec(sql);
+            },
+            close: async () => {},
+          }),
+        ),
+      );
   }
   await database.query(
     "CREATE TABLE IF NOT EXISTS records(owner text NOT NULL,kind text NOT NULL,id text NOT NULL,data jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner,kind,id))",
@@ -397,6 +442,83 @@ export async function createStore(
       updated_at timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY(owner, agent_id, id)
     );
+    CREATE TABLE IF NOT EXISTS memory_projection(
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      fact_key text NOT NULL,
+      revision integer NOT NULL,
+      status text NOT NULL,
+      layer text NOT NULL,
+      valid_from timestamptz NOT NULL,
+      valid_until timestamptz,
+      known_at timestamptz NOT NULL,
+      source text NOT NULL,
+      stale boolean NOT NULL DEFAULT false,
+      usable boolean NOT NULL DEFAULT false,
+      blocked_by text[] NOT NULL DEFAULT '{}',
+      content_hash text NOT NULL,
+      next_boundary timestamptz,
+      projected_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner, agent_id, fact_key)
+    );
+    CREATE INDEX IF NOT EXISTS memory_projection_visible
+      ON memory_projection(owner, agent_id, usable, valid_from, valid_until);
+    CREATE INDEX IF NOT EXISTS memory_projection_boundary
+      ON memory_projection(owner, agent_id, next_boundary) WHERE next_boundary IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS memory_dependencies(
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      relation text NOT NULL CHECK(relation IN ('depends','suspends')),
+      upstream_key text NOT NULL,
+      upstream_revision integer NOT NULL,
+      downstream_key text NOT NULL,
+      downstream_revision integer NOT NULL,
+      PRIMARY KEY(owner, agent_id, relation, upstream_key, downstream_key)
+    );
+    CREATE INDEX IF NOT EXISTS memory_dependencies_downstream
+      ON memory_dependencies(owner, agent_id, downstream_key);
+    CREATE TABLE IF NOT EXISTS memory_outbox(
+      event_id bigserial PRIMARY KEY,
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      revision integer NOT NULL,
+      fact_key text NOT NULL,
+      operation text NOT NULL,
+      dedupe_key text NOT NULL,
+      attempts integer NOT NULL DEFAULT 0,
+      next_attempt_at timestamptz NOT NULL DEFAULT now(),
+      lease_until timestamptz,
+      lease_token text,
+      last_error text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      processed_at timestamptz,
+      UNIQUE(owner, agent_id, dedupe_key)
+    );
+    CREATE INDEX IF NOT EXISTS memory_outbox_pending
+      ON memory_outbox(owner, agent_id, revision, event_id) WHERE processed_at IS NULL;
+    CREATE TABLE IF NOT EXISTS memory_index_state(
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      model_fingerprint text NOT NULL,
+      chunk_version integer NOT NULL DEFAULT 1,
+      generation bigint NOT NULL DEFAULT 1,
+      consumed_through_revision integer NOT NULL DEFAULT 0,
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner, agent_id, model_fingerprint, chunk_version, generation)
+    );
+    CREATE TABLE IF NOT EXISTS memory_chunks(
+      owner text NOT NULL,
+      agent_id text NOT NULL,
+      fact_key text NOT NULL,
+      revision integer NOT NULL,
+      chunk_no integer NOT NULL,
+      content_hash text NOT NULL,
+      index_id text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner, agent_id, fact_key, revision, chunk_no)
+    );
+    CREATE INDEX IF NOT EXISTS memory_chunks_index_id
+      ON memory_chunks(owner, agent_id, index_id);
   `);
-  return new Store(database);
+  return new Store(database, runTransaction);
 }

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
+import { rebuildProjection } from "./memory-projection.ts";
 import { change, scope } from "./personal.ts";
 
 // Offline maintenance only. Stop API, workers and sidecar before preview and execution.
@@ -57,6 +58,15 @@ export async function erase(
  DELETE FROM records WHERE owner=$1 AND EXISTS(SELECT 1 FROM marker) AND
  ((kind='notifications' AND $2='default' AND data->>'topic'=ANY($5::text[]))
  OR (kind='memory-helpful' AND id=ANY($6::text[])))
+ ), chunks AS (
+ DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=ANY($5::text[])
+   AND EXISTS(SELECT 1 FROM marker)
+ ), projection AS (
+ DELETE FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND fact_key=ANY($5::text[])
+   AND EXISTS(SELECT 1 FROM marker)
+ ), queued AS (
+ DELETE FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND revision=ANY($4::int[])
+   AND EXISTS(SELECT 1 FROM marker)
  )
  SELECT count(*)::int removed FROM wiped`,
     [
@@ -74,5 +84,6 @@ export async function erase(
     ],
   );
   if (rows[0].removed !== plan.revisions.length) throw new AppError("删除预览已变化", 409);
+  await rebuildProjection(db, owner, agentId);
   return rows[0];
 }

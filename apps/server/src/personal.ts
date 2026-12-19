@@ -3,6 +3,7 @@ import { z } from "zod";
 import { addressKeys, addressPolicy, retiredMailboxPolicy } from "./address-policy.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
+import { applyFactWrite } from "./memory-projection.ts";
 import { suspensionPolicy } from "./suspension-policy.ts";
 
 const key = z
@@ -190,18 +191,28 @@ export async function remember(
   for (const k of closure) for (const d of index.get(k)?.depends ?? []) closure.add(d.key);
   if (closure.has(input.key)) throw new AppError("发现循环依赖。", 409);
   const data = { ...input, review, completedFrom, revision: expected + 1, from, depends: refs };
-  const result = await db.query<{ data: Fact }>(
-    `
+  const inserted = await db.transaction(async (tx) => {
+    const result = await tx.query<{ data: Fact }>(
+      `
  WITH tick AS (SELECT greatest(date_trunc('milliseconds',clock_timestamp()),
  max(known_at)+interval '1 millisecond') AS ts FROM personal_events WHERE owner=$1 AND agent_id=$2)
  INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
  SELECT $1,$2,$3,$4,tstzrange($5,$6,'[)'),ts,$7::jsonb||jsonb_build_object('known',
  to_char(ts AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) FROM tick
  ON CONFLICT DO NOTHING RETURNING data`,
-    [owner, agentId, expected + 1, input.key, from, input.until ?? null, JSON.stringify(data)],
-  );
-  if (!result.rows.length) throw conflict();
-  return result.rows[0].data;
+      [owner, agentId, expected + 1, input.key, from, input.until ?? null, JSON.stringify(data)],
+    );
+    if (!result.rows.length) return null;
+    await applyFactWrite(tx, owner, agentId, {
+      key: input.key,
+      revision: expected + 1,
+      from,
+      until: input.until,
+    });
+    return result.rows[0].data;
+  });
+  if (!inserted) throw conflict();
+  return inserted;
 }
 export const reviewInput = z.discriminatedUnion("action", [
   z

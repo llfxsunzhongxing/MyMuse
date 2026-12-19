@@ -10,14 +10,25 @@ const client = await pool.connect();
 try {
   await client.query("BEGIN");
   await client.query("LOCK TABLE personal_events IN SHARE ROW EXCLUSIVE MODE NOWAIT");
-  const db = new Store({
+  const clientDb = {
     query: async <T>(sql: string, args?: unknown[]) => ({
       rows: (await client.query(sql, args)).rows as T[],
     }),
-    exec: async (sql) => {
+    exec: async (sql: string) => {
       await client.query(sql);
     },
     close: async () => {},
+  };
+  const db = new Store(clientDb, async (fn) => {
+    await client.query("SAVEPOINT mymuse_memory_projection");
+    try {
+      const result = await fn(new Store(clientDb));
+      await client.query("RELEASE SAVEPOINT mymuse_memory_projection");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK TO SAVEPOINT mymuse_memory_projection");
+      throw error;
+    }
   });
   const plan = await previewErase(db, "local-user", agent, key);
   const path = process.env.MYMUSE_VECTOR_INDEX;
