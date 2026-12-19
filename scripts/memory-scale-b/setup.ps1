@@ -67,11 +67,14 @@ if (-not $existing) {
 }
 
 $ready = $false
+$pollErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 for ($i = 0; $i -lt 60; $i++) {
   $check = (& docker exec $Container psql -U mymuse_scale_b -d mymuse_scale_b -tAc 'SELECT 1' 2>$null)
   if ($LASTEXITCODE -eq 0 -and "$check".Trim() -eq '1') { $ready = $true; break }
   Start-Sleep -Seconds 1
 }
+$ErrorActionPreference = $pollErrorAction
 if (-not $ready) { throw 'Isolated PostgreSQL did not become ready.' }
 
 $extension = (& docker exec $Container psql -U mymuse_scale_b -d mymuse_scale_b -tAc "SELECT default_version FROM pg_available_extensions WHERE name='vector'") 2>$null

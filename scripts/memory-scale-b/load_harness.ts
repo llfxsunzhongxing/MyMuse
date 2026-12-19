@@ -14,7 +14,8 @@ import {
   type RetrievalRow,
 } from "../../apps/server/src/retrieval.ts";
 
-if (!process.env.DATABASE_URL) process.env.MYMUSE_EMBEDDED_DB = "true";
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) process.env.MYMUSE_EMBEDDED_DB = "true";
 
 type Args = Record<string, string | boolean>;
 function parseArgs(): Args {
@@ -53,6 +54,7 @@ const planPresets: Record<string, { warmupS: number; seconds: number; sampleMs: 
 };
 const preset = planPresets[PLAN] ?? planPresets.smoke;
 const warmupMs = num("warmup-s", preset.warmupS) * 1000;
+const totalSeconds = num("total-seconds", 0);
 const sampleMs = num("seconds", preset.seconds) * 1000;
 const sampleIntervalMs = num("sample-ms", preset.sampleMs);
 const scenarios = list("scenarios", "readHeavy,dailyMixed,writeHeavy,hotspot,multiTenant,longText");
@@ -162,6 +164,7 @@ async function seedScenario(db: Store, scenario: string, config: (typeof SCENARI
 
 async function runLevel(
   db: Store,
+  consumerDb: Store,
   scenario: string,
   config: (typeof SCENARIOS)[string],
   scopes: { owner: string; agentId: string }[],
@@ -207,12 +210,20 @@ async function runLevel(
       pendingScopes.delete(next);
       const [owner, agentId] = next.split("|");
       try {
-        await processOutbox(db, owner, agentId, { maxEvents: 200 });
-        const left = await db.query<{ count: string | number }>(
+        await processOutbox(consumerDb, owner, agentId, { maxEvents: 50 });
+        const left = await consumerDb.query<{ count: string | number }>(
           "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL",
           [owner, agentId],
         );
-        metrics.backlog.max = Math.max(metrics.backlog.max, Number(left.rows[0].count));
+        const remaining = Number(left.rows[0].count);
+        metrics.backlog.max = Math.max(metrics.backlog.max, remaining);
+        if (remaining > 0) {
+          // Keep draining until the scope has no pending events; otherwise a
+          // maxEvents cap would leave a tail waiting for the next write.
+          pendingScopes.add(next);
+          if (!pendingSince.has(next)) pendingSince.set(next, performance.now());
+          continue;
+        }
         const since = pendingSince.get(next);
         if (since !== undefined) {
           metrics.visibilityDelays.push(performance.now() - since);
@@ -392,7 +403,7 @@ async function runLevel(
     }
   }
   const backlogRows = await db.query<{ count: string | number }>(
-    "SELECT count(*) AS count FROM memory_outbox WHERE processed_at IS NULL",
+    "SELECT count(*) AS count FROM memory_outbox WHERE processed_at IS NULL AND owner LIKE 'load-%'",
   );
   metrics.backlog.end = Number(backlogRows.rows[0].count);
   return {
@@ -426,21 +437,50 @@ async function runLevel(
 
 async function main() {
   const started = performance.now();
-  const db = await createStore(embeddedDataDir ? { dataDir: embeddedDataDir } : {});
+  const db = await createStore(
+    databaseUrl
+      ? { databaseUrl }
+      : embeddedDataDir
+        ? { dataDir: embeddedDataDir }
+        : {},
+  );
+  // Give the projection consumer its own pool on real PostgreSQL so request
+  // workers cannot starve visibility draining behind the shared pool queue.
+  const consumerDb = databaseUrl ? await createStore({ databaseUrl }) : db;
+  if (databaseUrl) {
+    // Isolated scale database only: clear previous synthetic load scopes so a
+    // rerun seeds the same revision baseline instead of hitting 409 conflicts.
+    for (const table of [
+      "memory_outbox",
+      "memory_dependencies",
+      "memory_chunks",
+      "memory_index_state",
+      "memory_projection",
+      "personal_events",
+      "records",
+    ]) {
+      await db.query(`DELETE FROM ${table} WHERE owner LIKE 'load-%'`);
+    }
+  }
   const report: Record<string, unknown> = {
     environment: {
       node: process.version,
       platform: process.platform,
       cpus: (await import("node:os")).cpus().length,
       totalMemoryMiB: Math.round((await import("node:os")).totalmem() / 1024 / 1024),
-      storage: embeddedDataDir ? `pglite:${embeddedDataDir}` : "pglite:memory",
+      storage: databaseUrl
+        ? "postgresql:isolated-pgvector"
+        : embeddedDataDir
+          ? `pglite:${embeddedDataDir}`
+          : "pglite:memory",
     },
     plan: PLAN,
     config: {
       scenarios,
       concurrencyLevels,
       warmupMs,
-      sampleMs,
+      totalSeconds,
+      sampleMs: totalSeconds > 0 ? undefined : sampleMs,
       sampleIntervalMs,
       rateLimit,
       annDelayMs,
@@ -448,17 +488,33 @@ async function main() {
     results: {} as Record<string, unknown>,
   };
   try {
-    for (const scenario of scenarios) {
+    const validScenarios = scenarios.filter((scenario) => SCENARIOS[scenario]);
+    const perLevelMs =
+      totalSeconds > 0
+        ? Math.max(
+            500,
+            Math.floor((totalSeconds * 1000) / Math.max(1, validScenarios.length * concurrencyLevels.length)),
+          )
+        : sampleMs;
+    (report.config as Record<string, unknown>).perLevelMs = perLevelMs;
+    for (const scenario of validScenarios) {
       const config = SCENARIOS[scenario];
-      if (!config) continue;
       const scopes = await seedScenario(db, scenario, config);
+      if (warmupMs > 0) {
+        const warmupDb = await runLevel(
+          db,
+          consumerDb,
+          scenario,
+          config,
+          scopes,
+          Math.min(4, Math.max(1, concurrencyLevels[0] ?? 1)),
+          warmupMs,
+        );
+        void warmupDb;
+      }
       const levels = [];
       for (const concurrency of concurrencyLevels) {
-        if (warmupMs > 0) {
-          const warmupDb = await runLevel(db, scenario, config, scopes, Math.max(1, Math.min(concurrency, 4)), warmupMs);
-          void warmupDb;
-        }
-        levels.push(await runLevel(db, scenario, config, scopes, concurrency, sampleMs));
+        levels.push(await runLevel(db, consumerDb, scenario, config, scopes, concurrency, perLevelMs));
       }
       const reconcile = [];
       for (const scope of scopes) {
@@ -473,6 +529,7 @@ async function main() {
       console.log(JSON.stringify({ scenario, levels: levels.map((l) => ({ c: l.concurrency, rps: l.throughputPerSecond, p95: l.readLatency.p95Ms, conflicts: l.statuses.conflict409, lostUpdates: l.assertions.lostUpdates, leaks: l.assertions.leaks })) }));
     }
   } finally {
+    if (consumerDb !== db) await consumerDb.close();
     await db.close();
   }
   report.elapsedMs = Math.round(performance.now() - started);

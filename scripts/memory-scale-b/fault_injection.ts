@@ -9,16 +9,20 @@ import { erase, previewErase } from "../../apps/server/src/forget.ts";
 import {
   claimOutbox,
   completeOutbox,
+  enqueueGenerationRebuild,
   indexState,
   processOutbox,
   projectionChunks,
   reconcileProjection,
   refreshDueProjections,
+  validateGenerationSwitch,
 } from "../../apps/server/src/memory-projection.ts";
 import { remember, snapshot } from "../../apps/server/src/personal.ts";
 import { retrieve, type RetrievalRow } from "../../apps/server/src/retrieval.ts";
 
-if (!process.env.DATABASE_URL) process.env.MYMUSE_EMBEDDED_DB = "true";
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) process.env.MYMUSE_EMBEDDED_DB = "true";
+const openDb = () => createStore(databaseUrl ? { databaseUrl } : {});
 
 type Args = Record<string, string | boolean>;
 function parseArgs(): Args {
@@ -82,7 +86,7 @@ async function main() {
   const started = performance.now();
 
   await scenario("crashAfterFactCommitBeforeVectorWrite", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-crash-before";
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
@@ -125,7 +129,7 @@ async function main() {
   });
 
   await scenario("crashAfterIndexWriteBeforeAck", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-after-write";
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
@@ -161,7 +165,7 @@ async function main() {
   });
 
   await scenario("leaseExpiryOldConsumerCannotComplete", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-lease";
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
@@ -192,7 +196,7 @@ async function main() {
   });
 
   await scenario("duplicateAndOutOfOrderDelivery", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-order";
       await remember(db, owner, { key: "住址", value: "A", expected: 0 });
@@ -232,7 +236,7 @@ async function main() {
   });
 
   await scenario("withdrawalPermissionAndExpiryMidQuery", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-midquery";
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
@@ -318,7 +322,7 @@ async function main() {
   });
 
   await scenario("physicalForgetClearsChunksAndRebuilds", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-forget";
       await remember(db, owner, { key: "旧地址", value: "海星路12号", expected: 0 });
@@ -398,7 +402,7 @@ async function main() {
   });
 
   await scenario("databaseShortOutageThenRecovery", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-db-outage";
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
@@ -442,28 +446,47 @@ async function main() {
   });
 
   await scenario("modelFingerprintChangeKeepsSeparateWatermarks", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-fingerprint";
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       const modelA = await processOutbox(db, owner, "default", { modelFingerprint: "model-a" });
       await remember(db, owner, { key: "通勤", value: "骑车上班", expected: 1 });
       const modelB = await processOutbox(db, owner, "default", { modelFingerprint: "model-b" });
+      await enqueueGenerationRebuild(db, owner, "default", { modelFingerprint: "model-b" });
+      const backfillB = await processOutbox(db, owner, "default", {
+        modelFingerprint: "model-b",
+        maxEvents: 10,
+      });
       const stateA = await indexState(db, owner, "default", { modelFingerprint: "model-a" });
       const stateB = await indexState(db, owner, "default", { modelFingerprint: "model-b" });
+      const chunksA = await projectionChunks(db, owner, "default", { modelFingerprint: "model-a" });
+      const chunksB = await projectionChunks(db, owner, "default", { modelFingerprint: "model-b" });
+      const checkA = await validateGenerationSwitch(db, owner, "default", { modelFingerprint: "model-a" });
+      const checkB = await validateGenerationSwitch(db, owner, "default", { modelFingerprint: "model-b" });
       const reconcile = await reconcileProjection(db, owner, "default");
       return {
         passed:
           modelA.watermark === 1 &&
           modelB.watermark === 2 &&
+          backfillB.failed === 0 &&
           stateA?.consumed_through_revision === 1 &&
           stateB?.consumed_through_revision === 2 &&
+          chunksA.every((chunk) => chunk.fact_key === "住址") &&
+          chunksB.some((chunk) => chunk.fact_key === "通勤") &&
+          checkA.ok === false &&
+          checkB.ok === true &&
           reconcile.ok,
         modelA,
         modelB,
+        backfillB,
         stateA: stateA?.consumed_through_revision,
         stateB: stateB?.consumed_through_revision,
-        note: "index_state 按模型指纹分离水位；分块代际隔离仍受当前表结构限制。",
+        chunksA: chunksA.length,
+        chunksB: chunksB.length,
+        switchA: { ok: checkA.ok, missing: checkA.missing.length },
+        switchB: { ok: checkB.ok, missing: checkB.missing.length },
+        note: "index_state 按模型指纹分离水位，memory_chunks 按 model_fingerprint/generation 物理隔离。",
         reconcileOk: reconcile.ok,
       };
     } finally {
@@ -472,7 +495,7 @@ async function main() {
   });
 
   await scenario("rebuildRollbackAndBoundaryRefresh", async () => {
-    const db = await createStore();
+    const db = await openDb();
     try {
       const owner = "fault-rebuild";
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
@@ -516,12 +539,12 @@ async function main() {
   await scenario("restartRecoveryFromPersistentStore", async () => {
     const dataDir = resolve(`D:/MyMuse-work/memory-scale-b/tmp/fault-restart-${process.pid}`);
     await rm(dataDir, { recursive: true, force: true });
-    let db = await createStore({ dataDir });
-    const owner = "fault-restart";
+    let db = await createStore(databaseUrl ? { databaseUrl } : { dataDir });
+    const owner = databaseUrl ? "fault-restart-pg" : "fault-restart";
     try {
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       await db.close();
-      db = await createStore({ dataDir });
+      db = await createStore(databaseUrl ? { databaseUrl } : { dataDir });
       const state = await snapshot(db, owner, "default");
       const processed = await processOutbox(db, owner, "default");
       const reconcile = await reconcileProjection(db, owner, "default");
@@ -545,7 +568,11 @@ async function main() {
   });
 
   const report = {
-    environment: { node: process.version, platform: process.platform },
+    environment: {
+      node: process.version,
+      platform: process.platform,
+      storage: databaseUrl ? "postgresql:isolated-pgvector" : "pglite:memory",
+    },
     scenarios: results,
     passed: results.every((item) => item.passed),
     passedCount: results.filter((item) => item.passed).length,

@@ -6,11 +6,13 @@ import { previewErase, erase } from "../apps/server/src/forget.ts";
 import {
   claimOutbox,
   completeOutbox,
+  enqueueGenerationRebuild,
   indexState,
   processOutbox,
   projectionChunks,
   reconcileProjection,
   refreshDueProjections,
+  validateGenerationSwitch,
 } from "../apps/server/src/memory-projection.ts";
 import { remember, snapshot } from "../apps/server/src/personal.ts";
 
@@ -199,4 +201,56 @@ test("physical forget clears chunks and rebuilds the projection", async (t) => {
   assert.equal(chunks.rows.some((row) => row.fact_key === "旧地址"), false);
   const report = await reconcileProjection(db, owner, agentId);
   assert.equal(report.ok, true, JSON.stringify(report));
+});
+
+test("model generations keep chunks isolated and require a validated switch", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "proj-generation";
+  const agentId = "default";
+  await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
+  await remember(db, owner, { key: "计划", value: "周末骑行", expected: 1 });
+  const first = await processOutbox(db, owner, agentId);
+  assert.equal(first.failed, 0);
+  assert.equal(first.watermark, 2);
+  const gen1 = await projectionChunks(db, owner, agentId);
+  assert.ok(gen1.length > 0);
+
+  const next = { modelFingerprint: "bge-small-zh-v1.5-fp16-v2", generation: 2 };
+  const before = await validateGenerationSwitch(db, owner, agentId, next);
+  assert.equal(before.ok, false);
+  assert.equal(before.expectedFacts, 2);
+  assert.equal(before.missing.length, 2);
+
+  const enqueued = await enqueueGenerationRebuild(db, owner, agentId, next);
+  assert.equal(enqueued.enqueued, 2);
+  const processed = await processOutbox(db, owner, agentId, { ...next, maxEvents: 10 });
+  assert.equal(processed.failed, 0);
+  const after = await validateGenerationSwitch(db, owner, agentId, next);
+  assert.equal(after.ok, true, JSON.stringify(after));
+  assert.equal(after.chunkedFacts, 2);
+
+  const gen2 = await projectionChunks(db, owner, agentId, next);
+  assert.ok(gen2.length > 0);
+  const raw = await db.query<{ model_fingerprint: string; generation: string }>(
+    "SELECT DISTINCT model_fingerprint,generation FROM memory_chunks WHERE owner=$1 AND agent_id=$2 ORDER BY generation",
+    [owner, agentId],
+  );
+  assert.deepEqual(
+    raw.rows.map((row) => `${row.model_fingerprint}:${row.generation}`),
+    ["bge-small-zh-v1.5-quantized-256-v1:1", "bge-small-zh-v1.5-fp16-v2:2"],
+  );
+  // Default read path stays on generation 1 until the caller switches options.
+  assert.deepEqual(await projectionChunks(db, owner, agentId), gen1);
+  // New writes projected into generation 2 do not leak into generation 1.
+  await remember(db, owner, { key: "计划", value: "周末爬山", expected: 2 });
+  const mixed = await processOutbox(db, owner, agentId, { ...next, maxEvents: 10 });
+  assert.equal(mixed.failed, 0);
+  const gen2Updated = await projectionChunks(db, owner, agentId, next);
+  assert.ok(gen2Updated.some((chunk) => chunk.revision === 3));
+  const leaked = await db.query<{ count: string }>(
+    "SELECT count(*) AS count FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND generation=1 AND revision=3",
+    [owner, agentId],
+  );
+  assert.equal(Number(leaked.rows[0].count), 0);
 });

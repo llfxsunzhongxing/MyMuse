@@ -837,10 +837,15 @@ function resolveStats(records: CorpusRecord[], at: string) {
   for (const [scope, list] of scopes) {
     const [owner, agentId] = scope.split("|");
     events += list.length;
-    const keys = new Set(list.map((record) => record.factKey));
+    const byFactKey = new Map<string, CorpusRecord[]>();
+    for (const record of list) {
+      const bucket = byFactKey.get(record.factKey) ?? [];
+      bucket.push(record);
+      byFactKey.set(record.factKey, bucket);
+    }
     const selected: CorpusRecord[] = [];
-    for (const key of keys) {
-      const record = visibleAt(list, owner, agentId, key, at, at);
+    for (const key of byFactKey.keys()) {
+      const record = visibleAt(byFactKey.get(key) ?? [], owner, agentId, key, at, at);
       if (record) selected.push(record);
     }
     current += selected.length;
@@ -875,8 +880,9 @@ function resolveStats(records: CorpusRecord[], at: string) {
       }
     }
     const seen = new Set(queue);
-    while (queue.length) {
-      const parent = queue.shift() as string;
+    let head = 0;
+    while (head < queue.length) {
+      const parent = queue[head++];
       for (const childKey of children.get(parent) ?? []) {
         if (!blocked.get(childKey)?.includes(parent)) blocked.get(childKey)?.push(parent);
         if (!seen.has(childKey)) {
@@ -990,14 +996,26 @@ export function generateCorpus(options: { count?: number; seed?: number; mode?: 
   }
   // Deliberately retain a small near-duplicate interference set derived from real records.
   const nearCandidates = records.filter((record) => record.value.length >= 24);
+  const nearByDomain = new Map<Domain, CorpusRecord[]>();
+  for (const record of nearCandidates) {
+    const list = nearByDomain.get(record.domain) ?? [];
+    list.push(record);
+    nearByDomain.set(record.domain, list);
+  }
   const nearTargets = rng.sample(nearCandidates, Math.max(2, Math.floor(records.length * 0.015)));
   const vocabPools = [PLACES, ITEMS, FOODS, ACTIVITIES, PROJECTS, ORGS, PEOPLE] as const;
   for (const target of nearTargets) {
-    const sameDomain = nearCandidates.filter(
-      (record) => record.id !== target.id && record.domain === target.domain && record.value !== target.value,
-    );
-    if (!sameDomain.length) continue;
-    const source = rng.pick(sameDomain);
+    const sameDomain = nearByDomain.get(target.domain) ?? [];
+    if (sameDomain.length < 2) continue;
+    let source = target;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candidate = rng.pick(sameDomain);
+      if (candidate.id !== target.id && candidate.value !== target.value) {
+        source = candidate;
+        break;
+      }
+    }
+    if (source.id === target.id || source.value === target.value) continue;
     let value = source.value;
     const pool = rng.pick(vocabPools);
     const present = pool.filter((word) => value.includes(word));
@@ -1040,8 +1058,9 @@ export function generateCorpus(options: { count?: number; seed?: number; mode?: 
     Math.max(20, Math.floor(dependencyPool.length * 0.02)),
   );
   for (let i = 0; i < dependencyCount; i++) {
-    const downstream = dependencyPool[rng.int(1, dependencyPool.length - 1)];
-    const upstream = dependencyPool[rng.int(0, dependencyPool.indexOf(downstream) - 1)];
+    const downstreamIndex = rng.int(1, dependencyPool.length - 1);
+    const downstream = dependencyPool[downstreamIndex];
+    const upstream = dependencyPool[rng.int(0, downstreamIndex - 1)];
     if (!upstream || upstream.factKey === downstream.factKey) continue;
     if (upstream.owner !== downstream.owner || upstream.agentId !== downstream.agentId) continue;
     downstream.depends = [{ key: upstream.factKey, revision: upstream.revision }];
@@ -1083,8 +1102,8 @@ function computeStats(
   mode: "capacity" | "history",
   rng: Rng,
 ) {
-  const main = records.filter((record) => record.owner !== "bait-user" || record.agentId !== "bait-agent");
-  const mainSet = new Set(main);
+  const isMain = (record: CorpusRecord) => record.owner !== "bait-user" || record.agentId !== "bait-agent";
+  const main = records.filter(isMain);
   const byDomain = Object.fromEntries(DOMAINS.map((domain) => [domain, 0])) as Record<Domain, number>;
   const byBucket = Object.fromEntries(LENGTH_BUCKETS.map((bucket) => [bucket.name, 0])) as Record<
     LengthBucketName,
@@ -1094,7 +1113,7 @@ function computeStats(
   const scopes: Record<string, number> = {};
   const normalizedCounts = new Map<string, number>();
   for (const record of records) {
-    if (mainSet.has(record)) {
+    if (isMain(record)) {
       byDomain[record.domain]++;
       byBucket[record.lengthBucket]++;
       byTemplate[record.templateId] = (byTemplate[record.templateId] ?? 0) + 1;
@@ -1145,6 +1164,13 @@ function computeStats(
     ]),
   );
   const lengths = main.map((record) => codePointLength(record.value));
+  let minLength = Number.POSITIVE_INFINITY;
+  let maxLength = 0;
+  for (const length of lengths) {
+    if (length < minLength) minLength = length;
+    if (length > maxLength) maxLength = length;
+  }
+  if (!lengths.length) minLength = 0;
   const invalidLengths = lengths.filter((length) => length < 10 || length > 600).length;
   const semanticWarnings = main.filter(
     (record) => !record.value.trim() || /[{}]/.test(record.value) || record.factKey.length > 80,
@@ -1157,8 +1183,8 @@ function computeStats(
     byDomain,
     byBucket,
     length: {
-      min: Math.min(...lengths),
-      max: Math.max(...lengths),
+      min: minLength,
+      max: maxLength,
       avg: Number((lengths.reduce((a, b) => a + b, 0) / (lengths.length || 1)).toFixed(2)),
       invalid: invalidLengths,
     },

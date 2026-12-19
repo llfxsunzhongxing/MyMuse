@@ -41,6 +41,8 @@
     "bench:memory:scale-b:build": "python benchmarks/memory-scale-b/build_index.py",
     "bench:memory:scale-b:ann": "python benchmarks/memory-scale-b/ann_benchmark.py",
     "bench:memory:scale-b:pgvector": "tsx benchmarks/memory-scale-b/pgvector_bench.ts",
+    "bench:memory:scale-b:pgvector:prepare": "python benchmarks/memory-scale-b/pgvector_prepare.py",
+    "bench:memory:scale-b:sidecar": "tsx scripts/memory-scale-b/sidecar_e2e.ts",
     "bench:memory:scale-b:fault": "tsx scripts/memory-scale-b/fault_injection.ts",
     "bench:memory:scale-b:load": "tsx scripts/memory-scale-b/load_harness.ts",
     "bench:memory:scale-b:runbook": "powershell -ExecutionPolicy Bypass -File scripts/memory-scale-b/run_scale.ps1",

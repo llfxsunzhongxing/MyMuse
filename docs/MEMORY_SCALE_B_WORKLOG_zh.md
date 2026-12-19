@@ -287,3 +287,131 @@
 - 结果：Hit@8 0.8644（778/900）；MRR：exact-id 0.9967、specified-date 0.9261、dependency 0.5646、similar-entity 0.7256、long-tail 0.6244、paraphrase 0.4009；越权泄露 0；no-answer falseAnswer 1/150；cross-scope-bait falseAnswer 37/150；similar-entity top8 中 mustExclude 干扰 35 次。
 - 耗时/资源：总 176.96 s（查询编码与准备 173.02 s），峰值 RSS 1,629.9 MiB。
 - 结论：精确键/日期/依赖结构化通道均达到 1.000 命中；弱项是 paraphrase（0.487）与 long-tail（0.840），以及无答案/越权诱饵在 0.70 相似度阈值下误答；后续需做阈值校准与词项/查询改写增强。
+
+## 11. 续做补强（2026-12-19 第二轮）
+
+本轮针对第 9 节缺口继续推进，不触碰日常库、不调用外部模型；所有新增报告仍落在 `D:\MyMuse-work\memory-scale-b\reports`。
+
+### 11.1 模型代际隔离（P2 补强）
+
+- 修改 `apps/server/src/db.ts`：
+  - `memory_chunks` 新增 `model_fingerprint text NOT NULL DEFAULT 'bge-small-zh-v1.5-quantized-256-v1'` 与 `generation bigint NOT NULL DEFAULT 1`。
+  - 主键改为 `(owner, agent_id, model_fingerprint, generation, fact_key, revision, chunk_no)`；对已有库使用 `ADD COLUMN IF NOT EXISTS` 与 `DO` 块检查主键列数后重建旧主键，保证迁移幂等。
+  - 新增索引 `memory_chunks_generation_index_id(owner, agent_id, model_fingerprint, generation, index_id)`。
+- 修改 `apps/server/src/memory-projection.ts`：
+  - `handleOutboxEvent` 按目标 `modelFingerprint/generation` 复用 `index_id` 并写入分块，`ON CONFLICT` 包含代际列；`processOutbox` 将完整选项传入消费者。
+  - `projectionChunks` 只返回目标模型指纹与代际的分块，默认读取默认指纹/代际 1。
+  - 新增 `enqueueGenerationRebuild`：为所有可用投影在目标代际入队重建事件（去重键含指纹、分块版本、代际、revision、fact_key）。
+  - 新增 `validateGenerationSwitch`：校验目标代际水位已追平最大 revision、共享 outbox 无待处理事件、每个可用投影在该指纹/代际下至少有一个分块；返回缺失事实清单。
+- 测试：`tests/memory-projection.test.ts` 新增 “model generations keep chunks isolated and require a validated switch”，验证切换前校验失败、重建后通过、两代分块并存且新写入不泄露到旧代。回归结果 5/5 通过（总记忆回归 23/23）。
+- 故障注入场景 `modelFingerprintChangeKeepsSeparateWatermarks` 同步升级：真实校验两代分块隔离、`validateGenerationSwitch` 对旧代失败/新代通过；真实 PostgreSQL 上 11/11 通过。
+
+### 11.2 侧车 HTTP 端到端（P3 补强）
+
+- `benchmarks/memory-scale-b/ann_benchmark.py` 新增 `--save-index`，在真实索引模式保存 `ivf_index_real.npz`（带校验和）。
+- 生成真实 IVF 索引：
+  `python benchmarks/memory-scale-b/ann_benchmark.py --mode index --index-dir D:\MyMuse-work\memory-scale-b\index\cap10k --queries 10 --nlist 64 --nprobe-grid 8 --save-index --output D:\MyMuse-work\memory-scale-b\reports\ann-save-real.json`
+  结果：14,142 向量 / 512 维，索引保存成功，nprobe=8 Recall@10 0.82，耗时 925 ms。
+- 启动两个真实侧车实例（本机回环）：
+  - 正常索引：`MYMUSE_ANN_INDEX=...\reports\ivf_index_real.npz`，端口 8799。
+  - 损坏索引：`MYMUSE_ANN_INDEX=...\reports\ivf_index_corrupt.npz`，端口 8800。
+  - 两者均设置 `PYTHONPATH=D:\MyMuse-work\memory-b\cpu`、`MYMUSE_BGE_DIR=D:\MyMuse-work\memory-b`，运行 `python -m uvicorn app.main:app --app-dir services/agent_core`。
+- 新增 `scripts/memory-scale-b/sidecar_e2e.ts`（入口 `bench:memory:scale-b:sidecar`）并实测：
+  - 健康检查 200；真实语料 long-tail 查询直接调用 `/v1/memory/ann/search`：授权行 14,119、活跃 14,142，Top1 命中允许版本分块，所有返回 id 均在授权集合内；缩小授权范围到 3,529 行后返回 10 条且泄露 0。
+  - `retrieve(mode=hybrid)` 经真实 HTTP：`degraded=false`、`effectiveMode=hybrid`、`annCandidates=64`、`annMs=49.105`、期望事实命中、越权 0、`actionsPaused=false`。
+  - `retrieve(mode=exact)`：`degraded=false`、`annCandidates=64`、返回 8 条。
+  - 不可达端口：`degraded=true`、`effectiveMode=lexical`、`incomplete=true`、原因 `connect ECONNREFUSED 127.0.0.1:1`、仍返回 8 条词项结果。
+  - 损坏索引侧车：直接请求返回 503（fail-closed），Node 侧降级为 `lexical` 并返回 8 条结果。
+  - `suggest` 开关：设置 `MYMUSE_RETRIEVAL_BACKEND=hybrid` 时返回 `retrieval` 摘要（`effectiveMode=hybrid`、`results=1`）；设置 `MYMUSE_RETRIEVAL_DISABLED=true` 时摘要消失且默认排序不变。
+  - 报告：`reports/sidecar-e2e.json`，`passed=true`，耗时 2,862 ms。
+
+### 11.3 真实语料 pgvector 调参与过滤实验（P3 补强）
+
+- 新增 `benchmarks/memory-scale-b/pgvector_prepare.py`（入口 `bench:memory:scale-b:pgvector:prepare`）：
+  - 从 `index\cap10k` 读取 14,142×512 真实 BGE 向量，为每个分块导出 `owner/agentId/bucket(0..999)/active`；按 6 个可答类别均衡抽取 200 条查询，用与侧车一致的查询前缀编码，输出 `query-vectors.npy`、`queries-meta.jsonl`、`chunks-meta.jsonl`、`manifest.json`。
+- 扩展 `benchmarks/memory-scale-b/pgvector_bench.ts`：支持 `--dataset-dir/--vectors-file`（Node 直接解析 `.npy`），真实表增加 `owner/agent_id/bucket/active`，按授权作用域精确计算 Recall@10，并统计期望分块 Top10 命中率；支持多组 IVFFlat lists。
+- 关键修复：首轮冒烟 Recall@10 全部为 1.0，排查为 14k 小表下规划器选择顺序扫描导致未走 ANN 索引；在基准查询会话中增加 `ANALYZE` 与 `SET enable_seqscan = off` 后，HNSW/IVFFlat 参数差异与延迟恢复正常。
+- 全量命令（耗时 287.3 s，报告 `reports/pgvector-real-10k.json`）：
+  `npx tsx benchmarks/memory-scale-b/pgvector_bench.ts --dataset-dir ...\pg-real-dataset --vectors-file ...\index\cap10k\vectors.npy --build-configs 12:64,12:128,12:200,16:64,16:128,16:200,24:64,24:128,24:200 --ef-search-grid 40,80,160,320 --ivf-lists-grid 64,128 --ivf-probes-grid 1,4,8,16,32,64 --visibility-grid 1,0.1,0.01,0.001 --output ...\reports\pgvector-real-10k.json`
+- HNSW 结果（14,142 向量 / 200 查询，索引大小均报告 38.6 MB，构建 6.7–15.4 s；括号为 ef_search 40/80/160/320 的 Recall@10）：
+  - m=12, ef_construction=64：0.8435 / 0.8925 / 0.958 / 0.982；128：0.945 / 0.971 / 0.981 / 0.993；200：0.901 / 0.935 / 0.9965 / 0.9995。
+  - m=16, 64：0.8505 / 0.894 / 0.945 / 0.9735；128：0.9095 / 0.933 / 0.9605 / 0.9945；200：0.943 / 0.9735 / 0.9895 / 0.9995。
+  - m=24, 64：0.869 / 0.929 / 0.944 / 0.9865；128：0.927 / 0.966 / 0.9975 / 1.0；200：0.934 / 0.9585 / 0.992 / 1.0。
+  - 查询 p95 约 3.3–9.8 ms；`ef_search=160/320` 可稳定达到 0.99+。`expectedChunkHitAt10` 上限约 0.31，受合成查询与 BGE 语义匹配限制，说明业务键/词项通道仍是必需。
+- HNSW 过滤可见度（ef_search=80，bucket 近似可见度）：
+  - 1% 可见度：`iterative_scan=off` Recall@10 仅 0.082–0.093，`relaxed_order` 0.980–0.997。
+  - 0.1% 可见度：`off` 仅 0.0135–0.0145，`relaxed_order` 全部 1.0；p95 约 12.5–20.9 ms。
+  - 结论：低可见度下必须启用 `hnsw.iterative_scan`（或按授权子集精确回退），与本地 IVF `filtered` 模式结论一致。
+- IVFFlat 结果：
+  - lists=64：构建 4.93 s，索引 39.0 MB；probes 1/4/8/16/32/64 Recall@10 = 0.5775 / 0.8035 / 0.908 / 0.94 / 0.976 / 1.0；p95 = 2.7 / 3.1 / 3.9 / 5.7 / 8.1 / 17.1 ms。
+  - lists=128：构建 4.11 s，索引 39.3 MB；probes 1/4/8/16/32/64 Recall@10 = 0.5625 / 0.766 / 0.879 / 0.948 / 0.971 / 0.9905；p95 = 3.6 / 2.7 / 3.4 / 4.9 / 5.6 / 9.2 ms。
+  - 综合建议：十万级以下可用 IVFFlat（lists≈sqrt(n)、probes≥16/32）；百万级优先 HNSW（m=16/24、ef_construction=128/200、ef_search=160+，并开启 iterative_scan）；以上仍为 10k 真实语料结论，百万级需在目标机器复测。
+
+### 11.4 真实 PostgreSQL 容器联测（P5 补强）
+
+- 修复 `scripts/memory-scale-b/setup.ps1`：容器从停止状态启动时，首次 `psql` 轮询的 stderr 在 Windows PowerShell 5 下会触发终止；轮询期间临时改为 `Continue`，启动就绪判断恢复正常。
+- 脚本支持真实容器：
+  - `fault_injection.ts`、`load_harness.ts` 改为显式读取 `DATABASE_URL` 并传给 `createStore({databaseUrl})`；报告 `environment.storage` 标明 `postgresql:isolated-pgvector`。
+  - `load_harness.ts` 在隔离库启动时清理 `load-%` 合成作用域，避免重复运行种子冲突；预热从“每个并发级别一次”改为“每个场景一次”；新增 `--total-seconds` 将总采样时长均分到场景×并发组合（便于执行 15m/2h 等总时长计划），报告记录 `perLevelMs`。
+- 故障注入（真实容器，报告 `reports/fault-injection-pg.json`）：11/11 通过，耗时 3,945 ms；含模型代际隔离与切换校验。
+- 混合读写短测（真实容器，`--concurrency 1,4,16,32 --warmup-s 0 --seconds 4 --ann-delay-ms 2`，报告 `reports/load-pg-short.json`）：
+  - 6 个场景全部 `reconcileOk=true`；所有并发下 `serverError=0`、`degraded=0`、`leaks=0`、`staleAdopted=0`、`lostUpdates=0`。
+  - c32 吞吐：readHeavy 913.75、dailyMixed 484.75、writeHeavy 325、hotspot 503.5、multiTenant 532.5、longText 698 req/s；读 p95 45.7–65.0 ms、p99 53.4–73.7 ms；写 p95 206–263 ms。
+  - 乐观并发冲突以 409 显式返回（如 writeHeavy c32 600 次、hotspot c32 546 次），最终状态均与最高已接受 revision 一致；高并发写时可见性延迟 p95 升至约 4.5–6.1 s（消费者追平队列导致），积压最大值始终 ≤1；RSS 119–260 MiB。
+  - 长文命中：c1 225/245（91.8%）、c4 1202/1363（88.2%）、c16 1822/2091（87.1%）、c32 2209/2501（88.3%）。
+- 固定到达率（真实容器，报告 `reports/load-pg-rate40.json` / `load-pg-rate2.json`）：
+  - `--rate 40 --concurrency 16 --seconds 10`：实测 40.1 req/s，p95 16.285 ms，冲突 3，丢失更新/泄露 0。
+  - `--rate 2 --concurrency 16 --seconds 15`（等价 120 次/分钟配额）：实测 2.07 req/s，p95 16.899 ms，冲突 0，丢失更新/泄露 0。
+- 15 分钟总时长计划（真实容器，`--plan 15m --total-seconds 900 --warmup-s 5 --sample-ms 5000 --ann-delay-ms 2`）：运行中/结果待补（见 11.6）。
+
+### 11.5 回归与类型检查
+
+- 命令：`npx tsx --import ./tests/setup.ts --test tests/retrieval-switch.test.ts tests/memory-projection.test.ts tests/memory-vector.test.ts tests/memory-scale.test.ts tests/vector-pages.test.ts tests/memory-behavior.test.ts`
+- 结果：23/23 通过（较上轮新增模型代际隔离 1 项）。
+- `npx tsc --noEmit` 通过。
+- 新增/修改脚本入口：`bench:memory:scale-b:pgvector:prepare`、`bench:memory:scale-b:sidecar`。
+
+### 11.6 15 分钟稳定性实测
+
+- 首轮运行命令：`npx tsx scripts/memory-scale-b/load_harness.ts --plan 15m --total-seconds 900 --warmup-s 5 --sample-ms 5000 --concurrency 1,4,8,16,32 --ann-delay-ms 2 --output D:\MyMuse-work\memory-scale-b\reports\load-pg-15m.json`。
+- 首轮结果（实际墙钟 1,059.0 s，约 17.6 min；报告 `reports/load-pg-15m.json`）：
+  - 总请求 198,613；6 场景全部 `reconcileOk=true`；`serverError=0`、`degraded=0`、`leaks=0`、`staleAdopted=0`、`lostUpdates=0`；峰值 RSS 276.3 MiB；长文命中 31,434/35,931（87.5%）。
+  - 读 P95 最高 122.9 ms（dailyMixed c32）、P99 最高 142.3 ms；写 P95 最高 584.5 ms（dailyMixed c32）。
+  - **暴露问题**：c16/c32 持续写时可见性延迟 P95 升至约 30–39 s（最高 multiTenant c16 39.4 s），积压峰值 183，超出“正常负载新事实可见 P95 ≤2 s”目标；且每级结束时 `backlogEnd` 为 7/49，排查为消费者 `maxEvents=200` 批次在共享连接池（max=5）下被请求流量饥饿，且达到 maxEvents 上限后若没有新写入触发不会再被调度，尾部事件滞留。
+- 修复 `scripts/memory-scale-b/load_harness.ts`：
+  - 真实 PostgreSQL 下为投影消费者单独创建连接池（与请求池分离），避免共享池队列饥饿。
+  - 消费者每批 `maxEvents` 从 200 降为 50；处理一批后若该作用域仍有未处理事件则重新加入待处理集合并继续排空，`pendingSince` 保留到积压归零，可见性延迟口径改为“写入成功到该作用域全部事件消费完成”。
+  - 每级末尾 `backlogEnd` 只统计 `owner LIKE 'load-%'`，排除故障注入场景遗留的定时事件。
+- 修复后验证（4 场景 × 并发 1/16/32 × 4 s，报告 `reports/load-pg-consumer-fix.json`）：全部 `reconcileOk=true`、0 错误/泄露/丢失更新；单作用域场景可见性延迟 P95 降至 33–61 ms（最大 101 ms）；multiTenant c16 可见性 P95 1,347 ms（最大 1,368 ms）、c32 P95 151 ms，均低于 2 s 目标；积压峰值 0–1。
+- 修复后 15 分钟完整复跑（`--output ...\reports\load-pg-15m-fixed.json`，实际墙钟 948.9 s / 15.8 min）：
+  - 总请求 198,997；6 场景全部 `reconcileOk=true`；`serverError=0`、`degraded=0`、`leaks=0`、`staleAdopted=0`、`lostUpdates=0`；峰值 RSS 226.2 MiB；积压峰值 1、每级结束积压 0；长文命中 32,039/36,852（86.9%）。
+  - 读 P95 最高 108.4 ms、P99 最高 134.2 ms（dailyMixed c32）；写 P95 最高 550.5 ms（dailyMixed c32）。
+  - 可见性延迟 P95：单作用域场景各并发 40.9–66.5 ms；multiTenant 为 c1 40.9 ms、c4 1,493.9 ms、c8 2,979.6 ms、c16 115.8 ms、c32 79.9 ms（最大值 c4 3,387 ms）。
+  - 结论：除 multiTenant c4/c8 的可见性 P95（1.49 s / 2.98 s）略高于 2 s 目标外，其余场景与并发级别均达标；multiTenant 4 租户共享单消费者，单批 50 事件在 4 个作用域轮转时产生 1.5–3 s 排队。后续可将消费者按租户分片或改为批量 SQL 写入以进一步降低尾延迟。
+  - 消费者批量调参对比（5 s × multiTenant c4/8/16/32）：`maxEvents=10` 时 c8 可见性 P95 约 5.5 s 且积压 14；25 时约 4.1 s；100 时约 2.9 s；50 综合最好（报告 `reports/load-pg-consumer-fix.json`、`load-pg-consumer-10.json`、`load-pg-consumer-25.json`、`load-pg-consumer-100.json`），最终代码固定为 50。
+
+### 11.7 300k 语料生成与部分建库/续跑验证（P4 补强）
+
+- 生成 300k 时发现并修复 `benchmarks/memory-scale-b/generator.ts` 的可扩展性缺陷：
+  - `resolveStats` 对每个 factKey 调用 `visibleAt(list,...)` 扫描整个作用域列表，单作用域下为 O(n²)（300k 时几乎不可完成）；改为先按 `factKey` 分组后仅扫描该事实的版本列表。
+  - 近重复构造由“每个目标过滤全部候选”改为按领域建索引后抽样；依赖构造移除 `indexOf`；`Math.min/max(...lengths)` 改为循环避免 300k 参数栈溢出；统计阶段去掉全量 `Set` 引用。
+- 300k 生成命令：`npx tsx benchmarks/memory-scale-b/generate.ts --count 300000 --seed 20261219 --mode capacity --out D:\MyMuse-work\memory-scale-b\corpus`。
+  - 结果：耗时 36.5 s，300,300 条记录（含 300 条诱饵）、1,200 条查询、423,087 个分块；去标识完全重复率 0.2654%（<2%）；抽样近重复对 0；刻意近重复记录 4,500；长度 14–600、平均 146.6、越界 0；语料 439.0 MB。文件 `corpus/queries/stats/manifest/sample-review-capacity-300000-s20261219.*`。
+- 300k 部分建库与续跑（单进程真实 BGE，`batch=128`）：
+  - 首次 `--stop-after-chunks 2000` 实际到 2048 分块停止（按批对齐），耗时 52.2 s，吞吐 39.2 分块/s，每 256 分块检查点约 6.2 s；生成 `checkpoint.json` 与部分 `vectors.npy`（867.5 MB）。
+  - `--resume --stop-after-chunks 2560` 正确从 2048 续跑，512 分块耗时 13.2 s（38.9 分块/s），总进度 2,560 / 423,573。
+  - 全量 300k 建库按 39 分块/s 估算约需 3.0 小时，本轮未完成；1M 估算约 10 小时以上，未开始。瓶颈仍是单进程 ONNX 编码；后续需多进程/GPU 分片编码并合并检查点。
+
+## 12. 本轮报告索引与遗留项
+
+- 本轮新增/更新报告（均位于 `D:\MyMuse-work\memory-scale-b\reports`）：
+  - `ann-save-real.json`、`ivf_index_real.npz`、`sidecar-e2e.json`：真实 IVF 索引保存与侧车 HTTP 端到端。
+  - `pg-real-dataset\manifest.json`、`pg-real-smoke.json`、`pgvector-real-10k.json`：真实 10k 语料 pgvector HNSW/IVFFlat 调参与过滤实验。
+  - `fault-injection-pg.json`、`load-pg-short.json`、`load-pg-rate40.json`、`load-pg-rate2.json`、`load-pg-consumer-fix.json`、`load-pg-15m.json`、`load-pg-15m-fixed.json`、`load-pg-consumer-{10,25,100}.json`：真实 PostgreSQL 故障注入、负载、固定到达率与 15 分钟长稳（含消费者修复前后与批量调参对比）。
+  - `index\cap300k`：300k 部分建库检查点与 2,560 块部分向量（未完成全量）。
+- 仍未完成（诚实口径）：
+  1. 300k 全量建库（约 3 小时）与 1M 端到端（约 10 小时以上）。
+  2. 2h/8h/24h 长稳（需独立机器时长）；multiTenant c4/c8 可见性 P95 1.49 s / 2.98 s 仍略高于 2 s，需按租户分片消费者或批量写入优化。
+  3. 百万级 pgvector 调参复测（当前结论来自 10k 真实语料）。
+  4. 真实独立盲测与外部模型行为对比（不调用付费/外部模型，仍以本地封存协议与离线重放验证）。
+  5. 真实 PostgreSQL 上侧车混合联压（当前真实 PG 压测使用模拟 ANN 延迟，侧车 HTTP 由 `sidecar_e2e.ts` 单独验证）。

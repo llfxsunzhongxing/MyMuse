@@ -1091,7 +1091,13 @@ export async function failOutbox(
   return { failed: rows.length > 0, retryInMs: delay, error: message };
 }
 
-async function handleOutboxEvent(db: Store, event: OutboxEvent, options?: { chunkVersion?: number }) {
+async function handleOutboxEvent(
+  db: Store,
+  event: OutboxEvent,
+  options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
+) {
+  const fingerprint = options?.modelFingerprint ?? modelFingerprint();
+  const generation = options?.generation ?? 1;
   if (event.operation === "scheduled" || event.operation === "boundary") {
     const at = await dbNow(db);
     await db.transaction((tx) =>
@@ -1123,10 +1129,11 @@ async function handleOutboxEvent(db: Store, event: OutboxEvent, options?: { chun
   const hashes = chunks.map((chunk) => contentHash(chunk));
   const { rows: reusable } = await db.query<{ content_hash: string; index_id: string }>(
     `SELECT content_hash,max(index_id) AS index_id FROM memory_chunks
- WHERE owner=$1 AND agent_id=$2 AND fact_key=$3 AND content_hash=ANY($4::text[])
+ WHERE owner=$1 AND agent_id=$2 AND model_fingerprint=$5 AND generation=$6
+   AND fact_key=$3 AND content_hash=ANY($4::text[])
    AND index_id IS NOT NULL
  GROUP BY content_hash`,
-    [event.owner, event.agent_id, event.fact_key, hashes],
+    [event.owner, event.agent_id, event.fact_key, hashes, fingerprint, generation],
   );
   const indexByHash = new Map(reusable.map((item) => [item.content_hash, item.index_id]));
   let reused = 0;
@@ -1136,12 +1143,14 @@ async function handleOutboxEvent(db: Store, event: OutboxEvent, options?: { chun
     if (indexId) reused++;
     await db.query(
       `INSERT INTO memory_chunks(
- owner,agent_id,fact_key,revision,chunk_no,content_hash,index_id)
- VALUES($1,$2,$3,$4,$5,$6,$7)
- ON CONFLICT(owner,agent_id,fact_key,revision,chunk_no) DO NOTHING`,
+ owner,agent_id,model_fingerprint,generation,fact_key,revision,chunk_no,content_hash,index_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+ ON CONFLICT(owner,agent_id,model_fingerprint,generation,fact_key,revision,chunk_no) DO NOTHING`,
       [
         event.owner,
         event.agent_id,
+        fingerprint,
+        generation,
         event.fact_key,
         row.revision,
         i,
@@ -1177,7 +1186,7 @@ export async function processOutbox(
     if (!event) break;
     try {
       await options?.onEvent?.(event);
-      await handleOutboxEvent(db, event, { chunkVersion: options?.chunkVersion });
+      await handleOutboxEvent(db, event, options);
       const result = await completeOutbox(db, event, options);
       if (!result.completed) {
         lastError = "Lease lost before completion";
@@ -1215,10 +1224,115 @@ export async function projectionChunks(
  JOIN memory_projection p
    ON p.owner=c.owner AND p.agent_id=c.agent_id AND p.fact_key=c.fact_key AND p.revision=c.revision
  WHERE c.owner=$1 AND c.agent_id=$2 AND p.usable
+   AND c.model_fingerprint=$3 AND c.generation=$4
  ORDER BY c.fact_key,c.chunk_no`,
-    [owner, agentId],
+    [
+      owner,
+      agentId,
+      options?.modelFingerprint ?? modelFingerprint(),
+      options?.generation ?? 1,
+    ],
   );
   return rows;
+}
+
+// Enqueue one rebuild event per usable projection for a target model generation.
+// Consumers must process outbox events with the same fingerprint/generation so
+// chunks for different model generations never share rows or watermarks.
+export async function enqueueGenerationRebuild(
+  db: Store,
+  owner: string,
+  agentId: string,
+  options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
+) {
+  const fingerprint = options?.modelFingerprint ?? modelFingerprint();
+  const chunkVersion = options?.chunkVersion ?? CHUNK_VERSION;
+  const generation = options?.generation ?? 1;
+  await ensureIndexState(db, owner, agentId, options);
+  const { rows: maxRows } = await db.query<{ revision: number }>(
+    "SELECT coalesce(max(revision),0) AS revision FROM personal_events WHERE owner=$1 AND agent_id=$2",
+    [owner, agentId],
+  );
+  const revision = Number(maxRows[0].revision);
+  const { rows: usable } = await db.query<{ fact_key: string }>(
+    "SELECT fact_key FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable ORDER BY fact_key",
+    [owner, agentId],
+  );
+  let enqueued = 0;
+  for (const row of usable) {
+    const inserted = await db.query<{ event_id: string }>(
+      `INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key)
+ VALUES($1,$2,$3,$4,'generation',$5)
+ ON CONFLICT(owner,agent_id,dedupe_key) DO NOTHING
+ RETURNING event_id`,
+      [
+        owner,
+        agentId,
+        revision,
+        row.fact_key,
+        `generation:${fingerprint}:${chunkVersion}:${generation}:${revision}:${row.fact_key}`,
+      ],
+    );
+    if (inserted.rows.length) enqueued++;
+  }
+  return { revision, facts: usable.length, enqueued, modelFingerprint: fingerprint, generation };
+}
+
+// A generation may only be switched into the read path after its watermark has
+// caught up, the shared outbox has no pending events and every usable projection
+// has at least one chunk under that exact fingerprint/generation.
+export async function validateGenerationSwitch(
+  db: Store,
+  owner: string,
+  agentId: string,
+  options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
+) {
+  const fingerprint = options?.modelFingerprint ?? modelFingerprint();
+  const chunkVersion = options?.chunkVersion ?? CHUNK_VERSION;
+  const generation = options?.generation ?? 1;
+  const state = await indexState(db, owner, agentId, options);
+  const { rows: maxRows } = await db.query<{ revision: number }>(
+    "SELECT coalesce(max(revision),0) AS revision FROM personal_events WHERE owner=$1 AND agent_id=$2",
+    [owner, agentId],
+  );
+  const revision = Number(maxRows[0].revision);
+  const { rows: pendingRows } = await db.query<{ count: string | number }>(
+    "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL",
+    [owner, agentId],
+  );
+  const { rows: expectedRows } = await db.query<{ fact_key: string }>(
+    "SELECT fact_key FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable ORDER BY fact_key",
+    [owner, agentId],
+  );
+  const { rows: chunkRows } = await db.query<{ fact_key: string }>(
+    `SELECT DISTINCT c.fact_key FROM memory_chunks c
+ JOIN memory_projection p
+   ON p.owner=c.owner AND p.agent_id=c.agent_id AND p.fact_key=c.fact_key AND p.revision=c.revision
+ WHERE c.owner=$1 AND c.agent_id=$2 AND p.usable
+   AND c.model_fingerprint=$3 AND c.generation=$4`,
+    [owner, agentId, fingerprint, generation],
+  );
+  const chunked = new Set(chunkRows.map((row) => row.fact_key));
+  const missing = expectedRows.map((row) => row.fact_key).filter((key) => !chunked.has(key));
+  const pendingOutbox = Number(pendingRows[0].count);
+  const consumedThrough = state?.consumed_through_revision ?? null;
+  return {
+    ok:
+      Boolean(state) &&
+      consumedThrough !== null &&
+      consumedThrough >= revision &&
+      pendingOutbox === 0 &&
+      missing.length === 0,
+    modelFingerprint: fingerprint,
+    chunkVersion,
+    generation,
+    revision,
+    consumedThrough,
+    pendingOutbox,
+    expectedFacts: expectedRows.length,
+    chunkedFacts: chunked.size,
+    missing,
+  };
 }
 
 export async function indexState(

@@ -53,14 +53,15 @@
   - `memory_dependencies`：`depends` / `suspends` 上下游及版本。
   - `memory_outbox`：与事实变更同事务写入的写入日志，含尝试数、下次时间、租约、去重键。
   - `memory_index_state`：作用域、模型指纹、分块版本、索引代、连续消费水位。
-  - `memory_chunks`：事实版本到分块的映射与 `index_id`，同版本去重。
+  - `memory_chunks`：事实版本到分块的映射与 `index_id`，同版本去重；按 `model_fingerprint` 与 `generation` 物理隔离不同模型代际（主键包含代际列，已有库自动迁移）。
 - `Store.transaction` 支持 pg 与 PGlite；`remember` 在同一事务写事实、投影、依赖、待处理消息，失败整体回滚；`erase` 清理投影/分块/日志后重建。
 - 增量逻辑：[memory-projection.ts](file:///e:/Deepseek/work/MyMuse/apps/server/src/memory-projection.ts)
   - 级联失效沿反向依赖与暂停关系去重传播，超过上限回退全量重建。
   - 有效期变化按 `next_boundary` 调度，`refreshDueProjections` 处理已越过的边界，读时再由调用方核验数据库时间。
   - 消费者按连续 revision 处理，`FOR UPDATE SKIP LOCKED` 租约领取；失败退避且不推进水位；旧租约不能完成；内容未变只改元数据并复用 `index_id`。
   - `rebuildProjection` 提供全量回填；`reconcileProjection` 与 `snapshot` 对账（事实、依赖、边界、摘要、待处理数）。
-- 测试：[memory-projection.test.ts](file:///e:/Deepseek/work/MyMuse/tests/memory-projection.test.ts) 4 项覆盖随机变更对账、幂等/租约/故障注入、有效期边界恢复、物理删除清理。
+  - `enqueueGenerationRebuild` 为新模型代际入队全量重建事件；`validateGenerationSwitch` 校验水位追平、outbox 无积压、所有可用投影在目标代际均有分块后才允许切换读取。
+- 测试：[memory-projection.test.ts](file:///e:/Deepseek/work/MyMuse/tests/memory-projection.test.ts) 5 项覆盖随机变更对账、幂等/租约/故障注入、有效期边界恢复、物理删除清理、模型代际隔离与切换校验。
 
 ## P3：可替换 ANN 后端、过滤降级与参数实验
 
@@ -70,13 +71,15 @@
 - 基准脚本：[ann_benchmark.py](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/ann_benchmark.py)
   - 合成向量容量/参数/过滤/增量/恢复测试；真实 BGE 索引模式 + 混合检索（精确业务键直查、词项 BM25 风格打分、ANN、加权合并与 RRF 对比）。
 - pgvector 参数实验：[pgvector_bench.ts](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/pgvector_bench.ts)
-  - 仅连接独立回环实例 `127.0.0.1:55489`，创建临时表并在结束后删除；扫描 HNSW `m=12/16/24`、`ef_construction=64/128/200`、`ef_search=40/80/160/320`，IVFFlat `lists=64` 与 `probes` 扫描，含 100%/10%/1%/0.1% 可见度过滤与 `hnsw.iterative_scan` 对比。
+  - 仅连接独立回环实例 `127.0.0.1:55489`，创建临时表并在结束后删除；扫描 HNSW `m=12/16/24`、`ef_construction=64/128/200`、`ef_search=40/80/160/320`，IVFFlat `lists=64/128` 与 `probes` 扫描，含 100%/10%/1%/0.1% 可见度过滤与 `hnsw.iterative_scan` 对比。
+  - 支持 `--dataset-dir/--vectors-file` 加载真实语料向量（[pgvector_prepare.py](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/pgvector_prepare.py) 导出分块作用域元数据、查询向量与期望分块），按 owner/agent 授权作用域精确计算 Recall@10 与期望分块命中率。
 - 读路径开关与降级：[retrieval.ts](file:///e:/Deepseek/work/MyMuse/apps/server/src/retrieval.ts)
   - `MYMUSE_RETRIEVAL_BACKEND=lexical|exact|ann|hybrid`、`MYMUSE_RETRIEVAL_DEGRADE`、`MYMUSE_RETRIEVAL_BACKLOG_MAX`、`MYMUSE_RETRIEVAL_MERGE=weighted|rrf`、`MYMUSE_RETRIEVAL_TIMEOUT_MS`。
   - 精确业务键/邮箱/键值直查 + 词项 + ANN 并行；合并后按数据库当前行核验 revision、状态、依赖阻塞、有效期、作用域；旧版本/撤回/阻塞/过期丢弃并计数。
   - ANN 未配置、超时、索引损坏、积压超限时退回有界词项检索并标记 `degraded/incomplete`；无结果或出现越权候选时 `actionsPaused=true`。
   - `suggest.ts` 增加显式开关分支（仅当设置 `MYMUSE_RETRIEVAL_BACKEND` 时启用，默认行为不变），返回 `retrieval` 摘要。
 - 侧车 ANN 端点：[ann_service.py](file:///e:/Deepseek/work/MyMuse/services/agent_core/app/ann_service.py)，路由 `POST /v1/memory/ann/search`，仅搜索调用方授权 id，索引缺失/损坏 fail-closed 503。
+- 侧车端到端：[sidecar_e2e.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/sidecar_e2e.ts) 使用真实 BGE 索引 `ivf_index_real.npz`（`ann_benchmark.py --save-index` 生成）启动真实侧车，验证直接检索、缩小授权、`retrieve` hybrid/exact、不可达/损坏索引降级与 `suggest` 开关；报告 `reports/sidecar-e2e.json` 通过。
 - 测试：[retrieval-switch.test.ts](file:///e:/Deepseek/work/MyMuse/tests/retrieval-switch.test.ts) 5 项通过（作用域、读时校验、加权/RRF 合并、降级/积压/越权暂停、exact 开关与配置解析）。
 
 ### P3 实测结果
@@ -92,7 +95,12 @@
   - HNSW 三组参数构建 3.4–10.1 s、索引 13.66 MB，Recall@10 在该合成分布上均饱和为 1.0，ef_search 40→320 p95 约 15–27 ms；未能区分 m/ef_construction 差异（数据过易，需真实语料补测）。
   - IVFFlat lists=64 构建 1.4 s、索引 14.0 MB；probes 1/8/32 Recall@10 = 0.062 / 0.240 / 1.000，p95 = 2.8 / 3.7 / 14.7 ms。
   - 过滤 100/10/1/0.1% 与 `iterative_scan` 结果已写入报告。
-- 状态：本地 IVF/精确对照/过滤降级/读路径开关 **已实测通过**；pgvector 10k+ 与百万级 HNSW 调参 **已实现待实测**。
+- 真实语料 pgvector 10k（14,142×512，200 查询，`reports/pgvector-real-10k.json`，耗时 287.3 s）：
+  - HNSW 9 组参数（m=12/16/24 × ef_construction=64/128/200）构建 6.7–15.4 s；ef_search 40/80/160/320 下 Recall@10 约 0.84–0.94 / 0.89–0.97 / 0.94–0.997 / 0.97–1.0；推荐 m=16/24、ef_construction=128/200、ef_search≥160，p95 约 3.3–9.8 ms。
+  - 过滤可见度：1% 可见度下 `iterative_scan=off` Recall@10 仅 0.082–0.093，`relaxed_order` 0.980–0.997；0.1% 可见度下 `off` 仅 0.014，`relaxed_order` 为 1.0（p95 12.5–20.9 ms）。
+  - IVFFlat lists=64：probes 1/4/8/16/32/64 Recall@10 = 0.578/0.804/0.908/0.94/0.976/1.0，p95 2.7–17.1 ms；lists=128：0.563/0.766/0.879/0.948/0.971/0.991，p95 2.7–9.2 ms。
+  - 期望分块 Top10 命中率上限约 0.31，说明真实语义检索仍需精确业务键/词项混合通道。
+- 状态：本地 IVF/精确对照/过滤降级/读路径开关/侧车 HTTP 端到端/真实语料 pgvector 10k 调参 **已实测通过**；百万级 HNSW 复测 **未开始**（需目标机器与更长建库时间）。
 
 ## P4：可断点续跑建库与资源报告
 
@@ -110,14 +118,16 @@
   - 磁盘：向量 28.96 MB，`chunks.jsonl` 8.16 MB，`facts.jsonl` 6.27 MB，合计 43.40 MB。
 - 断点续跑实测：292 分块小样在第 128 块停止后以 `--resume` 续跑，日志确认 `resumedFromChunk=128`、本次编码 164 块、最终 292 块 `done=true`。
 - 10k 精确参照（复用 `vectors.npy`，1,200 查询）：总耗时 176.96 s（查询编码与准备 173.02 s），峰值 RSS 1,629.9 MiB；Hit@8 0.8644（778/900），报告 `reports/exact-10k.json`。
-- 300k / 1M 未在本机跑完：按实测 56.35 分块/s 与 1.414 分块/记录估算，300k 约 42.4 万分块、编码约 2.1 小时、向量约 0.87 GB、总磁盘约 1.3 GB；1M 约 141 万分块、编码约 7.0 小时、向量约 2.90 GB、总磁盘约 4.3 GB。脚本已就绪，**已实现待实测**。
+- 300k 语料生成（修复生成器 O(n²) 统计与近重复/依赖抽样后）：耗时 36.5 s，300,300 条记录、1,200 条查询、423,087 个分块，去标识完全重复率 0.2654%，长度 14–600，语料 439.0 MB。
+- 300k 部分建库与续跑（真实 BGE，`batch=128`）：首跑 `--stop-after-chunks 2000` 实际停在第 2048 块（按批对齐），52.2 s、39.2 分块/s；`--resume --stop-after-chunks 2560` 从 2048 续跑 512 块耗时 13.2 s（38.9 分块/s），检查点与部分 `vectors.npy`（867.5 MB）正常。全量 423,573 块按当前单进程吞吐约需 3.0 小时，本轮未完成；1M 未开始。后续需多进程/GPU 分片编码提速。
 
 ## P5：混合读写压测、故障注入与长稳
 
 - 压测脚本：[load_harness.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/load_harness.ts)
-  - 场景：readHeavy 95/5、dailyMixed 80/20、writeHeavy 50/50、hotspot、multiTenant（4 租户）、longText；并发 1/4/8/16/32；支持固定到达率 `--rate`、资源采样、长稳预设 `smoke/15m/2h/8h/24h`。
+  - 场景：readHeavy 95/5、dailyMixed 80/20、writeHeavy 50/50、hotspot、multiTenant（4 租户）、longText；并发 1/4/8/16/32；支持固定到达率 `--rate`、资源采样、长稳预设 `smoke/15m/2h/8h/24h` 与 `--total-seconds`（将总采样时长均分到场景×并发组合）。
+  - 传入 `DATABASE_URL` 时连接独立真实 pgvector 容器并清理 `load-%` 合成作用域；未设置时使用 PGlite。预热每个场景执行一次。
   - 统计：读写延迟分位数、吞吐、成功/409/超时/5xx/降级分类（失败计入分母）、可见性延迟、积压、越权泄露、读时陈旧采纳、丢失更新、长文命中、对账。
-- 故障注入：[fault_injection.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/fault_injection.ts) 11 项，覆盖事实提交后崩溃、索引写入后未确认、租约过期、重复/乱序投递、查询中途撤回/权限/过期、物理删除重建、侧车超时与索引损坏降级、数据库短时中断、模型指纹切换、重建回滚与边界刷新、持久化重启恢复。
+- 故障注入：[fault_injection.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/fault_injection.ts) 11 项，覆盖事实提交后崩溃、索引写入后未确认、租约过期、重复/乱序投递、查询中途撤回/权限/过期、物理删除重建、侧车超时与索引损坏降级、数据库短时中断、模型指纹切换与代际校验、重建回滚与边界刷新、持久化重启恢复。
 
 ### P5 实测结果
 
@@ -126,9 +136,15 @@
   - 冲突写按预期以 409 显式返回（如 writeHeavy c32 为 32 次冲突，最终状态仍与最高已接受 revision 一致）。
   - 长文查询命中约 90%（如 c1 117/128、c8 408/454）；可见性延迟 p95 随并发上升，最高约 758 ms（writeHeavy c16）。
   - 峰值 RSS 约 402–495 MiB；资源采样正常。
-- 故障注入：11/11 通过（`reports/fault-injection.json`）。
-- 长稳 15m/2h/8h/24h：脚本预设已实现，**未开始**（需单独安排机器时长）；本轮仅 2 s 短采样，P99 未计入（样本 <100 时报告为空）。
-- 局限：冒烟使用 PGlite 嵌入库与模拟 ANN 延迟，不等价于真实 PostgreSQL + 侧车联压；固定到达率模式与 120/min 配额未单独运行；真实 15 分钟冒烟仍待补。
+- 故障注入：11/11 通过（`reports/fault-injection.json`）；真实 PostgreSQL 容器上 11/11 通过（`reports/fault-injection-pg.json`，3,945 ms）。
+- 真实 PostgreSQL 容器混合读写短测（6 场景 × 并发 1/4/16/32 × 4 s，`reports/load-pg-short.json`）：
+  - 全部 `reconcileOk=true`，`serverError=0`、`degraded=0`、`leaks=0`、`staleAdopted=0`、`lostUpdates=0`；c32 吞吐 325–913.75 req/s，读 p95 45.7–65.0 ms、p99 53.4–73.7 ms，写 p95 206–263 ms。
+  - 高并发写下 409 冲突显式返回（writeHeavy c32 600 次），可见性延迟 p95 约 4.5–6.1 s，积压最大 ≤1；长文命中约 87–92%；RSS 119–260 MiB。
+- 固定到达率：40 req/s × 10 s 实测 40.1 req/s、p95 16.3 ms、冲突 3；2 req/s（120 次/分钟配额）× 15 s 实测 2.07 req/s、p95 16.9 ms、冲突 0；均无丢失更新/泄露。
+- 长稳 15m：使用 `--plan 15m --total-seconds 900 --warmup-s 5` 在真实容器运行 6 场景 × 5 并发（墙钟 948.9 s，`reports/load-pg-15m-fixed.json`）：
+  - 198,997 次请求，全部 `reconcileOk=true`，0 错误/降级/泄露/陈旧采纳/丢失更新；峰值 RSS 226.2 MiB，积压峰值 1；读 P95 最高 108.4 ms、写 P95 最高 550.5 ms。
+  - 可见性 P95：单作用域 40.9–66.5 ms；multiTenant c4 1,493.9 ms、c8 2,979.6 ms（略超 2 s 目标）、c16 115.8 ms、c32 79.9 ms。首轮曾暴露共享连接池饥饿导致 30–39 s 延迟，已通过独立消费者连接池与逐批排空修复（详见工作文档 11.6）；2h/8h/24h **未开始**。
+- 局限：压测使用模拟 ANN 延迟而非真实侧车联压（侧车 HTTP 已由 `sidecar_e2e.ts` 单独端到端验证）；真实 PostgreSQL 上未做真实侧车混合压测。
 
 ## P6：盲测评分与行为回放
 
@@ -155,8 +171,8 @@
 |---|---|---|
 | P0 隔离环境与盲测封存 | 已实测通过 | 目录/磁盘检查、独立 pgvector 容器、600 场景/1800 探针本地封存 |
 | P1 生成器与精确参照 | 已实测通过（10k） | 10k 语料重复率 0.11%；精确参照 Hit@8 0.8644（exact-id/日期/依赖 1.000，paraphrase 0.487）；100k+ 未跑 |
-| P2 增量投影与一致性 | 已实测通过 | PGlite 随机对账、幂等/租约/故障、边界、物理删除测试 4/4；真实 PostgreSQL 联测未单独跑 |
-| P3 可替换 ANN/过滤/降级 | 已实测通过（本地+5k pgvector） | 本地 IVF 20k/10k、过滤与恢复、读路径 5/5 测试；pgvector 5k；百万级 HNSW 未跑 |
-| P4 可续跑建库与资源报告 | 10k 已实测通过；300k/1M 已实现待实测 | 10k 建库 14,129 分块/275 s/峰值 442 MiB；续跑 128→292 验证；300k/1M 仅脚本与估算 |
-| P5 混合读写/故障/长稳 | 短冒烟与故障注入已实测通过；长稳未开始 | 6 场景×5 并发短采样无错误/泄露/丢失更新；11/11 故障注入；15m/2h/8h/24h 未跑 |
+| P2 增量投影与一致性 | 已实测通过 | PGlite 测试 5/5（含模型代际隔离与切换校验）；真实 PostgreSQL 故障注入与负载对账通过 |
+| P3 可替换 ANN/过滤/降级 | 已实测通过（本地+真实 10k pgvector+侧车 HTTP） | 本地 IVF 20k/10k、过滤与恢复、读路径 5/5；pgvector 真实 10k 九组 HNSW 与 IVFFlat 扫描；侧车 HTTP 端到端通过；百万级未复测 |
+| P4 可续跑建库与资源报告 | 10k 端到端通过；300k 生成与部分建库/续跑通过；全量 300k/1M 未完成 | 10k 建库 14,142 分块/251.9 s/峰值 440.5 MiB；300k 生成 36.5 s/423,087 分块，部分建库 2,560 分块并验证续跑（39 分块/s，全量约 3 h）；1M 未跑 |
+| P5 混合读写/故障/长稳 | 真实 PostgreSQL 短测/故障注入/固定速率/15m 已实测通过（个别多租户并发可见性略超 2 s） | 6 场景×4 并发无错误/泄露/丢失更新；故障注入 PGlite 与真实 PG 均 11/11；15m 198,997 请求 0 错误，单作用域可见性 P95 41–67 ms，multiTenant c8 2.98 s；2h/8h/24h 未跑 |
 | P6 盲测评分与行为回放 | 自动封存集已实测通过（v1 首轮→v2 修复） | 封存 900 探针 v2 全指标通过；行为 7/7 与整合 0–30 稳定；真实独立盲测未开始 |

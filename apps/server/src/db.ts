@@ -509,16 +509,32 @@ export async function createStore(
     CREATE TABLE IF NOT EXISTS memory_chunks(
       owner text NOT NULL,
       agent_id text NOT NULL,
+      model_fingerprint text NOT NULL DEFAULT 'bge-small-zh-v1.5-quantized-256-v1',
+      generation bigint NOT NULL DEFAULT 1,
       fact_key text NOT NULL,
       revision integer NOT NULL,
       chunk_no integer NOT NULL,
       content_hash text NOT NULL,
       index_id text,
       created_at timestamptz NOT NULL DEFAULT now(),
-      PRIMARY KEY(owner, agent_id, fact_key, revision, chunk_no)
+      PRIMARY KEY(owner, agent_id, model_fingerprint, generation, fact_key, revision, chunk_no)
     );
-    CREATE INDEX IF NOT EXISTS memory_chunks_index_id
-      ON memory_chunks(owner, agent_id, index_id);
+    ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS model_fingerprint text NOT NULL DEFAULT 'bge-small-zh-v1.5-quantized-256-v1';
+    ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS generation bigint NOT NULL DEFAULT 1;
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint c
+        JOIN pg_class t ON t.oid=c.conrelid
+        WHERE t.relname='memory_chunks' AND c.contype='p' AND array_length(c.conkey,1)=7
+      ) THEN
+        ALTER TABLE memory_chunks DROP CONSTRAINT IF EXISTS memory_chunks_pkey;
+        ALTER TABLE memory_chunks ADD PRIMARY KEY(owner, agent_id, model_fingerprint, generation, fact_key, revision, chunk_no);
+      END IF;
+    END $$;
+    CREATE INDEX IF NOT EXISTS memory_chunks_generation_index_id
+      ON memory_chunks(owner, agent_id, model_fingerprint, generation, index_id);
   `);
   return new Store(database, runTransaction);
 }

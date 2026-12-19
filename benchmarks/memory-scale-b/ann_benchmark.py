@@ -46,6 +46,7 @@ def parse_args():
     parser.add_argument("--max-queries", type=int, default=0)
     parser.add_argument("--hybrid", action="store_true")
     parser.add_argument("--skip-incremental", action="store_true")
+    parser.add_argument("--save-index", action="store_true")
     parser.add_argument("--output", required=True)
     return parser.parse_args()
 
@@ -574,6 +575,11 @@ def run_index(args, out_dir: Path):
             "probedFraction": round(min(nprobe, nlist) / nlist, 4),
             **evaluate_search(exact, index, query_vectors, args.k, nprobe=nprobe),
         }
+    saved_index = None
+    if args.save_index:
+        index_path = out_dir / "ivf_index_real.npz"
+        save_meta = index.save(index_path)
+        saved_index = {"path": str(index_path), "bytes": disk_size(index_path), "meta": save_meta}
     hybrid = None
     if args.hybrid and queries and args.model_dir:
         facts_rows = []
@@ -598,6 +604,7 @@ def run_index(args, out_dir: Path):
             "queries": len(query_vectors),
         },
         "build": {"nlist": nlist, "buildMs": round(build_ms, 3)},
+        "savedIndex": saved_index,
         "parameterSweep": sweep,
         "hybrid": hybrid,
     }
