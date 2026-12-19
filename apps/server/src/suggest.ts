@@ -1,6 +1,8 @@
+import { AppError } from "./errors.ts";
 import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
-import { rankLocal } from "./memory-rank.ts";
-import { incompatible } from "./suspension-policy.ts";
+import { prepareTerms, rankLocal } from "./memory-rank.ts";
+import { conflictMatcher, incompatible } from "./suspension-policy.ts";
+import { pageScores } from "./vector-pages.ts";
 
 export { incompatible };
 
@@ -45,6 +47,7 @@ export async function recallVectors(
   url: string | undefined,
   query: string,
   rows: { label: string; score: number }[],
+  snapshotToken?: object,
 ) {
   if (
     !url ||
@@ -56,27 +59,40 @@ export async function recallVectors(
     return false;
   const ms = Number(process.env.MYMUSE_VECTOR_TIMEOUT_MS ?? 3500);
   try {
-    const response = await internalJson(url, "/v1/memory/search", {
-      traceId: randomUUID(),
-      spiffeId: runtimeSpiffeId(),
-      timeoutMs: Number.isFinite(ms) ? Math.max(100, Math.min(600000, ms)) : 3500,
-      body: { query: query.slice(0, 800), candidates: rows.map((r) => r.label.slice(0, 800)) },
-    });
-    if (response.status !== 200) return false;
-    const scores = z
-      .array(z.number().min(-1.001).max(1.001))
-      .length(rows.length)
-      .parse((response.body as { scores: unknown }).scores);
+    const timeoutMs = Number.isFinite(ms) ? Math.max(100, Math.min(600000, ms)) : 3500;
+    let scores: number[];
+    if (process.env.MYMUSE_VECTOR_INCREMENTAL === "true") {
+      scores = await pageScores(url, query.slice(0, 800), rows, timeoutMs, snapshotToken);
+    } else {
+      const response = await internalJson(url, "/v1/memory/search", {
+        traceId: randomUUID(),
+        spiffeId: runtimeSpiffeId(),
+        timeoutMs,
+        body: { query: query.slice(0, 800), candidates: rows.map((r) => r.label.slice(0, 800)) },
+      });
+      if (response.status !== 200) return false;
+      scores = z
+        .array(z.number().min(-1.001).max(1.001))
+        .length(rows.length)
+        .parse((response.body as { scores: unknown }).scores);
+    }
     // Reserve semantic hits without displacing confirmed rule matches or exact keys.
     const order = scores.map((s, i) => ({ s, i })).sort((a, b) => b.s - a.s);
     const families = new Set<string>();
     for (const { s, i } of order) {
-      if (s < 0.38 || families.size >= 64) break;
+      if (families.size >= 64 || s < 0.3) break;
+      // Below the strong threshold only break zero-score ties on the suggestions
+      // endpoint. Never promote weak matches to execution context or over lexical hits.
+      if (s < 0.38 && (!snapshotToken || families.size >= 8)) break;
       // Keep recurring forms from taking every dense slot. Exact IDs retain their lexical score.
       const family = rows[i].label.normalize("NFKC").replace(/\d+/g, "#");
       if (families.has(family)) continue;
       const rank = families.size;
       families.add(family);
+      if (s < 0.38) {
+        if (rows[i].score === 0) rows[i].score = Number.EPSILON * s;
+        continue;
+      }
       rows[i].score += rank < 4 ? 1.1 + 0.3 * s - 0.04 * rank : 0.45 * s;
     }
     return true;
@@ -110,7 +126,62 @@ export async function rankCandidates(
     return false;
   }
 }
+type State = Awaited<ReturnType<typeof snapshot>>;
+// One short-lived, read-only entry per store. Explicit historical reads never use it.
+const prepared = new WeakMap<State, ReturnType<typeof prepareTerms>>();
+const latest = new WeakMap<
+  Store,
+  { owner: string; agentId: string; loading: Promise<State>; timer?: ReturnType<typeof setTimeout> }
+>();
+async function current(db: Store, owner: string, agentId: string, state: State) {
+  const { rows } = await db.query<{ ok: boolean }>(
+    `SELECT
+ coalesce(max(revision),0)=$3 AND statement_timestamp()>=$4::timestamptz
+ AND ($5::timestamptz IS NULL OR statement_timestamp()<$5::timestamptz) AS ok
+ FROM personal_events WHERE owner=$1 AND agent_id=$2`,
+    [owner, agentId, state.revision, state.instant, state.boundary ?? null],
+  );
+  return rows[0].ok;
+}
+async function recent(db: Store, owner: string, agentId: string): Promise<State> {
+  const entry = latest.get(db);
+  if (entry?.owner === owner && entry.agentId === agentId) {
+    const state = await entry.loading;
+    if (await current(db, owner, agentId, state)) return state;
+    if (latest.get(db) !== entry) return recent(db, owner, agentId);
+  }
+  if (entry) clearTimeout(entry.timer);
+  const next: {
+    owner: string;
+    agentId: string;
+    loading: Promise<State>;
+    timer?: ReturnType<typeof setTimeout>;
+  } = {
+    owner,
+    agentId,
+    loading: snapshot(db, owner, agentId, undefined, undefined, true),
+  };
+  latest.set(db, next);
+  const expire = () => {
+    if (latest.get(db) === next) latest.delete(db);
+  };
+  try {
+    const state = await next.loading;
+    if (latest.get(db) === next) next.timer = setTimeout(expire, 30000).unref();
+    return state;
+  } catch (error) {
+    expire();
+    throw error;
+  }
+}
 export async function suggest(db: Store, owner: string, raw: unknown, url?: string) {
+  for (let i = 0; i < 2; i++) {
+    const result = await attemptSuggest(db, owner, raw, url);
+    if (result) return result;
+  }
+  throw new AppError("记忆已变化，请刷新。", 409);
+}
+async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: string) {
   const { agentId, text, semantic, from } = z
     .object({
       agentId: scope,
@@ -119,7 +190,12 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
       semantic: z.boolean().default(false),
     })
     .parse(raw);
-  const state = await snapshot(db, owner, agentId, from);
+  const live =
+    !from &&
+    process.env.MYMUSE_VECTOR_INCREMENTAL === "true" &&
+    process.env.MYMUSE_VECTOR_RECALL === "true";
+  const state = live ? await recent(db, owner, agentId) : await snapshot(db, owner, agentId, from);
+  const matches = conflictMatcher(text);
   const fact = extract(text);
 
   const priorAddress =
@@ -133,8 +209,8 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
       const label = [f.key, f.value, f.nextStep].filter(Boolean).join(" ");
       const implicit =
         f.key !== fact?.key &&
-        (incompatible(text, f.key + " " + f.value) ||
-          incompatible(text, f.nextStep ?? "") ||
+        (matches(f.key + " " + f.value) ||
+          matches(f.nextStep ?? "") ||
           Boolean(
             priorAddress &&
               nextAddress &&
@@ -154,8 +230,9 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
         score: fact?.key === f.key ? 10 : implicit ? 5 : 0,
       };
     });
-  rankLocal(text, candidates);
-  const vectorRecall = await recallVectors(url, text, candidates);
+  if (live && !prepared.has(state)) prepared.set(state, prepareTerms(candidates));
+  rankLocal(text, candidates, prepared.get(state));
+  const vectorRecall = await recallVectors(url, text, candidates, live ? state : undefined);
   candidates.sort((a, b) => b.score - a.score).splice(64);
   const ranked = vectorRecall || (await rankCandidates(url, text, candidates));
 
@@ -187,15 +264,23 @@ export async function suggest(db: Store, owner: string, raw: unknown, url?: stri
   }
   const direct = [...conflicts].filter((k) => k !== fact?.key).slice(0, 16);
   // Simulate replacing the edited fact and pausing suggested roots without changing stored history.
-  const simulated = state.facts.map((f) => ({
-    ...f,
-    ...(f.key === fact?.key ? { revision: state.revision + 1, suspends: [], depends: [] } : {}),
-    ...(direct.includes(f.key) ? { status: "suspended" as const } : {}),
-  }));
-  const prior = new Set(state.facts.filter(usable).map((f) => f.key));
-  const affected = resolveFacts(simulated)
-    .filter((f) => prior.has(f.key) && f.key !== fact?.key && !direct.includes(f.key) && !usable(f))
-    .map((f) => f.key);
+  let affected: string[] = [];
+  if (fact || direct.length) {
+    const simulated = state.facts.map((f) => ({
+      ...f,
+      ...(f.key === fact?.key ? { revision: state.revision + 1, suspends: [], depends: [] } : {}),
+      ...(direct.includes(f.key) ? { status: "suspended" as const } : {}),
+    }));
+    const prior = new Set(state.facts.filter(usable).map((f) => f.key));
+    affected = resolveFacts(simulated)
+      .filter(
+        (f) => prior.has(f.key) && f.key !== fact?.key && !direct.includes(f.key) && !usable(f),
+      )
+      .map((f) => f.key);
+  }
+  if (live && !(await current(db, owner, agentId, state))) {
+    return undefined;
+  }
   return {
     affected,
     semanticStatus,

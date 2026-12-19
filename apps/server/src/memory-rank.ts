@@ -1,3 +1,17 @@
+// Bound the optional inverted index. On high-entropy corpora use the streaming path.
+export function prepareTerms(rows: { label: string }[]) {
+  const index = new Map<string, number[]>();
+  let count = 0;
+  for (const [i, row] of rows.entries()) {
+    for (const t of tokens(row.label)) {
+      if (++count > 2000000 || index.size > 300000) return undefined;
+      const ids = index.get(t);
+      if (ids) ids.push(i);
+      else index.set(t, [i]);
+    }
+  }
+  return index;
+}
 // Document frequencies are computed only over the caller's current, scoped snapshot.
 // Weight distinctive terms before the bounded sidecar rerank.
 function tokens(value: string) {
@@ -20,15 +34,29 @@ function tokens(value: string) {
   }
   return terms;
 }
-export function rankLocal<T extends { label: string; score: number }>(query: string, rows: T[]) {
+export function rankLocal<T extends { label: string; score: number }>(
+  query: string,
+  rows: T[],
+  index?: Map<string, number[]>,
+) {
   const wanted = tokens(query);
   if (!wanted.size || !rows.length) return;
   const df = new Map<string, number>();
-  const matches = rows.map(({ label }) => {
-    const hit = Array.from(tokens(label)).filter((t) => wanted.has(t));
-    for (const t of hit) df.set(t, (df.get(t) ?? 0) + 1);
-    return hit;
-  });
+  const matches: string[][] = index
+    ? Array.from({ length: rows.length }, () => [])
+    : rows.map(({ label }) => {
+        const hit = Array.from(tokens(label)).filter((t) => wanted.has(t));
+        for (const t of hit) df.set(t, (df.get(t) ?? 0) + 1);
+        return hit;
+      });
+  if (index)
+    for (const term of wanted) {
+      const ids = index.get(term);
+      if (ids) {
+        df.set(term, ids.length);
+        for (const i of ids) matches[i].push(term);
+      }
+    }
   const weights = new Map(
     Array.from(df, ([t, n]) => [t, (1 + Math.log((rows.length + 1) / n)) ** 2]),
   );

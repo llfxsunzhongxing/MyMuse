@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { createStore } from "../apps/server/src/db.ts";
+import { remember } from "../apps/server/src/personal.ts";
+import { recallVectors, suggest } from "../apps/server/src/suggest.ts";
+import { pageScores } from "../apps/server/src/vector-pages.ts";
+
+test("incremental snapshots respect scope, writes and expiry even when the revision stays fixed", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  process.env.MYMUSE_VECTOR_INCREMENTAL = "true";
+  process.env.MYMUSE_VECTOR_RECALL = "true";
+  const query = { text: "例会" };
+  const keys = async (owner = "a") => (await suggest(db, owner, query)).related;
+  await remember(db, "a", { key: "旧", value: "例会", expected: 0 });
+  assert.deepEqual(await keys(), ["旧"]);
+  assert.deepEqual(await keys("b"), []);
+  await remember(db, "a", {
+    key: "新",
+    value: "例会",
+    expected: 1,
+    until: new Date(Date.now() + 900).toISOString(),
+  });
+  assert.deepEqual(await keys(), ["新", "旧"]);
+  await delay(950);
+  assert.deepEqual(await keys(), ["旧"]);
+  await remember(db, "a", { key: "旧", value: "删除", expected: 2, status: "retracted" });
+  assert.deepEqual(await keys(), []);
+});
+
+test("coalesced page uploads, caller deadlines, score ordering and invalid responses", async (t) => {
+  let uploads = 0,
+    broken = false;
+  const stored = new Map<string, string[]>();
+  const server = createServer(async (req, res) => {
+    let data = "";
+    for await (const chunk of req) data += chunk;
+    const { pages } = JSON.parse(data);
+    res.setHeader("content-type", "application/json");
+    if (req.url?.endsWith("/pages")) {
+      uploads++;
+      await delay(150);
+      for (const page of pages) stored.set(page.digest, JSON.parse(page.payload.slice(32)));
+      res.end("{}");
+      return;
+    }
+    if (broken) {
+      res.end(JSON.stringify({ scores: "AAAA" }));
+      return;
+    }
+    const missing = pages.filter((p: string) => !stored.has(p));
+    const scores = Buffer.from(
+      new Float32Array(pages.flatMap((p: string) => stored.get(p) ?? []).map(Number)).buffer,
+    ).toString("base64");
+    res.end(JSON.stringify(missing.length ? { missing } : { scores }));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+  });
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const url = "http://127.0.0.1:" + a.port;
+  const rows = [0.5, 1, 0.25, 0].map((n) => ({ label: String(n), score: 0 }));
+  const get = (ms = 3000) => pageScores(url, "测试", rows, ms);
+  const tasks = Promise.all([get(), get()]);
+  await delay(20);
+  await assert.rejects(get(60));
+  for (const result of await tasks) assert.deepEqual(result, [0.5, 1, 0.25, 0]);
+  assert.equal(uploads, 1);
+  broken = true;
+  process.env.MYMUSE_VECTOR_INCREMENTAL = "true";
+  process.env.MYMUSE_VECTOR_RECALL = "true";
+  assert.equal(await recallVectors(url, "测试", rows), false);
+  assert(rows.every((r) => r.score === 0));
+});
+
+test("a withdrawal during in-flight search forces a fresh view before returning", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  process.env.MYMUSE_VECTOR_INCREMENTAL = "true";
+  process.env.MYMUSE_VECTOR_RECALL = "true";
+  await remember(db, "a", { key: "旧结论", value: "本周骑行", expected: 0 });
+  let requests = 0;
+  const server = createServer(async (req, res) => {
+    req.resume();
+    requests++;
+    if (requests === 1)
+      await remember(db, "a", { key: "旧结论", value: "取消", status: "retracted", expected: 1 });
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({ scores: Buffer.from(new Float32Array([1]).buffer).toString("base64") }),
+    );
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+  });
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const result = await suggest(db, "a", { text: "本周安排" }, "http://127.0.0.1:" + a.port);
+  assert.equal(requests, 1);
+  assert.equal(result.revision, 2);
+  assert.deepEqual(result.related, []);
+});
+
+test("weak matches only break ties for suggestions; keep lexical and execution priorities", async (t) => {
+  process.env.MYMUSE_VECTOR_INCREMENTAL = "true";
+  process.env.MYMUSE_VECTOR_RECALL = "true";
+  const server = createServer((req, res) => {
+    req.resume();
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({ scores: Buffer.from(new Float32Array([0.35]).buffer).toString("base64") }),
+    );
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+  });
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const url = "http://127.0.0.1:" + a.port;
+  const rows = [{ label: "例会", score: 0 }];
+  assert(await recallVectors(url, "事项", rows));
+  assert.equal(rows[0].score, 0);
+  assert(await recallVectors(url, "事项", rows, {}));
+  assert(rows[0].score > 0 && rows[0].score < 0.001);
+  rows[0].score = 1;
+  assert(await recallVectors(url, "事项", rows, {}));
+  assert.equal(rows[0].score, 1);
+});

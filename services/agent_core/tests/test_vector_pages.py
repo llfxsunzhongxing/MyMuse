@@ -1,0 +1,45 @@
+import base64
+import json
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+
+import pytest
+from fastapi import HTTPException
+from app import rank, vector_pages as pages
+
+
+def page(*labels):
+    payload = "x" * 32 + json.dumps(labels)
+    return pages.Page(payload=payload, digest=sha256(payload.encode()).hexdigest())
+
+
+def test_snapshot(monkeypatch):
+    np = pytest.importorskip("numpy")
+    monkeypatch.setenv("MYMUSE_BGE_DIR", "fixture")
+    monkeypatch.delenv("MYMUSE_VECTOR_INDEX", raising=False)
+    monkeypatch.setattr(rank, "_cache", OrderedDict())
+    monkeypatch.setattr(pages, "_pages", OrderedDict())
+    monkeypatch.setattr(pages, "_used", 0)
+    monkeypatch.setattr(rank, "encode", lambda _, texts: np.array(
+        [[1, 0] if "卫星" in t else [0, 1] for t in texts], dtype=np.float32))
+    a, b = page("普通", "背景" * 285 + "卫星"), page("备注")
+    query = pages.Lookup(query="卫星", pages=[b.digest, a.digest])
+    assert pages.lookup(query)["missing"] == query.pages
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        counts = list(pool.map(pages.publish, [pages.Publish(pages=[a, b])] * 8))
+    assert sum(x["encoded"] > 0 for x in counts) == 1
+    scores = base64.b64decode(pages.lookup(query)["scores"])
+    assert np.frombuffer(scores, dtype="<f4").tolist() == [0, 0, 1]
+    with pytest.raises(HTTPException):
+        pages.publish(pages.Publish(pages=[pages.Page(digest=a.digest, payload=b.payload)]))
+    with pytest.raises(HTTPException):
+        pages.lookup(pages.Lookup(query="卫星", pages=[a.digest] * 2))
+    monkeypatch.setattr(pages, "_max_bytes", 12)
+    pages.publish(pages.Publish(pages=[page("新")]))
+    assert pages.lookup(query)["missing"] == query.pages
+
+def test_relative_date_preserves_original_question():
+    assert list(pages._query_parts("下周修表去哪里")) == ["下周修表去哪里", "修表去哪里"]
+    assert list(pages._query_parts("明天几点出发")) == ["明天几点出发"]
+    assert list(pages._query_parts("周末找谁")) == ["周末找谁"]

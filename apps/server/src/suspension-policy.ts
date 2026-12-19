@@ -30,12 +30,15 @@ function matches(activity: RegExp, text: string) {
     .split(/[。!?！？；;，,]|但(?:是)?|然后|改为|改成/)
     .some((part) => activity.test(part) && !cancelled.test(part));
 }
-export function incompatible(text: string, prior: string) {
+export function conflictMatcher(text: string) {
   const source = normalize(text);
-  return (
-    !uncertain.test(source) &&
-    rules.some(([condition, activity]) => condition.test(source) && matches(activity, prior))
-  );
+  const active = uncertain.test(source)
+    ? []
+    : rules.filter(([condition]) => condition.test(source));
+  return (prior: string) => active.some(([, activity]) => matches(activity, prior));
+}
+export function incompatible(text: string, prior: string) {
+  return conflictMatcher(text)(prior);
 }
 
 // Only enforce restrictions backed by a confirmed suspension. Suggestions never grant this authority.

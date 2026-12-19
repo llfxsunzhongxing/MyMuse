@@ -58,19 +58,25 @@ def encode(directory: str, texts: list[str]):
     return matrix
 
 
-def _score(value: SearchRequest | RankRequest):
+@lru_cache(maxsize=2)
+def _dimension(directory):
+    return encode(directory, ["维度"]).shape[1]
+
+
+def _vectors(value: SearchRequest | RankRequest, *, documents_only=False):
     directory = os.getenv("MYMUSE_BGE_DIR")
     if not directory:
         raise HTTPException(503, "Embedding disabled")
-    import numpy as np
-
     keys = [(directory, sha256(t.encode()).digest()) for t in value.candidates]
     unique = dict(zip(keys, value.candidates))
     vectors = {}
     encoded = 0
     # Release the inference lock between batches, even during a cold start.
     with _lock:
-        query = encode(directory, ["为这个句子生成表示以用于检索相关文章：" + value.query])[0]
+        query = None if documents_only else encode(directory, ["为这个句子生成表示以用于检索相关文章：" + value.query])[0]
+        dimension = _dimension(directory) if documents_only and os.getenv("MYMUSE_VECTOR_INDEX") else (
+            query.size if query is not None else None
+        )
         for key in unique:
             if key in _cache:
                 vectors[key] = _cache[key]
@@ -79,7 +85,7 @@ def _score(value: SearchRequest | RankRequest):
     if path:
         absent = unique.keys() - vectors.keys()
         if absent:
-            exchange(path, directory, absent, vectors, query.size)
+            exchange(path, directory, absent, vectors, dimension)
             with _lock:
                 for key in absent:
                     if key in vectors:
@@ -103,7 +109,14 @@ def _score(value: SearchRequest | RankRequest):
             while len(_cache) > _limit:
                 _cache.popitem(last=False)
     if path and added:
-        exchange(path, directory, added, vectors, query.size, write=True)
+        exchange(path, directory, added, vectors, dimension, write=True)
+    return query, keys, vectors, encoded
+
+
+def _score(value: SearchRequest | RankRequest):
+    import numpy as np
+
+    query, keys, vectors, encoded = _vectors(value)
     scores = []
     for start in range(0, len(keys), 4096):
         block = np.stack([vectors[k] for k in keys[start:start + 4096]])

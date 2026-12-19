@@ -86,6 +86,7 @@ export async function snapshot(
   agentId = "default",
   valid?: string,
   known?: string,
+  trackValidity = false,
 ) {
   const { rows } = await db.query<{
     revision: number;
@@ -93,6 +94,8 @@ export async function snapshot(
     at: string;
     addresses: string[];
     mailboxes: string[];
+    instant?: string;
+    boundary?: string;
   }>(
     `
  WITH moment AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at),
@@ -101,6 +104,14 @@ export async function snapshot(
  selected AS (SELECT DISTINCT ON (fact_key) data,revision FROM visible,moment
  WHERE valid_time @> moment.at ORDER BY fact_key,revision DESC)
  SELECT coalesce((SELECT max(revision) FROM visible),0) AS revision,
+ ${
+   trackValidity
+     ? `moment.at::text AS instant,
+ (SELECT min(edge)::text FROM (
+ SELECT lower(valid_time) AS edge FROM visible UNION ALL SELECT upper(valid_time) FROM visible
+ ) edges WHERE edge>moment.at) AS boundary,`
+     : ""
+ }
  to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
  coalesce((SELECT jsonb_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
  ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key ~ '(邮箱|邮件地址)$' AND lower(valid_time)<=moment.at AND data->>'status'='active' AND data->>'value' LIKE '%@%') AS mailboxes FROM moment`,
@@ -135,7 +146,16 @@ export async function snapshot(
       ]),
     )
     .digest("hex");
-  return { revision, facts, at, stamp, isRetired, isSuspended: suspensionPolicy(facts) };
+  const { instant, boundary } = rows[0];
+  return {
+    ...(trackValidity ? { instant, boundary } : {}),
+    revision,
+    facts,
+    at,
+    stamp,
+    isRetired,
+    isSuspended: suspensionPolicy(facts),
+  };
 }
 export async function remember(
   db: Store,
