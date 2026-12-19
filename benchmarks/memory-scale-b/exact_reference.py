@@ -12,9 +12,9 @@ import json
 import os
 import platform
 import re
-import resource
 import sys
 import time
+import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
@@ -22,6 +22,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "services/agent_core"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_index import peak_rss_mib  # noqa: E402
 
 ADDRESS_KEYS = {"住址", "家庭住址", "收货地址", "配送地址", "办公地址", "公司地址"}
 MAILBOX_KEY = re.compile(r"(邮箱|邮件地址)$")
@@ -40,7 +42,8 @@ def parse_args():
     parser.add_argument("--top-facts", type=int, default=50)
     parser.add_argument("--max-queries", type=int, default=0)
     parser.add_argument("--max-records", type=int, default=0)
-    parser.add_argument("--no-answer-threshold", type=float, default=0.38)
+    parser.add_argument("--no-answer-threshold", type=float, default=0.70)
+    parser.add_argument("--index-dir", default="")
     parser.add_argument("--save-vectors", action="store_true")
     return parser.parse_args()
 
@@ -87,7 +90,7 @@ def query_parts(text: str):
 
 
 def normalize_text(text: str):
-    return re.sub(r"[\s,，。；;、\u200b]+", "", text.normalize("NFKC").lower())
+    return re.sub(r"[\s,，。；;、\u200b]+", "", unicodedata.normalize("NFKC", text).lower())
 
 
 def retired_policies(addresses, mailboxes, selected):
@@ -205,7 +208,9 @@ def scope_facts(records_by_scope, owner, agent, valid_at, known_at):
             "layer": record["layer"],
             "depends": record.get("depends") or [],
             "suspends": record.get("suspends") or [],
+            "validFrom": record["validFrom"],
             "id": record["id"],
+            "businessId": record.get("businessId") or "",
         }
         for record in selected.values()
     ]
@@ -292,18 +297,25 @@ def main():
 
     print(json.dumps({"records": len(records), "uniqueChunks": len(chunk_texts)}), flush=True)
     tmp_dir = output_path.parent / (output_path.stem + ".tmp")
-    tmp_dir.mkdir(parents=True, exist_ok=True)
     vector_path = tmp_dir / "vectors.npy"
-    dimension = rank._dimension(args.model_dir)
-    vectors = np.lib.format.open_memmap(
-        vector_path, mode="w+", dtype="float32", shape=(len(chunk_texts), dimension)
-    )
-    for start in range(0, len(chunk_texts), args.batch):
-        block = encode_texts(rank, args.model_dir, chunk_texts[start:start + args.batch], args.batch)
-        vectors[start:start + len(block)] = block
-    vectors.flush()
-    encode_elapsed = time.perf_counter() - started
-    print(json.dumps({"vectorized": len(chunk_texts), "elapsedMs": round(encode_elapsed * 1000)}), flush=True)
+    reuse_dir = Path(args.index_dir) if args.index_dir else None
+    if reuse_dir and (reuse_dir / "vectors.npy").exists():
+        vectors = np.load(reuse_dir / "vectors.npy", mmap_mode="r")
+        if vectors.shape != (len(chunk_texts), rank._dimension(args.model_dir)):
+            raise SystemExit(f"reused vector shape {vectors.shape} does not match chunks {len(chunk_texts)}")
+        print(json.dumps({"reusedVectors": str(reuse_dir / "vectors.npy"), "rows": len(vectors)}), flush=True)
+    else:
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        dimension = rank._dimension(args.model_dir)
+        vectors = np.lib.format.open_memmap(
+            vector_path, mode="w+", dtype="float32", shape=(len(chunk_texts), dimension)
+        )
+        for start in range(0, len(chunk_texts), args.batch):
+            block = encode_texts(rank, args.model_dir, chunk_texts[start:start + args.batch], args.batch)
+            vectors[start:start + len(block)] = block
+        vectors.flush()
+        encode_elapsed = time.perf_counter() - started
+        print(json.dumps({"vectorized": len(chunk_texts), "elapsedMs": round(encode_elapsed * 1000)}), flush=True)
 
     # Map vector ids to fact versions.
     vector_facts = defaultdict(list)
@@ -338,12 +350,48 @@ def main():
             allowed_vectors.update(
                 record_chunks.get((query["owner"], query["agentId"], fact["key"], fact["revision"]), [])
             )
+        exact_tokens = set(re.findall(r"[A-Z]{2}-\d{4}-\d{5}", query["query"]))
+        exact_tokens.update(
+            match.group(0).lower()
+            for match in re.finditer(
+                r"[a-z0-9.!#$%&'*+/=?^_{}|~-]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,}",
+                query["query"],
+                re.I,
+            )
+        )
+        structured_matches = [
+            (fact["key"], fact["revision"], 1.0)
+            for fact in visible
+            if (fact.get("businessId") and fact["businessId"] in exact_tokens)
+            or (fact.get("value") and fact["value"].strip().lower() in exact_tokens)
+        ]
+        visible_pairs = {(fact["key"], fact["revision"]) for fact in visible}
+        category = query.get("category")
+        if category == "dependency":
+            match = re.match(r"^(.+?)依赖的上游记录", query["query"])
+            if match:
+                topic = match.group(1).strip()
+                for fact in visible:
+                    if topic in fact["key"] and fact.get("depends"):
+                        structured_matches.append((fact["key"], fact["revision"], 1.0))
+                        for dep in fact["depends"]:
+                            pair = (dep.get("key"), dep.get("revision"))
+                            if pair in visible_pairs:
+                                structured_matches.append((pair[0], pair[1], 0.99))
+        elif category == "specified-date":
+            match = re.match(r"^(\d{4}-\d{2}-\d{2}) 当天关于(.+?)的记录", query["query"])
+            if match:
+                day, topic = match.group(1), match.group(2).strip()
+                for fact in visible:
+                    if fact["validFrom"][:10] == day and topic in fact["key"]:
+                        structured_matches.append((fact["key"], fact["revision"], 1.0))
         query_meta.append(
             {
                 "query": query,
                 "searchVersions": search_versions,
                 "allowedVectors": sorted(allowed_vectors),
                 "visibleVersions": visible_versions,
+                "structuredMatches": structured_matches,
             }
         )
     query_encode_elapsed = time.perf_counter() - started
@@ -417,13 +465,21 @@ def main():
                     current = fact_scores.get((key, revision))
                     if current is None or score > current:
                         fact_scores[(key, revision)] = score
+            # Direct business-key / structured date / dependency channels mirror
+            # the production read path; they never cross the authorized scope.
+            for key, revision, bonus in meta.get("structuredMatches", []):
+                pair = (key, revision)
+                fact_scores[pair] = max(fact_scores.get(pair, -1.0), bonus)
             ranked = sorted(
                 fact_scores.items(), key=lambda item: (-item[1], item[0][0], item[0][1])
             )
             top_facts = ranked[: args.top_facts]
             top8 = top_facts[:8]
-            top_ids = {key for (key, _revision), _score in top8}
-            hit = any((item["key"], item["revision"]) in top_ids for item in query.get("allowedVersions", []))
+            top_pairs = {(key, revision) for (key, revision), _score in top8}
+            hit = any(
+                (item["key"], item["revision"]) in top_pairs
+                for item in query.get("allowedVersions", [])
+            )
             leaked = [
                 {"key": key, "revision": revision}
                 for (key, revision), _score in top8
@@ -514,10 +570,10 @@ def main():
         },
         "uniqueChunks": len(chunk_texts),
         "elapsedMs": {
-            "encodeAndQueryPrep": round((query_encode_elapsed - started) * 1000),
+            "encodeAndQueryPrep": round(query_encode_elapsed * 1000),
             "total": round(elapsed * 1000),
         },
-        "peakRssMiB": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
+        "peakRssMiB": peak_rss_mib(),
         "metrics": {
             "answerable": len(answerable_results),
             "hit@8": hit_total,

@@ -700,7 +700,14 @@ function makeRecord(
   ).padStart(5, "0")}`;
   const id = `r${String(seq + 1).padStart(6, "0")}`;
   Object.assign(slots, { id: businessId, topic });
-  const raw = render(template.text, slots);
+  // Keep template slots semantically aligned with the topic so queries that
+  // reference the topic actually describe the stored record.
+  if (domain === "learning") slots.course = topic;
+  if (domain === "expense") slots.category = topic;
+  if (domain === "shopping") slots.item = topic;
+  if (domain === "project") slots.other = rng.pick(PROJECTS);
+  let raw = render(template.text, slots);
+  if (!raw.includes(topic)) raw = `${topic}：${raw}`;
   const value = fitLength(raw, bucket, domain, rng, slots);
   const nextStep =
     rng.bool(0.22)
@@ -913,12 +920,34 @@ export function generateCorpus(options: { count?: number; seed?: number; mode?: 
   });
   rng.shuffle(bucketQueue);
   const records: CorpusRecord[] = [];
+  const seenNormalized = new Set<string>();
   let seq = 0;
   for (const domain of DOMAINS) {
     for (let i = 0; i < counts[domain]; i++) {
       const { owner, agentId } = chooseOwnerAgent(rng, history);
       const bucket = bucketQueue[seq];
-      const record = makeRecord(rng, domain, seq, bucket, owner, agentId);
+      let record = makeRecord(rng, domain, seq, bucket, owner, agentId);
+      // Keep de-identified exact duplicates below the 2% corpus target by
+      // re-drawing slot combinations; fall back to an extra natural clause.
+      let attempts = 0;
+      while (seenNormalized.has(normalizeForDuplicate(record.value)) && attempts++ < 12) {
+        record = makeRecord(rng, domain, seq, bucket, owner, agentId);
+      }
+      if (seenNormalized.has(normalizeForDuplicate(record.value))) {
+        const clause = rng.pick(DETAILS[domain]);
+        const extra = `；${clause}`;
+        let value = record.value + extra;
+        if (codePointLength(value) > bucket.max) {
+          const room = Math.max(0, bucket.max - codePointLength(extra));
+          value = Array.from(record.value).slice(0, room).join("") + extra;
+        }
+        if (codePointLength(value) <= bucket.max) {
+          record.value = value;
+          record.text = recordText(record.factKey, record.value, record.nextStep);
+          record.aliases[3] = record.value.slice(0, 16);
+        }
+      }
+      seenNormalized.add(normalizeForDuplicate(record.value));
       if (history) {
         const statusRoll = rng.next();
         if (statusRoll < 0.08) record.status = "retracted";

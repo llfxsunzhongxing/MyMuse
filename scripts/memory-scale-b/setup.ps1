@@ -49,7 +49,8 @@ if (-not $existing) {
     $password = (Get-Content -Raw $passwordFile).Trim()
   } else {
     $bytes = New-Object byte[] 24
-    [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
     $password = [Convert]::ToBase64String($bytes).Replace('+', 'A').Replace('/', 'B').TrimEnd('=')
     Set-Content -Path $passwordFile -Value $password -NoNewline
   }
@@ -66,9 +67,9 @@ if (-not $existing) {
 }
 
 $ready = $false
-for ($i = 0; $i -lt 30; $i++) {
-  $check = (& docker exec $Container pg_isready -U mymuse_scale_b -d mymuse_scale_b) 2>$null
-  if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+for ($i = 0; $i -lt 60; $i++) {
+  $check = (& docker exec $Container psql -U mymuse_scale_b -d mymuse_scale_b -tAc 'SELECT 1' 2>$null)
+  if ($LASTEXITCODE -eq 0 -and "$check".Trim() -eq '1') { $ready = $true; break }
   Start-Sleep -Seconds 1
 }
 if (-not $ready) { throw 'Isolated PostgreSQL did not become ready.' }

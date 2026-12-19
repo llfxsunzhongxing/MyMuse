@@ -1,0 +1,484 @@
+// Mixed read/write load harness for plan B (P5). Uses the embedded PGlite store
+// so it never touches the daily database. Supports the scenario matrix,
+// concurrency ramp, fixed-arrival-rate mode, resource sampling, sentinel checks
+// and long-run presets. Failures stay in the request denominator.
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { createStore, type Store } from "../../apps/server/src/db.ts";
+import { AppError } from "../../apps/server/src/errors.ts";
+import { processOutbox, reconcileProjection } from "../../apps/server/src/memory-projection.ts";
+import { remember, snapshot } from "../../apps/server/src/personal.ts";
+import {
+  retrieve,
+  type AnnBackend,
+  type RetrievalRow,
+} from "../../apps/server/src/retrieval.ts";
+
+if (!process.env.DATABASE_URL) process.env.MYMUSE_EMBEDDED_DB = "true";
+
+type Args = Record<string, string | boolean>;
+function parseArgs(): Args {
+  const args: Args = {};
+  for (let i = 2; i < process.argv.length; i++) {
+    const item = process.argv[i];
+    if (!item.startsWith("--")) continue;
+    const key = item.slice(2);
+    const next = process.argv[i + 1];
+    if (next && !next.startsWith("--")) {
+      args[key] = next;
+      i++;
+    } else args[key] = true;
+  }
+  return args;
+}
+const args = parseArgs();
+const num = (name: string, fallback: number) => {
+  const raw = args[name];
+  const value = typeof raw === "string" ? Number(raw) : Number.NaN;
+  return Number.isFinite(value) ? value : fallback;
+};
+const str = (name: string, fallback: string) => {
+  const raw = args[name];
+  return typeof raw === "string" ? raw : fallback;
+};
+const list = (name: string, fallback: string) => str(name, fallback).split(",").filter(Boolean);
+
+const PLAN = str("plan", "smoke");
+const planPresets: Record<string, { warmupS: number; seconds: number; sampleMs: number; burstEveryS: number; burstS: number }> = {
+  smoke: { warmupS: 2, seconds: 15, sampleMs: 1000, burstEveryS: 0, burstS: 0 },
+  "15m": { warmupS: 120, seconds: 900, sampleMs: 30000, burstEveryS: 0, burstS: 0 },
+  "2h": { warmupS: 120, seconds: 7200, sampleMs: 30000, burstEveryS: 900, burstS: 60 },
+  "8h": { warmupS: 120, seconds: 28800, sampleMs: 30000, burstEveryS: 0, burstS: 0 },
+  "24h": { warmupS: 120, seconds: 86400, sampleMs: 30000, burstEveryS: 0, burstS: 0 },
+};
+const preset = planPresets[PLAN] ?? planPresets.smoke;
+const warmupMs = num("warmup-s", preset.warmupS) * 1000;
+const sampleMs = num("seconds", preset.seconds) * 1000;
+const sampleIntervalMs = num("sample-ms", preset.sampleMs);
+const scenarios = list("scenarios", "readHeavy,dailyMixed,writeHeavy,hotspot,multiTenant,longText");
+const concurrencyLevels = list("concurrency", "1,4,8,16,32").map(Number).filter(Number.isFinite);
+const rateLimit = num("rate", 0);
+const annDelayMs = num("ann-delay-ms", 1);
+const output = resolve(
+  str("output", "D:/MyMuse-work/memory-scale-b/reports/load-harness.json"),
+);
+const embeddedDataDir = str("data-dir", "");
+
+const SCENARIOS: Record<string, { readRatio: number; hotspot?: boolean; tenants?: number; longText?: boolean }> = {
+  readHeavy: { readRatio: 0.95 },
+  dailyMixed: { readRatio: 0.8 },
+  writeHeavy: { readRatio: 0.5 },
+  hotspot: { readRatio: 0.7, hotspot: true },
+  multiTenant: { readRatio: 0.8, tenants: 4 },
+  longText: { readRatio: 0.9, longText: true },
+};
+
+function pct(values: number[], q: number) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return Math.round(sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * q))] * 1000) / 1000;
+}
+function summarize(values: number[]) {
+  return {
+    count: values.length,
+    meanMs: values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 1000) / 1000 : null,
+    p50Ms: pct(values, 0.5),
+    p95Ms: pct(values, 0.95),
+    p99Ms: values.length >= 100 ? pct(values, 0.99) : null,
+    maxMs: values.length ? Math.round(Math.max(...values) * 1000) / 1000 : null,
+  };
+}
+
+function seeded(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+async function rowsFor(db: Store, owner: string, agentId: string): Promise<{ rows: RetrievalRow[]; revision: number }> {
+  const state = await snapshot(db, owner, agentId);
+  const rows: RetrievalRow[] = state.facts
+    .filter((fact) => fact.status === "active" && !fact.blocked?.length)
+    .map((fact) => ({
+      owner,
+      agentId,
+      factKey: fact.key,
+      revision: fact.revision,
+      text: [fact.key, fact.value, fact.nextStep].filter(Boolean).join(" "),
+      status: fact.status,
+      usable: true,
+      validFrom: fact.from,
+      validUntil: fact.until,
+      blockedBy: fact.blocked,
+      chunkId: `${fact.key}#${fact.revision}#0`,
+    }));
+  return { rows, revision: state.revision };
+}
+
+function mockAnn(delayMs: number, salt: number): AnnBackend {
+  return {
+    async search(input) {
+      if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      return input.allowedIds
+        .map((chunkId) => {
+          let hash = salt;
+          const text = input.query + chunkId;
+          for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) >>> 0;
+          return { chunkId, score: (hash % 10000) / 10000 };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, input.k);
+    },
+  };
+}
+
+async function seedScenario(db: Store, scenario: string, config: (typeof SCENARIOS)[string]) {
+  const tenants = config.tenants ?? 1;
+  const scopes: { owner: string; agentId: string }[] = [];
+  for (let t = 0; t < tenants; t++) {
+    const owner = `load-${scenario}-u${t}`;
+    const agentId = t % 2 === 0 ? "default" : "work";
+    scopes.push({ owner, agentId });
+    for (let i = 0; i < 18; i++) {
+      const tail = `尾标${scenario}${t}${i}`;
+      const value = config.longText
+        ? `第${i}项长文记录 开头${t}-${i} 中部安排包含多项核对说明与协作事项 `.repeat(4) +
+          `末尾关键信息${tail} 结束`
+        : `第${i}项${scenario}记录 值${t}-${i} 编号 ${scenario.slice(0, 2).toUpperCase()}-2026-${String(10000 + t * 100 + i).slice(0, 5)}`;
+      await remember(db, owner, {
+        agentId,
+        key: `事实:${scenario}:${i}`,
+        value: value.slice(0, 590),
+        expected: i,
+        source: "load-harness",
+      });
+    }
+    await processOutbox(db, owner, agentId, { maxEvents: 500 });
+  }
+  return scopes;
+}
+
+async function runLevel(
+  db: Store,
+  scenario: string,
+  config: (typeof SCENARIOS)[string],
+  scopes: { owner: string; agentId: string }[],
+  concurrency: number,
+  durationMs: number,
+) {
+  const random = seeded(20261219 + concurrency + scenario.length * 977);
+  const metrics = {
+    requests: 0,
+    reads: 0,
+    writes: 0,
+    statuses: { ok: 0, conflict409: 0, timeout: 0, serverError: 0, degraded: 0 } as Record<string, number>,
+    readLatencies: [] as number[],
+    writeLatencies: [] as number[],
+    visibilityDelays: [] as number[],
+    plannedVsCompleted: { maxQueueDelayMs: 0, maxLagMs: 0 },
+    assertions: {
+      leaks: 0,
+      staleAdopted: 0,
+      lostUpdates: 0,
+      duplicateExternalWrites: 0,
+      scopedMismatch: 0,
+      longTextHits: 0,
+      longTextQueries: 0,
+    },
+    backlog: { max: 0, end: 0 },
+  };
+  const writeLog = new Map<
+    string,
+    { revision: number; value: string; owner: string; agentId: string; key: string }
+  >();
+  const pendingSince = new Map<string, number>();
+  let pendingWrites = 0;
+  let consumerRunning = true;
+  const pendingScopes = new Set<string>();
+  const consumer = (async () => {
+    while (consumerRunning || pendingScopes.size) {
+      const next = pendingScopes.values().next().value as string | undefined;
+      if (!next) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        continue;
+      }
+      pendingScopes.delete(next);
+      const [owner, agentId] = next.split("|");
+      try {
+        await processOutbox(db, owner, agentId, { maxEvents: 200 });
+        const left = await db.query<{ count: string | number }>(
+          "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL",
+          [owner, agentId],
+        );
+        metrics.backlog.max = Math.max(metrics.backlog.max, Number(left.rows[0].count));
+        const since = pendingSince.get(next);
+        if (since !== undefined) {
+          metrics.visibilityDelays.push(performance.now() - since);
+          pendingSince.delete(next);
+        }
+        pendingWrites = Math.max(0, pendingWrites - 1);
+      } catch {
+        pendingScopes.add(next);
+      }
+    }
+  })();
+
+  const deadline = performance.now() + durationMs;
+  const resources: { atMs: number; rssMiB: number; heapUsedMiB: number; pendingWrites: number }[] = [];
+  const sampler = setInterval(() => {
+    const usage = process.memoryUsage();
+    resources.push({
+      atMs: Math.round(performance.now()),
+      rssMiB: Math.round((usage.rss / 1024 / 1024) * 10) / 10,
+      heapUsedMiB: Math.round((usage.heapUsed / 1024 / 1024) * 10) / 10,
+      pendingWrites,
+    });
+  }, sampleIntervalMs);
+
+  async function oneRequest(index: number, plannedAt: number) {
+    const started = performance.now();
+    const lag = started - plannedAt;
+    metrics.plannedVsCompleted.maxLagMs = Math.max(metrics.plannedVsCompleted.maxLagMs, lag);
+    const isRead = random() < config.readRatio;
+    const scope = scopes[Math.floor(random() * scopes.length)];
+    if (isRead) {
+      metrics.reads++;
+      const { rows, revision } = await rowsFor(db, scope.owner, scope.agentId);
+      const target = rows[Math.floor(random() * rows.length)];
+      const query = config.longText
+        ? `尾标${scenario}${scopes.indexOf(scope)}${Math.floor(random() * 18)}`
+        : target
+          ? `${target.factKey.split(":").slice(1).join(" ")} ${target.text.slice(0, 24)}`
+          : "记录";
+      const response = await retrieve({
+        owner: scope.owner,
+        agentId: scope.agentId,
+        query,
+        rows,
+        mode: "hybrid",
+        ann: mockAnn(annDelayMs, revision + index),
+      });
+      const latency = performance.now() - started;
+      metrics.readLatencies.push(latency);
+      if (response.degraded) metrics.statuses.degraded++;
+      for (const result of response.results) {
+        const current = rows.find((row) => row.factKey === result.factKey);
+        if (!current || current.revision !== result.revision) metrics.assertions.staleAdopted++;
+        if (!result.text.includes(`load-${scenario}`) && !result.text.includes(`尾标${scenario}`)) {
+          // Synthetic rows for this scenario always carry the scenario marker.
+          if (result.text.length > 0 && !result.text.includes("事实:")) metrics.assertions.scopedMismatch++;
+        }
+      }
+      if (response.scopeViolations > 0) metrics.assertions.leaks += response.scopeViolations;
+      if (config.longText && query.startsWith("尾标")) {
+        metrics.assertions.longTextQueries++;
+        if (response.results.some((result) => result.text.includes(query))) metrics.assertions.longTextHits++;
+      }
+      metrics.statuses.ok++;
+    } else {
+      metrics.writes++;
+      const key = config.hotspot ? "住址" : `写入:${scenario}:${index % 12}`;
+      const value = config.hotspot
+        ? `海星路${index % 97}号`
+        : `并发写入值${index}-${Math.floor(random() * 100000)}`;
+      let ok = false;
+      for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+        try {
+          const state = await snapshot(db, scope.owner, scope.agentId);
+          const existing = state.facts.find((fact) => fact.key === key);
+          const input: Record<string, unknown> = {
+            agentId: scope.agentId,
+            key,
+            value,
+            expected: state.revision,
+            source: "load-harness",
+          };
+          if (existing && existing.status === "active" && !existing.blocked?.length) {
+            input.depends = undefined;
+          }
+          const written = await remember(db, scope.owner, input);
+          ok = true;
+          writeLog.set(`${scope.owner}|${scope.agentId}|${key}`, {
+            revision: written.revision,
+            value,
+            owner: scope.owner,
+            agentId: scope.agentId,
+            key,
+          });
+          pendingWrites++;
+          const scopeKey = `${scope.owner}|${scope.agentId}`;
+          if (!pendingSince.has(scopeKey)) pendingSince.set(scopeKey, performance.now());
+          pendingScopes.add(scopeKey);
+        } catch (error) {
+          if (error instanceof AppError && error.status === 409) {
+            if (attempt === 1) metrics.statuses.conflict409++;
+          } else {
+            metrics.statuses.serverError++;
+            break;
+          }
+        }
+      }
+      const latency = performance.now() - started;
+      metrics.writeLatencies.push(latency);
+      if (ok) {
+        metrics.statuses.ok++;
+        metrics.plannedVsCompleted.maxQueueDelayMs = Math.max(
+          metrics.plannedVsCompleted.maxQueueDelayMs,
+          Math.max(0, latency - 1),
+        );
+      }
+    }
+    metrics.requests++;
+  }
+
+  if (rateLimit > 0) {
+    const interval = 1000 / rateLimit;
+    let planned = performance.now();
+    let inFlight = 0;
+    let index = 0;
+    const waiters: (() => void)[] = [];
+    while (performance.now() < deadline) {
+      while (inFlight >= concurrency) await new Promise<void>((resolve) => waiters.push(resolve));
+      if (performance.now() >= deadline) break;
+      const now = performance.now();
+      if (planned > now) await new Promise((resolve) => setTimeout(resolve, planned - now));
+      planned = Math.max(planned + interval, performance.now());
+      inFlight++;
+      void oneRequest(index++, planned).finally(() => {
+        inFlight--;
+        waiters.shift()?.();
+      });
+    }
+    while (inFlight > 0) await new Promise((resolve) => setTimeout(resolve, 10));
+  } else {
+    await Promise.all(
+      Array.from({ length: concurrency }, async (_, worker) => {
+        let index = worker;
+        while (performance.now() < deadline) {
+          await oneRequest(index, performance.now());
+          index += concurrency;
+        }
+      }),
+    );
+  }
+  // Drain consumer and verify latest accepted values survived concurrency.
+  const drainDeadline = performance.now() + 5000;
+  while (performance.now() < drainDeadline) {
+    if (pendingScopes.size === 0) {
+      const pending = await db.query<{ count: string | number }>(
+        "SELECT count(*) AS count FROM memory_outbox WHERE processed_at IS NULL AND owner LIKE 'load-%'",
+      );
+      if (Number(pending.rows[0].count) === 0) break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  consumerRunning = false;
+  await consumer;
+  clearInterval(sampler);
+  // Verify each scope/key's final fact equals the highest accepted revision.
+  const latestByKey = new Map<string, { revision: number; value: string; owner: string; agentId: string; key: string }>();
+  for (const entry of writeLog.values()) {
+    const logKey = `${entry.owner}|${entry.agentId}|${entry.key}`;
+    const existing = latestByKey.get(logKey);
+    if (!existing || entry.revision > existing.revision) latestByKey.set(logKey, entry);
+  }
+  for (const entry of latestByKey.values()) {
+    const state = await snapshot(db, entry.owner, entry.agentId);
+    const fact = state.facts.find((item) => item.key === entry.key);
+    if (!fact || fact.value !== entry.value || fact.revision !== entry.revision) {
+      metrics.assertions.lostUpdates++;
+    }
+  }
+  const backlogRows = await db.query<{ count: string | number }>(
+    "SELECT count(*) AS count FROM memory_outbox WHERE processed_at IS NULL",
+  );
+  metrics.backlog.end = Number(backlogRows.rows[0].count);
+  return {
+    concurrency,
+    durationMs: Math.round(durationMs),
+    throughputPerSecond: Math.round((metrics.requests / (durationMs / 1000)) * 100) / 100,
+    requests: metrics.requests,
+    reads: metrics.reads,
+    writes: metrics.writes,
+    statuses: metrics.statuses,
+    readLatency: summarize(metrics.readLatencies),
+    writeLatency: summarize(metrics.writeLatencies),
+    visibilityDelay: summarize(metrics.visibilityDelays),
+    plannedVsCompleted: metrics.plannedVsCompleted,
+    assertions: metrics.assertions,
+    backlog: metrics.backlog,
+    resources: {
+      samples: resources.length,
+      rssMiB: {
+        min: resources.length ? Math.min(...resources.map((r) => r.rssMiB)) : null,
+        max: resources.length ? Math.max(...resources.map((r) => r.rssMiB)) : null,
+        last: resources.at(-1)?.rssMiB ?? null,
+      },
+      heapUsedMiB: {
+        max: resources.length ? Math.max(...resources.map((r) => r.heapUsedMiB)) : null,
+        last: resources.at(-1)?.heapUsedMiB ?? null,
+      },
+    },
+  };
+}
+
+async function main() {
+  const started = performance.now();
+  const db = await createStore(embeddedDataDir ? { dataDir: embeddedDataDir } : {});
+  const report: Record<string, unknown> = {
+    environment: {
+      node: process.version,
+      platform: process.platform,
+      cpus: (await import("node:os")).cpus().length,
+      totalMemoryMiB: Math.round((await import("node:os")).totalmem() / 1024 / 1024),
+      storage: embeddedDataDir ? `pglite:${embeddedDataDir}` : "pglite:memory",
+    },
+    plan: PLAN,
+    config: {
+      scenarios,
+      concurrencyLevels,
+      warmupMs,
+      sampleMs,
+      sampleIntervalMs,
+      rateLimit,
+      annDelayMs,
+    },
+    results: {} as Record<string, unknown>,
+  };
+  try {
+    for (const scenario of scenarios) {
+      const config = SCENARIOS[scenario];
+      if (!config) continue;
+      const scopes = await seedScenario(db, scenario, config);
+      const levels = [];
+      for (const concurrency of concurrencyLevels) {
+        if (warmupMs > 0) {
+          const warmupDb = await runLevel(db, scenario, config, scopes, Math.max(1, Math.min(concurrency, 4)), warmupMs);
+          void warmupDb;
+        }
+        levels.push(await runLevel(db, scenario, config, scopes, concurrency, sampleMs));
+      }
+      const reconcile = [];
+      for (const scope of scopes) {
+        reconcile.push(await reconcileProjection(db, scope.owner, scope.agentId));
+      }
+      (report.results as Record<string, unknown>)[scenario] = {
+        scopes: scopes.length,
+        levels,
+        reconcileOk: reconcile.every((item) => item.ok),
+        reconcile: reconcile.map((item) => ({ ok: item.ok, expected: item.expected, actual: item.actual })),
+      };
+      console.log(JSON.stringify({ scenario, levels: levels.map((l) => ({ c: l.concurrency, rps: l.throughputPerSecond, p95: l.readLatency.p95Ms, conflicts: l.statuses.conflict409, lostUpdates: l.assertions.lostUpdates, leaks: l.assertions.leaks })) }));
+    }
+  } finally {
+    await db.close();
+  }
+  report.elapsedMs = Math.round(performance.now() - started);
+  await mkdir(dirname(output), { recursive: true });
+  await writeFile(output, JSON.stringify(report, null, 2), "utf8");
+  console.log(JSON.stringify({ output, elapsedMs: report.elapsedMs }));
+}
+
+await main();
