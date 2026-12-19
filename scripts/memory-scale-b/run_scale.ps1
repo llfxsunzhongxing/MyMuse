@@ -11,7 +11,10 @@ param(
   [switch]$SkipExact,
   [switch]$SkipAnn,
   [int]$Batch = 128,
-  [int]$CheckpointEvery = 20
+  [int]$CheckpointEvery = 20,
+  [int]$Workers = 1,
+  [int]$Threads = 8,
+  [switch]$NoSortByLength
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +40,8 @@ if (-not (Test-Path $corpus)) {
 }
 
 Write-Host "[2/4] Build BGE vectors with checkpoints (resume=$Resume)"
-$buildArgs = @('benchmarks/memory-scale-b/build_index.py', '--corpus', $corpus, '--out', $indexDir, '--model-dir', $ModelDir, '--batch', "$Batch", '--checkpoint-every', "$CheckpointEvery")
+$buildArgs = @('benchmarks/memory-scale-b/build_index.py', '--corpus', $corpus, '--out', $indexDir, '--model-dir', $ModelDir, '--batch', "$Batch", '--checkpoint-every', "$CheckpointEvery", '--workers', "$Workers", '--threads', "$Threads")
+if (-not $NoSortByLength) { $buildArgs += '--sort-by-length' }
 if ($Resume) { $buildArgs += '--resume' }
 & $Python @buildArgs
 if ($LASTEXITCODE -ne 0) { throw 'index build failed' }

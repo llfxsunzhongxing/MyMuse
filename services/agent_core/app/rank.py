@@ -39,7 +39,7 @@ def load_model(directory: str):
     tokenizer.enable_padding()
     tokenizer.enable_truncation(max_length=256)
     opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 2
+    opts.intra_op_num_threads = max(1, int(os.getenv("MYMUSE_BGE_THREADS", "2")))
     session = ort.InferenceSession(str(root / "model_quantized.onnx"), opts,
                                    providers=["CPUExecutionProvider"])
     return tokenizer, session

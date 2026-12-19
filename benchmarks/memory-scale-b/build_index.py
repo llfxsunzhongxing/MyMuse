@@ -37,7 +37,36 @@ def parse_args():
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--checkpoint-every", type=int, default=5)
     parser.add_argument("--stop-after-chunks", type=int, default=0)
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--threads", type=int, default=0)
+    parser.add_argument("--sort-by-length", action="store_true")
     return parser.parse_args()
+
+
+_WORKER_RANK = None
+
+
+def _init_worker(model_dir: str, threads: int):
+    global _WORKER_RANK
+    if threads > 0:
+        os.environ["MYMUSE_BGE_THREADS"] = str(threads)
+    os.environ["MYMUSE_BGE_DIR"] = model_dir
+    from app import rank
+
+    rank.load_model(model_dir)
+    _WORKER_RANK = rank
+
+
+def _encode_task(task):
+    start, end, texts, model_dir = task
+    block = _WORKER_RANK.encode(model_dir, texts).astype(np.float32)
+    return start, end, block
+
+
+def _encode_indices_task(task):
+    indices, texts, model_dir = task
+    block = _WORKER_RANK.encode(model_dir, texts).astype(np.float32)
+    return indices, block
 
 
 def file_sha256(path: Path) -> str:
@@ -95,19 +124,6 @@ def chunk_text(text: str):
     return chunks
 
 
-def read_jsonl(path: Path, limit: int = 0):
-    rows = []
-    with path.open("r", encoding="utf8") as handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            rows.append(json.loads(line))
-            if limit and len(rows) >= limit:
-                break
-    return rows
-
-
 def atomic_write_json(path: Path, payload: dict):
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf8")
@@ -119,6 +135,8 @@ def main():
     if not args.model_dir:
         raise SystemExit("Set --model-dir or MYMUSE_BGE_DIR")
     os.environ["MYMUSE_BGE_DIR"] = args.model_dir
+    if args.threads > 0:
+        os.environ["MYMUSE_BGE_THREADS"] = str(args.threads)
     from app import rank
 
     started = time.perf_counter()
@@ -126,51 +144,57 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     corpus_sha = file_sha256(corpus_path)
-    records = read_jsonl(corpus_path, args.max_records)
-    if not records:
-        raise SystemExit("Corpus is empty")
-
-    # Map unique chunk texts to ids and records to fact versions.
+    # Stream records instead of retaining the full corpus object graph in memory;
+    # 300k records otherwise add several hundred MiB alongside the chunk map.
     chunk_ids: dict[str, int] = {}
     chunk_texts: list[str] = []
     chunk_facts: list[list[dict]] = []
     fact_rows: dict[tuple, dict] = {}
-    record_chunks: list[tuple[dict, list[int]]] = []
-    for record in records:
-        text = record.get("text") or " ".join(
-            part for part in [record["factKey"], record["value"], record.get("nextStep")] if part
-        )
-        fact_key = (record["owner"], record["agentId"], record["factKey"], record["revision"])
-        ids = []
-        for chunk_no, chunk in enumerate(chunk_text(text)):
-            vector_id = chunk_ids.get(chunk)
-            if vector_id is None:
-                vector_id = len(chunk_texts)
-                chunk_ids[chunk] = vector_id
-                chunk_texts.append(chunk)
-                chunk_facts.append([])
-            ids.append(vector_id)
-            chunk_facts[vector_id].append(
-                {
+    records_count = 0
+    with corpus_path.open("r", encoding="utf8") as corpus_handle:
+        for line in corpus_handle:
+            line = line.strip()
+            if not line:
+                continue
+            record = json.loads(line)
+            records_count += 1
+            text = record.get("text") or " ".join(
+                part for part in [record["factKey"], record["value"], record.get("nextStep")] if part
+            )
+            fact_key = (record["owner"], record["agentId"], record["factKey"], record["revision"])
+            ids = []
+            for chunk_no, chunk in enumerate(chunk_text(text)):
+                vector_id = chunk_ids.get(chunk)
+                if vector_id is None:
+                    vector_id = len(chunk_texts)
+                    chunk_ids[chunk] = vector_id
+                    chunk_texts.append(chunk)
+                    chunk_facts.append([])
+                ids.append(vector_id)
+                chunk_facts[vector_id].append(
+                    {
+                        "owner": record["owner"],
+                        "agentId": record["agentId"],
+                        "factKey": record["factKey"],
+                        "revision": record["revision"],
+                        "chunkNo": chunk_no,
+                    }
+                )
+            if fact_key not in fact_rows:
+                fact_rows[fact_key] = {
                     "owner": record["owner"],
                     "agentId": record["agentId"],
                     "factKey": record["factKey"],
                     "revision": record["revision"],
-                    "chunkNo": chunk_no,
+                    "businessId": record.get("businessId"),
+                    "domain": record.get("domain"),
+                    "chunkIds": ids,
+                    "text": text,
                 }
-            )
-        record_chunks.append((record, ids))
-        if fact_key not in fact_rows:
-            fact_rows[fact_key] = {
-                "owner": record["owner"],
-                "agentId": record["agentId"],
-                "factKey": record["factKey"],
-                "revision": record["revision"],
-                "businessId": record.get("businessId"),
-                "domain": record.get("domain"),
-                "chunkIds": ids,
-                "text": text,
-            }
+            if args.max_records and records_count >= args.max_records:
+                break
+    if records_count == 0:
+        raise SystemExit("Corpus is empty")
     total_chunks = len(chunk_texts)
     if args.max_chunks:
         total_chunks = min(total_chunks, args.max_chunks)
@@ -196,6 +220,7 @@ def main():
             and checkpoint.get("modelFiles") == model_files
             and checkpoint.get("dimension") == dimension
             and checkpoint.get("totalChunks") == total_chunks
+            and bool(checkpoint.get("sortByLength", False)) == bool(args.sort_by_length)
         ):
             start_chunk = int(checkpoint["nextChunk"])
             completed_batches = int(checkpoint.get("completedBatches", 0))
@@ -228,6 +253,7 @@ def main():
             "totalChunks": total_chunks,
             "nextChunk": next_chunk,
             "completedBatches": batches,
+            "sortByLength": bool(args.sort_by_length),
             "done": done,
             "updatedAt": datetime.now(timezone.utc).isoformat(),
             "elapsedMs": round((time.perf_counter() - started) * 1000),
@@ -239,33 +265,202 @@ def main():
     batch_index = completed_batches
     encode_started = time.perf_counter()
     encoded_this_run = 0
-    while next_chunk < total_chunks:
-        end = min(total_chunks, next_chunk + args.batch)
-        block = rank.encode(args.model_dir, chunk_texts[next_chunk:end]).astype(np.float32)
-        if block.shape != (end - next_chunk, dimension):
-            raise RuntimeError("unexpected embedding shape")
-        vectors[next_chunk:end] = block
-        encoded_this_run += end - next_chunk
-        next_chunk = end
-        batch_index += 1
-        if batch_index % max(1, args.checkpoint_every) == 0:
+    if args.sort_by_length:
+        # Sort chunks by text length so batches avoid padding every short chunk
+        # to the longest chunk in a mixed batch. Vectors are scattered back to
+        # their original chunk ids and checkpoints track contiguous batch order.
+        order = sorted(range(total_chunks), key=lambda index: (len(chunk_texts[index]), index))
+        batch_count = (total_chunks + args.batch - 1) // args.batch
+        start_batch = completed_batches if resumed else 0
+        end_batch = batch_count
+        if args.stop_after_chunks:
+            target_batches = (args.stop_after_chunks + args.batch - 1) // args.batch
+            end_batch = min(batch_count, max(start_batch, target_batches))
+
+        def batch_indices(batch: int):
+            return order[batch * args.batch : min(total_chunks, (batch + 1) * args.batch)]
+
+        def coverage(batch: int):
+            return min(total_chunks, batch * args.batch)
+
+        if args.workers > 1:
+            from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+
+            completed_set: set[int] = set()
+            next_batch = start_batch
+            with ProcessPoolExecutor(
+                max_workers=args.workers,
+                initializer=_init_worker,
+                initargs=(args.model_dir, args.threads),
+            ) as pool:
+                pending = {}
+                cursor = start_batch
+
+                def submit_batch():
+                    nonlocal cursor
+                    if cursor >= end_batch:
+                        return False
+                    batch = cursor
+                    cursor += 1
+                    indices = batch_indices(batch)
+                    future = pool.submit(
+                        _encode_indices_task,
+                        (indices, [chunk_texts[i] for i in indices], args.model_dir),
+                    )
+                    pending[future] = batch
+                    return True
+
+                for _ in range(args.workers * 2):
+                    if not submit_batch():
+                        break
+                while pending:
+                    done, _ = wait(pending.keys(), return_when=FIRST_COMPLETED)
+                    for future in done:
+                        batch = pending.pop(future)
+                        indices, block = future.result()
+                        if block.shape != (len(indices), dimension):
+                            raise RuntimeError("unexpected embedding shape")
+                        vectors[np.asarray(indices, dtype=np.int64)] = block
+                        encoded_this_run += len(indices)
+                        completed_set.add(batch)
+                        while next_batch in completed_set:
+                            completed_set.remove(next_batch)
+                            next_batch += 1
+                            batch_index = next_batch
+                            if batch_index % max(1, args.checkpoint_every) == 0:
+                                vectors.flush()
+                                next_chunk = coverage(next_batch)
+                                write_checkpoint(next_chunk, batch_index, next_batch >= batch_count)
+                                print(
+                                    json.dumps(
+                                        {
+                                            "checkpoint": next_chunk,
+                                            "totalChunks": total_chunks,
+                                            "elapsedMs": round((time.perf_counter() - encode_started) * 1000),
+                                        }
+                                    ),
+                                    flush=True,
+                                )
+                        submit_batch()
+        else:
+            for batch in range(start_batch, end_batch):
+                indices = batch_indices(batch)
+                block = rank.encode(args.model_dir, [chunk_texts[i] for i in indices]).astype(np.float32)
+                if block.shape != (len(indices), dimension):
+                    raise RuntimeError("unexpected embedding shape")
+                vectors[np.asarray(indices, dtype=np.int64)] = block
+                encoded_this_run += len(indices)
+                batch_index = batch + 1
+                if batch_index % max(1, args.checkpoint_every) == 0:
+                    vectors.flush()
+                    next_chunk = coverage(batch_index)
+                    write_checkpoint(next_chunk, batch_index, batch_index >= batch_count)
+                    print(
+                        json.dumps(
+                            {
+                                "checkpoint": next_chunk,
+                                "totalChunks": total_chunks,
+                                "elapsedMs": round((time.perf_counter() - encode_started) * 1000),
+                            }
+                        ),
+                        flush=True,
+                    )
+        next_chunk = total_chunks if batch_index >= batch_count else coverage(batch_index)
+        if args.stop_after_chunks and end_batch < batch_count:
             vectors.flush()
-            write_checkpoint(next_chunk, batch_index, next_chunk >= total_chunks)
-            print(
-                json.dumps(
-                    {
-                        "checkpoint": next_chunk,
-                        "totalChunks": total_chunks,
-                        "elapsedMs": round((time.perf_counter() - encode_started) * 1000),
-                    }
-                ),
-                flush=True,
-            )
+            write_checkpoint(next_chunk, batch_index, False)
+            print(json.dumps({"stoppedForResumeTest": next_chunk}), flush=True)
+            return
+    elif args.workers > 1:
+        from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+
+        target = total_chunks
+        if args.stop_after_chunks:
+            target = min(total_chunks, max(start_chunk, args.stop_after_chunks))
+        batch_starts = list(range(start_chunk, target, args.batch))
+        completed_starts: dict[int, int] = {}
+        with ProcessPoolExecutor(
+            max_workers=args.workers,
+            initializer=_init_worker,
+            initargs=(args.model_dir, args.threads),
+        ) as pool:
+            pending = {}
+            cursor = 0
+
+            def submit_next():
+                nonlocal cursor
+                if cursor >= len(batch_starts):
+                    return False
+                start = batch_starts[cursor]
+                cursor += 1
+                end = min(total_chunks, start + args.batch)
+                future = pool.submit(_encode_task, (start, end, chunk_texts[start:end], args.model_dir))
+                pending[future] = (start, end)
+                return True
+
+            for _ in range(args.workers * 2):
+                if not submit_next():
+                    break
+            while pending:
+                done, _ = wait(pending.keys(), return_when=FIRST_COMPLETED)
+                for future in done:
+                    start, end = pending.pop(future)
+                    _, _, block = future.result()
+                    if block.shape != (end - start, dimension):
+                        raise RuntimeError("unexpected embedding shape")
+                    vectors[start:end] = block
+                    encoded_this_run += end - start
+                    completed_starts[start] = end
+                    while next_chunk in completed_starts:
+                        next_chunk = completed_starts.pop(next_chunk)
+                        batch_index += 1
+                        if batch_index % max(1, args.checkpoint_every) == 0:
+                            vectors.flush()
+                            write_checkpoint(next_chunk, batch_index, next_chunk >= total_chunks)
+                            print(
+                                json.dumps(
+                                    {
+                                        "checkpoint": next_chunk,
+                                        "totalChunks": total_chunks,
+                                        "elapsedMs": round((time.perf_counter() - encode_started) * 1000),
+                                    }
+                                ),
+                                flush=True,
+                            )
+                    submit_next()
         if args.stop_after_chunks and next_chunk >= args.stop_after_chunks:
             vectors.flush()
             write_checkpoint(next_chunk, batch_index, False)
             print(json.dumps({"stoppedForResumeTest": next_chunk}), flush=True)
             return
+    else:
+        while next_chunk < total_chunks:
+            end = min(total_chunks, next_chunk + args.batch)
+            block = rank.encode(args.model_dir, chunk_texts[next_chunk:end]).astype(np.float32)
+            if block.shape != (end - next_chunk, dimension):
+                raise RuntimeError("unexpected embedding shape")
+            vectors[next_chunk:end] = block
+            encoded_this_run += end - next_chunk
+            next_chunk = end
+            batch_index += 1
+            if batch_index % max(1, args.checkpoint_every) == 0:
+                vectors.flush()
+                write_checkpoint(next_chunk, batch_index, next_chunk >= total_chunks)
+                print(
+                    json.dumps(
+                        {
+                            "checkpoint": next_chunk,
+                            "totalChunks": total_chunks,
+                            "elapsedMs": round((time.perf_counter() - encode_started) * 1000),
+                        }
+                    ),
+                    flush=True,
+                )
+            if args.stop_after_chunks and next_chunk >= args.stop_after_chunks:
+                vectors.flush()
+                write_checkpoint(next_chunk, batch_index, False)
+                print(json.dumps({"stoppedForResumeTest": next_chunk}), flush=True)
+                return
     vectors.flush()
     del vectors
     write_checkpoint(total_chunks, batch_index, True)
@@ -305,17 +500,20 @@ def main():
         "python": platform.python_version(),
         "platform": platform.platform(),
         "createdAt": datetime.now(timezone.utc).isoformat(),
-        "corpus": {"path": str(corpus_path), "sha256": corpus_sha, "records": len(records)},
+        "corpus": {"path": str(corpus_path), "sha256": corpus_sha, "records": records_count},
         "model": {"dir": str(model_dir), "dimension": dimension, "files": model_files},
         "settings": {
             "batch": args.batch,
+            "workers": args.workers,
+            "threads": args.threads or int(os.getenv("MYMUSE_BGE_THREADS", "2")),
+            "sortByLength": bool(args.sort_by_length),
             "checkpointEvery": args.checkpoint_every,
             "maxRecords": args.max_records,
             "maxChunks": args.max_chunks,
             "chunk": "192 code points stride 160",
         },
         "counts": {
-            "records": len(records),
+            "records": records_count,
             "factVersions": fact_versions,
             "visibleFactVersions": visible_facts,
             "chunks": total_chunks,

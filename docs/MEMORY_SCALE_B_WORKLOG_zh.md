@@ -418,15 +418,39 @@
   - `--resume --stop-after-chunks 2560` 正确从 2048 续跑，512 分块耗时 13.2 s（38.9 分块/s），总进度 2,560 / 423,573。
   - 全量 300k 建库按 39 分块/s 估算约需 3.0 小时，本轮未完成；1M 估算约 10 小时以上，未开始。瓶颈仍是单进程 ONNX 编码；后续需多进程/GPU 分片编码并合并检查点。
 
+### 11.7.1 编码吞吐优化与 300k 全量建库推进
+
+- 修改 `services/agent_core/app/rank.py`：`intra_op_num_threads` 支持 `MYMUSE_BGE_THREADS` 环境变量（默认仍为 2），便于离线建库提升线程数而不改变侧车默认行为。
+- 修改 `benchmarks/memory-scale-b/build_index.py`：
+  - 新增 `--threads`（写入 `MYMUSE_BGE_THREADS`）、`--workers`、`--sort-by-length`。
+  - `--sort-by-length` 按分块文本长度排序后分批编码，结果按原分块 id 散写回 `vectors.npy`，避免混合批次把短分块填充到最长分块；检查点记录 `sortByLength`，续跑校验该字段并按连续批次数恢复，`--stop-after-chunks` 按批对齐。
+  - 语料读取由一次性 `read_jsonl` 改为逐行流式解析，移除未使用的 `record_chunks` 与全量 `records` 列表，降低 300k 建库父进程内存。
+  - 新增 `_encode_indices_task` 支持按索引批次并行编码；实测并行进程无收益且高并发下 ONNX BFC Arena 申请 154 MB 失败，因此大库推荐 `--workers 1 --threads 8 --sort-by-length --batch 128`。
+- 编码参数基准（同一 10k/300k 语料、本地 BGE 量化 ONNX）：
+  - 单进程 threads=2 batch=128 顺序：约 39 分块/s（300k 部分建库实测）。
+  - 单进程 threads=8 batch=128 顺序（不排序）：82.3 分块/s；batch=256：78.7 分块/s 且峰值 RSS 2.15 GiB，不采用。
+  - 单进程 threads=8 排序：2048 块测试 114–144 分块/s（batch 64/128/192 分别约 143/137/144）；300k 语料前 4096 块 168.3 分块/s。
+  - 多进程：2 workers×4 threads 77.2、4 workers×4 threads 72.1、8 workers×1 thread 62.7 分块/s，均低于单进程 threads=8，且 8 workers 触发内存不足；保留参数但不推荐。
+  - 排序正确性/续跑：10k 语料 `--max-chunks 2048 --sort-by-length` 在 1024 停止后续跑到 2048，向量范数均为 1；与不排序版本余弦均值 0.9948（同一文本单独编码与带 padding 批次编码余弦 0.9961，差异来自量化模型对 padding 的数值敏感性，排序映射本身无错位）。
+- `scripts/memory-scale-b/run_scale.ps1` 新增 `-Workers`（默认 1）、`-Threads`（默认 8）、`-NoSortByLength`，默认启用 `--sort-by-length` 与 `--threads 8`。
+- 300k 排序建库推进（输出 `index\cap300k-sorted`，`batch=128, threads=8, workers=1, sort-by-length`）：
+  - 第一段 `--stop-after-chunks 65536`：65,536 / 423,573 块，编码 145.1 s（451.7 分块/s）。
+  - `--resume --stop-after-chunks 131072`：从 65,536 续跑，累计 131,072 块（31.0%），本段编码 199.4 s（328.7 分块/s），累计 344.5 s（约 380 分块/s）。
+  - 从 131,072 继续运行到 229,376：编码 435.2 s（225.9 分块/s）；为控制单轮时长手动停止，检查点已落盘 229,376。
+  - `--resume --stop-after-chunks 262144`：229,376→262,144 共 32,768 块，编码 222.4 s（147.4 分块/s）；累计 262,144 / 423,573 块（61.9%），累计编码 1,002.1 s（约 261.6 分块/s）。
+  - 当前检查点：`index\cap300k-sorted\checkpoint.json`（`nextChunk=262144`, `completedBatches=2048`, `done=false`, `sortByLength=true`，峰值 RSS 1,924.5 MiB），部分 `vectors.npy` 已预分配 867.5 MB；剩余 161,429 块按当前长度段吞吐估算约 22–34 分钟，可用以下命令续跑：
+    `python benchmarks/memory-scale-b/build_index.py --corpus D:\MyMuse-work\memory-scale-b\corpus\corpus-capacity-300000-s20261219.jsonl --out D:\MyMuse-work\memory-scale-b\index\cap300k-sorted --model-dir D:\MyMuse-work\memory-b --batch 128 --workers 1 --threads 8 --sort-by-length --checkpoint-every 16 --resume`
+
 ## 12. 本轮报告索引与遗留项
 
 - 本轮新增/更新报告（均位于 `D:\MyMuse-work\memory-scale-b\reports`）：
   - `ann-save-real.json`、`ivf_index_real.npz`、`sidecar-e2e.json`：真实 IVF 索引保存与侧车 HTTP 端到端。
   - `pg-real-dataset\manifest.json`、`pg-real-smoke.json`、`pgvector-real-10k.json`：真实 10k 语料 pgvector HNSW/IVFFlat 调参与过滤实验。
   - `fault-injection-pg.json`、`load-pg-short.json`、`load-pg-rate40.json`、`load-pg-rate2.json`、`load-pg-consumer-fix.json`、`load-pg-consumer-sharded.json`、`load-pg-15m.json`、`load-pg-15m-fixed.json`、`load-pg-15m-v2.json`、`load-pg-consumer-{10,25,100}.json`：真实 PostgreSQL 故障注入、负载、固定到达率与 15 分钟长稳（含消费者修复、分片前后与批量调参对比）。
-  - `index\cap300k`：300k 部分建库检查点与 2,560 块部分向量（未完成全量）。
+  - `index\cap300k`：300k 非排序部分建库检查点与 2,560 块部分向量（早期验证）。
+  - `index\cap300k-sorted`：300k 排序建库检查点，已完成 262,144 / 423,573 块（61.9%），可续跑。
 - 仍未完成（诚实口径）：
-  1. 300k 全量建库（约 3 小时）与 1M 端到端（约 10 小时以上）。
+  1. 300k 全量建库（排序优化后已完成 262,144/423,573 块、61.9%，剩余约 22–34 分钟可续跑）与 1M 端到端（未开始）。
   2. 2h/8h/24h 长稳（需独立机器时长）；15 分钟可见性 P95 已全部达标（最高 80 ms，单次观测最大 1.77 s）。
   3. 百万级 pgvector 调参复测（当前结论来自 10k 真实语料）。
   4. 真实独立盲测与外部模型行为对比（不调用付费/外部模型，仍以本地封存协议与离线重放验证）。

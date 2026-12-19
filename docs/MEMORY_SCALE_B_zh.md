@@ -108,7 +108,8 @@
   - 按唯一分块文本去重编码，输出 `vectors.npy`（memmap）、`chunks.jsonl`、`facts.jsonl`、`checkpoint.json`、`manifest.json`。
   - 每 `checkpoint-every` 批刷新向量并原子写检查点；`--resume` 校验语料摘要、模型文件摘要、维度与总块数后从 `nextChunk` 续跑。
   - 资源口径区分 records、factVersions、visibleFactVersions、chunks、vectors；记录耗时、编码吞吐、峰值 RSS、向量字节与磁盘字节。
-- 规模运行手册：[run_scale.ps1](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/run_scale.ps1)（`-Records 300000` / `1000000`，`-Resume`，`-SkipExact`，自动设置 `PYTHONPATH`/`MYMUSE_BGE_DIR`）。
+- 规模运行手册：[run_scale.ps1](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/run_scale.ps1)（`-Records 300000` / `1000000`，`-Resume`，`-SkipExact`，自动设置 `PYTHONPATH`/`MYMUSE_BGE_DIR`；默认 `-Threads 8 -Workers 1` 并启用 `--sort-by-length`，可用 `-NoSortByLength` 关闭）。
+- 大库编码优化：`build_index.py` 支持 `--sort-by-length`（按分块长度分批，减少 padding 浪费，向量散写回原 id，检查点记录排序标记并可续跑）、`--threads`（`MYMUSE_BGE_THREADS`）与 `--workers`；语料改为流式读取。实测 300k 排序建库前 13.1 万块累计约 380 分块/s（单进程 threads=8），明显高于不排序单进程约 39–82 分块/s；多进程无收益且内存不足，不推荐。
 
 ### P4 实测结果
 
@@ -119,7 +120,7 @@
 - 断点续跑实测：292 分块小样在第 128 块停止后以 `--resume` 续跑，日志确认 `resumedFromChunk=128`、本次编码 164 块、最终 292 块 `done=true`。
 - 10k 精确参照（复用 `vectors.npy`，1,200 查询）：总耗时 176.96 s（查询编码与准备 173.02 s），峰值 RSS 1,629.9 MiB；Hit@8 0.8644（778/900），报告 `reports/exact-10k.json`。
 - 300k 语料生成（修复生成器 O(n²) 统计与近重复/依赖抽样后）：耗时 36.5 s，300,300 条记录、1,200 条查询、423,087 个分块，去标识完全重复率 0.2654%，长度 14–600，语料 439.0 MB。
-- 300k 部分建库与续跑（真实 BGE，`batch=128`）：首跑 `--stop-after-chunks 2000` 实际停在第 2048 块（按批对齐），52.2 s、39.2 分块/s；`--resume --stop-after-chunks 2560` 从 2048 续跑 512 块耗时 13.2 s（38.9 分块/s），检查点与部分 `vectors.npy`（867.5 MB）正常。全量 423,573 块按当前单进程吞吐约需 3.0 小时，本轮未完成；1M 未开始。后续需多进程/GPU 分片编码提速。
+- 300k 部分建库与续跑（真实 BGE）：非排序 `batch=128` 首跑停在 2048 块（52.2 s、39.2 分块/s），续跑到 2560 验证通过；改用排序编码（`--sort-by-length --threads 8 --batch 128 --workers 1`）后推进到 **262,144 / 423,573 块（61.9%）**，累计编码约 1,002 s（约 261.6 分块/s，前 13.1 万块约 380 分块/s），检查点 `index\cap300k-sorted\checkpoint.json` 可续跑，剩余约 22–34 分钟；全量尚未完成，1M 未开始。
 
 ## P5：混合读写压测、故障注入与长稳
 
@@ -174,6 +175,6 @@
 | P1 生成器与精确参照 | 已实测通过（10k） | 10k 语料重复率 0.11%；精确参照 Hit@8 0.8644（exact-id/日期/依赖 1.000，paraphrase 0.487）；100k+ 未跑 |
 | P2 增量投影与一致性 | 已实测通过 | PGlite 测试 5/5（含模型代际隔离与切换校验）；真实 PostgreSQL 故障注入与负载对账通过 |
 | P3 可替换 ANN/过滤/降级 | 已实测通过（本地+真实 10k pgvector+侧车 HTTP） | 本地 IVF 20k/10k、过滤与恢复、读路径 5/5；pgvector 真实 10k 九组 HNSW 与 IVFFlat 扫描；侧车 HTTP 端到端通过；百万级未复测 |
-| P4 可续跑建库与资源报告 | 10k 端到端通过；300k 生成与部分建库/续跑通过；全量 300k/1M 未完成 | 10k 建库 14,142 分块/251.9 s/峰值 440.5 MiB；300k 生成 36.5 s/423,087 分块，部分建库 2,560 分块并验证续跑（39 分块/s，全量约 3 h）；1M 未跑 |
+| P4 可续跑建库与资源报告 | 10k 端到端通过；300k 生成通过、排序建库推进到 61.9% 可续跑；全量 300k/1M 未完成 | 10k 建库 14,142 分块/251.9 s/峰值 440.5 MiB；300k 生成 36.5 s/423,087 分块；排序编码后累计 262,144/423,573 块（累计约 262 分块/s），剩余约 22–34 分钟；1M 未跑 |
 | P5 混合读写/故障/长稳 | 真实 PostgreSQL 短测/故障注入/固定速率/15m 全部达标 | 6 场景×4 并发无错误/泄露/丢失更新；故障注入 PGlite 与真实 PG 均 11/11；15m 197,466 请求 0 错误，可见性 P95 全场景最高 80 ms（单次最大 1.77 s）；2h/8h/24h 未跑 |
 | P6 盲测评分与行为回放 | 自动封存集已实测通过（v1 首轮→v2 修复） | 封存 900 探针 v2 全指标通过；行为 7/7 与整合 0–30 稳定；真实独立盲测未开始 |
