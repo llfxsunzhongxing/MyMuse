@@ -14,6 +14,7 @@
 | P3–P6 里程碑提交 | `4cd9406 feat(memory): complete plan B ANN, scale build, load/fault and blind replay (P3-P6)` |
 | 第二轮补强提交 | `aafab9f feat(memory): add model generations, real-corpus pgvector and PG load verification` |
 | 消费者分片提交 | `f828d41 perf(memory): shard projection consumers across scopes for PG load` |
+| 建库提速提交 | `9f6ac75 perf(memory): speed up scale index build with length-sorted batches` |
 | 未提交的无关改动 | `benchmarks/android-usb.ts`、`scripts/daily-phone.ps1`、`scripts/android-update.ps1`，保存在 `stash@{0}`，不纳入方案 B 提交 |
 | 隔离工作目录 | `D:\MyMuse-work\memory-scale-b\{corpus,postgres,index,checkpoints,reports,tmp}` |
 | 模型 | 本机 BGE-small-zh-v1.5 量化 ONNX：`D:\MyMuse-work\memory-b\model_quantized.onnx` 与 `tokenizer.json` |
