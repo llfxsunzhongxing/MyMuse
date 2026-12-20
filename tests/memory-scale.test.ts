@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { ActionService } from "../apps/server/src/actions.ts";
 import { createStore } from "../apps/server/src/db.ts";
 import { assembleRunContext } from "../apps/server/src/engine/context.ts";
-import { rankLocal } from "../apps/server/src/memory-rank.ts";
+import { denseOrder, prepareTerms, rankLocal } from "../apps/server/src/memory-rank.ts";
 import {
   personalProjection,
   remember,
@@ -126,4 +126,42 @@ test("quoted lookups distinguish similar entities, ambiguity and withdrawal", as
     (await suggest(db, owner, { text: "查找并取消「" + phrase + "」" })).literalStatus,
     undefined,
   );
+});
+
+test("packed postings match streaming ranking across growth, singletons, aliases and identifier bonuses", () => {
+  const rows = Array.from({ length: 513 }, (_, i) => ({
+    label: "发货地点 电子邮件地址 a@b.cn AB-1234 XY-5678 " + i,
+    score: i % 3,
+  }));
+  rows[0].label += " 芫荽";
+  rows[1].label += " 芫荽";
+  rows[512].label += " 公共汽车";
+  const index = prepareTerms(rows);
+  assert(index);
+  for (const query of [
+    "香菜 公交",
+    "AB1234 XY5678 电邮",
+    "未匹配",
+    "收货地址 123",
+    "邮箱 1",
+    "XY5678 511 香菜",
+  ]) {
+    const baseline = structuredClone(rows),
+      fast = structuredClone(rows);
+    rankLocal(query, baseline);
+    rankLocal(query, fast, index);
+    for (const [i, { score }] of fast.entries())
+      assert(Math.abs(score - baseline[i].score) < 1e-12);
+  }
+});
+
+test("dense heap preserves original tie order, cutoff and deep duplicates", () => {
+  for (const n of [0, 1, 2, 3, 8, 9, 101, 1024, 20001]) {
+    const scores = Array.from({ length: n }, (_, i) => (((i * 17) % 21) - 10) / 10);
+    const reference = scores
+      .map((_, i) => i)
+      .filter((i) => scores[i] >= 0.3)
+      .sort((a, b) => scores[b] - scores[a]);
+    assert.deepEqual([...denseOrder(scores)], reference);
+  }
 });

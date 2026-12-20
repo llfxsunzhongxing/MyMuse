@@ -46,15 +46,26 @@ export async function pageScores(
   const pages = (snapshot && manifests.get(snapshot)) ?? partition(rows);
   if (snapshot) manifests.set(snapshot, pages);
   const manifest = pages.map((p) => p.digest);
-  async function post(path: string, body: object) {
+  async function post(
+    path: "lookup" | "pages",
+    body: object,
+    retry = false,
+  ): Promise<Record<string, unknown>> {
     const timeoutMs = Math.floor(end - performance.now());
     if (timeoutMs <= 0) throw Error("Vector budget exhausted");
     const res = await internalJson<Record<string, unknown>>(url, "/v1/memory/" + path, {
       traceId,
       spiffeId: runtimeSpiffeId(),
       timeoutMs,
+      freshConnection: retry,
       body,
+    }).catch((error: unknown) => {
+      // A pooled socket may expire during a large snapshot rebuild. Only
+      // reads and immutable content-addressed publishes are replayable.
+      if (retry || (error as NodeJS.ErrnoException)?.code !== "ECONNRESET") throw error;
+      return null;
     });
+    if (!res) return post(path, body, true);
     if (res.status !== 200) throw Error("Vector service unavailable");
     const events = channel("mymuse.vector.pages");
     if (events.hasSubscribers)

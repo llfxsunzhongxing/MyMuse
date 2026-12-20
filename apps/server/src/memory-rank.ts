@@ -1,13 +1,29 @@
-// Bound the optional inverted index. On high-entropy corpora use the streaming path.
+// A singleton is just a row number. Longer posting lists store their used
+// length in slot zero. Bound allocated slots, including unused capacity.
+type Postings = Map<string, number | Uint32Array>;
 export function prepareTerms(rows: { label: string }[]) {
-  const index = new Map<string, number[]>();
-  let count = 0;
+  const index: Postings = new Map();
+  let slots = 0;
   for (const [i, row] of rows.entries()) {
     for (const t of tokens(row.label)) {
-      if (++count > 2000000 || index.size > 300000) return undefined;
       const ids = index.get(t);
-      if (ids) ids.push(i);
-      else index.set(t, [i]);
+      if (ids === undefined) {
+        if (index.size >= 300000) return undefined;
+        index.set(t, i);
+      } else if (typeof ids === "number") {
+        slots += 4;
+        if (slots > 16000000) return undefined;
+        index.set(t, Uint32Array.of(2, ids, i, 0));
+      } else if (ids[0] + 1 < ids.length) {
+        ids[++ids[0]] = i;
+      } else {
+        slots += ids.length;
+        if (slots > 16000000) return undefined;
+        const grown = new Uint32Array(ids.length * 2);
+        grown.set(ids);
+        grown[++grown[0]] = i;
+        index.set(t, grown);
+      }
     }
   }
   return index;
@@ -37,26 +53,42 @@ function tokens(value: string) {
 export function rankLocal<T extends { label: string; score: number }>(
   query: string,
   rows: T[],
-  index?: Map<string, number[]>,
+  index?: Postings,
 ) {
   const wanted = tokens(query);
   if (!wanted.size || !rows.length) return;
-  const df = new Map<string, number>();
-  const matches: string[][] = index
-    ? Array.from({ length: rows.length }, () => [])
-    : rows.map(({ label }) => {
-        const hit = Array.from(tokens(label)).filter((t) => wanted.has(t));
-        for (const t of hit) df.set(t, (df.get(t) ?? 0) + 1);
-        return hit;
-      });
-  if (index)
+  if (index) {
+    // Accumulate directly into row scores, without allocating per-row match arrays.
+    const sums = new Float64Array(rows.length);
+    const identifiers = new Uint8Array(rows.length);
+    let total = 0;
     for (const term of wanted) {
       const ids = index.get(term);
-      if (ids) {
-        df.set(term, ids.length);
-        for (const i of ids) matches[i].push(term);
+      if (ids === undefined) continue;
+      const count = typeof ids === "number" ? 1 : ids[0];
+      const weight = (1 + Math.log((rows.length + 1) / count)) ** 2;
+      total += weight;
+      const identifier = /^(?=.*[a-z])(?=.*\d)[a-z\d]{4,}$/.test(term);
+      for (let j = 1; j <= count; j++) {
+        const i = typeof ids === "number" ? ids : ids[j];
+        sums[i] += weight;
+        if (identifier) identifiers[i] = 1;
       }
     }
+    const mailbox = /邮箱|收件人|电邮/.test(query);
+    rows.forEach((row, i) => {
+      row.score += identifiers[i];
+      row.score += sums[i] / (total || 1);
+      if (mailbox && /邮箱|邮件地址/.test(row.label) && row.label.includes("@")) row.score += 1;
+    });
+    return;
+  }
+  const df = new Map<string, number>();
+  const matches = rows.map(({ label }) => {
+    const hit = Array.from(tokens(label)).filter((t) => wanted.has(t));
+    for (const t of hit) df.set(t, (df.get(t) ?? 0) + 1);
+    return hit;
+  });
   const weights = new Map(
     Array.from(df, ([t, n]) => [t, (1 + Math.log((rows.length + 1) / n)) ** 2]),
   );
@@ -88,4 +120,31 @@ export function literalLookup(query: string) {
   const phrase = normalize(quotes[0][1] ?? quotes[0][2] ?? quotes[0][3]).trim();
   if (Array.from(phrase).length < 8) return;
   return (text: string) => normalize(text).includes(phrase);
+}
+
+// Stable descending traversal. Stop as soon as enough distinct families
+// have been selected, without sorting or normalizing the entire snapshot.
+export function* denseOrder(scores: number[]) {
+  const heap = new Uint32Array(scores.length);
+  let n = 0;
+  for (let i = 0; i < scores.length; i++) if (scores[i] >= 0.3) heap[n++] = i;
+  const higher = (a: number, b: number) =>
+    scores[a] > scores[b] || (scores[a] === scores[b] && a < b);
+  function sink(i: number) {
+    const item = heap[i];
+    while (i * 2 + 1 < n) {
+      let child = i * 2 + 1;
+      if (child + 1 < n && higher(heap[child + 1], heap[child])) child++;
+      if (!higher(heap[child], item)) break;
+      heap[i] = heap[child];
+      i = child;
+    }
+    heap[i] = item;
+  }
+  for (let i = (n >> 1) - 1; i >= 0; i--) sink(i);
+  while (n) {
+    yield heap[0];
+    heap[0] = heap[--n];
+    if (n) sink(0);
+  }
 }

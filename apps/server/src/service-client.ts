@@ -29,6 +29,7 @@ export async function internalJson<T>(
     spiffeId: string;
     expectedSpiffeId?: string;
     timeoutMs?: number;
+    freshConnection?: boolean;
     signal?: AbortSignal;
   },
 ): Promise<InternalResponse<T>> {
@@ -58,7 +59,9 @@ export async function internalJson<T>(
             }
           : {}),
       })
-    : undefined;
+    : options.freshConnection
+      ? false
+      : undefined;
   const request = secure ? https.request : http.request;
   return new Promise((resolve, reject) => {
     const req = request(
@@ -78,6 +81,7 @@ export async function internalJson<T>(
         signal: childSignal(options.timeoutMs ?? 12000, options.signal),
       },
       (res) => {
+        res.once("error", reject);
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("end", () => {

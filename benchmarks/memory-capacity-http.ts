@@ -1,0 +1,259 @@
+// Synthetic, embedded PGlite and loopback BGE only. Never use the daily database.
+
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
+import { once } from "node:events";
+import { createReadStream } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { serve } from "@hono/node-server";
+
+const semantic = process.argv.includes("--semantic");
+const probes = JSON.parse(await readFile("benchmarks/memory-retrieval.json", "utf8")) as string[][];
+assert.equal(probes.length, 24);
+const corpus = process.argv[2];
+const hash = createHash("sha256");
+for await (const chunk of createReadStream(corpus)) hash.update(chunk);
+const digest = hash.digest("hex");
+assert.equal(digest, "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6");
+const agentCoreUrl = process.env.MYMUSE_BENCH_URL;
+delete process.env.MYMUSE_RETRIEVAL_BACKEND;
+assert(agentCoreUrl && /^http:\/\/127\.0\.0\.1:\d+$/.test(agentCoreUrl));
+const root = process.cwd();
+const dataDir = await mkdtemp(join(tmpdir(), "muse-vector-"));
+process.chdir(dataDir);
+process.env.MYMUSE_VECTOR_RECALL = "true";
+process.env.MYMUSE_VECTOR_INCREMENTAL = "true";
+process.env.MYMUSE_VECTOR_TIMEOUT_MS = "600000";
+const { createStore } = await import("../apps/server/src/db.ts");
+const { createApp } = await import("../apps/server/src/app.ts");
+const { remember } = await import("../apps/server/src/personal.ts");
+const db = await createStore({});
+const { app, agent, auth } = await createApp(db, {
+  mode: "sample",
+  host: "127.0.0.1",
+  port: 0,
+  publicUrl: "http://127.0.0.1",
+  allowedOrigins: [],
+  googleRedirectUri: "http://127.0.0.1/api/google/callback",
+  agentBackend: "sample",
+  dataDir,
+  computerEnabled: false,
+  encryptionKey: randomBytes(32).toString("base64"),
+  agentCoreUrl,
+});
+const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
+const owner = "local-user";
+const { token } = await auth.session();
+let pages = 0,
+  encoded = 0,
+  bytes = 0;
+channel("mymuse.vector.pages").subscribe((m: unknown) => {
+  const r = m as { pages: number; encoded: number; bytes: number };
+  pages += r.pages;
+  encoded += r.encoded;
+  bytes += r.bytes;
+});
+channel("mymuse.vector.degraded").subscribe((event) =>
+  console.log(JSON.stringify({ degraded: event })),
+);
+const count = 100000;
+const cases: string[][] = [];
+const bait = new Set<string>();
+const started = performance.now();
+try {
+  if (!server.listening) await once(server, "listening");
+  let batch: unknown[] = [];
+  let i = 0;
+  const revisions = new Map<string, number>();
+  async function flush() {
+    if (!batch.length) return;
+    await db.query(
+      `INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
+ SELECT x->>'owner',x->>'agentId',(f->>'revision')::int,f->>'key',tstzrange((f->>'from')::timestamptz,(f->>'until')::timestamptz,'[)'),(f->>'known')::timestamptz,f
+ FROM jsonb_array_elements($1::jsonb) x CROSS JOIN LATERAL (SELECT x->'fact' f) t`,
+      [JSON.stringify(batch)],
+    );
+    batch = [];
+  }
+  for await (const line of createInterface({
+    input: createReadStream(corpus),
+    crlfDelay: Infinity,
+  })) {
+    const r = JSON.parse(line);
+    const home = r.owner === "scale-user" && r.agentId === "default";
+    const revision = ++i;
+    if (home) {
+      if (semantic && revision > count - 2 * probes.length) {
+        const slot = revision - (count - 2 * probes.length) - 1;
+        const [query, positive, negative] = probes[slot % probes.length];
+        const factKey = `档案${revision}`;
+        if (slot < probes.length) cases.push([query, factKey]);
+        Object.assign(r, {
+          factKey,
+          value: slot < probes.length ? positive : negative,
+          layer: "fact",
+          depends: [],
+          suspends: [],
+          nextStep: undefined,
+        });
+      }
+      assert.equal(revision <= count, true);
+      revisions.set(r.factKey, revision);
+      if (!semantic && i % 997 === 1 && cases.length < 96) cases.push([r.value, r.factKey]);
+    } else bait.add(r.factKey);
+    const depends = r.depends.map(({ key }: { key: string }) => {
+      const rev = revisions.get(key);
+      assert(rev);
+      return { key, revision: rev };
+    });
+    batch.push({
+      owner: home ? owner : r.owner,
+      agentId: r.agentId,
+      fact: {
+        key: r.factKey,
+        revision,
+        depends,
+        source: r.source,
+        from: r.validFrom,
+        until: r.validUntil ?? undefined,
+        known: new Date(Date.parse("2026-01-01T00:00:00Z") + revision).toISOString(),
+        status: r.status,
+        layer: r.layer,
+        value: r.value,
+        nextStep: r.nextStep,
+        suspends: r.suspends,
+      },
+    });
+    if (batch.length >= 512) await flush();
+  }
+  await flush();
+  assert.equal(revisions.size, count);
+  assert.equal(bait.size, 100);
+  await db.query("analyze personal_events");
+  console.log(
+    JSON.stringify({
+      digest,
+      count,
+      baits: bait.size,
+      loadMs: Math.round(performance.now() - started),
+      backend: "PGlite BGE page cache",
+      probe: semantic ? "24 paraphrases + 24 distractors top8" : "verbatim value top8",
+    }),
+  );
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  const url = "http://127.0.0.1:" + address.port + "/api/personal/suggest";
+  async function run(name: string, n: number, concurrency: number, offset = 0) {
+    pages = encoded = bytes = 0;
+    const durations: number[] = [];
+    let hit = 0,
+      vector = 0;
+    const start = performance.now();
+    for (let i = 0; i < n; i += concurrency) {
+      await Promise.all(
+        Array.from({ length: Math.min(concurrency, n - i) }, async (_, j) => {
+          const index = (offset + i + j) % cases.length;
+
+          const text = name === "update" ? "新增的个人预约事项" : cases[index][0];
+          const before = performance.now();
+          const result = await new Promise<{ vectorRecall: boolean; related: string[] }>(
+            (resolve, reject) => {
+              const req = request(
+                url,
+                {
+                  method: "POST",
+                  headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+                  signal: AbortSignal.timeout(650000),
+                },
+                (res) => {
+                  let data = "";
+                  res.setEncoding("utf8");
+                  res.on("data", (part) => {
+                    data += part;
+                  });
+                  res.on("error", reject);
+                  res.on("end", () => {
+                    try {
+                      assert.equal(res.statusCode, 200);
+                      resolve(JSON.parse(data));
+                    } catch (e) {
+                      reject(e);
+                    }
+                  });
+                },
+              );
+              req.on("error", reject);
+              req.end(JSON.stringify({ text }));
+            },
+          );
+          durations.push(Math.round(performance.now() - before));
+          if (result.vectorRecall) vector++;
+
+          for (const k of result.related) assert(!bait.has(k));
+          if (result.related.includes(name === "update" ? cases[1][1] : cases[index][1])) hit++;
+          else if (name !== "retract") console.log(JSON.stringify({ miss: index }));
+          if (name === "retract") assert(!result.related.includes(cases[0][1]));
+        }),
+      );
+    }
+    durations.sort((a, b) => a - b);
+    const quant = (p: number) => durations[Math.ceil(n * p) - 1];
+    console.log(
+      JSON.stringify({
+        name,
+        n,
+        concurrency,
+        hit,
+        vector,
+        p50: quant(0.5),
+        p95: quant(0.95),
+        max: quant(1),
+        elapsed: Math.round(performance.now() - start),
+        pages,
+        encoded,
+        bytes,
+        nodePeakMB: Math.round(process.resourceUsage().maxRSS / 1024),
+      }),
+    );
+    if (vector !== n || (name !== "retract" && !(semantic && name === "initial") && hit !== n))
+      process.exitCode = 1;
+    if (!["initial", "update", "retract"].includes(name)) {
+      assert.equal(pages, 0);
+      assert.equal(encoded, 0);
+    }
+
+    if (name === "update") assert.equal(hit, n);
+  }
+  await run("initial", 1, 1);
+  process.env.MYMUSE_VECTOR_TIMEOUT_MS = "3500";
+  if (semantic) {
+    await run("semantic", probes.length, 1);
+  } else {
+    await run("warm", 24, 1, 1);
+    await run("concurrent", 40, 4, 25);
+    await run("burst", 24, 8, 65);
+    await remember(db, owner, { key: cases[1][1], expected: count, value: "新增的个人预约事项" });
+    await run("update", 1, 1);
+    assert(pages <= 2);
+    assert(encoded <= 1);
+    await remember(db, owner, {
+      key: cases[0][1],
+      expected: count + 1,
+      value: "移除",
+      status: "retracted",
+    });
+    await run("retract", 1, 1);
+    assert.equal(encoded, 0);
+  }
+} finally {
+  server.close();
+  await agent.stop();
+  await db.close();
+  process.chdir(root);
+  await rm(dataDir, { recursive: true, force: true });
+}

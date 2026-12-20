@@ -80,3 +80,19 @@ def test_disk_scope_integrity_and_model_change(monkeypatch, tmp_path):
     assert restart("保留")["encoded"] == 1
     monkeypatch.setenv("MYMUSE_VECTOR_INDEX", str(tmp_path))
     assert restart("保留")["encoded"] == 1
+
+
+def test_trim_keeps_newest_live_rows_across_gaps():
+    import sqlite3
+    from contextlib import closing
+    from app.vector_index import _trim
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE embeddings(key TEXT UNIQUE)")
+        _trim(db, 3)
+        db.executemany("INSERT OR REPLACE INTO embeddings VALUES(?)", [(x,) for x in "abcaac"])
+        _trim(db, 3)
+        assert db.execute("SELECT key FROM embeddings ORDER BY rowid").fetchall() == [("b",), ("a",), ("c",)]
+        db.executemany("INSERT INTO embeddings VALUES(?)", [("d",), ("e",)])
+        _trim(db, 3)
+        assert db.execute("SELECT key FROM embeddings ORDER BY rowid").fetchall() == [("c",), ("d",), ("e",)]

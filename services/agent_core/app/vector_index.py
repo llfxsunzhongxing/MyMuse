@@ -17,6 +17,21 @@ def fingerprint(directory):
     return digest.digest()
 
 
+def _trim(db, limit=250000):
+    # A reverse OFFSET across every vector can take longer than inference.
+    # Probe the ends of the rowid tree first. REPLACE can leave gaps, so
+    # count live rows before removing exactly the surplus from the old end.
+    low, high = db.execute(
+        "SELECT (SELECT min(rowid) FROM embeddings), (SELECT max(rowid) FROM embeddings)"
+    ).fetchone()
+    if low is None or high - low < limit:
+        return
+    excess = db.execute("SELECT count(*) FROM embeddings").fetchone()[0] - limit
+    if excess > 0:
+        db.execute("""DELETE FROM embeddings WHERE rowid <=
+            (SELECT rowid FROM embeddings ORDER BY rowid LIMIT 1 OFFSET ?)""", (excess - 1,))
+
+
 def exchange(path, directory, keys, vectors, dimension, write=False):
     import numpy as np
 
@@ -50,8 +65,7 @@ def exchange(path, directory, keys, vectors, dimension, write=False):
                         yield model, digest, cipher.encrypt(nonce, data, model + digest), nonce
 
                 db.executemany("INSERT OR REPLACE INTO embeddings VALUES(?,?,?,?)", records())
-                db.execute("""DELETE FROM embeddings WHERE rowid <=
-                    (SELECT rowid FROM embeddings ORDER BY rowid DESC LIMIT 1 OFFSET 250000)""")
+                _trim(db)
                 return
             by_hash = {token(key): key for key in keys}
             hashes = list(by_hash)

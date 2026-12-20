@@ -1,9 +1,10 @@
+import { channel } from "node:diagnostics_channel";
 import { AppError } from "./errors.ts";
 import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
-import { literalLookup, prepareTerms, rankLocal } from "./memory-rank.ts";
+import { denseOrder, literalLookup, prepareTerms, rankLocal } from "./memory-rank.ts";
+import { pgEnabled, pgSearch } from "./pg-memory.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
-import { pgEnabled, pgSearch } from "./pg-memory.ts";
 
 export { incompatible };
 
@@ -78,10 +79,10 @@ export async function recallVectors(
         .parse((response.body as { scores: unknown }).scores);
     }
     // Reserve semantic hits without displacing confirmed rule matches or exact keys.
-    const order = scores.map((s, i) => ({ s, i })).sort((a, b) => b.s - a.s);
     const families = new Set<string>();
-    for (const { s, i } of order) {
-      if (families.size >= 64 || s < 0.3) break;
+    for (const i of denseOrder(scores)) {
+      if (families.size >= 64) break;
+      const s = scores[i];
       // Below the strong threshold only break zero-score ties on the suggestions
       // endpoint. Never promote weak matches to execution context or over lexical hits.
       if (s < 0.38 && (!snapshotToken || families.size >= 8)) break;
@@ -97,7 +98,13 @@ export async function recallVectors(
       rows[i].score += rank < 4 ? 1.1 + 0.3 * s - 0.04 * rank : 0.45 * s;
     }
     return true;
-  } catch {
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    channel("mymuse.vector.degraded").publish({
+      cause: ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ABORT_ERR"].includes(code ?? "")
+        ? code
+        : "invalidOrUnavailable",
+    });
     return false;
   }
 }
@@ -230,7 +237,10 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
         nextStep: f.nextStep,
         label,
         implicit,
-        score: fact?.key === f.key ? 10 : implicit ? 5 : 0,
+        // Long verbatim evidence must remain visible even when the same
+        // observation also triggers a broad conflict rule.
+        score:
+          fact?.key === f.key ? 10 : text.length >= 8 && f.value === text ? 9 : implicit ? 5 : 0,
       };
     });
   if (live && !prepared.has(state)) prepared.set(state, prepareTerms(candidates));

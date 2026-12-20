@@ -136,3 +136,55 @@ test("weak matches only break ties for suggestions; keep lexical and execution p
   assert(await recallVectors(url, "事项", rows, {}));
   assert.equal(rows[0].score, 1);
 });
+
+test("immutable lookup recovers once on a truncated connection but never loops on resets or HTTP errors", async (t) => {
+  let attempts = 0;
+  let mode = "truncated";
+  const server = createServer((req, res) => {
+    attempts++;
+    req.resume();
+    if (mode === "busy") {
+      res.writeHead(503);
+      res.end("{}");
+      return;
+    }
+    if (mode === "reset") {
+      req.socket.destroy();
+      return;
+    }
+    if (attempts === 1) {
+      res.writeHead(200, { "Content-Length": "120" });
+      res.write("{", () => res.destroy());
+      return;
+    }
+    assert.equal(req.headers.connection, "close");
+    res.end(JSON.stringify({ scores: Buffer.alloc(4).toString("base64") }));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+  });
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const read = () => pageScores(`http://127.0.0.1:${a.port}`, "例会", [{ label: "一次" }], 2000);
+  assert.deepEqual(await read(), [0]);
+  assert.equal(attempts, 2);
+  mode = "reset";
+  await assert.rejects(read(), { code: "ECONNRESET" });
+  assert.equal(attempts, 4);
+  mode = "busy";
+  await assert.rejects(read(), /unavailable/);
+  assert.equal(attempts, 5);
+});
+test("verbatim evidence stays visible among many activity conflicts", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const text = "医嘱要求腿受伤期间继续休息";
+  await remember(db, "match", { expected: 0, key: "病历", value: text });
+  for (let i = 1; i <= 12; i++)
+    await remember(db, "match", { expected: i, key: `计划${i}`, value: "骑行去公园" });
+  const result = await suggest(db, "match", { text });
+  assert.equal(result.related[0], "病历");
+  assert.equal(result.conflicts.length, 12);
+});
