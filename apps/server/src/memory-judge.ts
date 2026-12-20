@@ -168,6 +168,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 - conflict：必要条件已明确不成立。区分实施变更者与受影响的角色、资源、操作和时段。覆盖所有角色时也包含本人。未来限制不追溯。
 取消或改动：新事实取消活动时，凡仍打算按原安排参加的人都无法完成该计划，必须判 conflict。只有本条计划本身已放弃、采用新安排、或取消通知被撤回时才不受此影响。例：培训撤销，仍计划听课为 conflict，已决定不听课为 compatible，自行看书为 compatible。
 时间：比较完整区间，端点相接不算重叠。sharedHours 是正文区间重叠小时数。必须全程在不同地点时部分重叠也冲突，可并行活动不受影响。
+证据强度：先区分确定执行与待定选项。如果候选只提到可能使用受限资源、可能处于受限时段、身份待核实或尚未选定实施方式，且这一具体选择将决定计划能否执行，判 uncertain；不可将可选分支当作已做的决定。只有明确要求按被禁止的方式执行才判 conflict。若明示的限制仅针对本人使用或食用，替别人采购不需要本人使用或食用，判 compatible。区分当前已生效的禁止和将来尚未决定的条件。
 每个 id 恰好一次。只输出 JSON {"decisions":[{"id":0,"relation":"conflict","observation":"新情况连续原文","prior":"旧 value 或 nextStep 连续原文"},{"id":1,"relation":"compatible"},{"id":2,"relation":"uncertain"}]}。conflict 必须附两段2到120字符逐字引文。compatible 和 uncertain 只能输出 id 和 relation，严禁附引文或其他字段。`,
           },
           {

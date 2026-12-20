@@ -3,13 +3,7 @@ import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
 import { prepareTerms, rankLocal } from "./memory-rank.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
-import {
-  retrieve,
-  retrievalConfig,
-  sidecarAnnBackend,
-  type RetrievalMode,
-  type RetrievalRow,
-} from "./retrieval.ts";
+import { pgEnabled, pgSearch } from "./pg-memory.ts";
 
 export { incompatible };
 
@@ -199,8 +193,9 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
     .parse(raw);
   const live =
     !from &&
-    process.env.MYMUSE_VECTOR_INCREMENTAL === "true" &&
-    process.env.MYMUSE_VECTOR_RECALL === "true";
+    (pgEnabled() ||
+      (process.env.MYMUSE_VECTOR_INCREMENTAL === "true" &&
+        process.env.MYMUSE_VECTOR_RECALL === "true"));
   const state = live ? await recent(db, owner, agentId) : await snapshot(db, owner, agentId, from);
   const matches = conflictMatcher(text);
   const fact = extract(text);
@@ -230,6 +225,7 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
 
       return {
         key: f.key,
+        revision: f.revision,
         value: f.value,
         nextStep: f.nextStep,
         label,
@@ -240,56 +236,32 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
   if (live && !prepared.has(state)) prepared.set(state, prepareTerms(candidates));
   rankLocal(text, candidates, prepared.get(state));
   let retrievalSummary: Record<string, unknown> | undefined;
-  const retrievalMode = retrievalConfig().mode;
-  const retrievalEnabled =
-    Boolean(url) &&
-    Boolean(process.env.MYMUSE_RETRIEVAL_BACKEND) &&
-    candidates.length > 0 &&
-    !process.env.MYMUSE_RETRIEVAL_DISABLED;
-  if (retrievalEnabled) {
-    const rows: RetrievalRow[] = state.facts.filter(usable).map((f) => ({
-      owner,
-      agentId,
-      factKey: f.key,
-      revision: f.revision,
-      text: [f.key, f.value, f.nextStep].filter(Boolean).join(" "),
-      status: f.status,
-      usable: usable(f),
-      validFrom: f.from,
-      validUntil: f.until,
-      blockedBy: f.blocked,
-      chunkId: `${f.key}#${f.revision}#0`,
-    }));
-    const response = await retrieve({
-      owner,
-      agentId,
-      query: text,
-      rows,
-      mode: retrievalMode as RetrievalMode,
-      ann: retrievalMode === "lexical" ? undefined : sidecarAnnBackend(url!, 3500),
-    });
-    for (const [rank, result] of response.results.entries()) {
-      const candidate = candidates.find((item) => item.key === result.factKey);
-      if (!candidate) continue;
-      candidate.score +=
-        result.source === "exact-key" ? 4 : (1.2 - Math.min(0.5, rank * 0.05)) * Math.max(0, result.score);
+  let vectorRecall = false;
+  if (pgEnabled() && !from && candidates.length) {
+    const found = url ? await pgSearch(db, url, owner, agentId, text).catch(() => null) : null;
+    let hits = 0;
+    for (const item of candidates) {
+      const score = found?.scores.get(item.revision);
+      if (score !== undefined && score >= 0.38) {
+        item.score += 1.1 + 0.3 * score;
+        hits++;
+      }
     }
+    vectorRecall = hits > 0;
     retrievalSummary = {
-      mode: response.mode,
-      effectiveMode: response.effectiveMode,
-      merge: response.merge,
-      degraded: response.degraded,
-      degradedReason: response.degradedReason,
-      incomplete: response.incomplete,
-      actionsPaused: response.actionsPaused,
-      staleDropped: response.staleDropped,
-      scopeViolations: response.scopeViolations,
-      results: response.results.length,
+      mode: "pgvector",
+      degraded: !found,
+      incomplete: found?.incomplete ?? true,
+      actionsPaused: !found || found.incomplete,
+      results: hits,
     };
+  } else if (!process.env.MYMUSE_RETRIEVAL_BACKEND) {
+    vectorRecall = await recallVectors(url, text, candidates, live ? state : undefined);
   }
-  const vectorRecall = await recallVectors(url, text, candidates, live ? state : undefined);
   candidates.sort((a, b) => b.score - a.score).splice(64);
-  const ranked = vectorRecall || (await rankCandidates(url, text, candidates));
+  const ranked =
+    vectorRecall ||
+    (!process.env.MYMUSE_RETRIEVAL_BACKEND && (await rankCandidates(url, text, candidates)));
 
   const top = candidates.sort((a, b) => b.score - a.score).slice(0, 8);
   const conflicts = new Set(candidates.filter((c) => c.implicit).map((c) => c.key));

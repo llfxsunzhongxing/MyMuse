@@ -185,7 +185,7 @@ async function runLevel(
       leaks: 0,
       staleAdopted: 0,
       lostUpdates: 0,
-      duplicateExternalWrites: 0,
+      duplicateExternalWrites: null,
       scopedMismatch: 0,
       longTextHits: 0,
       longTextQueries: 0,
@@ -197,7 +197,6 @@ async function runLevel(
     { revision: number; value: string; owner: string; agentId: string; key: string }
   >();
   const pendingSince = new Map<string, number>();
-  let pendingWrites = 0;
   let consumerRunning = true;
   const pendingScopes = new Set<string>();
   const activeScopes = new Set<string>();
@@ -220,7 +219,7 @@ async function runLevel(
         while (true) {
           await processOutbox(consumerDb, owner, agentId, { maxEvents: 50 });
           const left = await consumerDb.query<{ count: string | number }>(
-            "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL",
+            "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL AND next_attempt_at<=now()",
             [owner, agentId],
           );
           const remaining = Number(left.rows[0].count);
@@ -238,7 +237,6 @@ async function runLevel(
           metrics.visibilityDelays.push(performance.now() - since);
           pendingSince.delete(next);
         }
-        pendingWrites = Math.max(0, pendingWrites - 1);
       } catch {
         pendingScopes.add(next);
       } finally {
@@ -249,14 +247,14 @@ async function runLevel(
   const consumer = Promise.all(workers);
 
   const deadline = performance.now() + durationMs;
-  const resources: { atMs: number; rssMiB: number; heapUsedMiB: number; pendingWrites: number }[] = [];
+  const resources: { atMs: number; rssMiB: number; heapUsedMiB: number; pendingScopeCount: number }[] = [];
   const sampler = setInterval(() => {
     const usage = process.memoryUsage();
     resources.push({
       atMs: Math.round(performance.now()),
       rssMiB: Math.round((usage.rss / 1024 / 1024) * 10) / 10,
       heapUsedMiB: Math.round((usage.heapUsed / 1024 / 1024) * 10) / 10,
-      pendingWrites,
+      pendingScopeCount: pendingSince.size,
     });
   }, sampleIntervalMs);
 
@@ -330,7 +328,6 @@ async function runLevel(
             agentId: scope.agentId,
             key,
           });
-          pendingWrites++;
           const scopeKey = `${scope.owner}|${scope.agentId}`;
           if (!pendingSince.has(scopeKey)) pendingSince.set(scopeKey, performance.now());
           pendingScopes.add(scopeKey);
@@ -391,7 +388,7 @@ async function runLevel(
   while (performance.now() < drainDeadline) {
     if (pendingScopes.size === 0) {
       const pending = await db.query<{ count: string | number }>(
-        "SELECT count(*) AS count FROM memory_outbox WHERE processed_at IS NULL AND owner LIKE 'load-%'",
+        "SELECT count(*) AS count FROM memory_outbox WHERE processed_at IS NULL AND NOT (operation IN ('scheduled','boundary') AND attempts=0 AND next_attempt_at>now()) AND owner LIKE 'load-%'",
       );
       if (Number(pending.rows[0].count) === 0) break;
     }
@@ -415,7 +412,7 @@ async function runLevel(
     }
   }
   const backlogRows = await db.query<{ count: string | number }>(
-    "SELECT count(*) AS count FROM memory_outbox WHERE processed_at IS NULL AND owner LIKE 'load-%'",
+    "SELECT count(*) AS count FROM memory_outbox WHERE processed_at IS NULL AND NOT (operation IN ('scheduled','boundary') AND attempts=0 AND next_attempt_at>now()) AND owner LIKE 'load-%'",
   );
   metrics.backlog.end = Number(backlogRows.rows[0].count);
   return {
@@ -428,7 +425,7 @@ async function runLevel(
     statuses: metrics.statuses,
     readLatency: summarize(metrics.readLatencies),
     writeLatency: summarize(metrics.writeLatencies),
-    visibilityDelay: summarize(metrics.visibilityDelays),
+    scopeDrainDelay: summarize(metrics.visibilityDelays),
     plannedVsCompleted: metrics.plannedVsCompleted,
     assertions: metrics.assertions,
     backlog: metrics.backlog,

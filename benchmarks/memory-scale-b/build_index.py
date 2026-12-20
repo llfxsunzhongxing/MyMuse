@@ -132,6 +132,8 @@ def atomic_write_json(path: Path, payload: dict):
 
 def main():
     args = parse_args()
+    if args.batch <= 0 or min(args.max_records, args.max_chunks) < 0:
+        raise ValueError("Invalid corpus limits or batch size")
     if not args.model_dir:
         raise SystemExit("Set --model-dir or MYMUSE_BGE_DIR")
     os.environ["MYMUSE_BGE_DIR"] = args.model_dir
@@ -157,13 +159,16 @@ def main():
             if not line:
                 continue
             record = json.loads(line)
-            records_count += 1
             text = record.get("text") or " ".join(
                 part for part in [record["factKey"], record["value"], record.get("nextStep")] if part
             )
             fact_key = (record["owner"], record["agentId"], record["factKey"], record["revision"])
+            parts = chunk_text(text)
+            if args.max_chunks and len(chunk_texts) + sum(part not in chunk_ids for part in set(parts)) > args.max_chunks:
+                break
+            records_count += 1
             ids = []
-            for chunk_no, chunk in enumerate(chunk_text(text)):
+            for chunk_no, chunk in enumerate(parts):
                 vector_id = chunk_ids.get(chunk)
                 if vector_id is None:
                     vector_id = len(chunk_texts)
@@ -224,18 +229,23 @@ def main():
         ):
             start_chunk = int(checkpoint["nextChunk"])
             completed_batches = int(checkpoint.get("completedBatches", 0))
+            if args.batch <= 0 or checkpoint.get("batchSize", args.batch) != args.batch:
+                raise ValueError("Batch size changed; use original batch or a fresh directory")
+            if args.sort_by_length and start_chunk != min(total_chunks, completed_batches * args.batch):
+                raise ValueError("Incompatible sorted checkpoint; refusing to skip chunks")
+            probe = np.load(vector_path, mmap_mode="r")
+            if probe.shape != (total_chunks, dimension) or probe.dtype != np.float32:
+                raise ValueError("Incompatible vector file")
+            del probe
             resumed = True
             print(
                 json.dumps({"resume": True, "nextChunk": start_chunk, "totalChunks": total_chunks}),
                 flush=True,
             )
         else:
-            print(json.dumps({"resume": False, "reason": "checkpoint mismatch"}), flush=True)
-    if not resumed:
-        if vector_path.exists():
-            vector_path.unlink()
-        checkpoint_path.unlink(missing_ok=True)
-        manifest_path.unlink(missing_ok=True)
+            raise ValueError("Checkpoint mismatch; preserve existing index and select a fresh directory")
+    if not resumed and any(p.exists() for p in (vector_path, checkpoint_path, manifest_path)):
+        raise FileExistsError("Use --resume or a fresh index directory")
 
     vectors = np.lib.format.open_memmap(
         vector_path,
@@ -253,6 +263,7 @@ def main():
             "totalChunks": total_chunks,
             "nextChunk": next_chunk,
             "completedBatches": batches,
+            "batchSize": args.batch,
             "sortByLength": bool(args.sort_by_length),
             "done": done,
             "updatedAt": datetime.now(timezone.utc).isoformat(),
@@ -330,7 +341,7 @@ def main():
                             if batch_index % max(1, args.checkpoint_every) == 0:
                                 vectors.flush()
                                 next_chunk = coverage(next_batch)
-                                write_checkpoint(next_chunk, batch_index, next_batch >= batch_count)
+                                write_checkpoint(next_chunk, batch_index, False)
                                 print(
                                     json.dumps(
                                         {
@@ -354,7 +365,7 @@ def main():
                 if batch_index % max(1, args.checkpoint_every) == 0:
                     vectors.flush()
                     next_chunk = coverage(batch_index)
-                    write_checkpoint(next_chunk, batch_index, batch_index >= batch_count)
+                    write_checkpoint(next_chunk, batch_index, False)
                     print(
                         json.dumps(
                             {
@@ -416,7 +427,7 @@ def main():
                         batch_index += 1
                         if batch_index % max(1, args.checkpoint_every) == 0:
                             vectors.flush()
-                            write_checkpoint(next_chunk, batch_index, next_chunk >= total_chunks)
+                            write_checkpoint(next_chunk, batch_index, False)
                             print(
                                 json.dumps(
                                     {
@@ -445,7 +456,7 @@ def main():
             batch_index += 1
             if batch_index % max(1, args.checkpoint_every) == 0:
                 vectors.flush()
-                write_checkpoint(next_chunk, batch_index, next_chunk >= total_chunks)
+                write_checkpoint(next_chunk, batch_index, False)
                 print(
                     json.dumps(
                         {
@@ -462,8 +473,12 @@ def main():
                 print(json.dumps({"stoppedForResumeTest": next_chunk}), flush=True)
                 return
     vectors.flush()
+    write_checkpoint(total_chunks, batch_index, False)
+    for offset in range(0, total_chunks, 4096):
+        norms = np.linalg.norm(vectors[offset:offset+4096], axis=1)
+        if not np.all(np.isfinite(norms) & (np.abs(norms-1.0) <= 0.01)):
+            raise ValueError(f"Invalid vector page at {offset}; rebuild in a fresh directory")
     del vectors
-    write_checkpoint(total_chunks, batch_index, True)
     encode_elapsed = time.perf_counter() - encode_started
 
     # Persist chunk/fact metadata only after vectors are complete and verified.
@@ -533,6 +548,7 @@ def main():
         },
     }
     atomic_write_json(manifest_path, manifest)
+    write_checkpoint(total_chunks, batch_index, True)
     print(
         json.dumps(
             {

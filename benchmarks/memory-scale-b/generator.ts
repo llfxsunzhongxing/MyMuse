@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import { codePointLength, Rng, sha256 } from "./rng.ts";
 
 export const DOMAINS = [
@@ -1492,7 +1493,8 @@ export function manifestFor(
   generated: ReturnType<typeof generateCorpus>,
   options: { count: number; seed: number; mode: "capacity" | "history"; version: string },
 ) {
-  const corpusText = generated.records.map((record) => JSON.stringify(record)).join("\n") + "\n";
+  const digest=createHash("sha256");
+  for(const record of generated.records)digest.update(JSON.stringify(record)+"\n");
   const queryText = generated.queries.map((query) => JSON.stringify(query)).join("\n") + "\n";
   return {
     version: options.version,
@@ -1500,7 +1502,7 @@ export function manifestFor(
     mode: options.mode,
     count: options.count,
     evaluationAt: EVALUATION_AT,
-    corpusSha256: sha256(corpusText),
+    corpusSha256: digest.digest("hex"),
     queriesSha256: sha256(queryText),
     stats: generated.stats,
   };

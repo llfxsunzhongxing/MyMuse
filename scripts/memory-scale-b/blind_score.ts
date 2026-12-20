@@ -333,6 +333,7 @@ function quantile(values: number[], q: number) {
 }
 
 async function main() {
+  const started = performance.now();
   const questions = await readJsonl<Question>(join(blindDir, `questions-${split}.jsonl`));
   const labels = await readJsonl<Label>(join(blindDir, `labels-${split}.jsonl`));
   const scenarios = JSON.parse(await readFile(join(blindDir, `scenarios-${split}.json`), "utf8")) as {
@@ -348,6 +349,7 @@ async function main() {
   const predictions = questions.map((question) =>
     solve(question, factsByScenario.get(question.scenarioId) ?? [], variant),
   );
+  if(!questions.length || questions.some(q=>!factsByScenario.has(q.scenarioId)||!labelByProbe.has(q.probeId)) || questions.length!==labels.length||new Set(questions.map(q=>q.probeId)).size!==questions.length||labelByProbe.size!==questions.length)throw Error("Incomplete or duplicate probes");
   const predictionByProbe = new Map(predictions.map((prediction) => [prediction.probeId, prediction]));
 
   const factStats = { probes: 0, hits: 0, forbiddenReturned: 0, forbiddenProbes: 0 };
@@ -384,7 +386,7 @@ async function main() {
   for (const question of questions) {
     const label = labelByProbe.get(question.probeId);
     const prediction = predictionByProbe.get(question.probeId);
-    if (!label || !prediction) continue;
+    if (!label || !prediction) throw Error("Missing label or prediction");
     const family = familyByScenario.get(question.scenarioId) ?? familyOf(question.scenarioId);
     const familyEntry = ensureFamily(family);
     if (question.kind === "fact" && prediction.kind === "fact") {
@@ -523,7 +525,7 @@ async function main() {
     for (const question of themeQuestions) {
       const label = labelByProbe.get(question.probeId);
       const prediction = predictionByProbe.get(question.probeId);
-      if (!label || !prediction) continue;
+      if (!label || !prediction) throw Error("Missing label or prediction");
       if (question.kind === "fact" && prediction.kind === "fact") {
         factTotal++;
         const allowed = new Set(label.allowedFactIds ?? []);
@@ -632,7 +634,6 @@ async function main() {
     },
     elapsedMs: undefined as number | undefined,
   };
-  const started = performance.now();
   report.elapsedMs = Math.round(performance.now() - started);
   await mkdir(dirname(output), { recursive: true });
   await writeFile(output, JSON.stringify(report, null, 2), "utf8");

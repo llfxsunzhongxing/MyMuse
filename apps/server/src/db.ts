@@ -238,8 +238,15 @@ export async function createStore(
         "DATABASE_URL is required. Embedded PostgreSQL is limited to automated tests.",
       );
     if (options.dataDir) await mkdir(dirname(options.dataDir), { recursive: true, mode: 0o700 });
-    const embedded = new PGlite(options.dataDir);
+    const testVector = process.env.MYMUSE_TEST_EMBEDDED_VECTOR === "true";
+    const embedded = testVector
+      ? new PGlite({
+          dataDir: options.dataDir,
+          extensions: { vector: (await import("@electric-sql/pglite/vector")).vector },
+        })
+      : new PGlite(options.dataDir);
     await embedded.waitReady;
+    if (testVector) await embedded.exec("CREATE EXTENSION IF NOT EXISTS vector");
     database = {
       query: <T>(sql: string, params?: unknown[]) =>
         embedded.query<T>(sql, params) as Promise<{ rows: T[] }>,

@@ -141,13 +141,7 @@ async function eventByRevision(db: Store, owner: string, agentId: string, revisi
   return rows[0]?.data ?? null;
 }
 
-async function nextBoundaryFor(
-  db: Store,
-  owner: string,
-  agentId: string,
-  key: string,
-  at: string,
-) {
+async function nextBoundaryFor(db: Store, owner: string, agentId: string, key: string, at: string) {
   const { rows } = await db.query<{ next: string | null }>(
     `SELECT to_char(min(edge) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS next
  FROM (
@@ -315,10 +309,11 @@ async function projectKeyBase(
      OR (relation='suspends' AND upstream_key=$3))`,
       [owner, agentId, key],
     );
-    await tx.query(
-      "DELETE FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND fact_key=$3",
-      [owner, agentId, key],
-    );
+    await tx.query("DELETE FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND fact_key=$3", [
+      owner,
+      agentId,
+      key,
+    ]);
     return {
       change: { fact_key: key, previous, current: null, deleted: true },
       oldSuspendedTargets: oldTargets.map((row) => row.downstream_key),
@@ -564,7 +559,7 @@ async function refreshKeys(
     }
     if (primary.has(key) && options?.emitPrimary === false) continue;
     const operation = primary.has(key)
-      ? options?.operation ?? operationFor(change.previous, change.current)
+      ? (options?.operation ?? operationFor(change.previous, change.current))
       : operationFor(change.previous, change.current);
     const scoped =
       !primary.has(key) &&
@@ -1061,7 +1056,7 @@ export async function completeOutbox(
   const { rows } = await db.query<{ event_id: string | number }>(
     `UPDATE memory_outbox
  SET processed_at=now(),lease_token=NULL,lease_until=NULL,last_error=NULL
- WHERE event_id=$1 AND lease_token=$2 AND processed_at IS NULL
+ WHERE event_id=$1 AND lease_token=$2 AND processed_at IS NULL AND lease_until>clock_timestamp()
  RETURNING event_id`,
     [event.event_id, event.lease_token],
   );
@@ -1093,6 +1088,7 @@ export async function failOutbox(
 
 async function handleOutboxEvent(
   db: Store,
+  embeddingUrl: string | undefined,
   event: OutboxEvent,
   options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
 ) {
@@ -1100,24 +1096,30 @@ async function handleOutboxEvent(
   const generation = options?.generation ?? 1;
   if (event.operation === "scheduled" || event.operation === "boundary") {
     const at = await dbNow(db);
-    await db.transaction((tx) =>
-      refreshKeys(tx, event.owner, event.agent_id, [event.fact_key], at, event.revision, {
-        operation: "boundary",
-        emitPrimary: false,
-      }),
-    );
+    await refreshKeys(db, event.owner, event.agent_id, [event.fact_key], at, event.revision, {
+      operation: "boundary",
+      emitPrimary: false,
+    });
   }
   const row = await getProjection(db, event.owner, event.agent_id, event.fact_key);
   if (!row) {
-    await db.query(
-      "DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=$3",
-      [event.owner, event.agent_id, event.fact_key],
-    );
+    await db.query("DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=$3", [
+      event.owner,
+      event.agent_id,
+      event.fact_key,
+    ]);
     return { chunks: 0, reused: 0 };
   }
-  if (!row.usable || row.status !== "active") return { chunks: 0, reused: 0 };
+  if (!row.usable || row.status !== "active") {
+    await db.query("DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=$3", [
+      event.owner,
+      event.agent_id,
+      event.fact_key,
+    ]);
+    return { chunks: 0, reused: 0 };
+  }
   const data = await eventByRevision(db, event.owner, event.agent_id, row.revision);
-  if (!data) return { chunks: 0, reused: 0 };
+  if (!data) throw Error("Projection source missing");
   const text = retrievalText({
     key: row.fact_key,
     value: data.value,
@@ -1159,6 +1161,10 @@ async function handleOutboxEvent(
       ],
     );
   }
+  if (embeddingUrl) {
+    const { storeEmbeddings } = await import("./pg-memory.ts");
+    await storeEmbeddings(db, event, chunks, row.revision, fingerprint, generation, embeddingUrl);
+  }
   return { chunks: chunks.length, reused };
 }
 
@@ -1167,6 +1173,7 @@ export async function processOutbox(
   owner: string,
   agentId: string,
   options?: {
+    embeddingUrl?: string;
     maxEvents?: number;
     leaseMs?: number;
     modelFingerprint?: string;
@@ -1186,8 +1193,17 @@ export async function processOutbox(
     if (!event) break;
     try {
       await options?.onEvent?.(event);
-      await handleOutboxEvent(db, event, options);
-      const result = await completeOutbox(db, event, options);
+      const result = await db.transaction(async (tx) => {
+        const lease = await tx.query(
+          "SELECT event_id FROM memory_outbox WHERE event_id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() AND processed_at IS NULL FOR UPDATE",
+          [event.event_id, event.lease_token],
+        );
+        if (!lease.rows.length) throw Error("Expired lease");
+        await handleOutboxEvent(tx, options?.embeddingUrl, event, options);
+        const ack = await completeOutbox(tx, event, options);
+        if (!ack.completed) throw Error("Lost lease");
+        return ack;
+      });
       if (!result.completed) {
         lastError = "Lease lost before completion";
         failed++;
@@ -1226,12 +1242,7 @@ export async function projectionChunks(
  WHERE c.owner=$1 AND c.agent_id=$2 AND p.usable
    AND c.model_fingerprint=$3 AND c.generation=$4
  ORDER BY c.fact_key,c.chunk_no`,
-    [
-      owner,
-      agentId,
-      options?.modelFingerprint ?? modelFingerprint(),
-      options?.generation ?? 1,
-    ],
+    [owner, agentId, options?.modelFingerprint ?? modelFingerprint(), options?.generation ?? 1],
   );
   return rows;
 }
@@ -1297,23 +1308,33 @@ export async function validateGenerationSwitch(
   );
   const revision = Number(maxRows[0].revision);
   const { rows: pendingRows } = await db.query<{ count: string | number }>(
-    "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL",
+    "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL AND NOT (operation IN ('scheduled','boundary') AND attempts=0 AND next_attempt_at>now())",
     [owner, agentId],
   );
-  const { rows: expectedRows } = await db.query<{ fact_key: string }>(
-    "SELECT fact_key FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable ORDER BY fact_key",
-    [owner, agentId],
-  );
-  const { rows: chunkRows } = await db.query<{ fact_key: string }>(
-    `SELECT DISTINCT c.fact_key FROM memory_chunks c
- JOIN memory_projection p
-   ON p.owner=c.owner AND p.agent_id=c.agent_id AND p.fact_key=c.fact_key AND p.revision=c.revision
- WHERE c.owner=$1 AND c.agent_id=$2 AND p.usable
-   AND c.model_fingerprint=$3 AND c.generation=$4`,
+  const { rows: expectedRows } = await db.query<{
+    fact_key: string;
+    data: FactData | null;
+    hashes: string[] | null;
+  }>(
+    `SELECT p.fact_key,e.data,(
+    SELECT array_agg(c.chunk_no::text||':'||c.content_hash ORDER BY c.chunk_no) FROM memory_chunks c
+    WHERE c.owner=p.owner AND c.agent_id=p.agent_id AND c.fact_key=p.fact_key
+     AND c.revision=p.revision AND c.model_fingerprint=$3 AND c.generation=$4
+   ) AS hashes FROM memory_projection p LEFT JOIN personal_events e
+    ON e.owner=p.owner AND e.agent_id=p.agent_id AND e.revision=p.revision
+    WHERE p.owner=$1 AND p.agent_id=$2 AND p.usable ORDER BY p.fact_key`,
     [owner, agentId, fingerprint, generation],
   );
-  const chunked = new Set(chunkRows.map((row) => row.fact_key));
-  const missing = expectedRows.map((row) => row.fact_key).filter((key) => !chunked.has(key));
+  const missing = expectedRows
+    .filter(({ fact_key, data, hashes }) => {
+      if (!data || !hashes) return true;
+      const expected = chunkText(retrievalText({ ...data, key: fact_key }));
+      return (
+        expected.length !== hashes.length ||
+        expected.some((text, i) => i + ":" + contentHash(text) !== hashes[i])
+      );
+    })
+    .map((row) => row.fact_key);
   const pendingOutbox = Number(pendingRows[0].count);
   const consumedThrough = state?.consumed_through_revision ?? null;
   return {
@@ -1330,7 +1351,7 @@ export async function validateGenerationSwitch(
     consumedThrough,
     pendingOutbox,
     expectedFacts: expectedRows.length,
-    chunkedFacts: chunked.size,
+    chunkedFacts: expectedRows.length - missing.length,
     missing,
   };
 }

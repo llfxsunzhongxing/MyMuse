@@ -584,6 +584,7 @@ export class PlatformService {
     ]);
     const { entries, isRetired } = await personalProjection(this.db, owner, agentId);
     return {
+      searchScope: { db: this.db, owner, agentId },
       isRetired,
       memories: [
         ...entries,

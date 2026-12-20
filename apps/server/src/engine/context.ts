@@ -67,7 +67,11 @@ function boundedHandoff(handoff: HandoffState) {
   };
 }
 
+import type { Store } from "../db.ts";
+import { pgEnabled, pgSearch } from "../pg-memory.ts";
+import { AppError } from "../errors.ts";
 export async function assembleRunContext(options: {
+  searchScope?: { db: Store; owner: string; agentId: string };
   sidecarUrl?: string;
   traceId: string;
   memories: ContextMemory[];
@@ -125,7 +129,25 @@ export async function assembleRunContext(options: {
             : 0,
       }));
     rankLocal(query, personal);
-    const vectorRecall = await recallVectors(sidecarUrl, query, personal);
+    let vectorRecall = false;
+    if (pgEnabled() && personal.some((c) => /^personal:\d+$/.test(c.m.id))) {
+      const scope = options.searchScope;
+      const found =
+        scope && sidecarUrl
+          ? await pgSearch(scope.db, sidecarUrl, scope.owner, scope.agentId, query).catch(
+              () => null,
+            )
+          : null;
+      if (!found || found.incomplete) throw new AppError("记忆索引正在更新，暂缓执行", 503);
+      for (const item of personal) {
+        const score = found.scores.get(Number(item.m.id.slice(9)));
+        if (score !== undefined && score >= 0.38) {
+          item.score += 1.1 + score * 0.3;
+          vectorRecall = true;
+        }
+      }
+    } else if (!process.env.MYMUSE_RETRIEVAL_BACKEND)
+      vectorRecall = await recallVectors(sidecarUrl, query, personal);
     personal.sort((a, b) => Number(b.anchor) - Number(a.anchor) || b.score - a.score).splice(64);
     if (personal.length) {
       if (!vectorRecall && process.env.MYMUSE_RANK_CONTEXT === "true")

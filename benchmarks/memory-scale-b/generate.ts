@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, open } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { generateCorpus, manifestFor } from "./generator.ts";
 
@@ -27,9 +27,20 @@ const queriesPath = join(out, `queries-${suffix}.jsonl`);
 const statsPath = join(out, `stats-${suffix}.json`);
 const manifestPath = join(out, `manifest-${suffix}.json`);
 const samplePath = join(out, `sample-review-${suffix}.json`);
-const corpusText = generated.records.map((record) => JSON.stringify(record)).join("\n") + "\n";
 const queryText = generated.queries.map((query) => JSON.stringify(query)).join("\n") + "\n";
-await writeFile(corpusPath, corpusText, "utf8");
+const output = await open(corpusPath, "w");
+try {
+  for (let i = 0; i < generated.records.length; i += 1024) {
+    await output.writeFile(
+      generated.records
+        .slice(i, i + 1024)
+        .map((r) => JSON.stringify(r))
+        .join("\n") + "\n",
+    );
+  }
+} finally {
+  await output.close();
+}
 await writeFile(queriesPath, queryText, "utf8");
 await writeFile(statsPath, JSON.stringify(generated.stats, null, 2), "utf8");
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");

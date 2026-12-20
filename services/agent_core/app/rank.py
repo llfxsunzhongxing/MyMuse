@@ -19,6 +19,23 @@ _limit = 110000
 _cache = OrderedDict()
 
 
+class EmbedRequest(BaseModel):
+    texts: list[Text] = Field(min_length=1, max_length=32)
+    query: bool = False
+
+
+def embed(value: EmbedRequest):
+    from .vector_index import fingerprint
+
+    directory = os.getenv("MYMUSE_BGE_DIR")
+    if not directory:
+        raise HTTPException(503, "Embedding disabled")
+    prefix = "为这个句子生成表示以用于检索相关文章：" if value.query else ""
+    with _lock:
+        vectors = encode(directory, [prefix + text for text in value.texts])
+    return {"model": fingerprint(directory).hex(), "vectors": vectors.tolist()}
+
+
 class RankRequest(BaseModel):
     query: Text
     candidates: list[Text] = Field(min_length=1, max_length=64)

@@ -29,7 +29,18 @@ test("random mutations keep the incremental projection equal to the full snapsho
   t.after(() => db.close());
   const random = seeded(20261219);
   const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
-  const keys = ["住址", "家庭住址", "邮箱", "通勤", "计划", "路线", "腿伤", "结论", "临时", "报销额度"];
+  const keys = [
+    "住址",
+    "家庭住址",
+    "邮箱",
+    "通勤",
+    "计划",
+    "路线",
+    "腿伤",
+    "结论",
+    "临时",
+    "报销额度",
+  ];
   const addresses = ["海星路12号", "朝阳路35号", "湖滨路77号", "杏林路9号"];
   const emails = ["old+plan@example.com", "next@example.com", "lunar-mail@example.com"];
   const now = Date.now();
@@ -63,7 +74,11 @@ test("random mutations keep the incremental projection equal to the full snapsho
     };
     if (random() < 0.25) input.from = past;
     if (random() < 0.15) input.until = future;
-    if (input.until && input.from && Date.parse(input.until as string) <= Date.parse(input.from as string))
+    if (
+      input.until &&
+      input.from &&
+      Date.parse(input.until as string) <= Date.parse(input.from as string)
+    )
       delete input.until;
     if (key === "腿伤" && random() < 0.7 && usable.length) {
       input.suspends = [pick(usable).key];
@@ -190,7 +205,12 @@ test("physical forget clears chunks and rebuilds the projection", async (t) => {
   const owner = "proj-forget";
   const agentId = "default";
   await remember(db, owner, { key: "旧地址", value: "海星路12号", expected: 0 });
-  await remember(db, owner, { key: "计划", value: "寄往海星路12号", depends: ["旧地址"], expected: 1 });
+  await remember(db, owner, {
+    key: "计划",
+    value: "寄往海星路12号",
+    depends: ["旧地址"],
+    expected: 1,
+  });
   await processOutbox(db, owner, agentId);
   const plan = await previewErase(db, owner, agentId, "旧地址");
   await erase(db, owner, agentId, "旧地址", plan.version);
@@ -198,7 +218,10 @@ test("physical forget clears chunks and rebuilds the projection", async (t) => {
     "SELECT fact_key FROM memory_chunks WHERE owner=$1 AND agent_id=$2",
     [owner, agentId],
   );
-  assert.equal(chunks.rows.some((row) => row.fact_key === "旧地址"), false);
+  assert.equal(
+    chunks.rows.some((row) => row.fact_key === "旧地址"),
+    false,
+  );
   const report = await reconcileProjection(db, owner, agentId);
   assert.equal(report.ok, true, JSON.stringify(report));
 });
@@ -253,4 +276,15 @@ test("model generations keep chunks isolated and require a validated switch", as
     [owner, agentId],
   );
   assert.equal(Number(leaked.rows[0].count), 0);
+});
+
+test("a generation with one lost chunk fails even when all keys exist", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "partial-generation";
+  await remember(db, owner, { key: "长文", value: "测试材料".repeat(100), expected: 0 });
+  await processOutbox(db, owner, "default");
+  assert.equal((await validateGenerationSwitch(db, owner, "default")).ok, true);
+  await db.query("DELETE FROM memory_chunks WHERE owner=$1 AND chunk_no=1", [owner]);
+  assert.deepEqual((await validateGenerationSwitch(db, owner, "default")).missing, ["长文"]);
 });
