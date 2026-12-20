@@ -231,8 +231,8 @@ class IvfFlat:
         q = np.asarray(query, dtype=np.float32).reshape(-1)
         probe = min(len(self.centroids), max(1, int(nprobe or self.nprobe)))
         base_mask = self.active if allowed is None else (self.active & allowed)
-        allowed_rows = np.flatnonzero(base_mask)
-        if allowed_rows.size == 0:
+        allowed_count = np.count_nonzero(base_mask)
+        if allowed_count == 0:
             return SearchResult(
                 np.zeros(0, dtype=np.int64),
                 np.zeros(0, dtype=np.float32),
@@ -243,11 +243,11 @@ class IvfFlat:
         if (
             allowed is not None
             and (
-                allowed_rows.size <= self.exact_fallback_rows
-                or allowed_rows.size <= self.exact_fallback_ratio * len(self.ids)
+                allowed_count <= self.exact_fallback_rows
+                or allowed_count <= self.exact_fallback_ratio * len(self.ids)
             )
         ):
-            return self._exact_over_mask(q, k, allowed_rows, started)
+            return self._exact_over_mask(q, k, np.flatnonzero(base_mask), started)
 
         centroid_scores = self.centroids @ q
         probe_lists = np.argsort(-centroid_scores, kind="stable")[:probe]
@@ -269,7 +269,11 @@ class IvfFlat:
                 latency_ms=(time.perf_counter() - started) * 1000,
             )
         rows = np.concatenate(parts)
-        scores = self.vectors[rows] @ q
+        # Bound scratch space even when probing hundreds of thousands of rows.
+        scores = np.empty(rows.size, dtype=np.float32)
+        for begin in range(0, rows.size, 2048):
+            block = self.vectors[rows[begin:begin + 2048]].astype(np.float32, copy=False)
+            scores[begin:begin + 2048] = np.einsum("ij,j->i", block, q)
         if filter_mode == "post":
             take = min(max(1, k), rows.size)
             top = np.argpartition(-scores, take - 1)[:take] if rows.size > take else np.arange(rows.size)

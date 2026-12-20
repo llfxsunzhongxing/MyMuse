@@ -537,7 +537,7 @@ function timeAt(rng: Rng) {
   return `${String(rng.int(8, 21)).padStart(2, "0")}:${rng.pick(["00", "15", "30", "45"])}`;
 }
 
-function slotsFor(rng: Rng) {
+function slotsFor(rng: Rng): Record<string, string> {
   return {
     person: rng.pick(PEOPLE),
     other: rng.pick(PEOPLE),
@@ -823,7 +823,7 @@ function similarSignature(a: number[], b: number[]) {
   return same / a.length;
 }
 
-function resolveStats(records: CorpusRecord[], at: string) {
+function resolveStats(records: CorpusRecord[], at: string, usable?: CorpusRecord[]) {
   const scopes = new Map<string, CorpusRecord[]>();
   for (const record of records) {
     const key = `${record.owner}|${record.agentId}`;
@@ -895,6 +895,7 @@ function resolveStats(records: CorpusRecord[], at: string) {
     for (const record of selected) {
       const ok = record.status === "active" && (blocked.get(record.factKey)?.length ?? 0) === 0;
       if (ok) {
+        usable?.push(record);
         visible++;
         chunks += chunkCount(record.text);
       }
@@ -1423,20 +1424,12 @@ function generateQueries(
     byRevision.set(`${scope}|${record.revision}`, record);
   }
   const activeMain: CorpusRecord[] = [];
-  for (const list of grouped.values()) {
-    let selected: CorpusRecord | null = null;
-    for (const record of list) {
-      if (Date.parse(record.knownAt) > Date.parse(EVALUATION_AT)) continue;
-      const from = Date.parse(record.validFrom);
-      const until = record.validUntil ? Date.parse(record.validUntil) : Number.POSITIVE_INFINITY;
-      if (Date.parse(EVALUATION_AT) < from || Date.parse(EVALUATION_AT) >= until) continue;
-      if (!selected || record.revision > selected.revision) selected = record;
-    }
-    if (selected?.status === "active") activeMain.push(selected);
-  }
+  resolveStats(main, EVALUATION_AT, activeMain);
+  if (!activeMain.length) throw new Error("No visible positive facts");
   const longRecords = activeMain
     .filter((record) => record.lengthBucket === "long" || record.lengthBucket === "xlong")
     .sort((a, b) => b.value.length - a.value.length);
+  const dateTargets = activeMain.filter((record) => !record.depends.length);
   const dependencyRecords = activeMain.filter((record) => record.depends.length > 0);
   const topics = new Map<string, CorpusRecord[]>();
   for (const record of activeMain) {
@@ -1462,7 +1455,7 @@ function generateQueries(
       const target = rng.pick(activeMain);
       queries.push(similarEntityQuery(target, [target], i));
     }
-    const dateTarget = rng.pick(activeMain);
+    const dateTarget = rng.pick(dateTargets);
     const dateSiblings =
       grouped.get(`${dateTarget.owner}|${dateTarget.agentId}|${dateTarget.factKey}`) ?? [dateTarget];
     queries.push(specifiedDateQuery(dateTarget, dateSiblings, i));
@@ -1473,15 +1466,14 @@ function generateQueries(
         ? byRevision.get(`${target.owner}|${target.agentId}|${dep.key}|${dep.revision}`)
         : undefined;
       queries.push(dependencyQuery(target, upstream, i));
-    } else {
-      queries.push(dependencyQuery(rng.pick(activeMain), undefined, i));
     }
     queries.push(noAnswerQuery(rng, i));
     if (mode === "capacity" && baits.length) {
       const bait = baits[i % baits.length];
       queries.push(baitQuery(rng, bait, { owner: "scale-user", agentId: "default" }, i));
     } else {
-      const bait = otherScopeRecords.length ? rng.pick(otherScopeRecords) : rng.pick(activeMain);
+      if (!otherScopeRecords.length) continue;
+      const bait = rng.pick(otherScopeRecords);
       const authorized = { owner: "scale-user", agentId: "default" };
       queries.push(baitQuery(rng, bait, authorized, i));
     }

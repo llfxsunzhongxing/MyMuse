@@ -1,0 +1,16 @@
+{
+  "embedded": true,
+  "seconds": 901.5478664,
+  "httpMs": {
+    "n": 1410,
+    "p95": 276,
+    "max": 981
+  },
+  "visibleMs": {
+    "n": 354,
+    "p95": 281,
+    "max": 403
+  },
+  "outsideHits": 0,
+  "retracted": true
+}

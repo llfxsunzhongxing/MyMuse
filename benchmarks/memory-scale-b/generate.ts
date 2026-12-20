@@ -10,12 +10,13 @@ function argument(name: string, fallback?: string) {
 
 const count = Number(argument("count", "100000"));
 const seed = Number(argument("seed", "20261219"));
-const mode = argument("mode", "capacity") === "history" ? "history" : "capacity";
-const version = argument("version", "corpus-v1") as string;
+const mode = argument("mode", "capacity");
+if (mode !== "capacity" && mode !== "history") throw new Error("Unknown mode");
+const version = argument("version", "corpus-v2") as string;
 const out = resolve(argument("out", "D:/MyMuse-work/memory-scale-b/corpus") as string);
-if (!Number.isFinite(count) || count < 80 || count > 2000000)
+if (!Number.isSafeInteger(count) || count < 80 || count > 2000000)
   throw new Error("--count must be between 80 and 2000000");
-if (!Number.isFinite(seed)) throw new Error("--seed must be a number");
+if (!Number.isSafeInteger(seed)) throw new Error("--seed must be a number");
 
 const started = performance.now();
 const generated = generateCorpus({ count, seed, mode });

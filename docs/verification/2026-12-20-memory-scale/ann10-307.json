@@ -1,0 +1,242 @@
+{
+  "counts": {
+    "records": 10012,
+    "factVersions": 10012,
+    "visibleFactVersions": 10000,
+    "chunks": 14142,
+    "vectors": 14142,
+    "distinctChunkTexts": 14142
+  },
+  "metrics": {
+    "queries": 80,
+    "answerable": 60,
+    "negativeQueries": 20,
+    "queryEncodeMs": 915.777,
+    "chunkRecall@10": 0.85,
+    "methods": {
+      "lexical": {
+        "hit@8": 26,
+        "allRequired@8": 26,
+        "excludedCandidateQueries": 2,
+        "hitRate@8": 0.433333,
+        "latency": {
+          "meanMs": 242.758,
+          "p50Ms": 227.22,
+          "p95Ms": 468.589,
+          "maxMs": 694.909
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "exact-id": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "long-tail": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "paraphrase": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "similar-entity": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "specified-date": {
+            "hits": 1,
+            "queries": 10,
+            "hitRate@8": 0.1
+          }
+        }
+      },
+      "ann": {
+        "hit@8": 16,
+        "allRequired@8": 16,
+        "excludedCandidateQueries": 6,
+        "hitRate@8": 0.266667,
+        "latency": {
+          "meanMs": 5.082,
+          "p50Ms": 4.72,
+          "p95Ms": 8.591,
+          "maxMs": 12.514
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "exact-id": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "long-tail": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "paraphrase": {
+            "hits": 2,
+            "queries": 10,
+            "hitRate@8": 0.2
+          },
+          "similar-entity": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "specified-date": {
+            "hits": 2,
+            "queries": 10,
+            "hitRate@8": 0.2
+          }
+        },
+        "dropVsExactHybridPoints": 25.0
+      },
+      "weightedMerge": {
+        "hit@8": 29,
+        "allRequired@8": 29,
+        "excludedCandidateQueries": 3,
+        "hitRate@8": 0.483333,
+        "latency": {
+          "meanMs": null,
+          "p50Ms": null,
+          "p95Ms": null,
+          "maxMs": null
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "exact-id": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "long-tail": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "paraphrase": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "similar-entity": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "specified-date": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          }
+        },
+        "dropVsExactHybridPoints": 3.333
+      },
+      "rrf": {
+        "hit@8": 31,
+        "allRequired@8": 31,
+        "excludedCandidateQueries": 3,
+        "hitRate@8": 0.516667,
+        "latency": {
+          "meanMs": null,
+          "p50Ms": null,
+          "p95Ms": null,
+          "maxMs": null
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "exact-id": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "long-tail": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "paraphrase": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "similar-entity": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "specified-date": {
+            "hits": 2,
+            "queries": 10,
+            "hitRate@8": 0.2
+          }
+        },
+        "dropVsExactHybridPoints": 0.0
+      },
+      "exactHybrid": {
+        "hit@8": 31,
+        "allRequired@8": 30,
+        "excludedCandidateQueries": 3,
+        "hitRate@8": 0.516667,
+        "latency": {
+          "meanMs": 23.082,
+          "p50Ms": 23.522,
+          "p95Ms": 33.319,
+          "maxMs": 40.752
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 1,
+            "queries": 10,
+            "hitRate@8": 0.1
+          },
+          "exact-id": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "long-tail": {
+            "hits": 8,
+            "queries": 10,
+            "hitRate@8": 0.8
+          },
+          "paraphrase": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "similar-entity": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "specified-date": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          }
+        }
+      }
+    }
+  }
+}

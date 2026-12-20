@@ -1,0 +1,43 @@
+{
+  "facts": 1001000,
+  "corpus": "fe8bf29ddf0720f43276cab041425d16ea1e008a993c292aaabad4d2b166b7cf",
+  "chunks": 1413169,
+  "format": "float16-no-dedup",
+  "pages": 245,
+  "manifestHash": "0eb2a5954eba7a4b956fed96151c9d84b4efad7e503ff189a124bb5be66ce2f1",
+  "queryFile": "1f705fbbf45d74e44dfd10398957e75f2f8d8599a98079a0eadc24dad0c9bfe4",
+  "authorizedFacts": 1000000,
+  "authorizedChunks": 1411159,
+  "excludedChunks": 2010,
+  "setupSeconds": 32.401,
+  "buildSeconds": 5.21,
+  "batchExactSeconds": 13.92,
+  "nlist": 256,
+  "queries": 96,
+  "probes": {
+    "8": {
+      "recallAt10": 0.90625,
+      "p95Ms": 110.746,
+      "meanCandidates": 34195,
+      "exactFallback": 0
+    },
+    "16": {
+      "recallAt10": 0.95104,
+      "p95Ms": 188.264,
+      "meanCandidates": 72774,
+      "exactFallback": 0
+    },
+    "32": {
+      "recallAt10": 0.975,
+      "p95Ms": 312.468,
+      "meanCandidates": 149625,
+      "exactFallback": 0
+    },
+    "64": {
+      "recallAt10": 0.99687,
+      "p95Ms": 595.571,
+      "meanCandidates": 306998,
+      "exactFallback": 0
+    }
+  }
+}

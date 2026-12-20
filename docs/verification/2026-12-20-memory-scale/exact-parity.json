@@ -1,0 +1,107 @@
+{
+  "identical": true,
+  "queries": 80,
+  "metrics": {
+    "answerable": 60,
+    "hit@8": 47,
+    "hitRate@8": 0.783333,
+    "byCategory": {
+      "cross-scope-bait": {
+        "queries": 10,
+        "answerable": 0,
+        "hit@8": 0,
+        "hitRate@8": null,
+        "mrr": null,
+        "leakedExcluded": 0,
+        "falseAnswer": 2,
+        "avgTopScore": 0.657938
+      },
+      "dependency": {
+        "queries": 10,
+        "answerable": 10,
+        "hit@8": 10,
+        "hitRate@8": 1.0,
+        "mrr": 0.691667,
+        "leakedExcluded": 0,
+        "falseAnswer": 0,
+        "avgTopScore": 1.0
+      },
+      "exact-id": {
+        "queries": 10,
+        "answerable": 10,
+        "hit@8": 10,
+        "hitRate@8": 1.0,
+        "mrr": 0.95,
+        "leakedExcluded": 0,
+        "falseAnswer": 0,
+        "avgTopScore": 1.0
+      },
+      "long-tail": {
+        "queries": 10,
+        "answerable": 10,
+        "hit@8": 8,
+        "hitRate@8": 0.8,
+        "mrr": 0.553333,
+        "leakedExcluded": 0,
+        "falseAnswer": 0,
+        "avgTopScore": 0.761567
+      },
+      "no-answer": {
+        "queries": 10,
+        "answerable": 0,
+        "hit@8": 0,
+        "hitRate@8": null,
+        "mrr": null,
+        "leakedExcluded": 0,
+        "falseAnswer": 0,
+        "avgTopScore": 0.627418
+      },
+      "paraphrase": {
+        "queries": 10,
+        "answerable": 10,
+        "hit@8": 4,
+        "hitRate@8": 0.4,
+        "mrr": 0.335974,
+        "leakedExcluded": 0,
+        "falseAnswer": 0,
+        "avgTopScore": 0.736696
+      },
+      "similar-entity": {
+        "queries": 10,
+        "answerable": 10,
+        "hit@8": 5,
+        "hitRate@8": 0.5,
+        "mrr": 0.320238,
+        "leakedExcluded": 6,
+        "falseAnswer": 0,
+        "avgTopScore": 0.743726
+      },
+      "specified-date": {
+        "queries": 10,
+        "answerable": 10,
+        "hit@8": 10,
+        "hitRate@8": 1.0,
+        "mrr": 0.95,
+        "leakedExcluded": 0,
+        "falseAnswer": 0,
+        "avgTopScore": 1.0
+      }
+    }
+  },
+  "samples": [
+    {
+      "peakRssMiB": 321.4,
+      "elapsedMs": {
+        "encodeAndQueryPrep": 22786,
+        "total": 23493
+      }
+    },
+    {
+      "peakRssMiB": 233.4,
+      "elapsedMs": {
+        "encodeAndQueryPrep": 8141,
+        "total": 9033
+      }
+    }
+  ]
+}

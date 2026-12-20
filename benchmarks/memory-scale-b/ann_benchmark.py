@@ -41,6 +41,7 @@ def parse_args():
     parser.add_argument("--nlist", type=int, default=64)
     parser.add_argument("--nprobe-grid", default="1,4,8,16,32,64")
     parser.add_argument("--index-dir", default="")
+    parser.add_argument("--corpus", help="Original JSONL for time and permission filters")
     parser.add_argument("--query-file", default="")
     parser.add_argument("--model-dir", default=os.getenv("MYMUSE_BGE_DIR", ""))
     parser.add_argument("--max-queries", type=int, default=0)
@@ -364,7 +365,7 @@ def lexical_scores(query: str, lexical, allowed_chunk_ids: set[int], top_n: int 
 
 
 def fact_ranking_from_chunks(chunk_scores, chunk_to_facts, top_facts=8, extra_bonus=None):
-    best: dict[tuple[str, int], float] = {}
+    best: dict[tuple[str, int], float] = dict(extra_bonus or {})
     for chunk_id, score in chunk_scores:
         for fact in chunk_to_facts.get(int(chunk_id), []):
             key = (fact["factKey"], int(fact["revision"]))
@@ -377,27 +378,30 @@ def fact_ranking_from_chunks(chunk_scores, chunk_to_facts, top_facts=8, extra_bo
     return [key for key, _ in ranked[:top_facts]]
 
 
-def evaluate_hybrid(chunks, vectors, index, queries, args, out_dir: Path, facts_rows=None):
+def evaluate_hybrid(chunks, vectors, index, queries, args, out_dir: Path, records=None):
     from app import rank
 
-    chunk_to_facts: dict[int, list[dict]] = {}
-    scope_chunks: dict[str, set[int]] = defaultdict(set)
-    business_chunks: dict[str, list[int]] = defaultdict(list)
-    for chunk in chunks:
-        chunk_id = int(chunk["chunkId"])
-        chunk_to_facts[chunk_id] = chunk.get("facts", [])
-        for fact in chunk.get("facts", []):
-            scope = f"{fact['owner']}|{fact['agentId']}"
-            scope_chunks[scope].add(chunk_id)
-    # Direct business-key lookup uses fact metadata, never vector similarity.
-    for fact in facts_rows or []:
-        business_id = fact.get("businessId")
-        if business_id:
-            business_chunks[str(business_id).upper()].extend(int(cid) for cid in fact.get("chunkIds", []))
-    if not facts_rows:
+    from functools import lru_cache
+    from exact_reference import scope_facts, structured_candidates
+
+    if not records:
+        raise ValueError("Missing source facts")
+    scopes = defaultdict(list)
+    for record in records:
+        scopes[(record["owner"], record["agentId"])].append(record)
+
+    @lru_cache(maxsize=2)
+    def permissions(owner, agent, valid, known):
+        visible = scope_facts(scopes, owner, agent, valid, known)
+        pairs = {(f["key"], f["revision"]) for f in visible}
+        # A deduplicated chunk can belong to multiple owners or versions.
+        links = {}
         for chunk in chunks:
-            for match in BUSINESS_ID_RE.findall(chunk.get("text") or ""):
-                business_chunks[match.upper()].append(int(chunk["chunkId"]))
+            scoped = [f for f in chunk["facts"] if f["owner"] == owner and f["agentId"] == agent
+                      and (f["factKey"], f["revision"]) in pairs]
+            if scoped:
+                links[int(chunk["chunkId"])] = scoped
+        return links, visible
     lexical = build_lexical(chunks)
 
     selected = []
@@ -428,17 +432,22 @@ def evaluate_hybrid(chunks, vectors, index, queries, args, out_dir: Path, facts_
 
     methods = ["lexical", "ann", "weightedMerge", "rrf", "exactHybrid"]
     hits = {method: 0 for method in methods}
+    violations = defaultdict(int)
+    complete = defaultdict(int)
     answerable = 0
     per_category = {method: defaultdict(lambda: [0, 0]) for method in methods}
     latencies = {method: [] for method in methods}
     ann_recalls = []
+    scope_ms = []
+    failures = defaultdict(lambda: defaultdict(int))
     for query, qvec in zip(selected, query_vectors):
-        scope = f"{query['owner']}|{query['agentId']}"
-        allowed_ids = scope_chunks.get(scope, set())
-        if not allowed_ids:
-            continue
+        start_scope = time.perf_counter()
+        chunk_to_facts, visible = permissions(query["owner"], query["agentId"],
+                                               query["validAt"], query["knownAt"])
+        allowed_ids = chunk_to_facts.keys()
         allowed_mask = np.zeros(len(chunks), dtype=bool)
         allowed_mask[np.fromiter(allowed_ids, dtype=np.int64)] = True
+        scope_ms.append((time.perf_counter()-start_scope)*1000)
         allowed_pairs = {(item["key"], int(item["revision"])) for item in query.get("allowedVersions", [])}
 
         t0 = time.perf_counter()
@@ -448,30 +457,33 @@ def evaluate_hybrid(chunks, vectors, index, queries, args, out_dir: Path, facts_
 
         t0 = time.perf_counter()
         ann_res = index.search(qvec, k=64, allowed=allowed_mask, nprobe=8)
-        latencies["ann"].append((time.perf_counter() - t0) * 1000)
         ann_pairs = [(int(chunk_id), float(score)) for chunk_id, score in zip(ann_res.ids, ann_res.scores)]
         ann_facts = fact_ranking_from_chunks(ann_pairs, chunk_to_facts, 8)
+
+        latencies["ann"].append((time.perf_counter()-t0)*1000)
 
         # Exact chunk baseline for chunk-level Recall@10 and exact hybrid.
         t0 = time.perf_counter()
         exact_res = exact.search(qvec, k=64, allowed=allowed_mask)
-        latencies["exactHybrid"].append((time.perf_counter() - t0) * 1000)
         ann_recalls.append(recall_at_k(exact_res.ids, ann_res.ids, 10))
         exact_pairs = [(int(chunk_id), float(score)) for chunk_id, score in zip(exact_res.ids, exact_res.scores)]
         exact_facts = fact_ranking_from_chunks(exact_pairs, chunk_to_facts, 8)
 
-        # Direct business key lookup acts as confirmed exact-key evidence.
-        bonus = {}
-        for match in BUSINESS_ID_RE.findall(query["query"]):
-            for chunk_id in business_chunks.get(match.upper(), []):
-                if chunk_id in allowed_ids:
-                    for fact in chunk_to_facts.get(chunk_id, []):
-                        bonus[(fact["factKey"], int(fact["revision"]))] = 1.0
+        exact_ms = (time.perf_counter()-t0)*1000
+        t0 = time.perf_counter()
+        bonus = {(key, revision): score for key, revision, score
+                 in structured_candidates(query["query"], visible)}
+        shared_ms = latencies["lexical"][-1] + (time.perf_counter()-t0)*1000
+        def fuse(dense):
+            scores = defaultdict(float)
+            for cid, score in lex + dense:
+                scores[cid] += 0.45 * score
+            return fact_ranking_from_chunks(scores.items(), chunk_to_facts, 8, extra_bonus=bonus)
 
-        weighted_pairs = [(cid, 0.45 * score) for cid, score in lex]
-        weighted_pairs += [(cid, 0.45 * score) for cid, score in ann_pairs]
-        weighted_facts = fact_ranking_from_chunks(weighted_pairs, chunk_to_facts, 8, extra_bonus=bonus)
-
+        t0 = time.perf_counter()
+        weighted_facts = fuse(ann_pairs)
+        latencies["weightedMerge"].append(shared_ms + latencies["ann"][-1] + (time.perf_counter()-t0)*1000)
+        t0 = time.perf_counter()
         rrf_scores: dict[int, float] = defaultdict(float)
         for rank_index, (cid, _) in enumerate(lex, start=1):
             rrf_scores[cid] += 1.0 / (60 + rank_index)
@@ -481,13 +493,12 @@ def evaluate_hybrid(chunks, vectors, index, queries, args, out_dir: Path, facts_
             sorted(rrf_scores.items(), key=lambda item: -item[1]), chunk_to_facts, 8, extra_bonus=bonus
         )
 
-        exact_hybrid_pairs = [(cid, 0.45 * score) for cid, score in lex]
-        exact_hybrid_pairs += [(cid, 0.45 * score) for cid, score in exact_pairs]
-        exact_hybrid_facts = fact_ranking_from_chunks(
-            exact_hybrid_pairs, chunk_to_facts, 8, extra_bonus=bonus
-        )
-
-        answerable += 1
+        latencies["rrf"].append(shared_ms + latencies["ann"][-1] + (time.perf_counter()-t0)*1000)
+        t0 = time.perf_counter()
+        exact_hybrid_facts = fuse(exact_pairs)
+        latencies["exactHybrid"].append(shared_ms + exact_ms + (time.perf_counter()-t0)*1000)
+        answerable += int(query["answerable"])
+        forbidden = {(f["key"], f["revision"]) for f in query["mustExcludeVersions"]}
         for method, facts in (
             ("lexical", lex_facts),
             ("ann", ann_facts),
@@ -495,13 +506,24 @@ def evaluate_hybrid(chunks, vectors, index, queries, args, out_dir: Path, facts_
             ("rrf", rrf_facts),
             ("exactHybrid", exact_hybrid_facts),
         ):
+            if forbidden.intersection(facts):
+                violations[method] += 1
+                failures[method][query["category"]] += 1
+            if not query["answerable"]:
+                continue
+            if not allowed_pairs:
+                raise ValueError("Answerable probe missing expected evidence")
+            complete[method] += int(allowed_pairs.issubset(facts))
             hit = any(pair in allowed_pairs for pair in facts)
             hits[method] += int(hit)
             per_category[method][query["category"]][0] += int(hit)
             per_category[method][query["category"]][1] += 1
 
     result = {
-        "queries": answerable,
+        "queries": len(selected),
+        "answerable": answerable,
+        "negativeQueries": len(selected) - answerable,
+        "scopePreparation": summarize_latency(scope_ms),
         "queryEncodeMs": round(encode_ms, 3),
         "chunkRecall@10": round(float(np.mean(ann_recalls)), 6) if ann_recalls else None,
         "methods": {},
@@ -509,6 +531,9 @@ def evaluate_hybrid(chunks, vectors, index, queries, args, out_dir: Path, facts_
     for method in methods:
         result["methods"][method] = {
             "hit@8": hits[method],
+            "allRequired@8": complete[method],
+            "excludedCandidateQueries": violations[method],
+            "excludedByCategory": dict(failures[method]),
             "hitRate@8": round(hits[method] / answerable, 6) if answerable else None,
             "latency": summarize_latency(latencies[method]),
             "byCategory": {
@@ -531,6 +556,10 @@ def evaluate_hybrid(chunks, vectors, index, queries, args, out_dir: Path, facts_
 
 def run_index(args, out_dir: Path):
     directory = Path(args.index_dir)
+    from audit_index import audit
+    source = Path(args.corpus or json.loads((directory / "manifest.json").read_text(
+        encoding="utf8"))["corpus"]["path"])
+    audit(directory, source, Path(args.model_dir) if args.model_dir else None)
     manifest, vectors, chunks = load_index_dir(directory)
     ids = np.asarray([int(chunk["chunkId"]) for chunk in chunks], dtype=np.int64)
     rng = np.random.default_rng(args.seed)
@@ -582,15 +611,10 @@ def run_index(args, out_dir: Path):
         saved_index = {"path": str(index_path), "bytes": disk_size(index_path), "meta": save_meta}
     hybrid = None
     if args.hybrid and queries and args.model_dir:
-        facts_rows = []
-        facts_path = directory / "facts.jsonl"
-        if facts_path.exists():
-            with facts_path.open("r", encoding="utf8") as handle:
-                for line in handle:
-                    if line.strip():
-                        facts_rows.append(json.loads(line))
+        from exact_reference import read_jsonl
+        records = read_jsonl(source, manifest["counts"]["records"])
         hybrid = evaluate_hybrid(
-            chunks, np.asarray(vectors, dtype=np.float32), index, queries, args, out_dir, facts_rows
+            chunks, np.asarray(vectors, dtype=np.float32), index, queries, args, out_dir, records
         )
     return {
         "mode": "index",

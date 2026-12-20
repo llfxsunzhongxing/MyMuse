@@ -1,0 +1,263 @@
+{
+  "counts": {
+    "records": 10012,
+    "factVersions": 10012,
+    "visibleFactVersions": 10000,
+    "chunks": 14142,
+    "vectors": 14142,
+    "distinctChunkTexts": 14142
+  },
+  "metrics": {
+    "queries": 80,
+    "answerable": 60,
+    "negativeQueries": 20,
+    "scopePreparation": {
+      "meanMs": 13.179,
+      "p50Ms": 0.513,
+      "p95Ms": 53.534,
+      "maxMs": 242.355
+    },
+    "queryEncodeMs": 464.231,
+    "chunkRecall@10": 0.85,
+    "methods": {
+      "lexical": {
+        "hit@8": 26,
+        "allRequired@8": 26,
+        "excludedCandidateQueries": 2,
+        "excludedByCategory": {
+          "similar-entity": 2
+        },
+        "hitRate@8": 0.433333,
+        "latency": {
+          "meanMs": 123.592,
+          "p50Ms": 114.554,
+          "p95Ms": 229.72,
+          "maxMs": 414.778
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "exact-id": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "long-tail": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "paraphrase": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "similar-entity": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "specified-date": {
+            "hits": 1,
+            "queries": 10,
+            "hitRate@8": 0.1
+          }
+        }
+      },
+      "ann": {
+        "hit@8": 16,
+        "allRequired@8": 16,
+        "excludedCandidateQueries": 6,
+        "excludedByCategory": {
+          "similar-entity": 6
+        },
+        "hitRate@8": 0.266667,
+        "latency": {
+          "meanMs": 2.798,
+          "p50Ms": 2.58,
+          "p95Ms": 4.241,
+          "maxMs": 6.242
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "exact-id": {
+            "hits": 0,
+            "queries": 10,
+            "hitRate@8": 0.0
+          },
+          "long-tail": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "paraphrase": {
+            "hits": 2,
+            "queries": 10,
+            "hitRate@8": 0.2
+          },
+          "similar-entity": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "specified-date": {
+            "hits": 2,
+            "queries": 10,
+            "hitRate@8": 0.2
+          }
+        },
+        "dropVsExactHybridPoints": 56.667
+      },
+      "weightedMerge": {
+        "hit@8": 49,
+        "allRequired@8": 45,
+        "excludedCandidateQueries": 3,
+        "excludedByCategory": {
+          "similar-entity": 3
+        },
+        "hitRate@8": 0.816667,
+        "latency": {
+          "meanMs": 144.426,
+          "p50Ms": 134.732,
+          "p95Ms": 253.295,
+          "maxMs": 453.536
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "exact-id": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "long-tail": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "paraphrase": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "similar-entity": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "specified-date": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          }
+        },
+        "dropVsExactHybridPoints": 1.667
+      },
+      "rrf": {
+        "hit@8": 49,
+        "allRequired@8": 45,
+        "excludedCandidateQueries": 3,
+        "excludedByCategory": {
+          "similar-entity": 3
+        },
+        "hitRate@8": 0.816667,
+        "latency": {
+          "meanMs": 144.15,
+          "p50Ms": 134.529,
+          "p95Ms": 253.134,
+          "maxMs": 453.499
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "exact-id": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "long-tail": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "paraphrase": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "similar-entity": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "specified-date": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          }
+        },
+        "dropVsExactHybridPoints": 1.667
+      },
+      "exactHybrid": {
+        "hit@8": 50,
+        "allRequired@8": 46,
+        "excludedCandidateQueries": 3,
+        "excludedByCategory": {
+          "similar-entity": 3
+        },
+        "hitRate@8": 0.833333,
+        "latency": {
+          "meanMs": 154.483,
+          "p50Ms": 145.529,
+          "p95Ms": 262.991,
+          "maxMs": 468.07
+        },
+        "byCategory": {
+          "dependency": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "exact-id": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          },
+          "long-tail": {
+            "hits": 8,
+            "queries": 10,
+            "hitRate@8": 0.8
+          },
+          "paraphrase": {
+            "hits": 5,
+            "queries": 10,
+            "hitRate@8": 0.5
+          },
+          "similar-entity": {
+            "hits": 7,
+            "queries": 10,
+            "hitRate@8": 0.7
+          },
+          "specified-date": {
+            "hits": 10,
+            "queries": 10,
+            "hitRate@8": 1.0
+          }
+        }
+      }
+    }
+  }
+}

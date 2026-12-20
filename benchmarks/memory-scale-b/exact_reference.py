@@ -16,6 +16,7 @@ import sys
 import time
 import unicodedata
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -148,7 +149,7 @@ def resolve_facts(selected, stale=()):
     children = defaultdict(list)
     queue = []
     for fact in selected:
-        fact["blocked"] = ["地址已变更"] if fact["revision"] in stale else []
+        fact["blocked"] = ["地址已变更"] if (fact["key"], fact["revision"]) in stale else []
         for dep in fact.get("depends") or []:
             target = by_key.get(dep["key"])
             if not target or target["revision"] != dep["revision"]:
@@ -157,7 +158,7 @@ def resolve_facts(selected, stale=()):
         if fact["status"] != "active" or fact["blocked"]:
             queue.append(fact["key"])
     for source in selected:
-        if source["status"] != "active" or source["revision"] in stale:
+        if source["status"] != "active" or (source["key"], source["revision"]) in stale:
             continue
         for target_key in source.get("suspends") or []:
             target = by_key.get(target_key)
@@ -217,7 +218,7 @@ def scope_facts(records_by_scope, owner, agent, valid_at, known_at):
     resolve_facts(facts)
     retired_address, retired_mailbox = retired_policies(addresses, mailboxes, facts)
     stale = {
-        fact["revision"]
+        (fact["key"], fact["revision"])
         for fact in facts
         if fact["layer"] in ("goal", "conclusion")
         and (retired_address(fact["value"]) or retired_address(fact["nextStep"]))
@@ -232,6 +233,7 @@ def scope_facts(records_by_scope, owner, agent, valid_at, known_at):
     return usable
 
 
+@lru_cache(maxsize=65536)
 def parse_time(value: str):
     from datetime import datetime, timezone
 
@@ -250,6 +252,45 @@ def encode_texts(rank, directory, texts, batch):
                 flush=True,
             )
     return np.concatenate(blocks, axis=0)
+
+
+def structured_candidates(text, visible):
+    """Only user text and authorized facts are available here."""
+    exact_tokens = set(re.findall(r"[A-Z]{2}-\d{4}-\d{5}", text))
+    exact_tokens.update(
+        match.group(0).lower()
+        for match in re.finditer(
+            r"[a-z0-9.!#$%&'*+/=?^_{}|~-]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,}",
+            text,
+            re.I,
+        )
+    )
+    structured_matches = [
+        (fact["key"], fact["revision"], 1.0)
+        for fact in visible
+        if (fact.get("businessId") and fact["businessId"] in exact_tokens)
+        or (fact.get("value") and fact["value"].strip().lower() in exact_tokens)
+    ]
+    if "依赖的上游记录" in text:
+        visible_pairs = {(fact["key"], fact["revision"]) for fact in visible}
+        match = re.match(r"^(.+?)依赖的上游记录", text)
+        if match:
+            topic = match.group(1).strip()
+            for fact in visible:
+                if topic in fact["key"] and fact.get("depends"):
+                    structured_matches.append((fact["key"], fact["revision"], 1.0))
+                    for dep in fact["depends"]:
+                        pair = (dep.get("key"), dep.get("revision"))
+                        if pair in visible_pairs:
+                            structured_matches.append((pair[0], pair[1], 0.99))
+    elif "当天关于" in text:
+        match = re.match(r"^(\d{4}-\d{2}-\d{2}) 当天关于(.+?)的记录", text)
+        if match:
+            day, topic = match.group(1), match.group(2).strip()
+            for fact in visible:
+                if fact["validFrom"][:10] == day and topic in fact["key"]:
+                    structured_matches.append((fact["key"], fact["revision"], 1.0))
+    return structured_matches
 
 
 def main():
@@ -299,7 +340,9 @@ def main():
     tmp_dir = output_path.parent / (output_path.stem + ".tmp")
     vector_path = tmp_dir / "vectors.npy"
     reuse_dir = Path(args.index_dir) if args.index_dir else None
-    if reuse_dir and (reuse_dir / "vectors.npy").exists():
+    if reuse_dir:
+        from audit_index import audit
+        audit(reuse_dir, corpus_path, Path(args.model_dir))
         vectors = np.load(reuse_dir / "vectors.npy", mmap_mode="r")
         if vectors.shape != (len(chunk_texts), rank._dimension(args.model_dir)):
             raise SystemExit(f"reused vector shape {vectors.shape} does not match chunks {len(chunk_texts)}")
@@ -325,6 +368,19 @@ def main():
             vector_facts[vector_id].append(key)
 
     query_vectors = []
+    fact_positions = {key: i for i, key in enumerate(record_chunks)}
+
+    @lru_cache(maxsize=2)
+    def authorized(owner, agent, valid_at, known_at):
+        visible = scope_facts(records_by_scope, owner, agent, valid_at, known_at)
+        mask = np.zeros(len(chunk_texts), dtype=bool)
+        members = np.zeros(len(record_chunks), dtype=bool)
+        for fact in visible:
+            key = (owner, agent, fact["key"], fact["revision"])
+            members[fact_positions[key]] = True
+            mask[record_chunks[key]] = True
+        return visible, np.packbits(mask), np.packbits(members)
+
     query_meta = []
     for query in queries:
         parts = list(query_parts(query["query"]))
@@ -335,62 +391,14 @@ def main():
             max(1, min(args.batch, 8)),
         )
         query_vectors.append(encoded)
-        visible = scope_facts(
-            records_by_scope,
-            query["owner"],
-            query["agentId"],
-            query["validAt"],
-            query["knownAt"],
-        )
-        visible_versions = {(fact["key"], fact["revision"]) for fact in visible}
-        # Always search the entire authorized scope; labels are used only for scoring.
-        search_versions = visible_versions
-        allowed_vectors = set()
-        for fact in visible:
-            allowed_vectors.update(
-                record_chunks.get((query["owner"], query["agentId"], fact["key"], fact["revision"]), [])
-            )
-        exact_tokens = set(re.findall(r"[A-Z]{2}-\d{4}-\d{5}", query["query"]))
-        exact_tokens.update(
-            match.group(0).lower()
-            for match in re.finditer(
-                r"[a-z0-9.!#$%&'*+/=?^_{}|~-]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,}",
-                query["query"],
-                re.I,
-            )
-        )
-        structured_matches = [
-            (fact["key"], fact["revision"], 1.0)
-            for fact in visible
-            if (fact.get("businessId") and fact["businessId"] in exact_tokens)
-            or (fact.get("value") and fact["value"].strip().lower() in exact_tokens)
-        ]
-        visible_pairs = {(fact["key"], fact["revision"]) for fact in visible}
-        category = query.get("category")
-        if category == "dependency":
-            match = re.match(r"^(.+?)依赖的上游记录", query["query"])
-            if match:
-                topic = match.group(1).strip()
-                for fact in visible:
-                    if topic in fact["key"] and fact.get("depends"):
-                        structured_matches.append((fact["key"], fact["revision"], 1.0))
-                        for dep in fact["depends"]:
-                            pair = (dep.get("key"), dep.get("revision"))
-                            if pair in visible_pairs:
-                                structured_matches.append((pair[0], pair[1], 0.99))
-        elif category == "specified-date":
-            match = re.match(r"^(\d{4}-\d{2}-\d{2}) 当天关于(.+?)的记录", query["query"])
-            if match:
-                day, topic = match.group(1), match.group(2).strip()
-                for fact in visible:
-                    if fact["validFrom"][:10] == day and topic in fact["key"]:
-                        structured_matches.append((fact["key"], fact["revision"], 1.0))
+        visible, allowed_vectors, search_versions = authorized(
+            query["owner"], query["agentId"], query["validAt"], query["knownAt"])
+        structured_matches = structured_candidates(query["query"], visible)
         query_meta.append(
             {
                 "query": query,
                 "searchVersions": search_versions,
-                "allowedVectors": sorted(allowed_vectors),
-                "visibleVersions": visible_versions,
+                "allowedVectors": allowed_vectors,
                 "structuredMatches": structured_matches,
             }
         )
@@ -408,12 +416,8 @@ def main():
             for part_index in range(max_parts):
                 flat_parts.append(parts[min(part_index, len(parts) - 1)])
         batch_q = np.stack(flat_parts)  # (qb * max_parts, dim)
-        masks = []
-        for meta in batch:
-            mask = np.zeros(total_vectors, dtype=bool)
-            if meta["allowedVectors"]:
-                mask[np.asarray(meta["allowedVectors"], dtype=np.int64)] = True
-            masks.append(mask)
+        masks = [np.unpackbits(meta["allowedVectors"], count=total_vectors).view(bool)
+                 for meta in batch]
         best_scores = [np.full(top_chunks, -np.inf, dtype=np.float32) for _ in batch]
         best_ids = [np.full(top_chunks, -1, dtype=np.int64) for _ in batch]
         for block_start in range(0, total_vectors, args.block_chunks):
@@ -421,8 +425,6 @@ def main():
             matrix = np.asarray(vectors[block_start:block_end], dtype=np.float32)
             scores = (matrix @ batch_q.T).reshape(block_end - block_start, len(batch), max_parts).max(axis=2)
             for index, meta in enumerate(batch):
-                if not meta["allowedVectors"]:
-                    continue
                 mask_block = masks[index][block_start:block_end]
                 if not mask_block.any():
                     continue
@@ -460,7 +462,8 @@ def main():
                     owner, agent, key, revision = fact_key
                     if owner != query["owner"] or agent != query["agentId"]:
                         continue
-                    if (key, revision) not in meta["searchVersions"]:
+                    position = fact_positions[(owner, agent, key, revision)]
+                    if not (meta["searchVersions"][position // 8] & (128 >> (position % 8))):
                         continue
                     current = fact_scores.get((key, revision))
                     if current is None or score > current:
@@ -496,6 +499,7 @@ def main():
                     "id": query["id"],
                     "category": query["category"],
                     "answerable": query.get("answerable", True),
+                    "allRequired@8": allowed_pairs <= top_pairs if query.get("answerable", True) else None,
                     "hit@8": hit if query.get("answerable", True) else None,
                     "firstRank": first_rank,
                     "leakedExcluded": leaked,
@@ -595,7 +599,7 @@ def main():
         ),
         flush=True,
     )
-    if not args.save_vectors:
+    if not reuse_dir and not args.save_vectors:
         try:
             vector_path.unlink()
             tmp_dir.rmdir()

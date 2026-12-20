@@ -1,0 +1,19 @@
+{
+  "embedded": true,
+  "seconds": 7202.2214838,
+  "httpMs": {
+    "n": 11490,
+    "p95": 170,
+    "max": 336
+  },
+  "visibleMs": {
+    "n": 2876,
+    "p95": 227,
+    "max": 358
+  },
+  "siblingHits": 0,
+  "exactChecked": true,
+  "unchangedPrefixChecked": true,
+  "outsideHits": 0,
+  "retracted": true
+}
