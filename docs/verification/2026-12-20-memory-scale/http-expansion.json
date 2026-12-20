@@ -1,0 +1,404 @@
+{
+  "developmentOff": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 5248,
+      "backend": "PGlite BGE page cache",
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "miss": 0
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 0,
+      "vector": 1,
+      "p50": 13749,
+      "p95": 13749,
+      "max": 13749,
+      "elapsed": 13749,
+      "pages": 512,
+      "encoded": 48,
+      "bytes": 44688997,
+      "nodePeakMB": 1893
+    },
+    {
+      "miss": 0
+    },
+    {
+      "miss": 2
+    },
+    {
+      "miss": 3
+    },
+    {
+      "miss": 5
+    },
+    {
+      "miss": 6
+    },
+    {
+      "miss": 7
+    },
+    {
+      "miss": 9
+    },
+    {
+      "miss": 10
+    },
+    {
+      "miss": 11
+    },
+    {
+      "miss": 12
+    },
+    {
+      "miss": 13
+    },
+    {
+      "miss": 14
+    },
+    {
+      "miss": 15
+    },
+    {
+      "miss": 16
+    },
+    {
+      "miss": 17
+    },
+    {
+      "miss": 18
+    },
+    {
+      "miss": 19
+    },
+    {
+      "miss": 20
+    },
+    {
+      "miss": 21
+    },
+    {
+      "miss": 22
+    },
+    {
+      "miss": 23
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 3,
+      "vector": 24,
+      "p50": 103,
+      "p95": 141,
+      "max": 167,
+      "elapsed": 2614,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 824451,
+      "nodePeakMB": 2251
+    }
+  ],
+  "developmentFrozen": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4218,
+      "backend": "PGlite BGE page cache",
+      "expanded": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "vector": 1,
+      "p50": 12427,
+      "p95": 12427,
+      "max": 12427,
+      "elapsed": 12427,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689463,
+      "nodePeakMB": 1887
+    },
+    {
+      "miss": 10
+    },
+    {
+      "miss": 13
+    },
+    {
+      "miss": 16
+    },
+    {
+      "miss": 21
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 20,
+      "vector": 24,
+      "p50": 91,
+      "p95": 104,
+      "max": 107,
+      "elapsed": 2197,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829505,
+      "nodePeakMB": 2244
+    }
+  ],
+  "holdoutFrozen": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3770,
+      "backend": "PGlite BGE page cache",
+      "holdout": true,
+      "expanded": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "vector": 1,
+      "p50": 12404,
+      "p95": 12404,
+      "max": 12404,
+      "elapsed": 12405,
+      "pages": 512,
+      "encoded": 48,
+      "bytes": 44689379,
+      "nodePeakMB": 1885
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "vector": 24,
+      "p50": 90,
+      "p95": 123,
+      "max": 132,
+      "elapsed": 2262,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829276,
+      "nodePeakMB": 2246
+    }
+  ],
+  "holdoutOff": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3631,
+      "backend": "PGlite BGE page cache",
+      "holdout": true,
+      "expanded": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "miss": 0
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 0,
+      "vector": 1,
+      "p50": 12162,
+      "p95": 12162,
+      "max": 12162,
+      "elapsed": 12162,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689021,
+      "nodePeakMB": 1887
+    },
+    {
+      "miss": 0
+    },
+    {
+      "miss": 3
+    },
+    {
+      "miss": 4
+    },
+    {
+      "miss": 5
+    },
+    {
+      "miss": 6
+    },
+    {
+      "miss": 7
+    },
+    {
+      "miss": 8
+    },
+    {
+      "miss": 9
+    },
+    {
+      "miss": 11
+    },
+    {
+      "miss": 12
+    },
+    {
+      "miss": 13
+    },
+    {
+      "miss": 14
+    },
+    {
+      "miss": 15
+    },
+    {
+      "miss": 16
+    },
+    {
+      "miss": 17
+    },
+    {
+      "miss": 18
+    },
+    {
+      "miss": 20
+    },
+    {
+      "miss": 23
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 6,
+      "vector": 24,
+      "p50": 80,
+      "p95": 96,
+      "max": 97,
+      "elapsed": 1999,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 824505,
+      "nodePeakMB": 2246
+    }
+  ],
+  "holdoutLive": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3736,
+      "backend": "PGlite BGE page cache",
+      "holdout": true,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 12860,
+      "p95": 12860,
+      "max": 12860,
+      "elapsed": 12860,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689385,
+      "nodePeakMB": 1883
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "used": 24,
+      "vector": 24,
+      "p50": 930,
+      "p95": 1474,
+      "max": 4899,
+      "elapsed": 27081,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829169,
+      "nodePeakMB": 2438
+    }
+  ],
+  "developmentLive": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4219,
+      "backend": "PGlite BGE page cache",
+      "holdout": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 12920,
+      "p95": 12920,
+      "max": 12920,
+      "elapsed": 12920,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689415,
+      "nodePeakMB": 1881
+    },
+    {
+      "miss": 10
+    },
+    {
+      "miss": 13
+    },
+    {
+      "miss": 16
+    },
+    {
+      "miss": 21
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 20,
+      "used": 24,
+      "vector": 24,
+      "p50": 769,
+      "p95": 1120,
+      "max": 1229,
+      "elapsed": 19737,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829401,
+      "nodePeakMB": 2263
+    }
+  ]
+}

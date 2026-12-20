@@ -54,12 +54,14 @@ export function rankLocal<T extends { label: string; score: number }>(
   query: string,
   rows: T[],
   index?: Postings,
+  expanded = false,
 ) {
   const wanted = tokens(query);
   if (!wanted.size || !rows.length) return;
   if (index) {
     // Accumulate directly into row scores, without allocating per-row match arrays.
     const sums = new Float64Array(rows.length);
+    const distinct = expanded ? new Uint8Array(rows.length) : undefined;
     const identifiers = new Uint8Array(rows.length);
     let total = 0;
     for (const term of wanted) {
@@ -72,12 +74,14 @@ export function rankLocal<T extends { label: string; score: number }>(
       for (let j = 1; j <= count; j++) {
         const i = typeof ids === "number" ? ids : ids[j];
         sums[i] += weight;
+        if (distinct && count <= Math.sqrt(rows.length)) distinct[i] = 1;
         if (identifier) identifiers[i] = 1;
       }
     }
     const mailbox = /邮箱|收件人|电邮/.test(query);
     rows.forEach((row, i) => {
       row.score += identifiers[i];
+      if (distinct?.[i]) row.score += 0.5;
       row.score += sums[i] / (total || 1);
       if (mailbox && /邮箱|邮件地址/.test(row.label) && row.label.includes("@")) row.score += 1;
     });
@@ -94,6 +98,8 @@ export function rankLocal<T extends { label: string; score: number }>(
   );
   const total = Array.from(weights.values()).reduce((a, b) => a + b, 0) || 1;
   rows.forEach((row, i) => {
+    if (expanded && matches[i].some((t) => (df.get(t) ?? Infinity) <= Math.sqrt(rows.length)))
+      row.score += 0.5;
     if (matches[i].some((t) => /^(?=.*[a-z])(?=.*\d)[a-z\d]{4,}$/.test(t))) row.score += 1;
     row.score += matches[i].reduce((a, t) => a + (weights.get(t) ?? 0), 0) / total;
     if (

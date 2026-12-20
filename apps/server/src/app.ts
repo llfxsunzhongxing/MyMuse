@@ -1,3 +1,4 @@
+import { expandQuestion } from "./memory-vocabulary.ts";
 import "./config.ts";
 import { randomUUID } from "node:crypto";
 import { MessageSchema } from "@ag-ui/core";
@@ -383,7 +384,13 @@ export async function createApp(
   app.post("/api/personal/suggest", async (c) => {
     const raw = await c.req.json();
     if (raw?.semantic === true) await requireAutonomousEgress(platform, c.get("owner"));
-    return c.json(await suggest(db, c.get("owner"), raw, config.agentCoreUrl));
+    const owner = c.get("owner");
+    return c.json(
+      await suggest(db, owner, raw, config.agentCoreUrl, async (question) => {
+        await requireAutonomousEgress(platform, owner);
+        return expandQuestion(question);
+      }),
+    );
   });
   app.post("/api/personal/review", async (c) => {
     const owner = c.get("owner");

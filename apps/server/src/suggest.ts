@@ -182,25 +182,43 @@ async function recent(db: Store, owner: string, agentId: string): Promise<State>
     throw error;
   }
 }
-export async function suggest(db: Store, owner: string, raw: unknown, url?: string) {
+type Vocabulary = (question: string) => Promise<string[]>;
+export async function suggest(
+  db: Store,
+  owner: string,
+  raw: unknown,
+  url?: string,
+  vocabulary?: Vocabulary,
+) {
+  let pending: Promise<string[]> | undefined;
+  const once: Vocabulary = (text) => (pending ??= vocabulary?.(text) ?? Promise.resolve([]));
   for (let i = 0; i < 2; i++) {
-    const result = await attemptSuggest(db, owner, raw, url);
+    const result = await attemptSuggest(db, owner, raw, url, once);
     if (result) return result;
   }
   throw new AppError("记忆已变化，请刷新。", 409);
 }
-async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: string) {
-  const { agentId, text, semantic, from } = z
+async function attemptSuggest(
+  db: Store,
+  owner: string,
+  raw: unknown,
+  url: string | undefined,
+  vocabulary: Vocabulary,
+) {
+  const { agentId, text, semantic, from, retrievalHints, expandQuery } = z
     .object({
       agentId: scope,
       text: z.string().trim().min(1).max(800),
       from: z.iso.datetime({ offset: true }).optional(),
       semantic: z.boolean().default(false),
+      expandQuery: z.boolean().default(false),
+      retrievalHints: z.array(z.string().trim().min(2).max(16)).max(16).optional(),
     })
     .parse(raw);
   const live =
     !from &&
-    (pgEnabled() ||
+    (expandQuery ||
+      pgEnabled() ||
       (process.env.MYMUSE_VECTOR_INCREMENTAL === "true" &&
         process.env.MYMUSE_VECTOR_RECALL === "true"));
   const state = live ? await recent(db, owner, agentId) : await snapshot(db, owner, agentId, from);
@@ -244,11 +262,26 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
       };
     });
   if (live && !prepared.has(state)) prepared.set(state, prepareTerms(candidates));
-  rankLocal(text, candidates, prepared.get(state));
+  // Optional query vocabulary must never become an observation, instruction
+  // or change to conflict assessment. Ignore hints for writes and judgments.
+  const eligible =
+    (expandQuery || retrievalHints?.length) &&
+    !semantic &&
+    !fact &&
+    !from &&
+    text.length <= 192 &&
+    candidates.length > 0 &&
+    !literalLookup(text) &&
+    !candidates.some((c) => c.implicit);
+  const hints = eligible ? (retrievalHints ?? (await vocabulary(text))) : [];
+  const expand = hints.length > 0;
+  const expansion = expand ? "used" : eligible ? "unavailable" : "off";
+  const lookup = expand ? [text, ...hints].join(" ") : text;
+  rankLocal(lookup, candidates, prepared.get(state), Boolean(expand));
   let retrievalSummary: Record<string, unknown> | undefined;
   let vectorRecall = false;
   if (pgEnabled() && !from && candidates.length) {
-    const found = url ? await pgSearch(db, url, owner, agentId, text).catch(() => null) : null;
+    const found = url ? await pgSearch(db, url, owner, agentId, lookup).catch(() => null) : null;
     let hits = 0;
     for (const item of candidates) {
       const score = found?.scores.get(item.revision);
@@ -266,7 +299,7 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
       results: hits,
     };
   } else if (!process.env.MYMUSE_RETRIEVAL_BACKEND) {
-    vectorRecall = await recallVectors(url, text, candidates, live ? state : undefined);
+    vectorRecall = await recallVectors(url, lookup, candidates, live ? state : undefined);
   }
   const literal =
     !fact && !semantic && !candidates.some((c) => c.implicit) ? literalLookup(text) : undefined;
@@ -287,6 +320,7 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
       judged: false,
       conflicts: [],
       related: matches.slice(0, 8).map((c) => c.key),
+      expansion,
       literalStatus: !matches.length ? "missing" : matches.length === 1 ? "unique" : "ambiguous",
     };
   }
@@ -342,6 +376,7 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
   }
   return {
     affected,
+    expansion,
     semanticStatus,
     semanticAvailable: judgeConfigured(),
     evidence: verdict?.evidence ?? [],

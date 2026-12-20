@@ -13,8 +13,26 @@ import { createInterface } from "node:readline";
 import { serve } from "@hono/node-server";
 
 const semantic = process.argv.includes("--semantic");
-const probes = JSON.parse(await readFile("benchmarks/memory-retrieval.json", "utf8")) as string[][];
+const holdout = process.argv.includes("--holdout");
+const probes = JSON.parse(
+  await readFile(
+    holdout ? "benchmarks/memory-scale-b/paraphrase-24.json" : "benchmarks/memory-retrieval.json",
+    "utf8",
+  ),
+) as string[][];
 assert.equal(probes.length, 24);
+const live = process.argv.includes("--live-expansion");
+if (live)
+  assert(
+    semantic &&
+      !process.argv.includes("--hints") &&
+      process.env.MYMUSE_MEMORY_API_KEY &&
+      process.env.MYMUSE_MEMORY_MODEL,
+  );
+const hintsAt = process.argv.indexOf("--hints");
+const hints: Record<string, string[]> =
+  hintsAt > 0 ? JSON.parse(await readFile(process.argv[hintsAt + 1], "utf8")) : {};
+if (hintsAt > 0) assert(semantic && probes.every(([q]) => hints[q]?.length));
 const corpus = process.argv[2];
 const hash = createHash("sha256");
 for await (const chunk of createReadStream(corpus)) hash.update(chunk);
@@ -142,6 +160,9 @@ try {
       baits: bait.size,
       loadMs: Math.round(performance.now() - started),
       backend: "PGlite BGE page cache",
+      holdout,
+      expanded: hintsAt > 0 || live,
+      live,
       probe: semantic ? "24 paraphrases + 24 distractors top8" : "verbatim value top8",
     }),
   );
@@ -151,6 +172,7 @@ try {
   async function run(name: string, n: number, concurrency: number, offset = 0) {
     pages = encoded = bytes = 0;
     const durations: number[] = [];
+    let used = 0;
     let hit = 0,
       vector = 0;
     const start = performance.now();
@@ -161,38 +183,41 @@ try {
 
           const text = name === "update" ? "新增的个人预约事项" : cases[index][0];
           const before = performance.now();
-          const result = await new Promise<{ vectorRecall: boolean; related: string[] }>(
-            (resolve, reject) => {
-              const req = request(
-                url,
-                {
-                  method: "POST",
-                  headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-                  signal: AbortSignal.timeout(650000),
-                },
-                (res) => {
-                  let data = "";
-                  res.setEncoding("utf8");
-                  res.on("data", (part) => {
-                    data += part;
-                  });
-                  res.on("error", reject);
-                  res.on("end", () => {
-                    try {
-                      assert.equal(res.statusCode, 200);
-                      resolve(JSON.parse(data));
-                    } catch (e) {
-                      reject(e);
-                    }
-                  });
-                },
-              );
-              req.on("error", reject);
-              req.end(JSON.stringify({ text }));
-            },
-          );
+          const result = await new Promise<{
+            expansion: string;
+            vectorRecall: boolean;
+            related: string[];
+          }>((resolve, reject) => {
+            const req = request(
+              url,
+              {
+                method: "POST",
+                headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+                signal: AbortSignal.timeout(650000),
+              },
+              (res) => {
+                let data = "";
+                res.setEncoding("utf8");
+                res.on("data", (part) => {
+                  data += part;
+                });
+                res.on("error", reject);
+                res.on("end", () => {
+                  try {
+                    assert.equal(res.statusCode, 200);
+                    resolve(JSON.parse(data));
+                  } catch (e) {
+                    reject(e);
+                  }
+                });
+              },
+            );
+            req.on("error", reject);
+            req.end(JSON.stringify({ text, retrievalHints: hints[text], expandQuery: live }));
+          });
           durations.push(Math.round(performance.now() - before));
           if (result.vectorRecall) vector++;
+          if (result.expansion === "used") used++;
 
           for (const k of result.related) assert(!bait.has(k));
           if (result.related.includes(name === "update" ? cases[1][1] : cases[index][1])) hit++;
@@ -209,6 +234,7 @@ try {
         n,
         concurrency,
         hit,
+        used,
         vector,
         p50: quant(0.5),
         p95: quant(0.95),
@@ -220,6 +246,7 @@ try {
         nodePeakMB: Math.round(process.resourceUsage().maxRSS / 1024),
       }),
     );
+    if ((live || hintsAt > 0) && used !== n) process.exitCode = 1;
     if (vector !== n || (name !== "retract" && !(semantic && name === "initial") && hit !== n))
       process.exitCode = 1;
     if (!["initial", "update", "retract"].includes(name)) {
