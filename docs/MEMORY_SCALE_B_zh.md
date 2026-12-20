@@ -201,3 +201,7 @@
 复跑时使用原语料和查询清单，核对摘要。先设置 MYMUSE_BGE_DIR 和 Python 依赖目录，在 benchmarks/memory-scale-b 下运行 compact_index.py，传入 --corpus、--out、--records 4096、--batch 128。capacity_sweep.py 的 --index 指向相同目录，另传 --corpus、--queries、--output、--limit 96、--nlist 256、--probes 8,16,32,64。FP32 档可用 build_index.py 建库再运行 audit_index.py。compact_index、build_shards 和 build_index 三种目录不可互换，分片目录只支持逐片审计。
 
 两小时小范围嵌入式长测通过，服务器长稳、百万级在线端到端、独立人工盲测和真实连接器跨月连续使用待验收。详见[第二轮记录](MEMORY_SCALE_B_WORKLOG_zh.md)。
+
+### 12 月 20 日补充验收
+
+独立磁盘 IVF 回环服务已在百万条合成事实上验证查询、改写、级联撤回和重开。32 簇的事实级 Recall@10 为 97.5%。[复现说明和边界](MEMORY_SCALE_B_WORKLOG_zh.md)区分了精确近邻重合率、语义命中率和行为正确率。正式 Hono 与多租户 PostgreSQL 全链路的百万规模仍待验收。
