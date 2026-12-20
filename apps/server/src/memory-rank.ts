@@ -72,3 +72,20 @@ export function rankLocal<T extends { label: string; score: number }>(
       row.score += 1;
   });
 }
+
+// Literal lookup is opt-in through quoted text and a retrieval verb. A
+// correction or policy change must still consider all conflicting facts.
+export function literalLookup(query: string) {
+  const quotes = [...query.matchAll(/「([^」]+)」|“([^”]+)”|"([^"]+)"/gu)];
+  if (quotes.length !== 1) return;
+  const intent = query.replace(quotes[0][0], "");
+  if (
+    !/查找|查询|找一下|找出|对应.{0,6}记录|原文|检索/u.test(intent) ||
+    /取消|变更|改成|改为|停用|失效|禁止|作废|不能|不可|不要|撤回|删除|修改|更新/u.test(intent)
+  )
+    return;
+  const normalize = (v: string) => v.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
+  const phrase = normalize(quotes[0][1] ?? quotes[0][2] ?? quotes[0][3]).trim();
+  if (Array.from(phrase).length < 8) return;
+  return (text: string) => normalize(text).includes(phrase);
+}

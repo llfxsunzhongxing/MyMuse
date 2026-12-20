@@ -1,6 +1,6 @@
 import { AppError } from "./errors.ts";
 import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
-import { prepareTerms, rankLocal } from "./memory-rank.ts";
+import { literalLookup, prepareTerms, rankLocal } from "./memory-rank.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
@@ -257,6 +257,28 @@ async function attemptSuggest(db: Store, owner: string, raw: unknown, url?: stri
     };
   } else if (!process.env.MYMUSE_RETRIEVAL_BACKEND) {
     vectorRecall = await recallVectors(url, text, candidates, live ? state : undefined);
+  }
+  const literal =
+    !fact && !semantic && !candidates.some((c) => c.implicit) ? literalLookup(text) : undefined;
+  if (literal) {
+    const matches = candidates.filter((c) => literal(c.label)).sort((a, b) => b.score - a.score);
+    if (live && !(await current(db, owner, agentId, state))) return undefined;
+    return {
+      affected: [],
+      semanticStatus: "off",
+      semanticAvailable: judgeConfigured(),
+      evidence: [],
+      uncertain: matches.length > 1 ? matches.slice(0, 8).map((c) => c.key) : [],
+      revision: state.revision,
+      fact,
+      ranked: false,
+      vectorRecall,
+      retrieval: retrievalSummary,
+      judged: false,
+      conflicts: [],
+      related: matches.slice(0, 8).map((c) => c.key),
+      literalStatus: !matches.length ? "missing" : matches.length === 1 ? "unique" : "ambiguous",
+    };
   }
   candidates.sort((a, b) => b.score - a.score).splice(64);
   const ranked =

@@ -1,0 +1,29 @@
+[
+  {
+    "digest": "19b303d9724eddc8464b2d62beae396edb4ce7c61238654fb210d1b2e01c78bd",
+    "scenarios": 24,
+    "model": "deepseek-chat"
+  },
+  {
+    "completed": 24,
+    "unavailable": 0,
+    "confusion": [
+      [
+        24,
+        0,
+        0
+      ],
+      [
+        0,
+        24,
+        0
+      ],
+      [
+        0,
+        0,
+        24
+      ]
+    ],
+    "misses": []
+  }
+]

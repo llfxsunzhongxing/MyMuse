@@ -31,26 +31,57 @@ async function encode(url: string, texts: string[], query: boolean) {
     throw Error("Invalid embeddings");
   return data;
 }
+// The same test gates startup repair and reads. A surviving first chunk is
+// insufficient evidence that the full revision was published.
+function completeRevision(model: "$1" | "$3") {
+  return `EXISTS (SELECT 1 FROM memory_chunks c
+  WHERE c.owner=p.owner AND c.agent_id=p.agent_id AND c.fact_key=p.fact_key
+    AND c.revision=p.revision AND c.model_fingerprint=${model} AND c.generation=1
+  HAVING count(*)>0 AND count(c.embedding)=count(*) AND count(c.expected_chunks)=count(*)
+    AND min(c.expected_chunks)=count(*) AND max(c.expected_chunks)=count(*)
+    AND min(c.chunk_no)=0 AND max(c.chunk_no)=count(*)-1)`;
+}
+const activeModels = new WeakMap<Store, string>();
 export async function preparePg(db: Store, url: string) {
   const { model } = await encode(url, ["model"], false);
-  await db.query("ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS embedding vector(512)");
+  await db.query(
+    "ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS embedding vector(512), ADD COLUMN IF NOT EXISTS expected_chunks integer",
+  );
   await db.query(
     "CREATE INDEX IF NOT EXISTS memory_dense_hnsw ON memory_chunks USING hnsw(embedding vector_cosine_ops) WHERE embedding IS NOT NULL",
   );
   await db.query(
     "CREATE INDEX IF NOT EXISTS memory_due_scope ON memory_outbox(next_attempt_at,owner,agent_id) WHERE processed_at IS NULL",
   );
+  // Legacy event-only stores have no projection rows. Schedule refreshes
+  // for both current winners and future starts, preserving future timing.
+  await db.query(`WITH winners AS (
+    SELECT DISTINCT ON (owner,agent_id,fact_key) owner,agent_id,fact_key,revision
+    FROM personal_events WHERE valid_time @> statement_timestamp()
+    ORDER BY owner,agent_id,fact_key,revision DESC
+  ), repairs AS (
+    SELECT w.owner,w.agent_id,w.revision,w.fact_key,'boundary' AS op,now() AS due
+    FROM winners w LEFT JOIN memory_projection p USING(owner,agent_id,fact_key)
+    WHERE p.revision IS DISTINCT FROM w.revision
+    UNION ALL
+    SELECT e.owner,e.agent_id,e.revision,e.fact_key,'scheduled',lower(e.valid_time)
+    FROM personal_events e WHERE lower(e.valid_time)>statement_timestamp()
+      AND NOT EXISTS (SELECT 1 FROM memory_outbox o WHERE o.owner=e.owner AND o.agent_id=e.agent_id
+        AND o.fact_key=e.fact_key AND o.revision=e.revision AND o.operation='scheduled' AND o.processed_at IS NULL)
+  )
+  INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key,next_attempt_at)
+  SELECT owner,agent_id,revision,fact_key,op,'legacy:'||op||':'||revision,due FROM repairs
+  ON CONFLICT(owner,agent_id,dedupe_key) DO UPDATE SET processed_at=NULL,attempts=0,
+    next_attempt_at=excluded.next_attempt_at,last_error=NULL WHERE memory_outbox.processed_at IS NOT NULL`);
   // Backfill projections predating this model without replaying future timers.
   await db.query(
     `INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key)
    SELECT p.owner,p.agent_id,p.revision,p.fact_key,'generation','pg:'||$1||':'||p.revision
-   FROM memory_projection p WHERE p.usable AND NOT EXISTS (
-    SELECT 1 FROM memory_chunks c WHERE c.owner=p.owner AND c.agent_id=p.agent_id
-    AND c.fact_key=p.fact_key AND c.revision=p.revision AND c.model_fingerprint=$1
-    AND c.generation=1 AND c.embedding IS NOT NULL)
+   FROM memory_projection p WHERE p.usable AND NOT ${completeRevision("$1")}
    ON CONFLICT(owner,agent_id,dedupe_key) DO UPDATE SET processed_at=NULL,attempts=0,next_attempt_at=now(),last_error=NULL WHERE memory_outbox.processed_at IS NOT NULL`,
     [model],
   );
+  activeModels.set(db, model);
   return model;
 }
 export async function storeEmbeddings(
@@ -99,13 +130,17 @@ export async function storeEmbeddings(
       );
     }
   }
-  const verified = await tx.query(
-    "SELECT chunk_no FROM memory_chunks WHERE " +
+  const verified = await tx.query<{ chunk_no: number }>(
+    "UPDATE memory_chunks SET expected_chunks=$7 WHERE " +
       key +
-      " AND revision=$6 AND embedding IS NOT NULL",
-    args,
+      " AND revision=$6 AND embedding IS NOT NULL RETURNING chunk_no",
+    [...args, texts.length],
   );
-  if (verified.rows.length !== texts.length) throw Error("Incomplete vector publication");
+  if (
+    verified.rows.length !== texts.length ||
+    verified.rows.some((r) => r.chunk_no < 0 || r.chunk_no >= texts.length)
+  )
+    throw Error("Incomplete vector publication");
 }
 export async function pgSearch(
   db: Store,
@@ -115,6 +150,7 @@ export async function pgSearch(
   query: string,
 ) {
   const batch = await encode(url, chunkText(query.slice(0, 800)), true);
+  if (activeModels.get(db) !== batch.model) throw Error("Unexpected query model");
   return db.transaction(async (tx) => {
     await tx.query("SET LOCAL statement_timeout='3500ms'");
     await tx.query("SET LOCAL hnsw.ef_search=160");
@@ -135,17 +171,24 @@ export async function pgSearch(
       for (const row of rows)
         scores.set(row.revision, Math.max(scores.get(row.revision) ?? -1, Number(row.score)));
     }
-    const { rows } = await tx.query<{ pending: boolean; missing: boolean }>(
-      `SELECT
+    const state = await coverage(tx, owner, agent, batch.model);
+    return { scores, ...state };
+  });
+}
+async function coverage(db: Store, owner: string, agent: string, model: string) {
+  const { rows } = await db.query<{ pending: boolean; missing: boolean }>(
+    `SELECT
  EXISTS(SELECT 1 FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL AND (attempts>0 OR next_attempt_at<=now())) AS pending,
  EXISTS(SELECT 1 FROM memory_projection p WHERE p.owner=$1 AND p.agent_id=$2 AND p.usable
- AND NOT EXISTS(SELECT 1 FROM memory_chunks c WHERE c.owner=p.owner AND c.agent_id=p.agent_id
- AND c.revision=p.revision AND c.fact_key=p.fact_key AND c.model_fingerprint=$3
- AND c.generation=1 AND c.embedding IS NOT NULL)) AS missing`,
-      [owner, agent, batch.model],
-    );
-    return { scores, pending: rows[0].pending, incomplete: rows[0].pending || rows[0].missing };
-  });
+ AND NOT ${completeRevision("$3")}) AS missing`,
+    [owner, agent, model],
+  );
+  return { pending: rows[0].pending, incomplete: rows[0].pending || rows[0].missing };
+}
+export async function readyForTask(db: Store, owner: string, agent: string) {
+  const model = activeModels.get(db);
+  if (!model) return false;
+  return !(await coverage(db, owner, agent, model)).incomplete;
 }
 export async function startPgWorker(db: Store, url: string) {
   const modelFingerprint = await preparePg(db, url);

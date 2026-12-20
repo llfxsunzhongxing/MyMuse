@@ -12,7 +12,7 @@ import { scheduleStamp } from "./engine/goal-review.ts";
 import { AppError } from "./errors.ts";
 import { bindGoal, settleGoal } from "./goal-receipts.ts";
 import { backgroundFailure } from "./log.ts";
-import { pgEnabled } from "./pg-memory.ts";
+import { pgEnabled, readyForTask } from "./pg-memory.ts";
 import { snapshot } from "./personal.ts";
 import { checkSuspension } from "./suspension-policy.ts";
 
@@ -256,13 +256,8 @@ export class ActionService {
         )
           throw new AppError("个人状态已变化，原审批已失效。请按最新信息重新准备并确认。", 409);
         if (claimed.taskId) {
-          if (pgEnabled()) {
-            const pending = await this.db.query(
-              "SELECT 1 FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL AND (attempts>0 OR next_attempt_at<=now()) LIMIT 1",
-              [owner, agentId],
-            );
-            if (pending.rows.length) throw new AppError("记忆变更尚未完成索引，请稍后重试", 409);
-          }
+          if (pgEnabled() && !(await readyForTask(this.db, owner, agentId)))
+            throw new AppError("记忆索引尚未就绪，请稍后重新确认", 409);
           checkDestination(input, current.isRetired);
           checkSuspension(input, current.isSuspended);
           if (

@@ -1,0 +1,23 @@
+{
+  "embedded": true,
+  "seconds": 1.9100738999999993,
+  "httpMs": {
+    "n": 22,
+    "p95": 64,
+    "max": 64
+  },
+  "visibleMs": {
+    "n": 9,
+    "p95": 377,
+    "max": 377
+  },
+  "legacyMigration": true,
+  "futureHidden": true,
+  "repairedTwice": true,
+  "simulatedWrites": 1,
+  "siblingHits": 0,
+  "exactChecked": true,
+  "unchangedPrefixChecked": true,
+  "outsideHits": 0,
+  "retracted": true
+}

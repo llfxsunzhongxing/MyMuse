@@ -107,3 +107,23 @@ test("retired recipients cannot return via background, approval or a fresh deleg
   );
   await assert.rejects(actions.propose(owner, draft(next), undefined, "task"), /失效地址/);
 });
+
+test("quoted lookups distinguish similar entities, ambiguity and withdrawal", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "quoted",
+    phrase = "星海路东门周五上午面试";
+  const lookup = () => suggest(db, owner, { text: "请查找「" + phrase + "」对应的那条记录" });
+  await remember(db, owner, { key: "乙", value: "星海路西门周五上午面试", expected: 0 });
+  assert.equal((await lookup()).literalStatus, "missing");
+  await remember(db, owner, { key: "甲", value: phrase, expected: 1 });
+  assert.deepEqual((await lookup()).related, ["甲"]);
+  await remember(db, owner, { key: "丙", value: phrase + "已确认", expected: 2 });
+  assert.equal((await lookup()).literalStatus, "ambiguous");
+  await remember(db, owner, { key: "甲", value: phrase, status: "retracted", expected: 3 });
+  assert.deepEqual((await lookup()).related, ["丙"]);
+  assert.equal(
+    (await suggest(db, owner, { text: "查找并取消「" + phrase + "」" })).literalStatus,
+    undefined,
+  );
+});

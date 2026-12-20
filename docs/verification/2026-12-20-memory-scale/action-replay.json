@@ -1,0 +1,66 @@
+[
+  {
+    "round": 1,
+    "revision": 3,
+    "reopened": 0,
+    "rejected": 0,
+    "receipts": 1,
+    "checked": 1
+  },
+  {
+    "round": 5,
+    "revision": 7,
+    "reopened": 0,
+    "rejected": 0,
+    "receipts": 5,
+    "checked": 2
+  },
+  {
+    "round": 10,
+    "revision": 13,
+    "reopened": 0,
+    "rejected": 1,
+    "receipts": 10,
+    "checked": 3
+  },
+  {
+    "round": 30,
+    "revision": 35,
+    "reopened": 1,
+    "rejected": 3,
+    "receipts": 30,
+    "checked": 4
+  },
+  {
+    "round": 60,
+    "revision": 68,
+    "reopened": 2,
+    "rejected": 6,
+    "receipts": 60,
+    "checked": 5
+  },
+  {
+    "round": 90,
+    "revision": 101,
+    "reopened": 3,
+    "rejected": 9,
+    "receipts": 90,
+    "checked": 6
+  },
+  {
+    "round": 100,
+    "revision": 112,
+    "reopened": 3,
+    "rejected": 10,
+    "receipts": 100,
+    "checked": 7
+  },
+  {
+    "rounds": 100,
+    "reopened": 3,
+    "rejected": 10,
+    "checked": 7,
+    "receipts": 100,
+    "elapsedMs": 4466
+  }
+]

@@ -43,7 +43,7 @@ const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
 const owner = "local-user";
 const { token } = await auth.session();
 import { setTimeout as pause } from "node:timers/promises";
-const { startPgWorker, pgSearch } = await import("../apps/server/src/pg-memory.ts");
+const { startPgWorker, pgSearch, preparePg } = await import("../apps/server/src/pg-memory.ts");
 const { snapshot } = await import("../apps/server/src/personal.ts");
 if (!server.listening) await once(server, "listening");
 const address = server.address();
@@ -52,6 +52,15 @@ const endpoint = "http://127.0.0.1:" + address.port + "/api/personal/suggest";
 const key = "档案" + randomBytes(6).toString("hex");
 const query = "给宠物做绝育去哪儿";
 let revision = (await snapshot(db, owner)).revision;
+const legacyOwner = "legacy-" + key;
+await db.query(
+  `INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
+ SELECT $1,'default',i,'档案',tstzrange(starts,NULL,'[)'),now()+i*interval '1 millisecond',
+ jsonb_build_object('key','档案','value','宠物绝育医院','status','active','revision',i,
+ 'layer','fact','source','synthetic','from',starts,'known',now()+i*interval '1 millisecond','depends','[]'::jsonb)
+ FROM (VALUES (1,now()-interval '1 day'),(2,now()+interval '1 day')) x(i,starts)`,
+  [legacyOwner],
+);
 const stop = await startPgWorker(db, agentCoreUrl);
 const latencies: number[] = [],
   visible: number[] = [];
@@ -89,6 +98,14 @@ async function change(value: string, status = "active") {
   throw Error("Vector not visible before deadline");
 }
 try {
+  const legacyDeadline = performance.now() + 15000;
+  while (true) {
+    const legacy = await pgSearch(db, agentCoreUrl, legacyOwner, "default", query);
+    assert(!legacy.scores.has(2));
+    if (legacy.scores.has(1) && !legacy.incomplete) break;
+    assert(performance.now() < legacyDeadline, "Event-only store failed migration");
+    await pause(75);
+  }
   await change("橘猫手术已经预约星河动物医院");
   const initial = await ask();
   assert(initial.vectorRecall && initial.retrieval?.results > 0 && initial.related.includes(key));
@@ -111,6 +128,54 @@ try {
   );
   assert(before.rows[0]?.vec);
   assert.deepEqual(after.rows, before.rows);
+  const { ActionService } = await import("../apps/server/src/actions.ts");
+  let simulatedWrites = 0;
+  const actions = new ActionService(db, {
+    connected: async () => true,
+    execute: async (_owner, _input, _connection, _version, guard) => {
+      await guard?.();
+      simulatedWrites++;
+      return "synthetic receipt";
+    },
+  });
+  const taskId = "verify-" + key;
+  await db.put(owner, "tasks", { id: taskId, agentId: "default", status: "running" });
+  const draft = {
+    kind: "email.send",
+    data: { to: ["synthetic@example.invalid"], subject: "模拟", body: "模拟" },
+  };
+  // Delete the middle chunk of this synthetic record only. A surviving prefix
+  // must not pass readiness, and a repeated startup must repair the record.
+  for (let repeat = 0; repeat < 2; repeat++) {
+    const stale = await actions.propose(owner, draft, undefined, taskId);
+    const removed = await db.query(
+      "DELETE FROM memory_chunks WHERE owner=$1 AND agent_id='default' AND fact_key=$2 AND revision=$3 AND chunk_no=1 RETURNING chunk_no",
+      [owner, key, revision],
+    );
+    assert.equal(removed.rows.length, 1);
+    const damaged = await pgSearch(db, agentCoreUrl, owner, "default", query);
+    assert(damaged.incomplete && !damaged.pending);
+    const denied = await actions.decide(owner, stale.id, stale.hash, "approve");
+    assert.equal(denied.status, "failed");
+    assert.match(denied.error ?? "", /索引/);
+    assert.equal(simulatedWrites, 0);
+    await preparePg(db, agentCoreUrl);
+    const deadline = performance.now() + 15000;
+    while (true) {
+      const repaired = await pgSearch(db, agentCoreUrl, owner, "default", query);
+      if (!repaired.incomplete && repaired.scores.has(revision)) break;
+      assert(performance.now() < deadline, "Missing chunk was not repaired");
+      await pause(75);
+    }
+  }
+  const fresh = await actions.propose(owner, draft, undefined, taskId);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(
+      (await actions.decide(owner, fresh.id, fresh.hash, "approve")).status,
+      "succeeded",
+    );
+  }
+  assert.equal(simulatedWrites, 1);
   const seconds = Number(process.env.MYMUSE_SOAK_SECONDS ?? 0);
   const started = performance.now();
   let lastSample = started;
@@ -151,6 +216,10 @@ try {
       seconds: (performance.now() - started) / 1000,
       httpMs: summary(latencies),
       visibleMs: summary(visible),
+      legacyMigration: true,
+      futureHidden: true,
+      repairedTwice: true,
+      simulatedWrites,
       siblingHits: sibling.scores.size,
       exactChecked: true,
       unchangedPrefixChecked: true,
