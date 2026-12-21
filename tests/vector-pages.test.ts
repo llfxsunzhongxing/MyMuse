@@ -188,3 +188,55 @@ test("verbatim evidence stays visible among many activity conflicts", async (t) 
   assert.equal(result.related[0], "病历");
   assert.equal(result.conflicts.length, 12);
 });
+
+test("large cold publications use at most two concurrent batches and retain explicit budgets", async (t) => {
+  const rows = Array.from({ length: 2400 }, (_, i) => ({ label: "row-" + i }));
+  let active = 0,
+    peak = 0,
+    uploads = 0;
+  const stored = new Set<string>();
+  const server = createServer(async (req, res) => {
+    let data = "";
+    for await (const chunk of req) data += chunk;
+    const { pages } = JSON.parse(data);
+    res.setHeader("content-type", "application/json");
+    if (req.url?.endsWith("/pages")) {
+      uploads++;
+      peak = Math.max(peak, ++active);
+      await delay(15);
+      for (const p of pages) stored.add(p.digest);
+      active--;
+      res.end("{}");
+    } else {
+      const missing = pages.filter((p: string) => !stored.has(p));
+      res.end(
+        JSON.stringify(
+          missing.length
+            ? { missing }
+            : { scores: Buffer.alloc(rows.length * 4).toString("base64") },
+        ),
+      );
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+  });
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const url = "http://127.0.0.1:" + a.port;
+  await assert.rejects(pageScores(url, "probe", rows, 150));
+  await delay(60);
+  const count = uploads;
+  await delay(60);
+  assert.equal(uploads, count);
+  stored.clear();
+  const scores = await pageScores(url, "probe", rows, 200, undefined, 5000);
+  assert.equal(scores.length, rows.length);
+  assert.equal(peak, 2);
+  assert(stored.size >= 128);
+  const before = uploads;
+  assert.deepEqual(await pageScores(url, "probe", rows, 1000), scores);
+  assert.equal(uploads, before);
+});

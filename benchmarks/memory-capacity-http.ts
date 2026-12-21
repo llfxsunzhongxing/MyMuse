@@ -52,7 +52,9 @@ const dataDir = await mkdtemp(join(tmpdir(), "muse-vector-"));
 process.chdir(dataDir);
 process.env.MYMUSE_VECTOR_RECALL = "true";
 process.env.MYMUSE_VECTOR_INCREMENTAL = "true";
-process.env.MYMUSE_VECTOR_TIMEOUT_MS = "600000";
+const extended = process.argv.includes("--extended-timeout");
+if (extended) process.env.MYMUSE_VECTOR_TIMEOUT_MS = "600000";
+else delete process.env.MYMUSE_VECTOR_TIMEOUT_MS;
 const { createStore } = await import("../apps/server/src/db.ts");
 const { createApp } = await import("../apps/server/src/app.ts");
 const { remember } = await import("../apps/server/src/personal.ts");
@@ -76,12 +78,37 @@ const { token } = await auth.session();
 let pages = 0,
   encoded = 0,
   bytes = 0;
+let timings: Record<string, number[]> = {};
+function record(stage: string, ms: number) {
+  (timings[stage] ??= []).push(ms);
+}
+channel("mymuse.memory.stage").subscribe((m) => {
+  const { stage, ms } = m as { stage: string; ms: number };
+  record(stage, ms);
+});
+function stageSummary() {
+  return Object.fromEntries(
+    Object.entries(timings).map(([key, values]) => {
+      values.sort((a, b) => a - b);
+      return [
+        key,
+        {
+          n: values.length,
+          sum: Math.round(values.reduce((a, b) => a + b, 0)),
+          p95: Math.round(values[Math.ceil(values.length * 0.95) - 1]),
+          max: Math.round(values.at(-1)!),
+        },
+      ];
+    }),
+  );
+}
 let permutation: number[] | undefined;
 channel("mymuse.vector.permutation").subscribe((data) => {
   permutation = data as number[];
 });
 channel("mymuse.vector.pages").subscribe((m: unknown) => {
   const r = m as { pages: number; encoded: number; bytes: number };
+  record(r.pages ? "publishHttp" : "lookupHttp", (m as { elapsedMs: number }).elapsedMs);
   pages += r.pages;
   encoded += r.encoded;
   bytes += r.bytes;
@@ -170,6 +197,7 @@ try {
       baits: bait.size,
       loadMs: Math.round(performance.now() - started),
       backend: "PGlite BGE page cache",
+      extended,
       deltaOnly: process.argv.includes("--delta-only"),
       holdout,
       novel,
@@ -182,6 +210,7 @@ try {
   assert(address && typeof address !== "string");
   const url = "http://127.0.0.1:" + address.port + "/api/personal/suggest";
   async function run(name: string, n: number, concurrency: number, offset = 0) {
+    timings = {};
     pages = encoded = bytes = 0;
     const durations: number[] = [];
     const ranks: number[] = [];
@@ -286,6 +315,7 @@ try {
         pages,
         encoded,
         bytes,
+        stages: stageSummary(),
         nodePeakMB: Math.round(process.resourceUsage().maxRSS / 1024),
       }),
     );
@@ -300,7 +330,7 @@ try {
     if (name === "update") assert.equal(hit, n);
   }
   await run("initial", 1, 1);
-  process.env.MYMUSE_VECTOR_TIMEOUT_MS = "3500";
+  if (extended) delete process.env.MYMUSE_VECTOR_TIMEOUT_MS;
   if (semantic) {
     await run("semantic", probes.length, 1);
   } else {

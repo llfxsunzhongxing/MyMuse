@@ -74,7 +74,8 @@ export async function recallVectors(
     const timeoutMs = Number.isFinite(ms) ? Math.max(100, Math.min(600000, ms)) : 3500;
     let scores: number[];
     if (process.env.MYMUSE_VECTOR_INCREMENTAL === "true") {
-      scores = await pageScores(url, query.slice(0, 800), rows, timeoutMs, snapshotToken);
+      const coldMs = process.env.MYMUSE_VECTOR_TIMEOUT_MS === undefined ? 12000 : timeoutMs;
+      scores = await pageScores(url, query.slice(0, 800), rows, timeoutMs, snapshotToken, coldMs);
     } else {
       const response = await internalJson(url, "/v1/memory/search", {
         traceId: randomUUID(),
@@ -146,6 +147,14 @@ export async function rankCandidates(
 }
 type State = Awaited<ReturnType<typeof snapshot>>;
 // One short-lived, read-only entry per store. Explicit historical reads never use it.
+// Immutable labels are scoped by snapshot identity. Never reuse a score,
+// implicit conflict, or model response between requests.
+function visibleRows(state: State) {
+  return state.facts
+    .filter((f) => usable(f) && !state.isRetired(f.value) && !state.isRetired(f.nextStep ?? ""))
+    .map((f) => ({ fact: f, label: [f.key, f.value, f.nextStep].filter(Boolean).join(" ") }));
+}
+const labels = new WeakMap<State, ReturnType<typeof visibleRows>>();
 const prepared = new WeakMap<State, ReturnType<typeof revisionTerms>>();
 const bases = new WeakMap<State, NonNullable<ReturnType<typeof revisionTerms>>["base"]>();
 const latest = new WeakMap<
@@ -167,7 +176,12 @@ async function recent(db: Store, owner: string, agentId: string): Promise<State>
   let prior: State | undefined;
   if (entry?.owner === owner && entry.agentId === agentId) {
     const state = await entry.loading;
-    if (await current(db, owner, agentId, state)) return state;
+    if (await current(db, owner, agentId, state)) {
+      // Expire on idle, not mid-session. A timer that already fired must
+      // never be refreshed, and a revision or validity edge always wins.
+      if (latest.get(db) === entry) entry.timer?.refresh();
+      return state;
+    }
     if (latest.get(db) !== entry) return recent(db, owner, agentId);
     prior = state;
   }
@@ -242,7 +256,16 @@ async function attemptSuggest(
       pgEnabled() ||
       (process.env.MYMUSE_VECTOR_INCREMENTAL === "true" &&
         process.env.MYMUSE_VECTOR_RECALL === "true"));
+  const timing = channel("mymuse.memory.stage");
+  let tick = performance.now();
+  function mark(stage: string) {
+    if (!timing.hasSubscribers) return;
+    const now = performance.now();
+    timing.publish({ stage, ms: now - tick });
+    tick = now;
+  }
   const state = live ? await recent(db, owner, agentId) : await snapshot(db, owner, agentId, from);
+  mark("snapshot");
   const matches = conflictMatcher(text);
   const fact = extract(text);
 
@@ -251,41 +274,35 @@ async function attemptSuggest(
       ? state.facts.find((f) => f.key === fact?.key && usable(f))?.value
       : undefined;
   const nextAddress = fact?.value;
-  const candidates = state.facts
-    .filter((f) => usable(f) && !state.isRetired(f.value) && !state.isRetired(f.nextStep ?? ""))
-    .map((f) => {
-      const label = [f.key, f.value, f.nextStep].filter(Boolean).join(" ");
-      const implicit =
-        f.key !== fact?.key &&
-        (matches(f.key + " " + f.value) ||
-          matches(f.nextStep ?? "") ||
-          Boolean(
-            priorAddress &&
-              nextAddress &&
-              priorAddress.length >= 4 &&
-              priorAddress !== nextAddress &&
-              [f.value, f.nextStep ?? ""].some(
-                (value) => value.includes(priorAddress) && !value.includes(nextAddress),
-              ),
-          ));
+  const visible = labels.get(state) ?? visibleRows(state);
+  if (live) labels.set(state, visible);
+  const candidates = visible.map(({ fact: f, label }) => {
+    const implicit =
+      f.key !== fact?.key &&
+      (matches(f.key + " " + f.value) ||
+        matches(f.nextStep ?? "") ||
+        Boolean(
+          priorAddress &&
+            nextAddress &&
+            priorAddress.length >= 4 &&
+            priorAddress !== nextAddress &&
+            [f.value, f.nextStep ?? ""].some(
+              (value) => value.includes(priorAddress) && !value.includes(nextAddress),
+            ),
+        ));
 
-      return {
-        key: f.key,
-        revision: f.revision,
-        value: f.value,
-        nextStep: f.nextStep,
-        label,
-        implicit,
-        // Long verbatim evidence must remain visible even when the same
-        // observation also triggers a broad conflict rule.
-        score:
-          fact?.key === f.key ? 10 : text.length >= 8 && f.value === text ? 9 : implicit ? 5 : 0,
-      };
-    });
-  if (live && !prepared.has(state)) {
-    prepared.set(state, revisionTerms(candidates, bases.get(state)));
-    bases.delete(state);
-  }
+    return {
+      key: f.key,
+      revision: f.revision,
+      value: f.value,
+      nextStep: f.nextStep,
+      label,
+      implicit,
+      // Long verbatim evidence must remain visible even when the same
+      // observation also triggers a broad conflict rule.
+      score: fact?.key === f.key ? 10 : text.length >= 8 && f.value === text ? 9 : implicit ? 5 : 0,
+    };
+  });
   // Optional query vocabulary must never become an observation, instruction
   // or change to conflict assessment. Ignore hints for writes and judgments.
   const eligible =
@@ -297,7 +314,16 @@ async function attemptSuggest(
     candidates.length > 0 &&
     !literalLookup(text) &&
     !candidates.some((c) => c.implicit);
-  const hints = eligible ? (retrievalHints ?? (await vocabulary(text))) : [];
+  // Start only after all eligibility checks. Build the local term table
+  // while the approved vocabulary request is in flight.
+  const pendingHints = eligible && !retrievalHints ? vocabulary(text) : undefined;
+  if (live && !prepared.has(state)) {
+    prepared.set(state, revisionTerms(candidates, bases.get(state)));
+    bases.delete(state);
+  }
+  mark("prepare");
+  const hints = eligible ? (retrievalHints ?? (await pendingHints) ?? []) : [];
+  mark("expand");
   const expand = hints.length > 0;
   const expansion = expand ? "used" : eligible ? "unavailable" : "off";
   const anchors = expand ? new Set(topicAliases(text)) : undefined;
@@ -322,6 +348,7 @@ async function attemptSuggest(
       concise.push(candidates[i]);
     }
   }
+  mark("lexical");
   let retrievalSummary: Record<string, unknown> | undefined;
   let vectorRecall = false;
   if (pgEnabled() && !from && candidates.length) {
@@ -345,6 +372,7 @@ async function attemptSuggest(
   } else if (!process.env.MYMUSE_RETRIEVAL_BACKEND) {
     vectorRecall = await recallVectors(url, lookup, candidates, live ? state : undefined);
   }
+  mark("vector");
   const literal =
     !fact && !semantic && !candidates.some((c) => c.implicit) ? literalLookup(text) : undefined;
   if (literal) {
@@ -368,7 +396,16 @@ async function attemptSuggest(
       literalStatus: !matches.length ? "missing" : matches.length === 1 ? "unique" : "ambiguous",
     };
   }
-  candidates.sort((a, b) => b.score - a.score).splice(64);
+  if (candidates.length > 64) {
+    const scores = Float64Array.from(candidates, (row) => row.score);
+    const best: typeof candidates = [];
+    for (const i of denseOrder(scores, -Infinity)) {
+      best.push(candidates[i]);
+      if (best.length === 64) break;
+    }
+    candidates.length = 0;
+    candidates.push(...best);
+  } else candidates.sort((a, b) => b.score - a.score);
   const ranked =
     vectorRecall ||
     (!process.env.MYMUSE_RETRIEVAL_BACKEND && (await rankCandidates(url, text, candidates)));
@@ -389,6 +426,7 @@ async function attemptSuggest(
     });
     channel("mymuse.vector.permutation").publish(permutation);
   }
+  mark("order");
   const conflicts = new Set(candidates.filter((c) => c.implicit).map((c) => c.key));
   const priorCandidates = top.filter((c) => c.key !== fact?.key);
   const verdict = semantic ? await judgeMemory(text, priorCandidates) : undefined;

@@ -119,7 +119,7 @@ export async function snapshot(
      : ""
  }
  to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
- coalesce((SELECT jsonb_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
+ coalesce((SELECT json_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
  ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key ~ '(邮箱|邮件地址)$' AND lower(valid_time)<=moment.at AND data->>'status'='active' AND data->>'value' LIKE '%@%') AS mailboxes FROM moment`,
     [owner, agentId, valid ?? null, known ?? null, addressKeys],
   );

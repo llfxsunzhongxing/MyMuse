@@ -40,8 +40,10 @@ export async function pageScores(
   rows: Row[],
   timeoutMs: number,
   snapshot?: object,
+  coldMs = timeoutMs,
 ) {
-  const end = performance.now() + timeoutMs;
+  const start = performance.now();
+  let end = start + timeoutMs;
   const traceId = randomUUID();
   const pages = (snapshot && manifests.get(snapshot)) ?? partition(rows);
   if (snapshot) manifests.set(snapshot, pages);
@@ -53,6 +55,7 @@ export async function pageScores(
   ): Promise<Record<string, unknown>> {
     const timeoutMs = Math.floor(end - performance.now());
     if (timeoutMs <= 0) throw Error("Vector budget exhausted");
+    const started = performance.now();
     const res = await internalJson<Record<string, unknown>>(url, "/v1/memory/" + path, {
       traceId,
       spiffeId: runtimeSpiffeId(),
@@ -70,6 +73,7 @@ export async function pageScores(
     const events = channel("mymuse.vector.pages");
     if (events.hasSubscribers)
       events.publish({
+        elapsedMs: performance.now() - started,
         bytes: Buffer.byteLength(JSON.stringify(body)),
         pages: path === "pages" ? (body as { pages: unknown[] }).pages.length : 0,
         encoded: res.body.encoded ?? 0,
@@ -96,7 +100,13 @@ export async function pageScores(
     const missing = new Set(result.missing);
     const changed = pages.filter((p) => missing.has(p.digest));
     if (changed.length !== missing.size) throw Error("Unknown vector page");
-    for (let i = 0; i < changed.length; i += 8) {
+    // Only a confirmed large cache miss can use the cold budget. Both
+    // deadlines start at entry. Never reset the clock on retries.
+    if (attempt === 0 && changed.length >= 128 && performance.now() < end)
+      end = start + Math.max(coldMs, timeoutMs);
+    // Overlap transfer/JSON decoding with the single Python matrix writer.
+    // At most two batches in flight, under the original absolute deadline.
+    async function batchAt(i: number) {
       const batch = changed.slice(i, i + 8);
       const key = JSON.stringify([url, ...batch.map((p) => p.digest)]);
       let upload = pending.get(key);
@@ -124,6 +134,20 @@ export async function pageScores(
         clearTimeout(timer);
       }
     }
+    let cursor = 0;
+    async function pump() {
+      while (cursor < changed.length) {
+        const i = cursor;
+        cursor += 8;
+        try {
+          await batchAt(i);
+        } catch (error) {
+          cursor = changed.length;
+          throw error;
+        }
+      }
+    }
+    await Promise.all([pump(), pump()]);
   }
   throw Error("Incomplete vector snapshot");
 }

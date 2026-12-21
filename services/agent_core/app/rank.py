@@ -103,12 +103,15 @@ def _vectors(value: SearchRequest | RankRequest, *, documents_only=False):
         absent = unique.keys() - vectors.keys()
         if absent:
             exchange(path, directory, absent, vectors, dimension)
-            with _lock:
-                for key in absent:
-                    if key in vectors:
-                        _cache[key] = vectors[key]
-                while len(_cache) > _limit:
-                    _cache.popitem(last=False)
+            # Page publishing already keeps the matrix. Do not also pin up
+            # to 110k disk hits in the per-document LRU.
+            if not documents_only:
+                with _lock:
+                    for key in absent:
+                        if key in vectors:
+                            _cache[key] = vectors[key]
+                    while len(_cache) > _limit:
+                        _cache.popitem(last=False)
     added = []
     missing = sorted(unique.keys() - vectors.keys(), key=lambda k: (len(unique[k]), k))
     for start in range(0, len(missing), 16):

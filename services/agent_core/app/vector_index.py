@@ -67,6 +67,9 @@ def exchange(path, directory, keys, vectors, dimension, write=False):
                 db.executemany("INSERT OR REPLACE INTO embeddings VALUES(?,?,?,?)", records())
                 _trim(db)
                 return
+            # Bound the read mapping to encrypted SQLite pages. No decrypted
+            # vectors or connection state are carried across transactions.
+            db.execute("PRAGMA mmap_size=1073741824")
             by_hash = {token(key): key for key in keys}
             hashes = list(by_hash)
             for start in range(0, len(hashes), 400):

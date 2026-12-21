@@ -43,3 +43,31 @@ def test_relative_date_preserves_original_question():
     assert list(pages._query_parts("下周修表去哪里")) == ["下周修表去哪里", "修表去哪里"]
     assert list(pages._query_parts("明天几点出发")) == ["明天几点出发"]
     assert list(pages._query_parts("周末找谁")) == ["周末找谁"]
+
+
+def test_persisted_page_hits_are_not_duplicated_in_document_cache(monkeypatch, tmp_path):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cryptography")
+    for name in ("model_quantized.onnx", "tokenizer.json"):
+        (tmp_path / name).write_bytes(b"fixture")
+    monkeypatch.setenv("MYMUSE_BGE_DIR", str(tmp_path))
+    monkeypatch.setenv("MYMUSE_VECTOR_INDEX", str(tmp_path / "test.db"))
+    monkeypatch.setenv("MYMUSE_VECTOR_KEY", "a1" * 32)
+    monkeypatch.setattr(rank, "_cache", OrderedDict())
+    monkeypatch.setattr(pages, "_pages", OrderedDict())
+    monkeypatch.setattr(pages, "_used", 0)
+    monkeypatch.setattr(rank, "encode", lambda _, texts: np.array(
+        [[1, 0] if "target" in text else [0, 1] for text in texts], dtype=np.float32))
+    a = page("target", "other")
+    batch = pages.Publish(pages=[a])
+    query = pages.Lookup(query="target", pages=[a.digest])
+    assert pages.publish(batch)["encoded"] == 2
+    expected = pages.lookup(query)
+    assert np.frombuffer(base64.b64decode(expected["scores"]), dtype="<f4").tolist() == [1, 0]
+    pages._pages.clear()
+    pages._used = 0
+    rank._cache.clear()
+    assert pages.publish(batch)["encoded"] == 0
+    assert not rank._cache
+    assert pages.lookup(query) == expected
+    assert pages.lookup(pages.Lookup(query="target", pages=["a" * 64])) == {"missing": ["a" * 64]}

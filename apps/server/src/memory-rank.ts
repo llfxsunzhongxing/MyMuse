@@ -132,6 +132,9 @@ export function weekdayAliases(text: string) {
 // These are retrieval associations, never assertions about a person.
 // Use the user's words only. Do not recursively expand generated hints.
 const topics: [RegExp, string[]][] = [
+  [/剪枝|修枝|修剪|园艺/, ["园艺", "园丁", "修剪", "修整", "枝条"]],
+  [/证件照|寸照|登记照/, ["证件照", "照片", "底色", "一寸", "电子版"]],
+  [/存哪|存放|保存位置|备份/, ["存放", "备份", "保存", "位置"]],
   [/搬家|迁居|搬迁|乔迁/, ["搬家", "乔迁", "搬运", "运输", "货运"]],
   [/忌口|忌食|饮食禁忌|食物过敏/, ["饮食", "避免", "过敏", "忌食", "医嘱"]],
   [/养车|汽车保养|首保|车.{0,6}保养/, ["汽车", "保养", "首保", "里程"]],
@@ -161,6 +164,54 @@ function agreement(requested: string[], actual: string[]) {
   return actual.some((term) => requested.includes(term)) ? 0.3 : -0.25;
 }
 
+// Coarse subject overlap breaks ties in a read-only shortlist. Sharing a
+// domain is not proof of identity, venue, or the validity of a booking.
+// Only explicit, unambiguous scopes can disagree. A shared service or
+// unknown setting should keep competing records in the result set.
+function setting(text: string) {
+  const home = /家里|家用|家庭|住宅|住家|居民用/.test(text);
+  const work = /办公室|办公区|公司|单位|商铺|商用|店面/.test(text);
+  return home === work ? 0 : home ? 1 : -1;
+}
+
+const contexts = [
+  /家具|木工|茶几|书柜|衣柜|餐桌|桌椅|沙发|床架/,
+  /餐具|杯子|瓷器|碗碟|盘子/,
+  /园艺|修剪|剪枝|修枝|园丁|绿化/,
+  /舞台剧|看戏|戏曲|话剧|剧院|歌剧/,
+  /网费|宽带|上网费|光纤/,
+  /话费|流量包|手机套餐|充值卡/,
+  /孩子|女儿|小朋友|儿子|儿童|小孩/,
+  /猫/,
+  /狗|犬只|犬粮/,
+  /家里的|家用|住宅|住家|居民用/,
+  /商铺|商用|门店|店面/,
+  /电话|热线|座机|手机号/,
+  /家庭宽带|家用网络|个人宽带/,
+  /证件照|寸照|白底照|蓝底照|红底照/,
+  /护照|出入境|旅行证件/,
+  /停车位|车位|车库|停车场/,
+  /定金|押金|保证金|预付款/,
+  /退款|退费|退回|返还|退还/,
+  /托育|放学|接送|代接|接孩子|接娃|接小孩|接小朋友/,
+  /托运|交运|行李额|行李箱|随身行李/,
+  /演唱会|音乐会|音乐节|乐队|巡演|livehouse/i,
+  /球赛|足球|篮球|联赛|体育场/,
+  /宠物|寄养|狗狗|猫咪|养猫|养狗|犬只/,
+  /门禁|通行证|出入证|进出卡|门卡/,
+  /配镜|眼镜|镜片|验光|视力|眼科/,
+  /网络中断|断网|宽带|光纤|网线|运营商/,
+  /快递|包裹|代收|寄件|邮寄/,
+  /疫苗|接种|打针|免疫/,
+  /牙科|口腔|拔牙|看牙|补牙|洗牙/,
+  /退租|租房|房租|房东|租约/,
+  /收据|发票|报销|票据/,
+  /火车|铁路|动车|高铁/,
+  /指纹锁|门锁|钥匙|锁芯/,
+  /外套|干洗|洗衣店|洗衣房/,
+  /电费|电表|用电|电网/,
+];
+
 // Reciprocal-rank fusion. Preserve both recall lanes and use only the
 // original question for the independent lexical tie-breaker.
 export function expandedOrder<T extends { label: string; value?: string }>(
@@ -173,12 +224,17 @@ export function expandedOrder<T extends { label: string; value?: string }>(
   const kin = relationAliases(text);
   rankLocal([text, ...days, ...kin, ...topicAliases(text)].join(" "), literal);
   const subjectTerms = new Set(topicAliases(text));
+  const requestedSetting = setting(text);
+  const relevant = contexts.filter((domain) => domain.test(text));
   const weights = literal.map(({ index }) => {
     const position = concise.indexOf(top[index]);
     if (text.length >= 8 && top[index].value === text) return 10;
     const label = top[index].label;
     return (
+      0.5 * requestedSetting * setting(top[index].value ?? label) +
       (personalMatch(text, label, subjectTerms) ? 0.4 : 0) +
+      0.6 *
+        Math.min(2, relevant.filter((domain) => domain.test(top[index].value ?? label)).length) +
       agreement(days, weekdayAliases(label)) +
       agreement(kin, relationAliases(label)) +
       1 / (5 + index) +

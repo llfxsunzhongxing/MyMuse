@@ -1,0 +1,4249 @@
+{
+  "baseline356": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3917,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 11658,
+      "p95": 11658,
+      "max": 11658,
+      "elapsed": 11659,
+      "pages": 512,
+      "encoded": 48,
+      "bytes": 44689665,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 2377,
+          "p95": 2377,
+          "max": 2377
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1446,
+          "p95": 1446,
+          "max": 1446
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 78,
+          "p95": 78,
+          "max": 78
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 102,
+          "p95": 60,
+          "max": 60
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 7344,
+          "p95": 168,
+          "max": 431
+        },
+        "vector": {
+          "n": 1,
+          "sum": 7725,
+          "p95": 7725,
+          "max": 7725
+        },
+        "order": {
+          "n": 1,
+          "sum": 8,
+          "p95": 8,
+          "max": 8
+        }
+      },
+      "nodePeakMB": 1675
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        5,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        6,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        6,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        6,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        2,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        3,
+        1,
+        3,
+        1,
+        5,
+        1,
+        1,
+        1,
+        3,
+        1,
+        1,
+        2,
+        1,
+        2,
+        1,
+        2,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        6,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        6,
+        7,
+        0,
+        1,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 16,
+      "mrr": 0.7999999999999999,
+      "wrongFirst": 1,
+      "used": 24,
+      "vector": 24,
+      "p50": 108,
+      "p95": 120,
+      "max": 128,
+      "elapsed": 2604,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832784,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 16,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 862,
+          "p95": 44,
+          "max": 47
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 176,
+          "p95": 10,
+          "max": 25
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1045,
+          "p95": 60,
+          "max": 60
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1170,
+          "p95": 67,
+          "max": 67
+        },
+        "order": {
+          "n": 24,
+          "sum": 268,
+          "p95": 15,
+          "max": 16
+        }
+      },
+      "nodePeakMB": 1794
+    }
+  ],
+  "tune357": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3796,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 7709,
+      "p95": 7709,
+      "max": 7709,
+      "elapsed": 7709,
+      "pages": 512,
+      "encoded": 48,
+      "bytes": 44689665,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1685,
+          "p95": 1685,
+          "max": 1685
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1720,
+          "p95": 1720,
+          "max": 1720
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 68,
+          "p95": 68,
+          "max": 68
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 60,
+          "p95": 36,
+          "max": 36
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 6417,
+          "p95": 142,
+          "max": 386
+        },
+        "vector": {
+          "n": 1,
+          "sum": 4195,
+          "p95": 4195,
+          "max": 4195
+        },
+        "order": {
+          "n": 1,
+          "sum": 13,
+          "p95": 13,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1663
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        5,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        6,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        6,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        6,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        2,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        3,
+        1,
+        3,
+        1,
+        5,
+        1,
+        1,
+        1,
+        3,
+        1,
+        1,
+        2,
+        1,
+        2,
+        1,
+        2,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        6,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        6,
+        7,
+        0,
+        1,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 16,
+      "mrr": 0.7999999999999999,
+      "wrongFirst": 1,
+      "used": 24,
+      "vector": 24,
+      "p50": 106,
+      "p95": 157,
+      "max": 171,
+      "elapsed": 2754,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832784,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 16,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 964,
+          "p95": 60,
+          "max": 72
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 191,
+          "p95": 17,
+          "max": 18
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1065,
+          "p95": 65,
+          "max": 69
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1181,
+          "p95": 70,
+          "max": 73
+        },
+        "order": {
+          "n": 24,
+          "sum": 282,
+          "p95": 17,
+          "max": 21
+        }
+      },
+      "nodePeakMB": 1663
+    }
+  ],
+  "live358": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3765,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 8676,
+      "p95": 8676,
+      "max": 8676,
+      "elapsed": 8676,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689581,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1624,
+          "p95": 1624,
+          "max": 1624
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1654,
+          "p95": 1654,
+          "max": 1654
+        },
+        "expand": {
+          "n": 1,
+          "sum": 1280,
+          "p95": 1280,
+          "max": 1280
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 105,
+          "p95": 105,
+          "max": 105
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 54,
+          "p95": 39,
+          "max": 39
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 5894,
+          "p95": 149,
+          "max": 160
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3973,
+          "p95": 3973,
+          "max": 3973
+        },
+        "order": {
+          "n": 1,
+          "sum": 10,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "nodePeakMB": 1628
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        8,
+        6,
+        5,
+        6,
+        7,
+        5,
+        3,
+        5,
+        1,
+        5,
+        1,
+        8,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        7,
+        0,
+        2,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        8,
+        8,
+        0,
+        0,
+        8,
+        6,
+        0,
+        5,
+        5,
+        0,
+        0,
+        0,
+        6
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        2,
+        1,
+        3,
+        5,
+        1,
+        1,
+        1,
+        3,
+        1,
+        1,
+        2,
+        1,
+        2,
+        1,
+        2,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        8,
+        6,
+        0,
+        1,
+        2,
+        0,
+        0,
+        0,
+        3
+      ],
+      "top1": 16,
+      "mrr": 0.792063492063492,
+      "wrongFirst": 2,
+      "used": 24,
+      "vector": 24,
+      "p50": 1054,
+      "p95": 2597,
+      "max": 2625,
+      "elapsed": 30986,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832967,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 17,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 990,
+          "p95": 57,
+          "max": 71
+        },
+        "expand": {
+          "n": 24,
+          "sum": 27960,
+          "p95": 2487,
+          "max": 2517
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 296,
+          "p95": 17,
+          "max": 41
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1207,
+          "p95": 71,
+          "max": 83
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1323,
+          "p95": 75,
+          "max": 91
+        },
+        "order": {
+          "n": 24,
+          "sum": 284,
+          "p95": 16,
+          "max": 23
+        }
+      },
+      "nodePeakMB": 1628
+    }
+  ],
+  "warm359": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3852,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 7561,
+      "p95": 7561,
+      "max": 7561,
+      "elapsed": 7561,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689665,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1669,
+          "p95": 1669,
+          "max": 1669
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1867,
+          "p95": 1867,
+          "max": 1867
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 77,
+          "p95": 77,
+          "max": 77
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 69,
+          "p95": 56,
+          "max": 56
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 5804,
+          "p95": 138,
+          "max": 149
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3907,
+          "p95": 3907,
+          "max": 3907
+        },
+        "order": {
+          "n": 1,
+          "sum": 16,
+          "p95": 16,
+          "max": 16
+        }
+      },
+      "nodePeakMB": 1662
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        5,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        6,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        6,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        6,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        2,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        3,
+        1,
+        3,
+        1,
+        5,
+        1,
+        1,
+        1,
+        3,
+        1,
+        1,
+        2,
+        1,
+        2,
+        1,
+        2,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        6,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        6,
+        7,
+        0,
+        1,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 16,
+      "mrr": 0.7999999999999999,
+      "wrongFirst": 1,
+      "used": 24,
+      "vector": 24,
+      "p50": 80,
+      "p95": 104,
+      "max": 109,
+      "elapsed": 1979,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832784,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 15,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 374,
+          "p95": 19,
+          "max": 25
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 179,
+          "p95": 9,
+          "max": 19
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 956,
+          "p95": 52,
+          "max": 56
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1065,
+          "p95": 56,
+          "max": 59
+        },
+        "order": {
+          "n": 24,
+          "sum": 225,
+          "p95": 11,
+          "max": 11
+        }
+      },
+      "nodePeakMB": 1662
+    }
+  ],
+  "live360": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3812,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 7936,
+      "p95": 7936,
+      "max": 7936,
+      "elapsed": 7936,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689327,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1615,
+          "p95": 1615,
+          "max": 1615
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1708,
+          "p95": 1708,
+          "max": 1708
+        },
+        "expand": {
+          "n": 1,
+          "sum": 768,
+          "p95": 768,
+          "max": 768
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 68,
+          "p95": 68,
+          "max": 68
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 44,
+          "p95": 36,
+          "max": 36
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 5602,
+          "p95": 132,
+          "max": 147
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3739,
+          "p95": 3739,
+          "max": 3739
+        },
+        "order": {
+          "n": 1,
+          "sum": 16,
+          "p95": 16,
+          "max": 16
+        }
+      },
+      "nodePeakMB": 1664
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        1,
+        4,
+        1,
+        5,
+        1,
+        5,
+        5,
+        5,
+        1,
+        8,
+        5,
+        5,
+        1,
+        5,
+        1,
+        1,
+        6,
+        2,
+        1,
+        1,
+        4,
+        4,
+        4,
+        4
+      ],
+      "priorDistractors": [
+        6,
+        6,
+        5,
+        0,
+        2,
+        0,
+        0,
+        0,
+        6,
+        0,
+        0,
+        0,
+        5,
+        0,
+        7,
+        5,
+        0,
+        0,
+        2,
+        7,
+        0,
+        0,
+        0,
+        6
+      ],
+      "ranks": [
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        4,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        1,
+        0,
+        2,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        0,
+        2,
+        0,
+        3,
+        5,
+        0,
+        0,
+        2,
+        5,
+        0,
+        0,
+        0,
+        4
+      ],
+      "top1": 19,
+      "mrr": 0.8854166666666666,
+      "wrongFirst": 1,
+      "used": 24,
+      "vector": 24,
+      "p50": 865,
+      "p95": 1350,
+      "max": 2312,
+      "elapsed": 22856,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829130,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 16,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 439,
+          "p95": 27,
+          "max": 34
+        },
+        "expand": {
+          "n": 24,
+          "sum": 20564,
+          "p95": 1251,
+          "max": 2216
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 295,
+          "p95": 21,
+          "max": 29
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1063,
+          "p95": 59,
+          "max": 60
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1187,
+          "p95": 64,
+          "max": 66
+        },
+        "order": {
+          "n": 24,
+          "sum": 226,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1664
+    }
+  ],
+  "nov361": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3882,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": true,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 8503,
+      "p95": 8503,
+      "max": 8503,
+      "elapsed": 8503,
+      "pages": 512,
+      "encoded": 48,
+      "bytes": 44689586,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 2020,
+          "p95": 2020,
+          "max": 2020
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1562,
+          "p95": 1562,
+          "max": 1562
+        },
+        "expand": {
+          "n": 1,
+          "sum": 962,
+          "p95": 962,
+          "max": 962
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 90,
+          "p95": 90,
+          "max": 90
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 39,
+          "p95": 33,
+          "max": 33
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 5706,
+          "p95": 134,
+          "max": 159
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3831,
+          "p95": 3831,
+          "max": 3831
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1588
+    },
+    {
+      "miss": 22
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 23,
+      "priorRanks": [
+        5,
+        5,
+        1,
+        5,
+        5,
+        5,
+        4,
+        1,
+        5,
+        1,
+        1,
+        5,
+        5,
+        1,
+        1,
+        5,
+        1,
+        1,
+        5,
+        1,
+        2,
+        1,
+        0,
+        5
+      ],
+      "priorDistractors": [
+        6,
+        6,
+        5,
+        7,
+        0,
+        6,
+        6,
+        5,
+        0,
+        7,
+        5,
+        6,
+        6,
+        2,
+        0,
+        0,
+        0,
+        3,
+        6,
+        5,
+        1,
+        5,
+        1,
+        6
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        3,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        2,
+        1,
+        0,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        3,
+        0,
+        2,
+        1,
+        2,
+        0,
+        2,
+        8,
+        2,
+        2,
+        1,
+        0,
+        0,
+        0,
+        4,
+        2,
+        1,
+        1,
+        2,
+        1,
+        8
+      ],
+      "top1": 19,
+      "mrr": 0.8680555555555557,
+      "wrongFirst": 5,
+      "used": 24,
+      "vector": 24,
+      "p50": 864,
+      "p95": 1462,
+      "max": 1654,
+      "elapsed": 22537,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829057,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 15,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 337,
+          "p95": 17,
+          "max": 22
+        },
+        "expand": {
+          "n": 24,
+          "sum": 20379,
+          "p95": 1387,
+          "max": 1558
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 277,
+          "p95": 18,
+          "max": 22
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1066,
+          "p95": 55,
+          "max": 58
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1188,
+          "p95": 60,
+          "max": 65
+        },
+        "order": {
+          "n": 24,
+          "sum": 218,
+          "p95": 10,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1588
+    }
+  ],
+  "hold362": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3617,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": true,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 8662,
+      "p95": 8662,
+      "max": 8662,
+      "elapsed": 8663,
+      "pages": 512,
+      "encoded": 48,
+      "bytes": 44689303,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1653,
+          "p95": 1653,
+          "max": 1653
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1990,
+          "p95": 1990,
+          "max": 1990
+        },
+        "expand": {
+          "n": 1,
+          "sum": 1025,
+          "p95": 1025,
+          "max": 1025
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 78,
+          "p95": 78,
+          "max": 78
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 44,
+          "p95": 35,
+          "max": 35
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 5733,
+          "p95": 124,
+          "max": 136
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3883,
+          "p95": 3883,
+          "max": 3883
+        },
+        "order": {
+          "n": 1,
+          "sum": 13,
+          "p95": 13,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1666
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        5,
+        1,
+        1,
+        1,
+        5,
+        5,
+        3,
+        4,
+        1,
+        5,
+        1,
+        1,
+        5,
+        5,
+        1,
+        1,
+        1,
+        1,
+        1,
+        4,
+        1,
+        1,
+        1,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        0,
+        5,
+        7,
+        0,
+        6,
+        0,
+        8,
+        5,
+        0,
+        6,
+        0,
+        6,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        5,
+        1,
+        1,
+        1,
+        1,
+        8,
+        1,
+        2,
+        1,
+        1
+      ],
+      "distractors": [
+        4,
+        0,
+        2,
+        3,
+        0,
+        2,
+        0,
+        4,
+        8,
+        0,
+        4,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      "top1": 21,
+      "mrr": 0.9093749999999999,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 1530,
+      "p95": 2937,
+      "max": 2994,
+      "elapsed": 40718,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829011,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 17,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 469,
+          "p95": 25,
+          "max": 33
+        },
+        "expand": {
+          "n": 24,
+          "sum": 38369,
+          "p95": 2820,
+          "max": 2910
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 220,
+          "p95": 18,
+          "max": 18
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1144,
+          "p95": 68,
+          "max": 74
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1279,
+          "p95": 77,
+          "max": 79
+        },
+        "order": {
+          "n": 24,
+          "sum": 227,
+          "p95": 12,
+          "max": 15
+        }
+      },
+      "nodePeakMB": 1666
+    }
+  ],
+  "fixed363": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3900,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 7339,
+      "p95": 7339,
+      "max": 7339,
+      "elapsed": 7340,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689665,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1726,
+          "p95": 1726,
+          "max": 1726
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1675,
+          "p95": 1675,
+          "max": 1675
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 103,
+          "p95": 103,
+          "max": 103
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 61,
+          "p95": 48,
+          "max": 48
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 7003,
+          "p95": 148,
+          "max": 232
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3797,
+          "p95": 3797,
+          "max": 3797
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1662
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        5,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        6,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        6,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        6,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        2,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        8,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 21,
+      "mrr": 0.9375,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 78,
+      "p95": 95,
+      "max": 97,
+      "elapsed": 1921,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832784,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 16,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 377,
+          "p95": 20,
+          "max": 23
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 177,
+          "p95": 10,
+          "max": 17
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 916,
+          "p95": 44,
+          "max": 55
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1019,
+          "p95": 48,
+          "max": 61
+        },
+        "order": {
+          "n": 24,
+          "sum": 220,
+          "p95": 10,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1662
+    }
+  ],
+  "nov364": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3968,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": true,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 8933,
+      "p95": 8933,
+      "max": 8933,
+      "elapsed": 8933,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689586,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1643,
+          "p95": 1643,
+          "max": 1643
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1791,
+          "p95": 1791,
+          "max": 1791
+        },
+        "expand": {
+          "n": 1,
+          "sum": 1861,
+          "p95": 1861,
+          "max": 1861
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 99,
+          "p95": 99,
+          "max": 99
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 44,
+          "p95": 37,
+          "max": 37
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 6426,
+          "p95": 127,
+          "max": 151
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3502,
+          "p95": 3502,
+          "max": 3502
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1661
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        5,
+        5,
+        1,
+        5,
+        5,
+        5,
+        5,
+        1,
+        2,
+        1,
+        1,
+        5,
+        1,
+        1,
+        1,
+        5,
+        1,
+        1,
+        6,
+        1,
+        2,
+        1,
+        1,
+        5
+      ],
+      "priorDistractors": [
+        6,
+        7,
+        5,
+        7,
+        0,
+        6,
+        6,
+        5,
+        0,
+        7,
+        0,
+        6,
+        6,
+        5,
+        0,
+        0,
+        0,
+        3,
+        5,
+        5,
+        1,
+        5,
+        2,
+        0
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        3,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        3,
+        0,
+        2,
+        1,
+        2,
+        0,
+        2,
+        0,
+        2,
+        2,
+        1,
+        0,
+        0,
+        0,
+        3,
+        2,
+        2,
+        2,
+        2,
+        2,
+        0
+      ],
+      "top1": 22,
+      "mrr": 0.951388888888889,
+      "wrongFirst": 2,
+      "used": 24,
+      "vector": 24,
+      "p50": 887,
+      "p95": 1307,
+      "max": 1928,
+      "elapsed": 23493,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829045,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 16,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 458,
+          "p95": 24,
+          "max": 25
+        },
+        "expand": {
+          "n": 24,
+          "sum": 21174,
+          "p95": 1208,
+          "max": 1843
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 250,
+          "p95": 16,
+          "max": 30
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1120,
+          "p95": 65,
+          "max": 79
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1241,
+          "p95": 74,
+          "max": 83
+        },
+        "order": {
+          "n": 24,
+          "sum": 219,
+          "p95": 12,
+          "max": 15
+        }
+      },
+      "nodePeakMB": 1661
+    }
+  ],
+  "dev365": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3815,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 10165,
+      "p95": 10165,
+      "max": 10165,
+      "elapsed": 10165,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689321,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 2014,
+          "p95": 2014,
+          "max": 2014
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1531,
+          "p95": 1531,
+          "max": 1531
+        },
+        "expand": {
+          "n": 1,
+          "sum": 2556,
+          "p95": 2556,
+          "max": 2556
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 84,
+          "p95": 84,
+          "max": 84
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 63,
+          "p95": 48,
+          "max": 48
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 7100,
+          "p95": 153,
+          "max": 171
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3938,
+          "p95": 3938,
+          "max": 3938
+        },
+        "order": {
+          "n": 1,
+          "sum": 13,
+          "p95": 13,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1668
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        4,
+        3,
+        1,
+        5,
+        1,
+        5,
+        5,
+        5,
+        1,
+        8,
+        6,
+        5,
+        1,
+        5,
+        1,
+        1,
+        6,
+        2,
+        1,
+        1,
+        4,
+        4,
+        5,
+        4
+      ],
+      "priorDistractors": [
+        6,
+        1,
+        5,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        0,
+        5,
+        0,
+        7,
+        5,
+        0,
+        0,
+        5,
+        7,
+        0,
+        0,
+        8,
+        6
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        3,
+        3,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        8,
+        3,
+        0,
+        0,
+        0,
+        2,
+        0,
+        3,
+        7,
+        0,
+        0,
+        2,
+        5,
+        0,
+        0,
+        3,
+        4
+      ],
+      "top1": 21,
+      "mrr": 0.9236111111111112,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 889,
+      "p95": 2815,
+      "max": 3673,
+      "elapsed": 30415,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829019,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 17,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 492,
+          "p95": 34,
+          "max": 59
+        },
+        "expand": {
+          "n": 24,
+          "sum": 28160,
+          "p95": 2698,
+          "max": 3583
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 200,
+          "p95": 15,
+          "max": 16
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1052,
+          "p95": 58,
+          "max": 65
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1179,
+          "p95": 64,
+          "max": 70
+        },
+        "order": {
+          "n": 24,
+          "sum": 232,
+          "p95": 12,
+          "max": 15
+        }
+      },
+      "nodePeakMB": 1668
+    }
+  ],
+  "hold366": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3585,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": true,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 8904,
+      "p95": 8904,
+      "max": 8904,
+      "elapsed": 8904,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689303,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1617,
+          "p95": 1617,
+          "max": 1617
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1654,
+          "p95": 1654,
+          "max": 1654
+        },
+        "expand": {
+          "n": 1,
+          "sum": 1400,
+          "p95": 1400,
+          "max": 1400
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 74,
+          "p95": 74,
+          "max": 74
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 67,
+          "p95": 60,
+          "max": 60
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 7598,
+          "p95": 173,
+          "max": 196
+        },
+        "vector": {
+          "n": 1,
+          "sum": 4124,
+          "p95": 4124,
+          "max": 4124
+        },
+        "order": {
+          "n": 1,
+          "sum": 11,
+          "p95": 11,
+          "max": 11
+        }
+      },
+      "nodePeakMB": 1661
+    },
+    {
+      "miss": 19
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 23,
+      "priorRanks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        5,
+        1,
+        1,
+        4,
+        1,
+        1,
+        5,
+        5,
+        1,
+        2,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        3,
+        1
+      ],
+      "priorDistractors": [
+        5,
+        0,
+        5,
+        6,
+        0,
+        5,
+        0,
+        7,
+        0,
+        0,
+        5,
+        0,
+        6,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        6,
+        0,
+        0,
+        0
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        5,
+        1,
+        1,
+        1,
+        1,
+        0,
+        2,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        4,
+        0,
+        2,
+        2,
+        0,
+        2,
+        0,
+        4,
+        0,
+        0,
+        2,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        0
+      ],
+      "top1": 21,
+      "mrr": 0.9041666666666667,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 1214,
+      "p95": 3250,
+      "max": 3254,
+      "elapsed": 40930,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 828928,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 18,
+          "p95": 1,
+          "max": 2
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 491,
+          "p95": 27,
+          "max": 30
+        },
+        "expand": {
+          "n": 24,
+          "sum": 38741,
+          "p95": 3161,
+          "max": 3165
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 191,
+          "p95": 16,
+          "max": 18
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1014,
+          "p95": 57,
+          "max": 61
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1133,
+          "p95": 63,
+          "max": 66
+        },
+        "order": {
+          "n": 24,
+          "sum": 222,
+          "p95": 11,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1661
+    }
+  ],
+  "hold369": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3703,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": true,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 10288,
+      "p95": 10288,
+      "max": 10288,
+      "elapsed": 10288,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689303,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1686,
+          "p95": 1686,
+          "max": 1686
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1621,
+          "p95": 1621,
+          "max": 1621
+        },
+        "expand": {
+          "n": 1,
+          "sum": 3131,
+          "p95": 3131,
+          "max": 3131
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 86,
+          "p95": 86,
+          "max": 86
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 46,
+          "p95": 36,
+          "max": 36
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 6814,
+          "p95": 133,
+          "max": 165
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3722,
+          "p95": 3722,
+          "max": 3722
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1667
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        5,
+        1,
+        1,
+        1,
+        5,
+        7,
+        5,
+        1,
+        1,
+        5,
+        1,
+        1,
+        5,
+        8,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        0,
+        6,
+        7,
+        0,
+        5,
+        0,
+        7,
+        0,
+        0,
+        5,
+        0,
+        6,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        4,
+        0,
+        2,
+        3,
+        0,
+        1,
+        0,
+        4,
+        0,
+        0,
+        2,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      "top1": 21,
+      "mrr": 0.9375,
+      "wrongFirst": 1,
+      "used": 24,
+      "vector": 24,
+      "p50": 946,
+      "p95": 2738,
+      "max": 2825,
+      "elapsed": 29786,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829098,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 16,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 444,
+          "p95": 23,
+          "max": 29
+        },
+        "expand": {
+          "n": 24,
+          "sum": 27455,
+          "p95": 2637,
+          "max": 2719
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 256,
+          "p95": 15,
+          "max": 17
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1142,
+          "p95": 57,
+          "max": 61
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1274,
+          "p95": 64,
+          "max": 67
+        },
+        "order": {
+          "n": 24,
+          "sum": 217,
+          "p95": 11,
+          "max": 14
+        }
+      },
+      "nodePeakMB": 1667
+    }
+  ],
+  "nov370": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4113,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": true,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 7843,
+      "p95": 7843,
+      "max": 7843,
+      "elapsed": 7843,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689586,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1766,
+          "p95": 1766,
+          "max": 1766
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1506,
+          "p95": 1506,
+          "max": 1506
+        },
+        "expand": {
+          "n": 1,
+          "sum": 929,
+          "p95": 929,
+          "max": 929
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 60,
+          "p95": 60,
+          "max": 60
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 39,
+          "p95": 32,
+          "max": 32
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 6591,
+          "p95": 140,
+          "max": 147
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3547,
+          "p95": 3547,
+          "max": 3547
+        },
+        "order": {
+          "n": 1,
+          "sum": 11,
+          "p95": 11,
+          "max": 11
+        }
+      },
+      "nodePeakMB": 1672
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        5,
+        8,
+        1,
+        5,
+        5,
+        5,
+        5,
+        1,
+        2,
+        1,
+        1,
+        5,
+        1,
+        1,
+        1,
+        5,
+        1,
+        1,
+        6,
+        1,
+        2,
+        1,
+        1,
+        5
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        5,
+        7,
+        0,
+        6,
+        6,
+        2,
+        0,
+        7,
+        5,
+        6,
+        6,
+        5,
+        0,
+        0,
+        0,
+        0,
+        5,
+        5,
+        1,
+        5,
+        2,
+        0
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        3,
+        0,
+        2,
+        2,
+        2,
+        0,
+        2,
+        3,
+        2,
+        2,
+        2,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2,
+        2,
+        4,
+        2,
+        0
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 1039,
+      "p95": 2911,
+      "max": 3252,
+      "elapsed": 36156,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829134,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 18,
+          "p95": 1,
+          "max": 2
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 443,
+          "p95": 33,
+          "max": 34
+        },
+        "expand": {
+          "n": 24,
+          "sum": 33943,
+          "p95": 2811,
+          "max": 3159
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 223,
+          "p95": 15,
+          "max": 21
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1061,
+          "p95": 58,
+          "max": 65
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1182,
+          "p95": 64,
+          "max": 74
+        },
+        "order": {
+          "n": 24,
+          "sum": 223,
+          "p95": 12,
+          "max": 17
+        }
+      },
+      "nodePeakMB": 1672
+    }
+  ],
+  "dev371": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4306,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 8268,
+      "p95": 8268,
+      "max": 8268,
+      "elapsed": 8268,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689351,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1819,
+          "p95": 1819,
+          "max": 1819
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1475,
+          "p95": 1475,
+          "max": 1475
+        },
+        "expand": {
+          "n": 1,
+          "sum": 1055,
+          "p95": 1055,
+          "max": 1055
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 88,
+          "p95": 88,
+          "max": 88
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 46,
+          "p95": 39,
+          "max": 39
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 7028,
+          "p95": 156,
+          "max": 159
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3791,
+          "p95": 3791,
+          "max": 3791
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1654
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        5,
+        4,
+        1,
+        5,
+        1,
+        5,
+        5,
+        5,
+        1,
+        8,
+        5,
+        3,
+        1,
+        1,
+        4,
+        1,
+        5,
+        5,
+        5,
+        1,
+        4,
+        5,
+        4,
+        4
+      ],
+      "priorDistractors": [
+        6,
+        7,
+        5,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        0,
+        5,
+        0,
+        6,
+        8,
+        0,
+        7,
+        6,
+        6,
+        0,
+        0,
+        0,
+        6
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        4,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        3,
+        0,
+        0,
+        8,
+        3,
+        0,
+        0,
+        0,
+        2,
+        0,
+        2,
+        8,
+        0,
+        3,
+        2,
+        4,
+        0,
+        0,
+        0,
+        4
+      ],
+      "top1": 23,
+      "mrr": 0.96875,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 1035,
+      "p95": 2918,
+      "max": 3467,
+      "elapsed": 35357,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829163,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 17,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 540,
+          "p95": 31,
+          "max": 67
+        },
+        "expand": {
+          "n": 24,
+          "sum": 32738,
+          "p95": 2805,
+          "max": 3347
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 298,
+          "p95": 23,
+          "max": 23
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1249,
+          "p95": 70,
+          "max": 76
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1381,
+          "p95": 75,
+          "max": 81
+        },
+        "order": {
+          "n": 24,
+          "sum": 249,
+          "p95": 17,
+          "max": 17
+        }
+      },
+      "nodePeakMB": 1654
+    }
+  ],
+  "fixed373": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4211,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "degraded": {
+        "cause": "invalidOrUnavailable"
+      }
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 0,
+      "p50": 17047,
+      "p95": 17047,
+      "max": 17047,
+      "elapsed": 17047,
+      "pages": 176,
+      "encoded": 0,
+      "bytes": 15340019,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1800,
+          "p95": 1800,
+          "max": 1800
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 2028,
+          "p95": 2028,
+          "max": 2028
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 111,
+          "p95": 111,
+          "max": 111
+        },
+        "lookupHttp": {
+          "n": 1,
+          "sum": 190,
+          "p95": 190,
+          "max": 190
+        },
+        "publishHttp": {
+          "n": 22,
+          "sum": 22419,
+          "p95": 1830,
+          "max": 2626
+        },
+        "vector": {
+          "n": 1,
+          "sum": 12005,
+          "p95": 12005,
+          "max": 12005
+        },
+        "order": {
+          "n": 1,
+          "sum": 1068,
+          "p95": 1068,
+          "max": 1068
+        }
+      },
+      "nodePeakMB": 1673
+    },
+    {
+      "degraded": {
+        "cause": "invalidOrUnavailable"
+      }
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        1,
+        5,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        6,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        6,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        2,
+        6,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        2,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        8,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 21,
+      "mrr": 0.9375,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 23,
+      "p50": 86,
+      "p95": 7303,
+      "max": 12094,
+      "elapsed": 21412,
+      "pages": 326,
+      "encoded": 0,
+      "bytes": 29312019,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 19,
+          "p95": 1,
+          "max": 2
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 488,
+          "p95": 26,
+          "max": 57
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 182,
+          "p95": 14,
+          "max": 18
+        },
+        "lookupHttp": {
+          "n": 25,
+          "sum": 1019,
+          "p95": 64,
+          "max": 75
+        },
+        "publishHttp": {
+          "n": 41,
+          "sum": 36701,
+          "p95": 1257,
+          "max": 1340
+        },
+        "vector": {
+          "n": 24,
+          "sum": 20329,
+          "p95": 7255,
+          "max": 12014
+        },
+        "order": {
+          "n": 24,
+          "sum": 263,
+          "p95": 16,
+          "max": 28
+        }
+      },
+      "nodePeakMB": 1673
+    }
+  ],
+  "hold374": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4211,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": true,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 11369,
+      "p95": 11369,
+      "max": 11369,
+      "elapsed": 11369,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689303,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1969,
+          "p95": 1969,
+          "max": 1969
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 2168,
+          "p95": 2168,
+          "max": 2168
+        },
+        "expand": {
+          "n": 1,
+          "sum": 736,
+          "p95": 736,
+          "max": 736
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 80,
+          "p95": 80,
+          "max": 80
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 55,
+          "p95": 46,
+          "max": 46
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 12049,
+          "p95": 253,
+          "max": 287
+        },
+        "vector": {
+          "n": 1,
+          "sum": 6381,
+          "p95": 6381,
+          "max": 6381
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1683
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        1,
+        1,
+        1,
+        1,
+        5,
+        1,
+        5,
+        1,
+        1,
+        5,
+        1,
+        1,
+        5,
+        5,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "priorDistractors": [
+        5,
+        0,
+        6,
+        0,
+        0,
+        6,
+        0,
+        7,
+        0,
+        7,
+        5,
+        0,
+        6,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1
+      ],
+      "distractors": [
+        4,
+        0,
+        2,
+        0,
+        0,
+        2,
+        0,
+        4,
+        0,
+        5,
+        3,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      "top1": 22,
+      "mrr": 0.9583333333333334,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 998,
+      "p95": 1585,
+      "max": 1873,
+      "elapsed": 25509,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 829060,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 16,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 399,
+          "p95": 24,
+          "max": 26
+        },
+        "expand": {
+          "n": 24,
+          "sum": 23091,
+          "p95": 1481,
+          "max": 1761
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 256,
+          "p95": 16,
+          "max": 21
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1272,
+          "p95": 76,
+          "max": 82
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1398,
+          "p95": 85,
+          "max": 88
+        },
+        "order": {
+          "n": 24,
+          "sum": 224,
+          "p95": 13,
+          "max": 15
+        }
+      },
+      "nodePeakMB": 1683
+    }
+  ],
+  "fixed377": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3990,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 10624,
+      "p95": 10624,
+      "max": 10624,
+      "elapsed": 10624,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689665,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1901,
+          "p95": 1901,
+          "max": 1901
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1878,
+          "p95": 1878,
+          "max": 1878
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 140,
+          "p95": 140,
+          "max": 140
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 75,
+          "p95": 49,
+          "max": 49
+        },
+        "publishHttp": {
+          "n": 64,
+          "sum": 12350,
+          "p95": 257,
+          "max": 297
+        },
+        "vector": {
+          "n": 1,
+          "sum": 6661,
+          "p95": 6661,
+          "max": 6661
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1604
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        5,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        6,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        6,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        6,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        2,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        8,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 21,
+      "mrr": 0.9375,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 81,
+      "p95": 100,
+      "max": 110,
+      "elapsed": 2019,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832784,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 17,
+          "p95": 1,
+          "max": 2
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 317,
+          "p95": 16,
+          "max": 17
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 180,
+          "p95": 9,
+          "max": 17
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1041,
+          "p95": 56,
+          "max": 67
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1150,
+          "p95": 63,
+          "max": 71
+        },
+        "order": {
+          "n": 24,
+          "sum": 240,
+          "p95": 12,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1604
+    }
+  ]
+}
