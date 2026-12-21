@@ -1,0 +1,192 @@
+{
+  "live343": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 5264,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "expanded": true,
+      "live": true,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 43672,
+      "p95": 43672,
+      "max": 43672,
+      "elapsed": 43672,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689743,
+      "nodePeakMB": 1716
+    },
+    {
+      "miss": 21
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 23,
+      "used": 24,
+      "vector": 24,
+      "p50": 1352,
+      "p95": 5616,
+      "max": 5797,
+      "elapsed": 46810,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832509,
+      "nodePeakMB": 2174
+    }
+  ],
+  "sem341": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4731,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 13457,
+      "p95": 13457,
+      "max": 13457,
+      "elapsed": 13457,
+      "pages": 512,
+      "encoded": 0,
+      "bytes": 44689737,
+      "nodePeakMB": 1717
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "used": 24,
+      "vector": 24,
+      "p50": 139,
+      "p95": 182,
+      "max": 182,
+      "elapsed": 3453,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832560,
+      "nodePeakMB": 1794
+    }
+  ],
+  "sem340": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4787,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": false,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 38560,
+      "p95": 38560,
+      "max": 38560,
+      "elapsed": 38560,
+      "pages": 512,
+      "encoded": 48,
+      "bytes": 44689737,
+      "nodePeakMB": 1751
+    },
+    {
+      "miss": 5
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 23,
+      "used": 24,
+      "vector": 24,
+      "p50": 139,
+      "p95": 245,
+      "max": 4552,
+      "elapsed": 7972,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832560,
+      "nodePeakMB": 1973
+    }
+  ],
+  "sem342": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4755,
+      "backend": "PGlite BGE page cache",
+      "deltaOnly": false,
+      "holdout": true,
+      "expanded": true,
+      "live": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 28173,
+      "p95": 28173,
+      "max": 28173,
+      "elapsed": 28173,
+      "pages": 512,
+      "encoded": 48,
+      "bytes": 44689533,
+      "nodePeakMB": 1745
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "used": 24,
+      "vector": 24,
+      "p50": 151,
+      "p95": 280,
+      "max": 307,
+      "elapsed": 4165,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 832293,
+      "nodePeakMB": 1777
+    }
+  ]
+}

@@ -160,6 +160,7 @@ try {
       baits: bait.size,
       loadMs: Math.round(performance.now() - started),
       backend: "PGlite BGE page cache",
+      deltaOnly: process.argv.includes("--delta-only"),
       holdout,
       expanded: hintsAt > 0 || live,
       live,
@@ -192,6 +193,7 @@ try {
               url,
               {
                 method: "POST",
+                agent: false, // Do not reuse idle sockets across database rebuilds.
                 headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
                 signal: AbortSignal.timeout(650000),
               },
@@ -261,9 +263,13 @@ try {
   if (semantic) {
     await run("semantic", probes.length, 1);
   } else {
-    await run("warm", 24, 1, 1);
-    await run("concurrent", 40, 4, 25);
-    await run("burst", 24, 8, 65);
+    if (process.argv.includes("--delta-only")) {
+      await run("refresh", 1, 1, 1);
+    } else {
+      await run("warm", 24, 1, 1);
+      await run("concurrent", 40, 4, 25);
+      await run("burst", 24, 8, 65);
+    }
     await remember(db, owner, { key: cases[1][1], expected: count, value: "新增的个人预约事项" });
     await run("update", 1, 1);
     assert(pages <= 2);

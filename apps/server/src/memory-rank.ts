@@ -28,6 +28,69 @@ export function prepareTerms(rows: { label: string }[]) {
   }
   return index;
 }
+type RevisionRow = { label: string; revision: number };
+type BaseTerms = { index: Postings; positions: Map<number, number>; created: number };
+export type RevisionTerms = { base: BaseTerms; get: Postings["get"] };
+// Reuse immutable postings across short validated suffixes. Translate hits to
+// current authorized row positions before computing document frequencies.
+export function revisionTerms(rows: RevisionRow[], base?: BaseTerms): RevisionTerms | undefined {
+  if (
+    base &&
+    performance.now() - base.created < 30000 &&
+    Math.abs(base.positions.size - rows.length) <= 256
+  ) {
+    const remap = new Int32Array(base.positions.size).fill(-1);
+    const additions: RevisionRow[] = [];
+    const positions: number[] = [];
+    for (const [i, r] of rows.entries()) {
+      const old = base.positions.get(r.revision);
+      if (old !== undefined) remap[old] = i;
+      else {
+        additions.push(r);
+        positions.push(i);
+        if (additions.length > 256) break;
+      }
+    }
+    if (additions.length <= 256) {
+      const delta = prepareTerms(additions);
+      if (delta)
+        return {
+          base,
+          get(term) {
+            const old = base.index.get(term),
+              fresh = delta.get(term);
+            const size = (ids: number | Uint32Array | undefined) =>
+              typeof ids === "number" ? 1 : (ids?.[0] ?? 0);
+            const result = new Uint32Array(1 + size(old) + size(fresh));
+            const append = (
+              ids: number | Uint32Array | undefined,
+              positions: ArrayLike<number>,
+            ) => {
+              if (ids === undefined) return;
+              const n = size(ids);
+              for (let j = 1; j <= n; j++) {
+                const mapped = positions[typeof ids === "number" ? ids : ids[j]];
+                if (mapped >= 0) result[++result[0]] = mapped;
+              }
+            };
+            append(old, remap);
+            append(fresh, positions);
+            return result[0] ? result : undefined;
+          },
+        };
+    }
+  }
+  const index = prepareTerms(rows);
+  if (!index) return;
+  return {
+    base: {
+      index,
+      positions: new Map(rows.map((r, i) => [r.revision, i])),
+      created: performance.now(),
+    },
+    get: (term) => index.get(term),
+  };
+}
 // Document frequencies are computed only over the caller's current, scoped snapshot.
 // Weight distinctive terms before the bounded sidecar rerank.
 function tokens(value: string) {
@@ -53,8 +116,9 @@ function tokens(value: string) {
 export function rankLocal<T extends { label: string; score: number }>(
   query: string,
   rows: T[],
-  index?: Postings,
+  index?: Pick<Postings, "get">,
   expanded = false,
+  density?: Float64Array,
 ) {
   const wanted = tokens(query);
   if (!wanted.size || !rows.length) return;
@@ -69,11 +133,15 @@ export function rankLocal<T extends { label: string; score: number }>(
       if (ids === undefined) continue;
       const count = typeof ids === "number" ? 1 : ids[0];
       const weight = (1 + Math.log((rows.length + 1) / count)) ** 2;
+      // Use linear IDF for coverage. Squaring it here rewards a single
+      // incidental rare word more than several topical matches.
+      const idf = Math.sqrt(weight);
       total += weight;
       const identifier = /^(?=.*[a-z])(?=.*\d)[a-z\d]{4,}$/.test(term);
       for (let j = 1; j <= count; j++) {
         const i = typeof ids === "number" ? ids : ids[j];
         sums[i] += weight;
+        if (density) density[i] += idf;
         if (distinct && count <= Math.sqrt(rows.length)) distinct[i] = 1;
         if (identifier) identifiers[i] = 1;
       }
@@ -83,6 +151,7 @@ export function rankLocal<T extends { label: string; score: number }>(
       row.score += identifiers[i];
       if (distinct?.[i]) row.score += 0.5;
       row.score += sums[i] / (total || 1);
+      if (density) density[i] /= Math.max(16, row.label.length);
       if (mailbox && /邮箱|邮件地址/.test(row.label) && row.label.includes("@")) row.score += 1;
     });
     return;
@@ -101,7 +170,12 @@ export function rankLocal<T extends { label: string; score: number }>(
     if (expanded && matches[i].some((t) => (df.get(t) ?? Infinity) <= Math.sqrt(rows.length)))
       row.score += 0.5;
     if (matches[i].some((t) => /^(?=.*[a-z])(?=.*\d)[a-z\d]{4,}$/.test(t))) row.score += 1;
-    row.score += matches[i].reduce((a, t) => a + (weights.get(t) ?? 0), 0) / total;
+    const sum = matches[i].reduce((a, t) => a + (weights.get(t) ?? 0), 0);
+    row.score += sum / total;
+    if (density)
+      density[i] =
+        matches[i].reduce((a, t) => a + Math.sqrt(weights.get(t) ?? 0), 0) /
+        Math.max(16, row.label.length);
     if (
       /邮箱|收件人|电邮/.test(query) &&
       /邮箱|邮件地址/.test(row.label) &&
@@ -130,10 +204,10 @@ export function literalLookup(query: string) {
 
 // Stable descending traversal. Stop as soon as enough distinct families
 // have been selected, without sorting or normalizing the entire snapshot.
-export function* denseOrder(scores: number[]) {
+export function* denseOrder(scores: ArrayLike<number>, minimum = 0.3) {
   const heap = new Uint32Array(scores.length);
   let n = 0;
-  for (let i = 0; i < scores.length; i++) if (scores[i] >= 0.3) heap[n++] = i;
+  for (let i = 0; i < scores.length; i++) if (scores[i] >= minimum) heap[n++] = i;
   const higher = (a: number, b: number) =>
     scores[a] > scores[b] || (scores[a] === scores[b] && a < b);
   function sink(i: number) {

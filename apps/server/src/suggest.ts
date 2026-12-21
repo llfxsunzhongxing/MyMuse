@@ -1,7 +1,7 @@
 import { channel } from "node:diagnostics_channel";
 import { AppError } from "./errors.ts";
 import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
-import { denseOrder, literalLookup, prepareTerms, rankLocal } from "./memory-rank.ts";
+import { denseOrder, literalLookup, rankLocal, revisionTerms } from "./memory-rank.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { addressKeys } from "./address-policy.ts";
 import type { Store } from "./db.ts";
-import { resolveFacts, scope, snapshot, usable } from "./personal.ts";
+import { advanceSnapshot, resolveFacts, scope, snapshot, usable } from "./personal.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 const draft = z.object({
@@ -136,7 +136,8 @@ export async function rankCandidates(
 }
 type State = Awaited<ReturnType<typeof snapshot>>;
 // One short-lived, read-only entry per store. Explicit historical reads never use it.
-const prepared = new WeakMap<State, ReturnType<typeof prepareTerms>>();
+const prepared = new WeakMap<State, ReturnType<typeof revisionTerms>>();
+const bases = new WeakMap<State, NonNullable<ReturnType<typeof revisionTerms>>["base"]>();
 const latest = new WeakMap<
   Store,
   { owner: string; agentId: string; loading: Promise<State>; timer?: ReturnType<typeof setTimeout> }
@@ -153,10 +154,12 @@ async function current(db: Store, owner: string, agentId: string, state: State) 
 }
 async function recent(db: Store, owner: string, agentId: string): Promise<State> {
   const entry = latest.get(db);
+  let prior: State | undefined;
   if (entry?.owner === owner && entry.agentId === agentId) {
     const state = await entry.loading;
     if (await current(db, owner, agentId, state)) return state;
     if (latest.get(db) !== entry) return recent(db, owner, agentId);
+    prior = state;
   }
   if (entry) clearTimeout(entry.timer);
   const next: {
@@ -167,7 +170,14 @@ async function recent(db: Store, owner: string, agentId: string): Promise<State>
   } = {
     owner,
     agentId,
-    loading: snapshot(db, owner, agentId, undefined, undefined, true),
+    loading: prior
+      ? advanceSnapshot(db, owner, agentId, prior).then((state) => {
+          if (!state) return snapshot(db, owner, agentId, undefined, undefined, true);
+          const base = prior && prepared.get(prior)?.base;
+          if (base) bases.set(state, base);
+          return state;
+        })
+      : snapshot(db, owner, agentId, undefined, undefined, true),
   };
   latest.set(db, next);
   const expire = () => {
@@ -261,7 +271,10 @@ async function attemptSuggest(
           fact?.key === f.key ? 10 : text.length >= 8 && f.value === text ? 9 : implicit ? 5 : 0,
       };
     });
-  if (live && !prepared.has(state)) prepared.set(state, prepareTerms(candidates));
+  if (live && !prepared.has(state)) {
+    prepared.set(state, revisionTerms(candidates, bases.get(state)));
+    bases.delete(state);
+  }
   // Optional query vocabulary must never become an observation, instruction
   // or change to conflict assessment. Ignore hints for writes and judgments.
   const eligible =
@@ -277,7 +290,17 @@ async function attemptSuggest(
   const expand = hints.length > 0;
   const expansion = expand ? "used" : eligible ? "unavailable" : "off";
   const lookup = expand ? [text, ...hints].join(" ") : text;
-  rankLocal(lookup, candidates, prepared.get(state), Boolean(expand));
+  // Long recurring templates can fill all slots. Reserve up to half for
+  // concentrated lexical evidence in expanded, read-only lookups.
+  const density = expand && candidates.length > 8 ? new Float64Array(candidates.length) : undefined;
+  rankLocal(lookup, candidates, prepared.get(state), expand, density);
+  const concise: typeof candidates = [];
+  if (density) {
+    for (const i of denseOrder(density, Number.EPSILON)) {
+      if (concise.length === 4 || !density[i]) break;
+      concise.push(candidates[i]);
+    }
+  }
   let retrievalSummary: Record<string, unknown> | undefined;
   let vectorRecall = false;
   if (pgEnabled() && !from && candidates.length) {
@@ -330,6 +353,12 @@ async function attemptSuggest(
     (!process.env.MYMUSE_RETRIEVAL_BACKEND && (await rankCandidates(url, text, candidates)));
 
   const top = candidates.sort((a, b) => b.score - a.score).slice(0, 8);
+  if (concise.length) {
+    const extra = concise.filter((row) => !top.includes(row));
+    for (let i = top.length - 1; i >= 0 && extra.length; i--) {
+      if (!concise.includes(top[i])) top[i] = extra.pop()!;
+    }
+  }
   const conflicts = new Set(candidates.filter((c) => c.implicit).map((c) => c.key));
   const priorCandidates = top.filter((c) => c.key !== fact?.key);
   const verdict = semantic ? await judgeMemory(text, priorCandidates) : undefined;

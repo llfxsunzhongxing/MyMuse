@@ -11,7 +11,7 @@ test("question vocabulary requires opt-in, respects egress revocation, never dis
   t.after(() => server.agent.stop());
   const { token } = await server.auth.session();
   const owner = "local-user";
-  await remember(fixture.db, owner, { key: "就诊", value: "私人眼科安排", expected: 0 });
+  await remember(fixture.db, owner, { key: "就诊", value: "私人眼科安排-QZ794", expected: 0 });
   const query = "看视力找谁";
   const post = (raw: object) =>
     server.app.request("/api/personal/suggest", {
@@ -60,7 +60,10 @@ test("question vocabulary requires opt-in, respects egress revocation, never dis
   assert.equal(data.fact, null);
   assert.deepEqual(data.conflicts, []);
   assert.equal(calls, 1);
-  assert(!body.includes("私人") && !body.includes("就诊"));
+  // The static prompt itself talks about private notes. Check the fixture's
+  // unique marker and all its domain terms, plus the exact question below.
+  for (const term of ["眼科", "安排-QZ794", "QZ794", "就诊"]) assert(!body.includes(term));
+  assert.equal(JSON.parse(body).messages.length, 2);
   assert.deepEqual(JSON.parse(JSON.parse(body).messages[1].content), { question: query });
   const fallback = await (await post({ expandQuery: true })).json();
   assert.equal(fallback.expansion, "unavailable");

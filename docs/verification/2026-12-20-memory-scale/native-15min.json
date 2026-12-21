@@ -1,0 +1,230 @@
+{
+  "samples": [
+    {
+      "elapsed": 30,
+      "writes": 12,
+      "requests": 49,
+      "rss": 234622976,
+      "visibleMax": 340.6217999999999
+    },
+    {
+      "elapsed": 60,
+      "writes": 24,
+      "requests": 97,
+      "rss": 239943680,
+      "visibleMax": 340.6217999999999
+    },
+    {
+      "elapsed": 91,
+      "writes": 36,
+      "requests": 145,
+      "rss": 211992576,
+      "visibleMax": 401.93979999999283
+    },
+    {
+      "elapsed": 121,
+      "writes": 48,
+      "requests": 193,
+      "rss": 212459520,
+      "visibleMax": 401.93979999999283
+    },
+    {
+      "elapsed": 151,
+      "writes": 60,
+      "requests": 241,
+      "rss": 212869120,
+      "visibleMax": 401.93979999999283
+    },
+    {
+      "elapsed": 182,
+      "writes": 72,
+      "requests": 289,
+      "rss": 213491712,
+      "visibleMax": 407.82519999999204
+    },
+    {
+      "elapsed": 212,
+      "writes": 84,
+      "requests": 337,
+      "rss": 213237760,
+      "visibleMax": 407.82519999999204
+    },
+    {
+      "elapsed": 242,
+      "writes": 96,
+      "requests": 385,
+      "rss": 214077440,
+      "visibleMax": 407.82519999999204
+    },
+    {
+      "elapsed": 272,
+      "writes": 108,
+      "requests": 433,
+      "rss": 213458944,
+      "visibleMax": 407.82519999999204
+    },
+    {
+      "elapsed": 303,
+      "writes": 120,
+      "requests": 481,
+      "rss": 213487616,
+      "visibleMax": 407.82519999999204
+    },
+    {
+      "elapsed": 333,
+      "writes": 132,
+      "requests": 529,
+      "rss": 214548480,
+      "visibleMax": 407.82519999999204
+    },
+    {
+      "elapsed": 363,
+      "writes": 144,
+      "requests": 577,
+      "rss": 214859776,
+      "visibleMax": 407.82519999999204
+    },
+    {
+      "elapsed": 393,
+      "writes": 156,
+      "requests": 625,
+      "rss": 214388736,
+      "visibleMax": 407.82519999999204
+    },
+    {
+      "elapsed": 424,
+      "writes": 168,
+      "requests": 673,
+      "rss": 212885504,
+      "visibleMax": 437.0084999999963
+    },
+    {
+      "elapsed": 454,
+      "writes": 180,
+      "requests": 721,
+      "rss": 213823488,
+      "visibleMax": 437.0084999999963
+    },
+    {
+      "elapsed": 485,
+      "writes": 192,
+      "requests": 769,
+      "rss": 212725760,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 516,
+      "writes": 204,
+      "requests": 817,
+      "rss": 213360640,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 546,
+      "writes": 216,
+      "requests": 865,
+      "rss": 213618688,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 577,
+      "writes": 228,
+      "requests": 913,
+      "rss": 212271104,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 607,
+      "writes": 240,
+      "requests": 961,
+      "rss": 213544960,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 637,
+      "writes": 252,
+      "requests": 1009,
+      "rss": 213905408,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 668,
+      "writes": 264,
+      "requests": 1057,
+      "rss": 211947520,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 699,
+      "writes": 276,
+      "requests": 1105,
+      "rss": 213483520,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 729,
+      "writes": 288,
+      "requests": 1153,
+      "rss": 212254720,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 759,
+      "writes": 300,
+      "requests": 1201,
+      "rss": 213413888,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 790,
+      "writes": 312,
+      "requests": 1249,
+      "rss": 213757952,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 820,
+      "writes": 324,
+      "requests": 1297,
+      "rss": 212062208,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 851,
+      "writes": 336,
+      "requests": 1345,
+      "rss": 213848064,
+      "visibleMax": 457.64419999998063
+    },
+    {
+      "elapsed": 881,
+      "writes": 348,
+      "requests": 1393,
+      "rss": 213114880,
+      "visibleMax": 457.64419999998063
+    }
+  ],
+  "summary": {
+    "embedded": false,
+    "seconds": 901.7114361,
+    "httpMs": {
+      "n": 1426,
+      "p95": 77,
+      "max": 177
+    },
+    "visibleMs": {
+      "n": 360,
+      "p95": 263,
+      "max": 458
+    },
+    "legacyMigration": true,
+    "futureHidden": true,
+    "repairedTwice": true,
+    "simulatedWrites": 1,
+    "siblingHits": 0,
+    "exactChecked": true,
+    "unchangedPrefixChecked": true,
+    "outsideHits": 0,
+    "retracted": true
+  }
+}

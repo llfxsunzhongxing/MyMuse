@@ -81,6 +81,19 @@ export function resolveFacts(rows: Fact[], stale = new Set<number>()) {
   return rows;
 }
 export const usable = (r: Fact) => r.status === "active" && !r.blocked?.length;
+type SnapshotRows = {
+  revision: number;
+  facts: Fact[];
+  at: string;
+  addresses: string[];
+  mailboxes: string[];
+  instant?: string;
+  boundary?: string;
+};
+const provenance = new WeakMap<
+  object,
+  { db: Store; owner: string; agentId: string; addresses: string[]; mailboxes: string[] }
+>();
 export async function snapshot(
   db: Store,
   owner: string,
@@ -89,15 +102,7 @@ export async function snapshot(
   known?: string,
   trackValidity = false,
 ) {
-  const { rows } = await db.query<{
-    revision: number;
-    facts: Fact[];
-    at: string;
-    addresses: string[];
-    mailboxes: string[];
-    instant?: string;
-    boundary?: string;
-  }>(
+  const { rows } = await db.query<SnapshotRows>(
     `
  WITH moment AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at),
  visible AS (SELECT * FROM personal_events WHERE owner=$1 AND agent_id=$2
@@ -118,10 +123,20 @@ export async function snapshot(
  ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key ~ '(邮箱|邮件地址)$' AND lower(valid_time)<=moment.at AND data->>'status'='active' AND data->>'value' LIKE '%@%') AS mailboxes FROM moment`,
     [owner, agentId, valid ?? null, known ?? null, addressKeys],
   );
-  const { revision, facts, at } = rows[0];
+  return materialize(db, owner, agentId, rows[0], trackValidity, !known && !valid);
+}
+function materialize(
+  db: Store,
+  owner: string,
+  agentId: string,
+  row: SnapshotRows,
+  trackValidity: boolean,
+  incremental = true,
+) {
+  const { revision, facts, at, addresses, mailboxes } = row;
   resolveFacts(facts);
-  const retiredAddress = addressPolicy(rows[0].addresses, facts);
-  const retiredMailbox = retiredMailboxPolicy(rows[0].mailboxes, facts);
+  const retiredAddress = addressPolicy(addresses, facts);
+  const retiredMailbox = retiredMailboxPolicy(mailboxes, facts);
   const isRetired = (text: string) => retiredAddress(text) || retiredMailbox(text);
   const stale = new Set(
     facts
@@ -147,8 +162,8 @@ export async function snapshot(
       ]),
     )
     .digest("hex");
-  const { instant, boundary } = rows[0];
-  return {
+  const { instant, boundary } = row;
+  const state = {
     ...(trackValidity ? { instant, boundary } : {}),
     revision,
     facts,
@@ -157,6 +172,79 @@ export async function snapshot(
     isRetired,
     isSuspended: suspensionPolicy(facts),
   };
+  if (trackValidity && incremental)
+    provenance.set(state, { db, owner, agentId, addresses, mailboxes });
+  return state;
+}
+
+// Only replay a short contiguous suffix of currently effective, open-ended
+// writes. A purge, clock edge, contact change or missing version needs the
+// full bitemporal query. Never mutate a snapshot pinned by another reader.
+export async function advanceSnapshot(
+  db: Store,
+  owner: string,
+  agentId: string,
+  prior: ReturnType<typeof materialize>,
+) {
+  const source = provenance.get(prior);
+  if (
+    !source ||
+    source.db !== db ||
+    source.owner !== owner ||
+    source.agentId !== agentId ||
+    !prior.instant
+  )
+    return;
+  const { rows } = await db.query<{
+    revision: number;
+    fact_key: string;
+    data: Fact;
+    instant: string;
+    at: string;
+    safe: boolean;
+  }>(
+    `
+ SELECT revision,fact_key,data,statement_timestamp()::text AS instant,
+ to_char(statement_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
+ statement_timestamp()>=$4::timestamptz
+ AND ($5::timestamptz IS NULL OR statement_timestamp()<$5::timestamptz)
+ AND valid_time @> statement_timestamp() AND upper_inf(valid_time) AS safe
+ FROM personal_events WHERE owner=$1 AND agent_id=$2 AND revision>$3
+ ORDER BY revision LIMIT 65`,
+    [owner, agentId, prior.revision, prior.instant, prior.boundary ?? null],
+  );
+  if (!rows.length || rows.length > 64) return;
+  const changes = new Map<string, Fact>();
+  for (const [i, r] of rows.entries()) {
+    if (
+      !r.safe ||
+      r.revision !== prior.revision + i + 1 ||
+      !r.fact_key ||
+      r.data.key !== r.fact_key ||
+      r.data.revision !== r.revision ||
+      addressKeys.includes(r.fact_key) ||
+      /(邮箱|邮件地址)$/.test(r.fact_key)
+    )
+      return;
+    changes.set(r.fact_key, r.data);
+  }
+  const facts = [...changes.values()].sort((a, b) => b.revision - a.revision);
+  for (const f of prior.facts) if (!changes.has(f.key)) facts.push({ ...f });
+  return materialize(
+    db,
+    owner,
+    agentId,
+    {
+      facts,
+      revision: prior.revision + rows.length,
+      at: rows[0].at,
+      instant: rows[0].instant,
+      boundary: prior.boundary,
+      addresses: source.addresses,
+      mailboxes: source.mailboxes,
+    },
+    true,
+  );
 }
 export async function remember(
   db: Store,
