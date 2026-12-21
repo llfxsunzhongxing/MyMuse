@@ -14,9 +14,15 @@ import { serve } from "@hono/node-server";
 
 const semantic = process.argv.includes("--semantic");
 const holdout = process.argv.includes("--holdout");
+const novel = process.argv.includes("--novel");
+assert(!(novel && holdout));
 const probes = JSON.parse(
   await readFile(
-    holdout ? "benchmarks/memory-scale-b/paraphrase-24.json" : "benchmarks/memory-retrieval.json",
+    novel
+      ? "benchmarks/memory-scale-b/transfer-24.json"
+      : holdout
+        ? "benchmarks/memory-scale-b/paraphrase-24.json"
+        : "benchmarks/memory-retrieval.json",
     "utf8",
   ),
 ) as string[][];
@@ -70,6 +76,10 @@ const { token } = await auth.session();
 let pages = 0,
   encoded = 0,
   bytes = 0;
+let permutation: number[] | undefined;
+channel("mymuse.vector.permutation").subscribe((data) => {
+  permutation = data as number[];
+});
 channel("mymuse.vector.pages").subscribe((m: unknown) => {
   const r = m as { pages: number; encoded: number; bytes: number };
   pages += r.pages;
@@ -162,6 +172,7 @@ try {
       backend: "PGlite BGE page cache",
       deltaOnly: process.argv.includes("--delta-only"),
       holdout,
+      novel,
       expanded: hintsAt > 0 || live,
       live,
       probe: semantic ? "24 paraphrases + 24 distractors top8" : "verbatim value top8",
@@ -173,6 +184,10 @@ try {
   async function run(name: string, n: number, concurrency: number, offset = 0) {
     pages = encoded = bytes = 0;
     const durations: number[] = [];
+    const ranks: number[] = [];
+    const priorRanks: number[] = [];
+    const priorDistractors: number[] = [];
+    const distractors: number[] = [];
     let used = 0;
     let hit = 0,
       vector = 0;
@@ -182,6 +197,7 @@ try {
         Array.from({ length: Math.min(concurrency, n - i) }, async (_, j) => {
           const index = (offset + i + j) % cases.length;
 
+          permutation = undefined;
           const text = name === "update" ? "新增的个人预约事项" : cases[index][0];
           const before = performance.now();
           const result = await new Promise<{
@@ -221,6 +237,20 @@ try {
           if (result.vectorRecall) vector++;
           if (result.expansion === "used") used++;
 
+          if (name === "semantic") {
+            const order = permutation as number[] | undefined;
+            ranks[index] = result.related.indexOf(cases[index][1]) + 1;
+            distractors[index] =
+              result.related.indexOf("档案" + (count - probes.length + index + 1)) + 1;
+            if (order) {
+              assert.deepEqual(
+                [...order].sort(),
+                result.related.map((_, i) => i),
+              );
+              priorRanks[index] = ranks[index] ? order[ranks[index] - 1] + 1 : 0;
+              priorDistractors[index] = distractors[index] ? order[distractors[index] - 1] + 1 : 0;
+            }
+          }
           for (const k of result.related) assert(!bait.has(k));
           if (result.related.includes(name === "update" ? cases[1][1] : cases[index][1])) hit++;
           else if (name !== "retract") console.log(JSON.stringify({ miss: index }));
@@ -236,6 +266,17 @@ try {
         n,
         concurrency,
         hit,
+        ...(ranks.length
+          ? {
+              priorRanks,
+              priorDistractors,
+              ranks,
+              distractors,
+              top1: ranks.filter((r) => r === 1).length,
+              mrr: ranks.reduce((s, r) => s + (r ? 1 / r : 0), 0) / n,
+              wrongFirst: distractors.filter((r, i) => r && (!ranks[i] || r < ranks[i])).length,
+            }
+          : {}),
         used,
         vector,
         p50: quant(0.5),

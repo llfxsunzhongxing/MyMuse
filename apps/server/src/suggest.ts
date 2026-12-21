@@ -1,7 +1,15 @@
 import { channel } from "node:diagnostics_channel";
 import { AppError } from "./errors.ts";
 import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
-import { denseOrder, literalLookup, rankLocal, revisionTerms } from "./memory-rank.ts";
+import {
+  denseOrder,
+  literalLookup,
+  rankLocal,
+  revisionTerms,
+  weekdayAliases,
+  relationAliases,
+  expandedOrder,
+} from "./memory-rank.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
@@ -289,7 +297,9 @@ async function attemptSuggest(
   const hints = eligible ? (retrievalHints ?? (await vocabulary(text))) : [];
   const expand = hints.length > 0;
   const expansion = expand ? "used" : eligible ? "unavailable" : "off";
-  const lookup = expand ? [text, ...hints].join(" ") : text;
+  const lookup = expand
+    ? [text, ...weekdayAliases(text), ...relationAliases(text), ...hints].join(" ")
+    : text;
   // Long recurring templates can fill all slots. Reserve up to half for
   // concentrated lexical evidence in expanded, read-only lookups.
   const density = expand && candidates.length > 8 ? new Float64Array(candidates.length) : undefined;
@@ -358,6 +368,14 @@ async function attemptSuggest(
     for (let i = top.length - 1; i >= 0 && extra.length; i--) {
       if (!concise.includes(top[i])) top[i] = extra.pop()!;
     }
+  }
+  if (expand && top.length > 1) {
+    const permutation = expandedOrder(top, concise, text);
+    const previous = top.slice();
+    permutation.forEach((index, i) => {
+      top[i] = previous[index];
+    });
+    channel("mymuse.vector.permutation").publish(permutation);
   }
   const conflicts = new Set(candidates.filter((c) => c.implicit).map((c) => c.key));
   const priorCandidates = top.filter((c) => c.key !== fact?.key);

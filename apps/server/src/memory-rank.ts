@@ -113,6 +113,56 @@ function tokens(value: string) {
   }
   return terms;
 }
+// Expand only for ranking. No inference about availability or exact dates.
+export function weekdayAliases(text: string) {
+  const names = new Set<string>();
+  if (/周末|双休/.test(text)) {
+    names.add("六");
+    names.add("日");
+  }
+  for (const match of text.matchAll(/(?:星期|礼拜|周)([一二三四五六日天])/g))
+    names.add(match[1] === "天" ? "日" : match[1]);
+  return [...names].flatMap((day) =>
+    day === "日"
+      ? ["周日", "星期日", "星期天", "礼拜日", "礼拜天"]
+      : ["周" + day, "星期" + day, "礼拜" + day],
+  );
+}
+
+// Reciprocal-rank fusion. Preserve both recall lanes and use only the
+// original question for the independent lexical tie-breaker.
+export function expandedOrder<T extends { label: string }>(top: T[], concise: T[], text: string) {
+  const literal = top.map((row, index) => ({ label: row.label, index, score: 0 }));
+  rankLocal([text, ...weekdayAliases(text), ...relationAliases(text)].join(" "), literal);
+  const weights = literal.map(({ index }) => {
+    const position = concise.indexOf(top[index]);
+    return 1 / (5 + index) + (position < 0 ? 0 : 1 / (2 + position));
+  });
+  literal.sort((a, b) => b.score - a.score);
+  for (const [rank, item] of literal.entries()) {
+    if (item.score > 0) weights[item.index] += 1 / (4 + rank);
+  }
+  return weights.map((_, i) => i).sort((a, b) => weights[b] - weights[a]);
+}
+
+export function relationAliases(text: string) {
+  return [
+    ["爷爷", "祖父"],
+    ["奶奶", "祖母"],
+    ["外婆", "姥姥", "外祖母"],
+    ["外公", "姥爷", "外祖父"],
+    ["妈妈", "我妈", "母亲"],
+    ["爸爸", "我爸", "父亲"],
+  ]
+    .filter((group) =>
+      group.some((word) => {
+        const source = word === "祖父" || word === "祖母" ? text.replace(/外祖[父母]/g, " ") : text;
+        return source.includes(word);
+      }),
+    )
+    .flat();
+}
+
 export function rankLocal<T extends { label: string; score: number }>(
   query: string,
   rows: T[],
