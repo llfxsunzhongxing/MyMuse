@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { expandedOrder, weekdayAliases, relationAliases } from "../apps/server/src/memory-rank.ts";
+import {
+  rankLocal,
+  prepareTerms,
+  topicAliases,
+  personalMatch,
+  expandedOrder,
+  weekdayAliases,
+  relationAliases,
+} from "../apps/server/src/memory-rank.ts";
 
 test("calendar terms expand the intended weekdays only", () => {
   assert(weekdayAliases("双休日").includes("星期六"));
@@ -24,4 +32,53 @@ test("expanded ordering only permutes candidates and respects concentrated evide
   assert.deepEqual([...order].sort(), [0, 1, 2, 3, 4, 5]);
   assert.deepEqual(top, before);
   assert.deepEqual(expandedOrder(top, [], "不存在"), [0, 1, 2, 3, 4, 5]);
+});
+
+test("expanded queries preserve verbatim values even when they have low lexical priority", () => {
+  const text = "周四晚上去社区上课";
+  const top = ["星期四社区上课", text].map((value) => ({ label: value, value }));
+  assert.deepEqual(expandedOrder(top, [top[0]], text), [1, 0]);
+});
+
+test("explicit weekday and family evidence breaks ties without discarding alternatives", () => {
+  for (const [query, other, match] of [
+    ["周三提交", "星期四提交", "星期三提交"],
+    ["外婆地址", "祖母地址", "外祖母地址"],
+  ]) {
+    const top = [{ label: other }, { label: match }];
+    assert.deepEqual(expandedOrder(top, top, query), [1, 0]);
+  }
+});
+
+test("topic weighting stays identical with packed postings and scanning", () => {
+  const rows = ["厨房维修", "家电故障", "更换灯泡", "售后联系"].map((label) => ({
+    label,
+    score: 0,
+  }));
+  const terms = new Set(topicAliases("冰箱报修"));
+  const query = [...terms].join(" ");
+  const scan = new Float64Array(rows.length);
+  const indexed = new Float64Array(rows.length);
+  rankLocal(query, structuredClone(rows), undefined, true, scan, terms);
+  rankLocal(query, rows, prepareTerms(rows), true, indexed, terms);
+  assert.deepEqual(indexed, scan);
+  assert(indexed[0] > 0 && indexed[2] === 0);
+  assert.deepEqual(topicAliases("下周二来开会"), []);
+});
+
+test("first person boosts need a topic and must not conflate household members", () => {
+  const question = "我的饮食禁忌";
+  const anchors = new Set(topicAliases(question));
+  assert(personalMatch(question, "医生建议我避免某些食物", anchors));
+  for (const other of [
+    "我的流感疫苗",
+    "我妈饮食",
+    "我的同事过敏",
+    "朋友食物过敏",
+    "我们避免熬夜",
+  ]) {
+    assert(!personalMatch(question, other, anchors));
+  }
+  assert(!personalMatch("我妈的饮食", "本人饮食", anchors));
+  assert(!personalMatch(question, "本人饮食", new Set()));
 });

@@ -106,3 +106,30 @@ test("a concurrent retraction refreshes the result without paying for the same q
   assert.deepEqual(result.related, ["其他"]);
   assert.equal(result.revision, 3);
 });
+
+test("offline expanded ranking tracks revision changes and never writes inferred preferences", async (t) => {
+  const { db } = await browserFixture(t, () => ({ data: {} }));
+  const owner = "offline";
+  const key = "就餐记录";
+  await remember(db, owner, { key, value: "医生建议我饮食避免花生制品", expected: 0 });
+  for (let i = 1; i <= 12; i++) {
+    await remember(db, owner, { key: "同事" + i, value: "聚餐时需要标注海鲜过敏", expected: i });
+  }
+  for (const retrievalHints of [
+    ["过敏原清单", "海鲜过敏"],
+    ["食物不耐受", "牛奶过敏"],
+  ]) {
+    const result = await suggest(db, owner, { text: "我的午饭有什么忌口", retrievalHints });
+    assert.equal(result.revision, 13);
+    assert.equal(result.related[0], key);
+    assert.equal(result.fact, null);
+    assert.deepEqual(result.conflicts, []);
+  }
+  await remember(db, owner, { key, value: "取消", expected: 13, status: "retracted" });
+  const next = await suggest(db, owner, {
+    text: "我的午饭有什么忌口",
+    retrievalHints: ["饮食避免", "花生制品"],
+  });
+  assert.equal(next.revision, 14);
+  assert(!next.related.includes(key));
+});

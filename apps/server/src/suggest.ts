@@ -8,6 +8,8 @@ import {
   revisionTerms,
   weekdayAliases,
   relationAliases,
+  topicAliases,
+  personalMatch,
   expandedOrder,
 } from "./memory-rank.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
@@ -236,6 +238,7 @@ async function attemptSuggest(
   const live =
     !from &&
     (expandQuery ||
+      Boolean(retrievalHints?.length) ||
       pgEnabled() ||
       (process.env.MYMUSE_VECTOR_INCREMENTAL === "true" &&
         process.env.MYMUSE_VECTOR_RECALL === "true"));
@@ -297,15 +300,23 @@ async function attemptSuggest(
   const hints = eligible ? (retrievalHints ?? (await vocabulary(text))) : [];
   const expand = hints.length > 0;
   const expansion = expand ? "used" : eligible ? "unavailable" : "off";
+  const anchors = expand ? new Set(topicAliases(text)) : undefined;
   const lookup = expand
-    ? [text, ...weekdayAliases(text), ...relationAliases(text), ...hints].join(" ")
+    ? [text, ...weekdayAliases(text), ...relationAliases(text), ...(anchors ?? []), ...hints].join(
+        " ",
+      )
     : text;
   // Long recurring templates can fill all slots. Reserve up to half for
   // concentrated lexical evidence in expanded, read-only lookups.
   const density = expand && candidates.length > 8 ? new Float64Array(candidates.length) : undefined;
-  rankLocal(lookup, candidates, prepared.get(state), expand, density);
+  rankLocal(lookup, candidates, prepared.get(state), expand, density, anchors);
   const concise: typeof candidates = [];
   if (density) {
+    if (anchors?.size && /本人|我/.test(text)) {
+      for (let i = 0; i < density.length; i++) {
+        if (density[i] > 0 && personalMatch(text, candidates[i].label, anchors)) density[i] *= 1.5;
+      }
+    }
     for (const i of denseOrder(density, Number.EPSILON)) {
       if (concise.length === 4 || !density[i]) break;
       concise.push(candidates[i]);
@@ -366,7 +377,8 @@ async function attemptSuggest(
   if (concise.length) {
     const extra = concise.filter((row) => !top.includes(row));
     for (let i = top.length - 1; i >= 0 && extra.length; i--) {
-      if (!concise.includes(top[i])) top[i] = extra.pop()!;
+      if (!(text.length >= 8 && top[i].value === text) && !concise.includes(top[i]))
+        top[i] = extra.pop()!;
     }
   }
   if (expand && top.length > 1) {

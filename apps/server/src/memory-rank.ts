@@ -129,14 +129,61 @@ export function weekdayAliases(text: string) {
   );
 }
 
+// These are retrieval associations, never assertions about a person.
+// Use the user's words only. Do not recursively expand generated hints.
+const topics: [RegExp, string[]][] = [
+  [/搬家|迁居|搬迁|乔迁/, ["搬家", "乔迁", "搬运", "运输", "货运"]],
+  [/忌口|忌食|饮食禁忌|食物过敏/, ["饮食", "避免", "过敏", "忌食", "医嘱"]],
+  [/养车|汽车保养|首保|车.{0,6}保养/, ["汽车", "保养", "首保", "里程"]],
+  [/续租|退租|租房/, ["租约", "房东", "房租", "押金"]],
+  [/看病|挂号|就诊|复诊/, ["医院", "门诊", "复诊", "挂号"]],
+  [/寄件|寄东西|邮寄/, ["邮寄", "收件", "地址", "快递"]],
+  [/报修|维修|修理/, ["维修", "故障", "售后", "修理"]],
+  [/缴费|交费|续费/, ["缴纳", "续费", "支付", "扣款"]],
+];
+
+export function topicAliases(text: string) {
+  return topics.filter(([pattern]) => pattern.test(text)).flatMap(([, words]) => words);
+}
+
+// A first-person phrase is weak evidence. It must overlap a known topic
+// and never changes the subject, ownership or status of a stored fact.
+export function personalMatch(text: string, label: string, topics: ReadonlySet<string>) {
+  const self =
+    /本人|我(?!们|家|的?(?:妈妈?|爸爸?|同事|朋友|孩子|爱人|妻子|丈夫|奶奶|爷爷|外婆|外公))/;
+  if (!topics.size || !self.test(text) || !self.test(label)) return false;
+  for (const term of topics) if (label.includes(term)) return true;
+  return false;
+}
+
+function agreement(requested: string[], actual: string[]) {
+  if (!requested.length || !actual.length) return 0;
+  return actual.some((term) => requested.includes(term)) ? 0.3 : -0.25;
+}
+
 // Reciprocal-rank fusion. Preserve both recall lanes and use only the
 // original question for the independent lexical tie-breaker.
-export function expandedOrder<T extends { label: string }>(top: T[], concise: T[], text: string) {
+export function expandedOrder<T extends { label: string; value?: string }>(
+  top: T[],
+  concise: T[],
+  text: string,
+) {
   const literal = top.map((row, index) => ({ label: row.label, index, score: 0 }));
-  rankLocal([text, ...weekdayAliases(text), ...relationAliases(text)].join(" "), literal);
+  const days = weekdayAliases(text);
+  const kin = relationAliases(text);
+  rankLocal([text, ...days, ...kin, ...topicAliases(text)].join(" "), literal);
+  const subjectTerms = new Set(topicAliases(text));
   const weights = literal.map(({ index }) => {
     const position = concise.indexOf(top[index]);
-    return 1 / (5 + index) + (position < 0 ? 0 : 1 / (2 + position));
+    if (text.length >= 8 && top[index].value === text) return 10;
+    const label = top[index].label;
+    return (
+      (personalMatch(text, label, subjectTerms) ? 0.4 : 0) +
+      agreement(days, weekdayAliases(label)) +
+      agreement(kin, relationAliases(label)) +
+      1 / (5 + index) +
+      (position < 0 ? 0 : 1 / (2 + position))
+    );
   });
   literal.sort((a, b) => b.score - a.score);
   for (const [rank, item] of literal.entries()) {
@@ -169,6 +216,7 @@ export function rankLocal<T extends { label: string; score: number }>(
   index?: Pick<Postings, "get">,
   expanded = false,
   density?: Float64Array,
+  anchors?: ReadonlySet<string>,
 ) {
   const wanted = tokens(query);
   if (!wanted.size || !rows.length) return;
@@ -191,7 +239,7 @@ export function rankLocal<T extends { label: string; score: number }>(
       for (let j = 1; j <= count; j++) {
         const i = typeof ids === "number" ? ids : ids[j];
         sums[i] += weight;
-        if (density) density[i] += idf;
+        if (density) density[i] += idf * (anchors?.has(term) ? 2 : 1);
         if (distinct && count <= Math.sqrt(rows.length)) distinct[i] = 1;
         if (identifier) identifiers[i] = 1;
       }
@@ -224,8 +272,10 @@ export function rankLocal<T extends { label: string; score: number }>(
     row.score += sum / total;
     if (density)
       density[i] =
-        matches[i].reduce((a, t) => a + Math.sqrt(weights.get(t) ?? 0), 0) /
-        Math.max(16, row.label.length);
+        matches[i].reduce(
+          (a, t) => a + Math.sqrt(weights.get(t) ?? 0) * (anchors?.has(t) ? 2 : 1),
+          0,
+        ) / Math.max(16, row.label.length);
     if (
       /邮箱|收件人|电邮/.test(query) &&
       /邮箱|邮件地址/.test(row.label) &&
