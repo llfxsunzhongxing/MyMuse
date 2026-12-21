@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { expandQuestion } from "../apps/server/src/memory-vocabulary.ts";
+import { budget } from "../apps/server/src/budget.ts";
 import { createApp } from "../apps/server/src/app.ts";
 import { remember } from "../apps/server/src/personal.ts";
 import { suggest } from "../apps/server/src/suggest.ts";
@@ -132,4 +134,37 @@ test("offline expanded ranking tracks revision changes and never writes inferred
   });
   assert.equal(next.revision, 14);
   assert(!next.related.includes(key));
+});
+
+test("expansion times out once and respects shorter upstream budgets", async (t) => {
+  const saved = { ...process.env };
+  t.after(() => {
+    process.env = saved;
+  });
+  process.env.MYMUSE_MEMORY_API_KEY = "synthetic";
+  process.env.MYMUSE_MEMORY_MODEL = "stub";
+  let calls = 0;
+  const slow: typeof fetch = async (_, init) =>
+    new Promise<Response>((_, reject) => {
+      calls++;
+      const timer = setTimeout(() => reject(Error("late")), 5000);
+      init?.signal?.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timer);
+          reject(init.signal?.reason);
+        },
+        { once: true },
+      );
+    });
+  let started = performance.now();
+  assert.deepEqual(await expandQuestion("probe", slow), []);
+  assert(performance.now() - started < 3500);
+  started = performance.now();
+  assert.deepEqual(
+    await budget.run(AbortSignal.timeout(50), () => expandQuestion("probe", slow)),
+    [],
+  );
+  assert(performance.now() - started < 1000);
+  assert.equal(calls, 2);
 });

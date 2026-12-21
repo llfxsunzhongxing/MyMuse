@@ -71,3 +71,29 @@ def test_persisted_page_hits_are_not_duplicated_in_document_cache(monkeypatch, t
     assert not rank._cache
     assert pages.lookup(query) == expected
     assert pages.lookup(pages.Lookup(query="target", pages=["a" * 64])) == {"missing": ["a" * 64]}
+
+
+def test_restart_reuses_only_validated_ordered_content(monkeypatch):
+    np = pytest.importorskip("numpy")
+    monkeypatch.setenv("MYMUSE_BGE_DIR", "fixture")
+    monkeypatch.delenv("MYMUSE_VECTOR_INDEX", raising=False)
+    monkeypatch.setattr(rank, "_cache", OrderedDict())
+    monkeypatch.setattr(pages, "_pages", OrderedDict())
+    monkeypatch.setattr(pages, "_by_content", OrderedDict())
+    monkeypatch.setattr(pages, "_used", 0)
+    monkeypatch.setattr(rank, "encode", lambda _, texts: np.array(
+        [[1, 0] if "target" in text else [0, 1] for text in texts], dtype=np.float32))
+    old = page("target", "other")
+    payload = "y" * 32 + old.payload[32:]
+    new = pages.Page(payload=payload, digest=sha256(payload.encode()).hexdigest())
+    query = pages.Lookup(query="target", pages=[new.digest])
+    pages.publish(pages.Publish(pages=[old]))
+    rank._cache.clear()
+    assert pages.lookup(query) == {"missing": [new.digest]}
+    assert pages.publish(pages.Publish(pages=[new])) == {"encoded": 0}
+    assert pages._pages["fixture", new.digest] is pages._pages["fixture", old.digest]
+    assert pages.publish(pages.Publish(pages=[page("other", "target")])) == {"encoded": 2}
+    pages._pages.clear()
+    pages._used = 0
+    rank._cache.clear()
+    assert pages.publish(pages.Publish(pages=[new])) == {"encoded": 2}

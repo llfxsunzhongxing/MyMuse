@@ -6,7 +6,8 @@ import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { createReadStream } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -15,18 +16,24 @@ import { serve } from "@hono/node-server";
 const semantic = process.argv.includes("--semantic");
 const holdout = process.argv.includes("--holdout");
 const novel = process.argv.includes("--novel");
-assert(!(novel && holdout));
+const blind = process.argv.includes("--blind48");
+const unseen = process.argv.includes("--unseen24");
+assert(Number(unseen) + Number(blind) + Number(novel) + Number(holdout) <= 1);
 const probes = JSON.parse(
   await readFile(
-    novel
-      ? "benchmarks/memory-scale-b/transfer-24.json"
-      : holdout
-        ? "benchmarks/memory-scale-b/paraphrase-24.json"
-        : "benchmarks/memory-retrieval.json",
+    unseen
+      ? "benchmarks/memory-scale-b/unseen-24.json"
+      : blind
+        ? "benchmarks/memory-scale-b/blind-48.json"
+        : novel
+          ? "benchmarks/memory-scale-b/transfer-24.json"
+          : holdout
+            ? "benchmarks/memory-scale-b/paraphrase-24.json"
+            : "benchmarks/memory-retrieval.json",
     "utf8",
   ),
 ) as string[][];
-assert.equal(probes.length, 24);
+assert.equal(probes.length, blind ? 48 : 24);
 const live = process.argv.includes("--live-expansion");
 if (live)
   assert(
@@ -44,9 +51,40 @@ const hash = createHash("sha256");
 for await (const chunk of createReadStream(corpus)) hash.update(chunk);
 const digest = hash.digest("hex");
 assert.equal(digest, "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6");
-const agentCoreUrl = process.env.MYMUSE_BENCH_URL;
+let agentCoreUrl = process.env.MYMUSE_BENCH_URL;
 delete process.env.MYMUSE_RETRIEVAL_BACKEND;
 assert(agentCoreUrl && /^http:\/\/127\.0\.0\.1:\d+$/.test(agentCoreUrl));
+const recovery = process.argv.includes("--recovery");
+let relay: ReturnType<typeof createServer> | undefined;
+let batches = 0;
+if (recovery) {
+  assert(semantic && hintsAt > 0 && !process.argv.includes("--extended-timeout"));
+  const target = new URL(agentCoreUrl);
+  assert.equal(target.hostname, "127.0.0.1");
+  relay = createServer(async (req, res) => {
+    if (req.url === "/v1/memory/pages" && [31, 32].includes(++batches)) await delay(12100);
+    const forward = request(
+      {
+        hostname: "127.0.0.1",
+        port: target.port,
+        path: req.url,
+        method: req.method,
+        headers: req.headers,
+      },
+      (up) => {
+        res.writeHead(up.statusCode ?? 500, up.headers);
+        up.pipe(res);
+      },
+    );
+    forward.on("error", () => res.destroy());
+    req.pipe(forward);
+  });
+  relay.listen(0, "127.0.0.1");
+  await once(relay, "listening");
+  const address = relay.address();
+  assert(address && typeof address !== "string");
+  agentCoreUrl = "http://127.0.0.1:" + address.port;
+}
 const root = process.cwd();
 const dataDir = await mkdtemp(join(tmpdir(), "muse-vector-"));
 process.chdir(dataDir);
@@ -113,6 +151,9 @@ channel("mymuse.vector.pages").subscribe((m: unknown) => {
   encoded += r.encoded;
   bytes += r.bytes;
 });
+channel("mymuse.vector.recovery").subscribe((recovery) =>
+  console.log(JSON.stringify({ recovery })),
+);
 channel("mymuse.vector.degraded").subscribe((event) =>
   console.log(JSON.stringify({ degraded: event })),
 );
@@ -203,7 +244,11 @@ try {
       novel,
       expanded: hintsAt > 0 || live,
       live,
-      probe: semantic ? "24 paraphrases + 24 distractors top8" : "verbatim value top8",
+      unseen,
+      blind,
+      probe: semantic
+        ? `${probes.length} paraphrases + ${probes.length} distractors top8`
+        : "verbatim value top8",
     }),
   );
   const address = server.address();
@@ -217,6 +262,7 @@ try {
     const priorRanks: number[] = [];
     const priorDistractors: number[] = [];
     const distractors: number[] = [];
+    const missingExpansion: number[] = [];
     let used = 0;
     let hit = 0,
       vector = 0;
@@ -265,6 +311,7 @@ try {
           durations.push(Math.round(performance.now() - before));
           if (result.vectorRecall) vector++;
           if (result.expansion === "used") used++;
+          else if (live) missingExpansion.push(index);
 
           if (name === "semantic") {
             const order = permutation as number[] | undefined;
@@ -307,6 +354,7 @@ try {
             }
           : {}),
         used,
+        ...(live ? { missingExpansion } : {}),
         vector,
         p50: quant(0.5),
         p95: quant(0.95),
@@ -320,7 +368,26 @@ try {
       }),
     );
     if ((live || hintsAt > 0) && used !== n) process.exitCode = 1;
-    if (vector !== n || (name !== "retract" && !(semantic && name === "initial") && hit !== n))
+    if (recovery && name === "initial") {
+      assert.equal(vector, 0);
+      assert(pages > 0 && pages < 512);
+      const before = pages;
+      const start = performance.now();
+      while (pages < 512 && performance.now() - start < 22000) await delay(50);
+      console.log(
+        JSON.stringify({
+          before,
+          after: pages,
+          batches,
+          backgroundMs: Math.round(performance.now() - start),
+        }),
+      );
+      assert.equal(pages, 512);
+      assert.equal(batches, 64);
+    } else if (
+      vector !== n ||
+      (name !== "retract" && !(semantic && name === "initial") && hit !== n)
+    )
       process.exitCode = 1;
     if (!["initial", "update", "retract"].includes(name)) {
       assert.equal(pages, 0);
@@ -355,6 +422,7 @@ try {
     assert.equal(encoded, 0);
   }
 } finally {
+  relay?.close();
   server.close();
   await agent.stop();
   await db.close();

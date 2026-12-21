@@ -145,8 +145,94 @@ const topics: [RegExp, string[]][] = [
   [/缴费|交费|续费/, ["缴纳", "续费", "支付", "扣款"]],
 ];
 
+// Soft subject evidence. Expand once from the question only, without
+// changing stored facts or qualifying a row for execution.
+const subjects = [
+  ["相机", "单反", "微单", "照相机"],
+  ["保修", "质保", "保固"],
+  ["酸奶机", "发酵机", "发酵小家电"],
+  ["公积金", "住房账户", "住房储金"],
+
+  ["暖气", "供暖", "供热", "采暖"],
+  ["窗帘", "遮光布", "窗纱"],
+  ["博物馆", "市博", "省博", "国博", "博物院"],
+  ["洗衣机", "滚筒机", "波轮机"],
+  ["公交卡", "交通卡", "交通储值卡", "乘车卡"],
+  ["值班", "顶岗", "代班", "替班"],
+  ["开会", "例会", "会议"],
+  ["二手", "旧货", "旧款", "中古"],
+  ["寒假", "冬季假期", "冬假"],
+  ["西侧", "西区", "西边", "西面"],
+  ["东侧", "东区", "东边", "东面"],
+
+  ["毕业照", "离校合影", "毕业合影"],
+  ["燃气", "天然气", "煤气"],
+  ["验光", "配镜", "视光"],
+  ["住院", "病房", "病区", "入院", "出院"],
+  ["医院", "医疗机构", "门诊", "病房"],
+  ["出租车", "打车", "出租汽车", "网约车", "的士"],
+  ["报销", "报账", "报支"],
+  ["停车", "车位", "泊车", "停车场"],
+  ["续费", "续期", "续卡", "包月"],
+  ["拉杆箱", "行李箱", "旅行箱"],
+  ["密码锁", "锁具", "箱锁"],
+  ["水表", "水费", "用水"],
+  ["电驴", "电瓶车", "电动自行车", "电单车"],
+  ["宠物狗", "小狗", "狗狗", "小犬", "犬只"],
+  ["航空", "飞机", "航班", "空运"],
+  ["查重", "相似度", "重复率"],
+  ["助听器", "耳背机", "听力辅助"],
+  ["校服", "学生制服", "学校制服"],
+  ["钢琴", "立式琴", "三角琴"],
+  ["调音", "校音", "调律"],
+  ["智齿", "拔牙", "口腔", "牙医", "牙科"],
+  ["电脑", "笔记本电脑", "办公本", "计算机"],
+  ["蓝屏", "死机", "系统崩溃"],
+  ["搬家", "搬迁", "迁居", "乔迁"],
+  ["纸箱", "瓦楞箱", "打包箱"],
+  ["游泳", "泳池", "水上训练"],
+  ["望远镜", "观星", "天文镜"],
+  ["小提琴", "弦乐器", "提琴"],
+  ["面包机", "烘焙机"],
+  ["团建", "集体出游", "集体活动"],
+  ["家属", "亲属", "家人"],
+  ["老家", "故乡", "乡下", "家乡"],
+  ["合唱", "声乐", "练歌"],
+  ["潜水", "水肺", "潜水证"],
+  ["手冲", "滤杯", "滴滤"],
+  ["学棋", "围棋", "棋类", "棋班"],
+  ["番茄", "西红柿"],
+  ["烤箱", "烘烤炉", "电烤炉"],
+  ["彩排", "预演", "排演"],
+  ["网课", "线上课程", "在线课程"],
+
+  ["门禁卡", "出入证", "门卡", "门禁", "进出卡"],
+  ["寄养", "宠物旅馆", "宠物住", "宠物酒店"],
+  ["宽带", "网络中断", "光纤", "运营商"],
+  ["演唱会", "音乐会", "音乐节", "巡演"],
+  ["补办", "补卡", "补领", "换发"],
+  ["雪具", "滑雪板", "滑雪装备"],
+  ["国际漫游", "出国", "境外", "海外"],
+  ["断电", "停电", "电力中断"],
+  ["断粮", "禁食", "禁食水"],
+  ["借书", "图书馆", "借阅", "还书"],
+];
+function subjectGroups(text: string) {
+  return subjects.filter((group) => group.some((word) => text.includes(word)));
+}
 export function topicAliases(text: string) {
-  return topics.filter(([pattern]) => pattern.test(text)).flatMap(([, words]) => words);
+  // Generic meeting mentions describe many unrelated activities. Use
+  // this group only to compare records already on the shortlist.
+  const aliases = subjectGroups(text)
+    .filter((group) => !group.includes("开会"))
+    .flat()
+    .filter((word) => !text.includes(word));
+  return [
+    ...new Set([
+      ...topics.filter(([pattern]) => pattern.test(text)).flatMap(([, words]) => words),
+      ...aliases,
+    ]),
+  ].slice(0, 20);
 }
 
 // A first-person phrase is weak evidence. It must overlap a known topic
@@ -168,8 +254,16 @@ function agreement(requested: string[], actual: string[]) {
 // domain is not proof of identity, venue, or the validity of a booking.
 // Only explicit, unambiguous scopes can disagree. A shared service or
 // unknown setting should keep competing records in the result set.
+// Direction is a soft tie-break only. Ignore ambiguous or mixed roles.
+function role(text: string, travel = false) {
+  const outgoing = travel
+    ? /出口|驶出/.test(text)
+    : /我(?:之前|曾经|已经|曾|已)?(?:答应|承诺)|^(?:已)?承诺(?:替|帮)/.test(text);
+  const incoming = travel ? /入口|驶入/.test(text) : /(?:答应|承诺)(?:要)?(?:帮|替)我/.test(text);
+  return outgoing === incoming ? 0 : outgoing ? 1 : -1;
+}
 function setting(text: string) {
-  const home = /家里|家用|家庭|住宅|住家|居民用/.test(text);
+  const home = /家里|家用|家庭|住宅|住家|居民用|公寓/.test(text);
   const work = /办公室|办公区|公司|单位|商铺|商用|店面/.test(text);
   return home === work ? 0 : home ? 1 : -1;
 }
@@ -218,6 +312,7 @@ export function expandedOrder<T extends { label: string; value?: string }>(
   top: T[],
   concise: T[],
   text: string,
+  subjectHints: string[] = [],
 ) {
   const literal = top.map((row, index) => ({ label: row.label, index, score: 0 }));
   const days = weekdayAliases(text);
@@ -225,18 +320,38 @@ export function expandedOrder<T extends { label: string; value?: string }>(
   rankLocal([text, ...days, ...kin, ...topicAliases(text)].join(" "), literal);
   const subjectTerms = new Set(topicAliases(text));
   const requestedSetting = setting(text);
+  const direction = role(text, true);
+  const commitment = role(text);
+  // Entrance/exit matters when the shortlist actually contains opposing
+  // directions. A generic entrance must not outweigh a different event.
+  const opposite =
+    direction && top.some((row) => role(row.value ?? row.label, true) === -direction);
+  const groups = subjectGroups(text);
+  // First-party vocabulary prompt reserves its first four entries for
+  // subject synonyms. Never give this extra weight to caller-supplied hints.
+  const variants = subjectHints.filter((term) => term.length >= 2 && !text.includes(term));
   const relevant = contexts.filter((domain) => domain.test(text));
   const weights = literal.map(({ index }) => {
     const position = concise.indexOf(top[index]);
-    if (text.length >= 8 && top[index].value === text) return 10;
+    if (text.length >= 8 && top[index].value === text) return Number.MAX_SAFE_INTEGER;
     const label = top[index].label;
+    const value = top[index].value ?? label;
+    const variant = variants.some((term) => value.includes(term));
     return (
+      0.9 * ((opposite ? direction * role(value, true) : 0) + commitment * role(value)) +
+      (variant ? (groups.length ? 0.2 : 0.65) : 0) +
+      1.05 *
+        Math.min(
+          3,
+          groups.filter((group) => group.some((word) => (top[index].value ?? label).includes(word)))
+            .length,
+        ) +
       0.5 * requestedSetting * setting(top[index].value ?? label) +
       (personalMatch(text, label, subjectTerms) ? 0.4 : 0) +
       0.6 *
         Math.min(2, relevant.filter((domain) => domain.test(top[index].value ?? label)).length) +
       agreement(days, weekdayAliases(label)) +
-      agreement(kin, relationAliases(label)) +
+      2.5 * agreement(kin, relationAliases(label)) +
       1 / (5 + index) +
       (position < 0 ? 0 : 1 / (2 + position))
     );
@@ -255,7 +370,9 @@ export function relationAliases(text: string) {
     ["外婆", "姥姥", "外祖母"],
     ["外公", "姥爷", "外祖父"],
     ["妈妈", "我妈", "母亲"],
-    ["爸爸", "我爸", "父亲"],
+    ["爸爸", "我爸", "父亲", "老爸"],
+    ["姨妈", "小姨"],
+    ["姐姐", "我姐", "家姐"],
   ]
     .filter((group) =>
       group.some((word) => {

@@ -16,6 +16,11 @@ Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 Label = Annotated[str, StringConstraints(min_length=1, max_length=1024)]
 _labels = TypeAdapter(Annotated[list[Label], Field(min_length=1, max_length=256)])
 _pages = OrderedDict()
+# A restart changes Node's random page prefixes. Intern only already
+# validated, identically ordered content. The reverse index contains no
+# labels or array references and cannot authorize a lookup by itself.
+_salt = os.urandom(32)
+_by_content = OrderedDict()
 _guard = Lock()
 _writer = Lock()
 _readers = BoundedSemaphore(4)
@@ -63,18 +68,36 @@ def _directory():
     return directory
 
 
-def publish(value: Publish):
+def _install(key, content, block):
+    # Called under _guard. Charge logical bytes even when arrays are shared,
+    # so aliases cannot extend the previous LRU capacity.
     global _used
+    _pages[key] = block
+    _by_content[content] = key
+    _by_content.move_to_end(content)
+    while len(_by_content) > 4096:
+        _by_content.popitem(last=False)
+    _used += block[0].nbytes + block[1].nbytes
+    while _used > _max_bytes or len(_pages) > 4096:
+        _, (old, indices) = _pages.popitem(last=False)
+        _used -= old.nbytes + indices.nbytes
+
+
+def publish(value: Publish):
     import numpy as np
 
     directory = _directory()
     # Validate the whole request before publishing any page.
     checked = {}
+    content = {}
     for page in value.pages:
         if sha256(page.payload.encode()).hexdigest() != page.digest:
             raise HTTPException(400, "Page checksum mismatch")
         try:
-            checked[(directory, page.digest)] = _labels.validate_json(page.payload[32:])
+            key = directory, page.digest
+            body = page.payload[32:]
+            checked[key] = _labels.validate_json(body)
+            content[key] = directory, sha256(_salt + body.encode()).digest()
         except ValueError:
             raise HTTPException(422, "Invalid page") from None
     with _writer:
@@ -83,6 +106,11 @@ def publish(value: Publish):
                 if key in _pages:
                     _pages.move_to_end(key)
                     del checked[key]
+                else:
+                    cached = _pages.get(_by_content.get(content[key]))
+                    if cached is not None:
+                        _install(key, content[key], cached)
+                        del checked[key]
         if not checked:
             return {"encoded": 0}
         # Deduplicate across pages and amortize encrypted SQLite transactions.
@@ -99,11 +127,7 @@ def publish(value: Publish):
         for key, (first, end, offsets) in spans.items():
             matrix = np.stack([vectors[k] for k in keys[first:end]]).astype(np.float32, copy=False)
             with _guard:
-                _pages[key] = (matrix, offsets)
-                _used += matrix.nbytes + offsets.nbytes
-                while _used > _max_bytes or len(_pages) > 4096:
-                    _, (old, indices) = _pages.popitem(last=False)
-                    _used -= old.nbytes + indices.nbytes
+                _install(key, content[key], (matrix, offsets))
     return {"encoded": encoded}
 
 

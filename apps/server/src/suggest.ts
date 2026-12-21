@@ -60,6 +60,7 @@ export async function recallVectors(
   query: string,
   rows: { label: string; score: number }[],
   snapshotToken?: object,
+  valid?: () => Promise<boolean>,
 ) {
   if (
     !url ||
@@ -75,7 +76,15 @@ export async function recallVectors(
     let scores: number[];
     if (process.env.MYMUSE_VECTOR_INCREMENTAL === "true") {
       const coldMs = process.env.MYMUSE_VECTOR_TIMEOUT_MS === undefined ? 12000 : timeoutMs;
-      scores = await pageScores(url, query.slice(0, 800), rows, timeoutMs, snapshotToken, coldMs);
+      scores = await pageScores(
+        url,
+        query.slice(0, 800),
+        rows,
+        timeoutMs,
+        snapshotToken,
+        coldMs,
+        process.env.MYMUSE_VECTOR_TIMEOUT_MS === undefined ? valid : undefined,
+      );
     } else {
       const response = await internalJson(url, "/v1/memory/search", {
         traceId: randomUUID(),
@@ -324,8 +333,8 @@ async function attemptSuggest(
   mark("prepare");
   const hints = eligible ? (retrievalHints ?? (await pendingHints) ?? []) : [];
   mark("expand");
-  const expand = hints.length > 0;
-  const expansion = expand ? "used" : eligible ? "unavailable" : "off";
+  const expand = Boolean(eligible);
+  const expansion = hints.length ? "used" : eligible ? "unavailable" : "off";
   const anchors = expand ? new Set(topicAliases(text)) : undefined;
   const lookup = expand
     ? [text, ...weekdayAliases(text), ...relationAliases(text), ...(anchors ?? []), ...hints].join(
@@ -370,7 +379,9 @@ async function attemptSuggest(
       results: hits,
     };
   } else if (!process.env.MYMUSE_RETRIEVAL_BACKEND) {
-    vectorRecall = await recallVectors(url, lookup, candidates, live ? state : undefined);
+    vectorRecall = await recallVectors(url, lookup, candidates, live ? state : undefined, () =>
+      current(db, owner, agentId, state),
+    );
   }
   mark("vector");
   const literal =
@@ -419,7 +430,7 @@ async function attemptSuggest(
     }
   }
   if (expand && top.length > 1) {
-    const permutation = expandedOrder(top, concise, text);
+    const permutation = expandedOrder(top, concise, text, pendingHints ? hints.slice(0, 4) : []);
     const previous = top.slice();
     permutation.forEach((index, i) => {
       top[i] = previous[index];

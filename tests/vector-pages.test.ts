@@ -239,4 +239,40 @@ test("large cold publications use at most two concurrent batches and retain expl
   const before = uploads;
   assert.deepEqual(await pageScores(url, "probe", rows, 1000), scores);
   assert.equal(uploads, before);
+
+  // The first reader gives up, a second one observes the same publication.
+  const token = {};
+  const total = stored.size;
+  const expected = Math.ceil(total / 8);
+  stored.clear();
+  const read = (ms: number, valid = async () => true) =>
+    pageScores(url, "independent query", rows, ms, token, ms, valid);
+  const foreground = rows.slice();
+  await assert.rejects(
+    pageScores(url, "probe", foreground, 120, token, 120, async () => true),
+    /budget/,
+  );
+  foreground.splice(64);
+  const progress = stored.size;
+  assert(progress > 0 && progress < total);
+  await delay(70);
+  assert(stored.size > progress);
+  await assert.rejects(read(40), /budget/);
+  assert.deepEqual(await read(4000), scores);
+  assert.equal(uploads - before, expected);
+  assert.equal(peak, 2);
+
+  // A revision or validity edge during recovery stops further batches.
+  stored.clear();
+  let checks = 0;
+  await assert.rejects(
+    read(3000, async () => ++checks <= 4),
+    /Stale/,
+  );
+  const stopped = uploads;
+  await delay(80);
+  assert.equal(uploads, stopped);
+  assert.equal(stored.size, 32);
+  assert.deepEqual(await read(4000), scores);
+  assert.equal(uploads - stopped, Math.ceil((total - 32) / 8));
 });

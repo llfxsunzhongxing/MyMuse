@@ -64,6 +64,7 @@ test("topic weighting stays identical with packed postings and scanning", () => 
   assert.deepEqual(indexed, scan);
   assert(indexed[0] > 0 && indexed[2] === 0);
   assert.deepEqual(topicAliases("下周二来开会"), []);
+  assert(topicAliases("开会时谁替我值班").includes("顶岗"));
 });
 
 test("first person boosts need a topic and must not conflate household members", () => {
@@ -96,5 +97,29 @@ test("the subject of an expanded lookup matters even with the same action", () =
   ]) {
     const top = [other, expected].map((value) => ({ label: value, value }));
     assert.deepEqual(expandedOrder(top, top, question), [1, 0]);
+  }
+});
+
+test("a subject can disambiguate the same action without transferring a decision", () => {
+  for (const [q, other, match] of [
+    ["海外上网手续", "国内上网手续在柜台办", "境外网络要提前开通"],
+    ["借书需要什么", "借车需要驾照", "图书馆要带读者证"],
+    ["老爸的手表", "母亲的手表在抽屉", "父亲的腕表送去保养"],
+    ["家里断电", "单位断电打分机", "住宅停电问电工"],
+  ]) {
+    const rows = [other, match].map((label) => ({ label }));
+    assert.equal(expandedOrder(rows, rows, q)[0], 1, q);
+  }
+  assert(!topicAliases("住院").includes("门诊"));
+});
+
+test("opposite commitments and travel directions do not win on shared words", () => {
+  for (const [text, other, match] of [
+    ["我答应替谁代班", "同事答应帮我代班", "已承诺替室友值夜班"],
+    ["演唱会从哪里入场", "球赛入场走东边", "音乐会观众走南门"],
+    ["北门入口", "北门出口", "车辆驶入通道在西侧"],
+  ]) {
+    const rows = [other, match].map((label) => ({ label }));
+    assert.equal(expandedOrder(rows, rows, text)[0], 1);
   }
 });
