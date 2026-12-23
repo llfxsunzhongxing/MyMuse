@@ -1,16 +1,24 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { budget } from "./budget.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 // A manifest is always reconstructed from this caller's authorized labels, never
-// from the last successful query. Randomize page references per Node process.
+// from the last successful query. Default to per-process randomness without an explicit scope and key.
 const secret = randomBytes(32);
 type Row = { label: string };
 type Page = { digest: string; indices: number[]; prefix: string };
 const bodyFor = (rows: Row[], page: Pick<Page, "prefix" | "indices">) =>
   page.prefix + JSON.stringify(page.indices.map((i) => rows[i].label));
-function partition(rows: Row[]) {
+function pageNamespace(scope?: string) {
+  const key = process.env.MYMUSE_VECTOR_PAGE_KEY;
+  return scope && key && /^[a-f0-9]{64}$/i.test(key)
+    ? createHmac("sha256", Buffer.from(key, "hex"))
+        .update("mymuse/pages/v1:" + scope)
+        .digest()
+    : secret;
+}
+function partition(rows: Row[], namespace: Buffer) {
   const buckets = Array.from({ length: 512 }, () => [] as number[]);
   rows.forEach(({ label }, i) => {
     let n = 2166136261;
@@ -21,7 +29,7 @@ function partition(rows: Row[]) {
   for (const [bucket, ids] of buckets.entries()) {
     for (let i = 0; i < ids.length; i += 256) {
       const prefix = createHash("sha256")
-        .update(secret)
+        .update(namespace)
         .update(bucket + "/" + i)
         .digest("hex")
         .slice(0, 32);
@@ -33,7 +41,7 @@ function partition(rows: Row[]) {
   return pages;
 }
 // Token belongs to an immutable, ordered snapshot, never a mutable list of scores.
-const manifests = new WeakMap<object, Page[]>();
+const manifests = new WeakMap<object, { namespace: Buffer; pages: Page[] }>();
 const pending = new Map<string, Promise<void>>();
 // A job owns only immutable publication work, never a query result. Readers
 // of a snapshot wait independently, then re-check the service manifest.
@@ -69,12 +77,15 @@ export async function pageScores(
   snapshot?: object,
   coldMs = timeoutMs,
   valid?: () => Promise<boolean>,
+  scope?: string,
 ) {
   const start = performance.now();
   let end = start + timeoutMs;
   const traceId = randomUUID();
-  const pages = (snapshot && manifests.get(snapshot)) ?? partition(rows);
-  if (snapshot) manifests.set(snapshot, pages);
+  const namespace = pageNamespace(scope);
+  const cached = snapshot && manifests.get(snapshot);
+  const pages = cached?.namespace.equals(namespace) ? cached.pages : partition(rows, namespace);
+  if (snapshot) manifests.set(snapshot, { namespace, pages });
   const manifest = pages.map((p) => p.digest);
   async function post(
     path: "lookup" | "pages",
@@ -139,15 +150,15 @@ export async function pageScores(
     }
     // Only a confirmed large cache miss can use the cold budget. Both
     // deadlines start at entry. Never reset the clock on retries.
-    if (attempt === 0 && changed.length >= 128 && performance.now() < end)
-      end = start + Math.max(coldMs, timeoutMs);
+    const bulk = changed.length >= 128 || (changed.length >= 64 && namespace !== secret);
+    if (attempt === 0 && bulk && performance.now() < end) end = start + Math.max(coldMs, timeoutMs);
     // Overlap transfer/JSON decoding with the single Python matrix writer.
     // At most two batches in flight. Only validated live snapshots may
     // continue past the foreground deadline, still within the parent budget.
     const recover =
       snapshot &&
       valid &&
-      changed.length >= 128 &&
+      bulk &&
       activeJobs < 2 &&
       !publishing.has(snapshot) &&
       performance.now() < end;

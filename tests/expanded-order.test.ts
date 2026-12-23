@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  needsClarification,
   rankLocal,
   prepareTerms,
   topicAliases,
@@ -122,4 +123,12 @@ test("opposite commitments and travel directions do not win on shared words", ()
     const rows = [other, match].map((label) => ({ label }));
     assert.equal(expandedOrder(rows, rows, text)[0], 1);
   }
+});
+
+test("flag overlapping answers without treating distinct scopes as a tie", () => {
+  assert(needsClarification("合唱排练几点开始", "合唱排练周六晚上八点", "合唱排练周三下午三点"));
+  assert(
+    !needsClarification("合唱排练周六几点开始", "合唱排练周六晚上八点", "合唱排练周三下午三点"),
+  );
+  assert(!needsClarification("合唱排练几点开始", "相同", "相同"));
 });

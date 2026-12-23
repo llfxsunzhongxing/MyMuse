@@ -11,6 +11,7 @@ import {
   topicAliases,
   personalMatch,
   expandedOrder,
+  needsClarification,
 } from "./memory-rank.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
@@ -61,6 +62,7 @@ export async function recallVectors(
   rows: { label: string; score: number }[],
   snapshotToken?: object,
   valid?: () => Promise<boolean>,
+  pageScope?: string,
 ) {
   if (
     !url ||
@@ -84,6 +86,7 @@ export async function recallVectors(
         snapshotToken,
         coldMs,
         process.env.MYMUSE_VECTOR_TIMEOUT_MS === undefined ? valid : undefined,
+        pageScope,
       );
     } else {
       const response = await internalJson(url, "/v1/memory/search", {
@@ -225,6 +228,44 @@ async function recent(db: Store, owner: string, agentId: string): Promise<State>
     throw error;
   }
 }
+import { budget } from "./budget.ts";
+
+// Bound simultaneous 100k candidate arrays before allocating them. Waiters
+// keep their own deadline and never hold a partially scored snapshot.
+const waiting = new Set<() => void>();
+let active = 0;
+async function enterIncremental() {
+  const signal = budget.getStore();
+  signal?.throwIfAborted();
+  if (active < 2) {
+    active++;
+    return;
+  }
+  if (waiting.size >= 32) throw new AppError("Memory search busy", 503);
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+      waiting.delete(next);
+    };
+    const cancel = () => {
+      cleanup();
+      reject(signal?.reason ?? new AppError("Memory search busy", 503));
+    };
+    const timer = setTimeout(cancel, 12000);
+    const next = () => {
+      cleanup();
+      resolve();
+    };
+    signal?.addEventListener("abort", cancel, { once: true });
+    waiting.add(next);
+  });
+}
+function releaseIncremental() {
+  const next = waiting.values().next().value;
+  if (next) next();
+  else active--;
+}
 type Vocabulary = (question: string) => Promise<string[]>;
 export async function suggest(
   db: Store,
@@ -236,8 +277,18 @@ export async function suggest(
   let pending: Promise<string[]> | undefined;
   const once: Vocabulary = (text) => (pending ??= vocabulary?.(text) ?? Promise.resolve([]));
   for (let i = 0; i < 2; i++) {
-    const result = await attemptSuggest(db, owner, raw, url, once);
-    if (result) return result;
+    const limited =
+      process.env.MYMUSE_VECTOR_INCREMENTAL === "true" &&
+      process.env.MYMUSE_VECTOR_RECALL === "true" &&
+      !pgEnabled();
+    if (limited) await enterIncremental();
+    try {
+      budget.getStore()?.throwIfAborted();
+      const result = await attemptSuggest(db, owner, raw, url, once);
+      if (result) return result;
+    } finally {
+      if (limited) releaseIncremental();
+    }
   }
   throw new AppError("记忆已变化，请刷新。", 409);
 }
@@ -379,8 +430,13 @@ async function attemptSuggest(
       results: hits,
     };
   } else if (!process.env.MYMUSE_RETRIEVAL_BACKEND) {
-    vectorRecall = await recallVectors(url, lookup, candidates, live ? state : undefined, () =>
-      current(db, owner, agentId, state),
+    vectorRecall = await recallVectors(
+      url,
+      lookup,
+      candidates,
+      live ? state : undefined,
+      () => current(db, owner, agentId, state),
+      live ? JSON.stringify([owner, agentId]) : undefined,
     );
   }
   mark("vector");
@@ -453,6 +509,14 @@ async function attemptSuggest(
           : "unavailable";
   // A disagreement is a reason to ask the user, never to prefill a suspension.
   const uncertain = new Set(verdict?.uncertain);
+  if (expand && top.length > 1) {
+    for (const other of top.slice(1, 4)) {
+      if (needsClarification(text, top[0].value, other.value)) {
+        uncertain.add(top[0].key);
+        uncertain.add(other.key);
+      }
+    }
+  }
   if (verdict) {
     const confirmed = new Set(verdict.evidence.map((e) => e.key));
     for (const item of priorCandidates) {

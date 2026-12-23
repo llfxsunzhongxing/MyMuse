@@ -148,6 +148,12 @@ const topics: [RegExp, string[]][] = [
 // Soft subject evidence. Expand once from the question only, without
 // changing stored facts or qualifying a row for execution.
 const subjects = [
+  ["差旅", "出差", "公务旅行"],
+  ["民宿", "住宿", "旅店", "客栈", "酒店"],
+  ["小舅子", "妻弟"],
+  ["小姨子", "妻妹"],
+  ["楼上", "上层住户"],
+  ["楼下", "下层住户"],
   ["相机", "单反", "微单", "照相机"],
   ["保修", "质保", "保固"],
   ["酸奶机", "发酵机", "发酵小家电"],
@@ -500,4 +506,29 @@ export function* denseOrder(scores: ArrayLike<number>, minimum = 0.3) {
     heap[0] = heap[--n];
     if (n) sink(0);
   }
+}
+
+// A close lexical tie is only a reason to ask. It is not a contradiction,
+// does not change ranking and cannot authorize a write.
+export function needsClarification(query: string, first: string, other: string) {
+  if (first === other || first === query || other === query) return false;
+  const shared = Array.from(query.matchAll(/[\p{Script=Han}a-z\d]{3,}/giu)).some(([part]) => {
+    for (let i = 0; i + 3 <= part.length; i++) {
+      const phrase = part.slice(i, i + 3);
+      if (first.includes(phrase) && other.includes(phrase)) return true;
+    }
+    return false;
+  });
+  if (!shared) return false;
+  let support = 0;
+  for (const word of tokens(query)) {
+    const a = first.includes(word),
+      b = other.includes(word);
+    if (a !== b) return false;
+    if (a) support++;
+  }
+  for (const group of subjectGroups(query)) {
+    if (group.some((s) => first.includes(s)) !== group.some((s) => other.includes(s))) return false;
+  }
+  return support >= 2;
 }

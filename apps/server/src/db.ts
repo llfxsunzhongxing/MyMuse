@@ -17,6 +17,9 @@ export class Store {
     private readonly db: Database,
     private readonly runTransaction?: TransactionRunner,
   ) {}
+  get supportsTransaction() {
+    return Boolean(this.runTransaction);
+  }
   transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
     if (!this.runTransaction) throw new Error("Nested transactions are not supported");
     return this.runTransaction(fn);

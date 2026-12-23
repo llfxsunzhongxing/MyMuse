@@ -168,3 +168,33 @@ test("expansion times out once and respects shorter upstream budgets", async (t)
   assert(performance.now() - started < 1000);
   assert.equal(calls, 2);
 });
+
+test("streamed vocabulary handles split UTF-8, fragmented lines and invalid events", async (t) => {
+  const previous = { ...process.env };
+  t.after(() => {
+    process.env = previous;
+  });
+  process.env.MYMUSE_MEMORY_API_KEY = "fixture";
+  process.env.MYMUSE_MEMORY_MODEL = "fixture";
+  const terms = ["窗口", "通道", "复核"];
+  const lines = Array.from(
+    JSON.stringify({ terms }),
+    (content) => "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\r\n\r\n",
+  ).join("");
+  const stream =
+    (data: string): typeof fetch =>
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const byte of new TextEncoder().encode(data))
+              controller.enqueue(Uint8Array.of(byte));
+            controller.close();
+          },
+        }),
+        { headers: { "content-type": "text/event-stream; charset=utf-8" } },
+      );
+  assert.deepEqual(await expandQuestion("probe", stream(lines)), terms);
+  assert.deepEqual(await expandQuestion("probe", stream("data: invalid\n\n")), []);
+  assert.deepEqual(await expandQuestion("probe", stream(lines.slice(0, 100))), []);
+});

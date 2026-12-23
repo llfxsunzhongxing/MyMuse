@@ -276,3 +276,48 @@ test("large cold publications use at most two concurrent batches and retain expl
   assert.deepEqual(await read(4000), scores);
   assert.equal(uploads - stopped, Math.ceil((total - 32) / 8));
 });
+
+test("restart manifests are scoped by owner, agent, key and exact content", async (t) => {
+  const prev = process.env.MYMUSE_VECTOR_PAGE_KEY;
+  t.after(() => {
+    if (prev === undefined) delete process.env.MYMUSE_VECTOR_PAGE_KEY;
+    else process.env.MYMUSE_VECTOR_PAGE_KEY = prev;
+  });
+  const refs: string[] = [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const c of req) body += c;
+    refs.push(JSON.parse(body).pages[0]);
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ scores: Buffer.alloc(4).toString("base64") }));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+  });
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const token = {};
+  const read = (scope: string, label = "fact") =>
+    pageScores(
+      "http://127.0.0.1:" + a.port,
+      "req",
+      [{ label }],
+      1000,
+      label === "fact" ? token : {},
+      1000,
+      undefined,
+      scope,
+    );
+  process.env.MYMUSE_VECTOR_PAGE_KEY = "12".repeat(32);
+  await read("u1:a");
+  await read("u1:a");
+  await read("u2:a");
+  await read("u1:b");
+  await read("u1:a", "change");
+  process.env.MYMUSE_VECTOR_PAGE_KEY = "32".repeat(32);
+  await read("u1:a");
+  assert.equal(refs[0], refs[1]);
+  assert.equal(new Set(refs).size, 5);
+});

@@ -102,10 +102,10 @@ export async function snapshot(
   known?: string,
   trackValidity = false,
 ) {
-  const { rows } = await db.query<SnapshotRows>(
-    `
+  const stream = trackValidity && !valid && !known && db.supportsTransaction;
+  const sql = `
  WITH moment AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at),
- visible AS (SELECT * FROM personal_events WHERE owner=$1 AND agent_id=$2
+ visible AS NOT MATERIALIZED (SELECT * FROM personal_events WHERE owner=$1 AND agent_id=$2
  AND ($4::timestamptz IS NULL OR known_at <= $4)),
  selected AS (SELECT DISTINCT ON (fact_key) data,revision FROM visible,moment
  WHERE valid_time @> moment.at ORDER BY fact_key,revision DESC)
@@ -119,10 +119,34 @@ export async function snapshot(
      : ""
  }
  to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
- coalesce((SELECT json_agg(data ORDER BY revision DESC) FROM selected),'[]') AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
+ ${stream ? "'[]'::json" : "coalesce((SELECT json_agg(data ORDER BY revision DESC) FROM selected),'[]')"} AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
  ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key ~ '(邮箱|邮件地址)$' AND lower(valid_time)<=moment.at AND data->>'status'='active' AND data->>'value' LIKE '%@%') AS mailboxes FROM moment`,
-    [owner, agentId, valid ?? null, known ?? null, addressKeys],
-  );
+    args = [owner, agentId, valid ?? null, known ?? null, addressKeys];
+  if (stream) {
+    // Pin both the MVCC view and the exact database timestamp. Fetch
+    // bounded batches rather than one large JSON value and its copies.
+    const row = await db.transaction(async (tx) => {
+      await tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+      const {
+        rows: [meta],
+      } = await tx.query<SnapshotRows>(sql, args);
+      await tx.query(
+        `DECLARE muse_facts NO SCROLL CURSOR FOR
+       SELECT data FROM (SELECT DISTINCT ON (fact_key) data,revision FROM personal_events
+       WHERE owner=$1 AND agent_id=$2 AND valid_time @> $3::timestamptz
+       ORDER BY fact_key,revision DESC) f ORDER BY revision DESC`,
+        [owner, agentId, meta.instant],
+      );
+      for (;;) {
+        const { rows } = await tx.query<{ data: Fact }>("FETCH FORWARD 2048 FROM muse_facts");
+        for (const { data } of rows) meta.facts.push(data);
+        if (rows.length < 2048) break;
+      }
+      return meta;
+    });
+    return materialize(db, owner, agentId, row, true);
+  }
+  const { rows } = await db.query<SnapshotRows>(sql, args);
   return materialize(db, owner, agentId, rows[0], trackValidity, !known && !valid);
 }
 function materialize(

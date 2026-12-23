@@ -18,22 +18,36 @@ const holdout = process.argv.includes("--holdout");
 const novel = process.argv.includes("--novel");
 const blind = process.argv.includes("--blind48");
 const unseen = process.argv.includes("--unseen24");
-assert(Number(unseen) + Number(blind) + Number(novel) + Number(holdout) <= 1);
+const external = process.argv.includes("--external32");
+const contrast = process.argv.includes("--contrast32");
+assert(
+  Number(contrast) +
+    Number(external) +
+    Number(unseen) +
+    Number(blind) +
+    Number(novel) +
+    Number(holdout) <=
+    1,
+);
 const probes = JSON.parse(
   await readFile(
-    unseen
-      ? "benchmarks/memory-scale-b/unseen-24.json"
-      : blind
-        ? "benchmarks/memory-scale-b/blind-48.json"
-        : novel
-          ? "benchmarks/memory-scale-b/transfer-24.json"
-          : holdout
-            ? "benchmarks/memory-scale-b/paraphrase-24.json"
-            : "benchmarks/memory-retrieval.json",
+    contrast
+      ? "benchmarks/memory-scale-b/contrast-32.json"
+      : external
+        ? "benchmarks/memory-scale-b/external-32.json"
+        : unseen
+          ? "benchmarks/memory-scale-b/unseen-24.json"
+          : blind
+            ? "benchmarks/memory-scale-b/blind-48.json"
+            : novel
+              ? "benchmarks/memory-scale-b/transfer-24.json"
+              : holdout
+                ? "benchmarks/memory-scale-b/paraphrase-24.json"
+                : "benchmarks/memory-retrieval.json",
     "utf8",
   ),
 ) as string[][];
-assert.equal(probes.length, blind ? 48 : 24);
+assert.equal(probes.length, external || contrast ? 32 : blind ? 48 : 24);
 const live = process.argv.includes("--live-expansion");
 if (live)
   assert(
@@ -99,6 +113,7 @@ const { remember } = await import("../apps/server/src/personal.ts");
 const db = await createStore({});
 const { app, agent, auth } = await createApp(db, {
   mode: "sample",
+  rateLimitMax: process.argv.includes("--soak") ? 6000 : undefined,
   host: "127.0.0.1",
   port: 0,
   publicUrl: "http://127.0.0.1",
@@ -148,6 +163,9 @@ channel("mymuse.vector.pages").subscribe((m: unknown) => {
   const r = m as { pages: number; encoded: number; bytes: number };
   record(r.pages ? "publishHttp" : "lookupHttp", (m as { elapsedMs: number }).elapsedMs);
   pages += r.pages;
+  if (process.argv.includes("--cut-publication") && pages >= 128) {
+    process.exit(71);
+  }
   encoded += r.encoded;
   bytes += r.bytes;
 });
@@ -244,6 +262,8 @@ try {
       novel,
       expanded: hintsAt > 0 || live,
       live,
+      contrast,
+      external,
       unseen,
       blind,
       probe: semantic
@@ -262,6 +282,7 @@ try {
     const priorRanks: number[] = [];
     const priorDistractors: number[] = [];
     const distractors: number[] = [];
+    const clarify: number[] = [];
     const missingExpansion: number[] = [];
     let used = 0;
     let hit = 0,
@@ -276,6 +297,7 @@ try {
           const text = name === "update" ? "新增的个人预约事项" : cases[index][0];
           const before = performance.now();
           const result = await new Promise<{
+            uncertain?: string[];
             expansion: string;
             vectorRecall: boolean;
             related: string[];
@@ -314,6 +336,11 @@ try {
           else if (live) missingExpansion.push(index);
 
           if (name === "semantic") {
+            if (
+              result.uncertain?.includes(cases[index][1]) &&
+              result.uncertain.includes("档案" + (count - probes.length + index + 1))
+            )
+              clarify.push(index);
             const order = permutation as number[] | undefined;
             ranks[index] = result.related.indexOf(cases[index][1]) + 1;
             distractors[index] =
@@ -344,6 +371,7 @@ try {
         hit,
         ...(ranks.length
           ? {
+              clarify,
               priorRanks,
               priorDistractors,
               ranks,
@@ -400,6 +428,21 @@ try {
   if (extended) delete process.env.MYMUSE_VECTOR_TIMEOUT_MS;
   if (semantic) {
     await run("semantic", probes.length, 1);
+    if (process.argv.includes("--soak")) {
+      assert(!live && hintsAt > 0);
+      const seconds = Number(process.argv[process.argv.indexOf("--soak") + 1]);
+      assert(Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 86400);
+      const start = performance.now();
+      do {
+        await run("soak", probes.length * 2, 8);
+        console.log(
+          JSON.stringify({
+            seconds: Math.round((performance.now() - start) / 1000),
+            rssMB: Math.round(process.memoryUsage().rss / 1048576),
+          }),
+        );
+      } while (performance.now() - start < seconds * 1000);
+    }
   } else {
     if (process.argv.includes("--delta-only")) {
       await run("refresh", 1, 1, 1);

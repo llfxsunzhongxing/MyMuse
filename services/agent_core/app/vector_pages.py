@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter
 
 from . import rank
+from .page_store import exchange_pages
 
 Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 Label = Annotated[str, StringConstraints(min_length=1, max_length=1024)]
@@ -24,7 +25,7 @@ _by_content = OrderedDict()
 _guard = Lock()
 _writer = Lock()
 _readers = BoundedSemaphore(4)
-_max_bytes = 1536 * 1024**2
+_max_bytes = 640 * 1024**2
 _used = 0
 
 
@@ -124,10 +125,13 @@ def publish(value: Publish):
         _, keys, vectors, encoded = rank._vectors(
             rank.SearchRequest(query="索引", candidates=parts), documents_only=True
         )
+        durable = {}
         for key, (first, end, offsets) in spans.items():
             matrix = np.stack([vectors[k] for k in keys[first:end]]).astype(np.float32, copy=False)
             with _guard:
                 _install(key, content[key], (matrix, offsets))
+            durable[key[1]] = matrix, offsets
+        exchange_pages(directory, durable, durable)
     return {"encoded": encoded}
 
 
@@ -140,6 +144,19 @@ def lookup(value: Lookup):
     if not _readers.acquire(blocking=False):
         raise HTTPException(503, "Search busy")
     try:
+        if os.getenv("MYMUSE_PERSIST_PAGES") == "true":
+            with _guard:
+                need = any((directory, p) not in _pages for p in value.pages)
+            if need:
+                # One loader for concurrent cold readers. Never hold _guard over I/O.
+                with _writer:
+                    with _guard:
+                        absent = [p for p in value.pages if (directory, p) not in _pages]
+                    if absent:
+                        saved = exchange_pages(directory, absent)
+                        with _guard:
+                            for p, block in saved.items():
+                                _install((directory,p), (directory,p), block)
         # Pin one immutable snapshot across concurrent page updates and LRU eviction.
         with _guard:
             missing = [p for p in value.pages if (directory, p) not in _pages]
@@ -155,7 +172,9 @@ def lookup(value: Lookup):
                                               for q in _query_parts(value.query)])
         # Avoid launching a BLAS thread pool for every small page.
         scores = np.concatenate([
-            np.maximum.reduceat(np.einsum("ij,kj->ik", matrix, queries).max(axis=1), starts)
+            np.maximum.reduceat(
+                np.einsum("ij,j->i", matrix, queries[0]) if len(queries) == 1
+                else np.einsum("ij,kj->ik", matrix, queries).max(axis=1), starts)
             for matrix, starts in blocks
         ])
         return {"scores": base64.b64encode(scores.astype("<f4", copy=False).tobytes()).decode()}

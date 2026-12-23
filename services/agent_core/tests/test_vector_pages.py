@@ -97,3 +97,54 @@ def test_restart_reuses_only_validated_ordered_content(monkeypatch):
     pages._used = 0
     rank._cache.clear()
     assert pages.publish(pages.Publish(pages=[new])) == {"encoded": 2}
+
+
+def test_restart_pages_are_opt_in_authenticated_and_ordered(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import closing
+    from app import page_store
+    np = pytest.importorskip("numpy")
+    for name in ("model_quantized.onnx", "tokenizer.json"):
+        (tmp_path / name).write_bytes(b"fixture")
+    monkeypatch.setenv("MYMUSE_BGE_DIR", str(tmp_path))
+    path = tmp_path / "pages.db"
+    monkeypatch.setenv("MYMUSE_VECTOR_INDEX", str(path))
+    monkeypatch.setenv("MYMUSE_VECTOR_KEY", "21" * 32)
+    monkeypatch.delenv("MYMUSE_PERSIST_PAGES", raising=False)
+    monkeypatch.setattr(rank, "_cache", OrderedDict())
+    monkeypatch.setattr(pages, "_pages", OrderedDict())
+    monkeypatch.setattr(pages, "_by_content", OrderedDict())
+    monkeypatch.setattr(pages, "_used", 0)
+    monkeypatch.setattr(rank, "encode", lambda _, texts: np.array(
+        [[1, 0] if "secret-affirmative" in text else [0, 1] for text in texts], dtype=np.float32))
+
+    def restart():
+        pages._pages.clear()
+        pages._by_content.clear()
+        pages._used = 0
+        rank._cache.clear()
+
+    a = page("secret-affirmative", "second")
+    b = page("third")
+    batch = pages.Publish(pages=[a, b])
+    query = pages.Lookup(query="secret-affirmative", pages=[b.digest, a.digest])
+    pages.publish(batch)
+    restart()
+    assert pages.lookup(query)["missing"] == query.pages
+    monkeypatch.setenv("MYMUSE_PERSIST_PAGES", "true")
+    pages.publish(batch)
+    restart()
+    assert np.frombuffer(base64.b64decode(pages.lookup(query)["scores"]), "<f4").tolist() == [0, 1, 0]
+    assert b"secret-affirmative" not in path.read_bytes()
+    restart()
+    monkeypatch.setenv("MYMUSE_VECTOR_KEY", "42" * 32)
+    assert pages.lookup(query)["missing"] == query.pages
+    monkeypatch.setenv("MYMUSE_VECTOR_KEY", "21" * 32)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE vector_pages_v1 SET payload=zeroblob(length(payload)) WHERE rowid=1")
+    assert pages.lookup(query)["missing"] == [a.digest]
+    restart()
+    monkeypatch.setattr(page_store, "_LIMIT", 2)
+    pages.publish(batch)
+    restart()
+    assert pages.lookup(query)["missing"] == query.pages

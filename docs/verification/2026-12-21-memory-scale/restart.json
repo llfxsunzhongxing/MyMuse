@@ -1,0 +1,4847 @@
+{
+  "412-cut": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4295,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    }
+  ],
+  "412-pair0": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4026,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 4373,
+      "p95": 4373,
+      "max": 4373,
+      "elapsed": 4374,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 34687,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1377,
+          "p95": 1377,
+          "max": 1377
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1422,
+          "p95": 1422,
+          "max": 1422
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 75,
+          "p95": 75,
+          "max": 75
+        },
+        "lookupHttp": {
+          "n": 1,
+          "sum": 1309,
+          "p95": 1309,
+          "max": 1309
+        },
+        "vector": {
+          "n": 1,
+          "sum": 1460,
+          "p95": 1460,
+          "max": 1460
+        },
+        "order": {
+          "n": 1,
+          "sum": 14,
+          "p95": 14,
+          "max": 14
+        }
+      },
+      "nodePeakMB": 1107
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        5,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        1,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        6,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 87,
+      "p95": 115,
+      "max": 123,
+      "elapsed": 2201,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 833032,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 18,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 383,
+          "p95": 23,
+          "max": 26
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 202,
+          "p95": 14,
+          "max": 20
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1108,
+          "p95": 59,
+          "max": 68
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1222,
+          "p95": 65,
+          "max": 72
+        },
+        "order": {
+          "n": 24,
+          "sum": 241,
+          "p95": 11,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1148
+    }
+  ],
+  "412-pair1": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4010,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 4386,
+      "p95": 4386,
+      "max": 4386,
+      "elapsed": 4386,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 34687,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1375,
+          "p95": 1375,
+          "max": 1375
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1450,
+          "p95": 1450,
+          "max": 1450
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 65,
+          "p95": 65,
+          "max": 65
+        },
+        "lookupHttp": {
+          "n": 1,
+          "sum": 1300,
+          "p95": 1300,
+          "max": 1300
+        },
+        "vector": {
+          "n": 1,
+          "sum": 1458,
+          "p95": 1458,
+          "max": 1458
+        },
+        "order": {
+          "n": 1,
+          "sum": 14,
+          "p95": 14,
+          "max": 14
+        }
+      },
+      "nodePeakMB": 1098
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        5,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        1,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        6,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 84,
+      "p95": 134,
+      "max": 149,
+      "elapsed": 2224,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 833032,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 17,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 385,
+          "p95": 22,
+          "max": 35
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 196,
+          "p95": 13,
+          "max": 18
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1142,
+          "p95": 68,
+          "max": 72
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1252,
+          "p95": 73,
+          "max": 80
+        },
+        "order": {
+          "n": 24,
+          "sum": 241,
+          "p95": 12,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1166
+    }
+  ],
+  "412-resume": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4209,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "recovery": {
+        "status": "complete",
+        "pages": 376,
+        "elapsedMs": 4795
+      }
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 8412,
+      "p95": 8412,
+      "max": 8412,
+      "elapsed": 8412,
+      "pages": 376,
+      "encoded": 35,
+      "bytes": 32822329,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1468,
+          "p95": 1468,
+          "max": 1468
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1933,
+          "p95": 1933,
+          "max": 1933
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 122,
+          "p95": 122,
+          "max": 122
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 445,
+          "p95": 409,
+          "max": 409
+        },
+        "publishHttp": {
+          "n": 47,
+          "sum": 8292,
+          "p95": 232,
+          "max": 394
+        },
+        "vector": {
+          "n": 1,
+          "sum": 4843,
+          "p95": 4843,
+          "max": 4843
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1099
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        5,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        1,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        6,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 80,
+      "p95": 124,
+      "max": 145,
+      "elapsed": 2075,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 833032,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 17,
+          "p95": 1,
+          "max": 2
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 353,
+          "p95": 18,
+          "max": 21
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 205,
+          "p95": 12,
+          "max": 37
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1023,
+          "p95": 60,
+          "max": 66
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1138,
+          "p95": 65,
+          "max": 71
+        },
+        "order": {
+          "n": 24,
+          "sum": 235,
+          "p95": 14,
+          "max": 16
+        }
+      },
+      "nodePeakMB": 1152
+    }
+  ],
+  "412-soak": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4141,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 4031,
+      "p95": 4031,
+      "max": 4031,
+      "elapsed": 4031,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 34687,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1606,
+          "p95": 1606,
+          "max": 1606
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 2046,
+          "p95": 2046,
+          "max": 2046
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 70,
+          "p95": 70,
+          "max": 70
+        },
+        "lookupHttp": {
+          "n": 1,
+          "sum": 65,
+          "p95": 65,
+          "max": 65
+        },
+        "vector": {
+          "n": 1,
+          "sum": 269,
+          "p95": 269,
+          "max": 269
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1060
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        5,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        1,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        6,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 96,
+      "p95": 157,
+      "max": 163,
+      "elapsed": 2482,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 833032,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 20,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 422,
+          "p95": 27,
+          "max": 30
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 227,
+          "p95": 17,
+          "max": 24
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1258,
+          "p95": 88,
+          "max": 98
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1391,
+          "p95": 94,
+          "max": 104
+        },
+        "order": {
+          "n": 24,
+          "sum": 270,
+          "p95": 15,
+          "max": 15
+        }
+      },
+      "nodePeakMB": 1150
+    },
+    {
+      "degraded": {
+        "cause": "invalidOrUnavailable"
+      }
+    },
+    {
+      "degraded": {
+        "cause": "invalidOrUnavailable"
+      }
+    },
+    {
+      "degraded": {
+        "cause": "invalidOrUnavailable"
+      }
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 45,
+      "p50": 396,
+      "p95": 2001,
+      "max": 2567,
+      "elapsed": 4570,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1561934,
+      "nodePeakMB": 1327
+    },
+    {
+      "seconds": 5,
+      "rssMB": 1160
+    }
+  ],
+  "416-cut": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4329,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "external": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    }
+  ],
+  "416-external": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4377,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": true,
+      "external": true,
+      "unseen": false,
+      "blind": false,
+      "probe": "32 paraphrases + 32 distractors top8"
+    },
+    {
+      "degraded": {
+        "cause": "invalidOrUnavailable"
+      }
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "missingExpansion": [],
+      "vector": 0,
+      "p50": 9242,
+      "p95": 9242,
+      "max": 9242,
+      "elapsed": 9242,
+      "pages": 88,
+      "encoded": 55,
+      "bytes": 7677599,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1317,
+          "p95": 1317,
+          "max": 1317
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 2301,
+          "p95": 2301,
+          "max": 2301
+        },
+        "expand": {
+          "n": 1,
+          "sum": 1002,
+          "p95": 1002,
+          "max": 1002
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 72,
+          "p95": 72,
+          "max": 72
+        },
+        "lookupHttp": {
+          "n": 1,
+          "sum": 20,
+          "p95": 20,
+          "max": 20
+        },
+        "publishHttp": {
+          "n": 11,
+          "sum": 6234,
+          "p95": 663,
+          "max": 663
+        },
+        "vector": {
+          "n": 1,
+          "sum": 3503,
+          "p95": 3503,
+          "max": 3503
+        },
+        "order": {
+          "n": 1,
+          "sum": 1012,
+          "p95": 1012,
+          "max": 1012
+        }
+      },
+      "nodePeakMB": 1088
+    },
+    {
+      "miss": 19
+    },
+    {
+      "name": "semantic",
+      "n": 32,
+      "concurrency": 1,
+      "hit": 31,
+      "priorRanks": [
+        1,
+        1,
+        5,
+        1,
+        1,
+        1,
+        2,
+        1,
+        5,
+        5,
+        1,
+        1,
+        1,
+        4,
+        1,
+        1,
+        2,
+        2,
+        1,
+        0,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        5,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "priorDistractors": [
+        2,
+        2,
+        6,
+        2,
+        2,
+        2,
+        1,
+        2,
+        0,
+        0,
+        2,
+        0,
+        0,
+        8,
+        0,
+        5,
+        1,
+        1,
+        2,
+        5,
+        2,
+        1,
+        2,
+        2,
+        5,
+        7,
+        0,
+        2,
+        2,
+        0,
+        3,
+        5
+      ],
+      "ranks": [
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        6,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        2,
+        1,
+        0,
+        2,
+        2,
+        2,
+        2,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        1,
+        2,
+        2,
+        2,
+        2,
+        1,
+        2,
+        0,
+        0,
+        2,
+        0,
+        0,
+        4,
+        0,
+        2,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2,
+        0,
+        7,
+        2
+      ],
+      "top1": 21,
+      "mrr": 0.8020833333333333,
+      "wrongFirst": 10,
+      "used": 30,
+      "missingExpansion": [
+        6,
+        18
+      ],
+      "vector": 32,
+      "p50": 610,
+      "p95": 1872,
+      "max": 1904,
+      "elapsed": 23771,
+      "pages": 7,
+      "encoded": 2,
+      "bytes": 1732746,
+      "stages": {
+        "snapshot": {
+          "n": 32,
+          "sum": 22,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 32,
+          "sum": 469,
+          "p95": 21,
+          "max": 23
+        },
+        "expand": {
+          "n": 32,
+          "sum": 20332,
+          "p95": 1802,
+          "max": 1812
+        },
+        "lexical": {
+          "n": 32,
+          "sum": 444,
+          "p95": 43,
+          "max": 47
+        },
+        "lookupHttp": {
+          "n": 33,
+          "sum": 1602,
+          "p95": 67,
+          "max": 70
+        },
+        "publishHttp": {
+          "n": 1,
+          "sum": 256,
+          "p95": 256,
+          "max": 256
+        },
+        "vector": {
+          "n": 32,
+          "sum": 2025,
+          "p95": 75,
+          "max": 331
+        },
+        "order": {
+          "n": 32,
+          "sum": 309,
+          "p95": 12,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1163
+    }
+  ],
+  "416-pair0": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3994,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "external": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 4511,
+      "p95": 4511,
+      "max": 4511,
+      "elapsed": 4511,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 34687,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1371,
+          "p95": 1371,
+          "max": 1371
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1494,
+          "p95": 1494,
+          "max": 1494
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 82,
+          "p95": 82,
+          "max": 82
+        },
+        "lookupHttp": {
+          "n": 1,
+          "sum": 1357,
+          "p95": 1357,
+          "max": 1357
+        },
+        "vector": {
+          "n": 1,
+          "sum": 1526,
+          "p95": 1526,
+          "max": 1526
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1089
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        5,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        1,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        6,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 94,
+      "p95": 122,
+      "max": 133,
+      "elapsed": 2351,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 833032,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 21,
+          "p95": 1,
+          "max": 2
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 396,
+          "p95": 21,
+          "max": 22
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 197,
+          "p95": 11,
+          "max": 24
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1228,
+          "p95": 62,
+          "max": 84
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1341,
+          "p95": 69,
+          "max": 89
+        },
+        "order": {
+          "n": 24,
+          "sum": 248,
+          "p95": 12,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1159
+    }
+  ],
+  "416-pair1": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 3982,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "external": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 4530,
+      "p95": 4530,
+      "max": 4530,
+      "elapsed": 4530,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 34687,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1398,
+          "p95": 1398,
+          "max": 1398
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 1463,
+          "p95": 1463,
+          "max": 1463
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 90,
+          "p95": 90,
+          "max": 90
+        },
+        "lookupHttp": {
+          "n": 1,
+          "sum": 1369,
+          "p95": 1369,
+          "max": 1369
+        },
+        "vector": {
+          "n": 1,
+          "sum": 1541,
+          "p95": 1541,
+          "max": 1541
+        },
+        "order": {
+          "n": 1,
+          "sum": 12,
+          "p95": 12,
+          "max": 12
+        }
+      },
+      "nodePeakMB": 1104
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        5,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        1,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        6,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 97,
+      "p95": 120,
+      "max": 128,
+      "elapsed": 2378,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 833032,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 20,
+          "p95": 1,
+          "max": 1
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 398,
+          "p95": 21,
+          "max": 25
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 216,
+          "p95": 13,
+          "max": 24
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1227,
+          "p95": 61,
+          "max": 62
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1348,
+          "p95": 67,
+          "max": 68
+        },
+        "order": {
+          "n": 24,
+          "sum": 257,
+          "p95": 13,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1152
+    }
+  ],
+  "416-resume": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4137,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "external": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "recovery": {
+        "status": "complete",
+        "pages": 376,
+        "elapsedMs": 5908
+      }
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 9542,
+      "p95": 9542,
+      "max": 9542,
+      "elapsed": 9542,
+      "pages": 376,
+      "encoded": 35,
+      "bytes": 32822329,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1346,
+          "p95": 1346,
+          "max": 1346
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 2118,
+          "p95": 2118,
+          "max": 2118
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 70,
+          "p95": 70,
+          "max": 70
+        },
+        "lookupHttp": {
+          "n": 2,
+          "sum": 600,
+          "p95": 552,
+          "max": 552
+        },
+        "publishHttp": {
+          "n": 47,
+          "sum": 9882,
+          "p95": 533,
+          "max": 563
+        },
+        "vector": {
+          "n": 1,
+          "sum": 5970,
+          "p95": 5970,
+          "max": 5970
+        },
+        "order": {
+          "n": 1,
+          "sum": 11,
+          "p95": 11,
+          "max": 11
+        }
+      },
+      "nodePeakMB": 1081
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        5,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        1,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        6,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 92,
+      "p95": 144,
+      "max": 148,
+      "elapsed": 2365,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 833032,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 22,
+          "p95": 2,
+          "max": 2
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 399,
+          "p95": 26,
+          "max": 28
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 216,
+          "p95": 13,
+          "max": 32
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1206,
+          "p95": 75,
+          "max": 77
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1320,
+          "p95": 82,
+          "max": 84
+        },
+        "order": {
+          "n": 24,
+          "sum": 258,
+          "p95": 15,
+          "max": 16
+        }
+      },
+      "nodePeakMB": 1158
+    }
+  ],
+  "416-soak": [
+    {
+      "digest": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "count": 100000,
+      "baits": 100,
+      "loadMs": 4312,
+      "backend": "PGlite BGE page cache",
+      "extended": false,
+      "deltaOnly": false,
+      "holdout": false,
+      "novel": false,
+      "expanded": true,
+      "live": false,
+      "external": false,
+      "unseen": false,
+      "blind": false,
+      "probe": "24 paraphrases + 24 distractors top8"
+    },
+    {
+      "name": "initial",
+      "n": 1,
+      "concurrency": 1,
+      "hit": 1,
+      "used": 1,
+      "vector": 1,
+      "p50": 4340,
+      "p95": 4340,
+      "max": 4340,
+      "elapsed": 4340,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 34687,
+      "stages": {
+        "snapshot": {
+          "n": 1,
+          "sum": 1485,
+          "p95": 1485,
+          "max": 1485
+        },
+        "prepare": {
+          "n": 1,
+          "sum": 2487,
+          "p95": 2487,
+          "max": 2487
+        },
+        "expand": {
+          "n": 1,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 1,
+          "sum": 91,
+          "p95": 91,
+          "max": 91
+        },
+        "lookupHttp": {
+          "n": 1,
+          "sum": 70,
+          "p95": 70,
+          "max": 70
+        },
+        "vector": {
+          "n": 1,
+          "sum": 242,
+          "p95": 242,
+          "max": 242
+        },
+        "order": {
+          "n": 1,
+          "sum": 13,
+          "p95": 13,
+          "max": 13
+        }
+      },
+      "nodePeakMB": 1069
+    },
+    {
+      "name": "semantic",
+      "n": 24,
+      "concurrency": 1,
+      "hit": 24,
+      "priorRanks": [
+        2,
+        1,
+        5,
+        5,
+        1,
+        5,
+        5,
+        6,
+        5,
+        5,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        5,
+        1,
+        1,
+        1,
+        6,
+        5,
+        5,
+        1
+      ],
+      "priorDistractors": [
+        6,
+        5,
+        6,
+        0,
+        2,
+        0,
+        0,
+        7,
+        6,
+        0,
+        0,
+        8,
+        7,
+        0,
+        0,
+        7,
+        8,
+        0,
+        6,
+        7,
+        0,
+        6,
+        0,
+        5
+      ],
+      "ranks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "distractors": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        2,
+        0,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        4,
+        0,
+        2
+      ],
+      "top1": 24,
+      "mrr": 1,
+      "wrongFirst": 0,
+      "used": 24,
+      "vector": 24,
+      "p50": 89,
+      "p95": 130,
+      "max": 176,
+      "elapsed": 2330,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 833032,
+      "stages": {
+        "snapshot": {
+          "n": 24,
+          "sum": 19,
+          "p95": 1,
+          "max": 2
+        },
+        "prepare": {
+          "n": 24,
+          "sum": 414,
+          "p95": 25,
+          "max": 35
+        },
+        "expand": {
+          "n": 24,
+          "sum": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lexical": {
+          "n": 24,
+          "sum": 229,
+          "p95": 12,
+          "max": 47
+        },
+        "lookupHttp": {
+          "n": 24,
+          "sum": 1151,
+          "p95": 69,
+          "max": 69
+        },
+        "vector": {
+          "n": 24,
+          "sum": 1276,
+          "p95": 74,
+          "max": 79
+        },
+        "order": {
+          "n": 24,
+          "sum": 258,
+          "p95": 15,
+          "max": 15
+        }
+      },
+      "nodePeakMB": 1150
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 274,
+      "p95": 409,
+      "max": 446,
+      "elapsed": 2379,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1224
+    },
+    {
+      "seconds": 2,
+      "rssMB": 1223
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 266,
+      "p95": 398,
+      "max": 415,
+      "elapsed": 2345,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1226
+    },
+    {
+      "seconds": 5,
+      "rssMB": 1223
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 287,
+      "p95": 436,
+      "max": 482,
+      "elapsed": 2517,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1226
+    },
+    {
+      "seconds": 7,
+      "rssMB": 1224
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 286,
+      "p95": 520,
+      "max": 569,
+      "elapsed": 2557,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1226
+    },
+    {
+      "seconds": 10,
+      "rssMB": 1216
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 271,
+      "p95": 393,
+      "max": 428,
+      "elapsed": 2346,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1250
+    },
+    {
+      "seconds": 12,
+      "rssMB": 1233
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 268,
+      "p95": 406,
+      "max": 416,
+      "elapsed": 2362,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1263
+    },
+    {
+      "seconds": 15,
+      "rssMB": 1248
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 281,
+      "p95": 453,
+      "max": 496,
+      "elapsed": 2510,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1266
+    },
+    {
+      "seconds": 17,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 292,
+      "p95": 428,
+      "max": 441,
+      "elapsed": 2510,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1266
+    },
+    {
+      "seconds": 20,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 264,
+      "p95": 390,
+      "max": 409,
+      "elapsed": 2309,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1266
+    },
+    {
+      "seconds": 22,
+      "rssMB": 1255
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 282,
+      "p95": 452,
+      "max": 474,
+      "elapsed": 2508,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1266
+    },
+    {
+      "seconds": 24,
+      "rssMB": 1257
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 270,
+      "p95": 384,
+      "max": 416,
+      "elapsed": 2305,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1267
+    },
+    {
+      "seconds": 27,
+      "rssMB": 1258
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 283,
+      "p95": 450,
+      "max": 537,
+      "elapsed": 2530,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 29,
+      "rssMB": 1258
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 294,
+      "p95": 454,
+      "max": 492,
+      "elapsed": 2562,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 32,
+      "rssMB": 1258
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 261,
+      "p95": 383,
+      "max": 393,
+      "elapsed": 2247,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 34,
+      "rssMB": 1259
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 252,
+      "p95": 376,
+      "max": 384,
+      "elapsed": 2201,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 36,
+      "rssMB": 1259
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 267,
+      "p95": 412,
+      "max": 467,
+      "elapsed": 2334,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 39,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 282,
+      "p95": 443,
+      "max": 492,
+      "elapsed": 2512,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 41,
+      "rssMB": 1257
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 271,
+      "p95": 406,
+      "max": 439,
+      "elapsed": 2379,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 43,
+      "rssMB": 1258
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 263,
+      "p95": 394,
+      "max": 401,
+      "elapsed": 2291,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 46,
+      "rssMB": 1258
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 287,
+      "p95": 450,
+      "max": 560,
+      "elapsed": 2567,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 48,
+      "rssMB": 1258
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 264,
+      "p95": 393,
+      "max": 415,
+      "elapsed": 2312,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1268
+    },
+    {
+      "seconds": 51,
+      "rssMB": 1258
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 263,
+      "p95": 393,
+      "max": 409,
+      "elapsed": 2298,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1278
+    },
+    {
+      "seconds": 53,
+      "rssMB": 1266
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 290,
+      "p95": 453,
+      "max": 505,
+      "elapsed": 2584,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1278
+    },
+    {
+      "seconds": 55,
+      "rssMB": 1257
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 274,
+      "p95": 415,
+      "max": 450,
+      "elapsed": 2399,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1278
+    },
+    {
+      "seconds": 58,
+      "rssMB": 1264
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 256,
+      "p95": 382,
+      "max": 394,
+      "elapsed": 2247,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1278
+    },
+    {
+      "seconds": 60,
+      "rssMB": 1266
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 264,
+      "p95": 384,
+      "max": 410,
+      "elapsed": 2327,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1278
+    },
+    {
+      "seconds": 62,
+      "rssMB": 1266
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 277,
+      "p95": 451,
+      "max": 506,
+      "elapsed": 2438,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1278
+    },
+    {
+      "seconds": 65,
+      "rssMB": 1266
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 252,
+      "p95": 365,
+      "max": 377,
+      "elapsed": 2167,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1278
+    },
+    {
+      "seconds": 67,
+      "rssMB": 1266
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 268,
+      "p95": 404,
+      "max": 439,
+      "elapsed": 2342,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1278
+    },
+    {
+      "seconds": 69,
+      "rssMB": 1262
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 297,
+      "p95": 494,
+      "max": 555,
+      "elapsed": 2590,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 72,
+      "rssMB": 1267
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 253,
+      "p95": 376,
+      "max": 382,
+      "elapsed": 2208,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 74,
+      "rssMB": 1266
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 256,
+      "p95": 379,
+      "max": 402,
+      "elapsed": 2221,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 76,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 269,
+      "p95": 437,
+      "max": 469,
+      "elapsed": 2396,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 79,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 293,
+      "p95": 436,
+      "max": 479,
+      "elapsed": 2471,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 81,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 255,
+      "p95": 372,
+      "max": 391,
+      "elapsed": 2211,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 83,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 259,
+      "p95": 381,
+      "max": 390,
+      "elapsed": 2235,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 86,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 294,
+      "p95": 452,
+      "max": 527,
+      "elapsed": 2544,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 88,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 255,
+      "p95": 378,
+      "max": 390,
+      "elapsed": 2221,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 90,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 262,
+      "p95": 389,
+      "max": 430,
+      "elapsed": 2296,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 93,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 274,
+      "p95": 486,
+      "max": 557,
+      "elapsed": 2443,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 95,
+      "rssMB": 1267
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 279,
+      "p95": 435,
+      "max": 490,
+      "elapsed": 2492,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1279
+    },
+    {
+      "seconds": 98,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 262,
+      "p95": 392,
+      "max": 421,
+      "elapsed": 2314,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 100,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 299,
+      "p95": 421,
+      "max": 455,
+      "elapsed": 2507,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 103,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 285,
+      "p95": 446,
+      "max": 502,
+      "elapsed": 2492,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 105,
+      "rssMB": 1268
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 262,
+      "p95": 378,
+      "max": 394,
+      "elapsed": 2260,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 107,
+      "rssMB": 1267
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 299,
+      "p95": 423,
+      "max": 453,
+      "elapsed": 2531,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 110,
+      "rssMB": 1263
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 329,
+      "p95": 520,
+      "max": 563,
+      "elapsed": 2803,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 113,
+      "rssMB": 1244
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 292,
+      "p95": 432,
+      "max": 476,
+      "elapsed": 2577,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 115,
+      "rssMB": 1244
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 323,
+      "p95": 477,
+      "max": 547,
+      "elapsed": 2762,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 118,
+      "rssMB": 1243
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 326,
+      "p95": 527,
+      "max": 588,
+      "elapsed": 2869,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 121,
+      "rssMB": 1244
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 315,
+      "p95": 468,
+      "max": 522,
+      "elapsed": 2734,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 124,
+      "rssMB": 1244
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 295,
+      "p95": 453,
+      "max": 493,
+      "elapsed": 2613,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 126,
+      "rssMB": 1244
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 305,
+      "p95": 591,
+      "max": 659,
+      "elapsed": 2796,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 129,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 309,
+      "p95": 470,
+      "max": 490,
+      "elapsed": 2696,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 132,
+      "rssMB": 1246
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 282,
+      "p95": 416,
+      "max": 462,
+      "elapsed": 2471,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 134,
+      "rssMB": 1247
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 307,
+      "p95": 520,
+      "max": 570,
+      "elapsed": 2775,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 137,
+      "rssMB": 1248
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 319,
+      "p95": 493,
+      "max": 515,
+      "elapsed": 2767,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 140,
+      "rssMB": 1248
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 290,
+      "p95": 427,
+      "max": 454,
+      "elapsed": 2500,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 142,
+      "rssMB": 1248
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 296,
+      "p95": 491,
+      "max": 522,
+      "elapsed": 2692,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 145,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 268,
+      "p95": 413,
+      "max": 434,
+      "elapsed": 2398,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 147,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 309,
+      "p95": 497,
+      "max": 557,
+      "elapsed": 2648,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 150,
+      "rssMB": 1250
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 300,
+      "p95": 453,
+      "max": 514,
+      "elapsed": 2546,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 152,
+      "rssMB": 1246
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 280,
+      "p95": 443,
+      "max": 505,
+      "elapsed": 2499,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 155,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 271,
+      "p95": 414,
+      "max": 421,
+      "elapsed": 2393,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 157,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 310,
+      "p95": 492,
+      "max": 550,
+      "elapsed": 2676,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 160,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 282,
+      "p95": 519,
+      "max": 586,
+      "elapsed": 2533,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 163,
+      "rssMB": 1251
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 262,
+      "p95": 389,
+      "max": 405,
+      "elapsed": 2297,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 165,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 262,
+      "p95": 434,
+      "max": 474,
+      "elapsed": 2392,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 167,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 273,
+      "p95": 521,
+      "max": 578,
+      "elapsed": 2450,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 170,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 261,
+      "p95": 389,
+      "max": 413,
+      "elapsed": 2292,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 172,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 276,
+      "p95": 390,
+      "max": 405,
+      "elapsed": 2334,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 174,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 298,
+      "p95": 467,
+      "max": 512,
+      "elapsed": 2556,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 177,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 265,
+      "p95": 408,
+      "max": 465,
+      "elapsed": 2368,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 179,
+      "rssMB": 1250
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 284,
+      "p95": 409,
+      "max": 426,
+      "elapsed": 2413,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 182,
+      "rssMB": 1250
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 296,
+      "p95": 461,
+      "max": 473,
+      "elapsed": 2545,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 184,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 265,
+      "p95": 390,
+      "max": 413,
+      "elapsed": 2306,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 187,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 272,
+      "p95": 470,
+      "max": 533,
+      "elapsed": 2394,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 189,
+      "rssMB": 1244
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 279,
+      "p95": 422,
+      "max": 459,
+      "elapsed": 2432,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 191,
+      "rssMB": 1250
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 265,
+      "p95": 395,
+      "max": 438,
+      "elapsed": 2301,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 194,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 270,
+      "p95": 397,
+      "max": 414,
+      "elapsed": 2373,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 196,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 263,
+      "p95": 430,
+      "max": 461,
+      "elapsed": 2393,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 198,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 277,
+      "p95": 416,
+      "max": 448,
+      "elapsed": 2415,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 201,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 265,
+      "p95": 410,
+      "max": 457,
+      "elapsed": 2351,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 203,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 305,
+      "p95": 430,
+      "max": 457,
+      "elapsed": 2565,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 206,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 323,
+      "p95": 570,
+      "max": 626,
+      "elapsed": 2896,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 209,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 255,
+      "p95": 378,
+      "max": 413,
+      "elapsed": 2218,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 211,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 269,
+      "p95": 424,
+      "max": 489,
+      "elapsed": 2415,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 213,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 301,
+      "p95": 441,
+      "max": 494,
+      "elapsed": 2595,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 216,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 268,
+      "p95": 488,
+      "max": 557,
+      "elapsed": 2462,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 218,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 260,
+      "p95": 393,
+      "max": 413,
+      "elapsed": 2271,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 221,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 289,
+      "p95": 428,
+      "max": 460,
+      "elapsed": 2495,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 223,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 277,
+      "p95": 438,
+      "max": 488,
+      "elapsed": 2413,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 226,
+      "rssMB": 1251
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 280,
+      "p95": 424,
+      "max": 477,
+      "elapsed": 2458,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 228,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 256,
+      "p95": 390,
+      "max": 396,
+      "elapsed": 2247,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 230,
+      "rssMB": 1249
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 286,
+      "p95": 459,
+      "max": 492,
+      "elapsed": 2478,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 233,
+      "rssMB": 1251
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 264,
+      "p95": 380,
+      "max": 402,
+      "elapsed": 2287,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 235,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 270,
+      "p95": 393,
+      "max": 445,
+      "elapsed": 2317,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 237,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 289,
+      "p95": 460,
+      "max": 517,
+      "elapsed": 2547,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 240,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 266,
+      "p95": 378,
+      "max": 400,
+      "elapsed": 2259,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 242,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 260,
+      "p95": 376,
+      "max": 392,
+      "elapsed": 2234,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 244,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 265,
+      "p95": 395,
+      "max": 411,
+      "elapsed": 2318,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 247,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 282,
+      "p95": 458,
+      "max": 502,
+      "elapsed": 2505,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 249,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 256,
+      "p95": 374,
+      "max": 395,
+      "elapsed": 2214,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 251,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 249,
+      "p95": 377,
+      "max": 385,
+      "elapsed": 2202,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 254,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 278,
+      "p95": 431,
+      "max": 467,
+      "elapsed": 2490,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 256,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 266,
+      "p95": 408,
+      "max": 442,
+      "elapsed": 2343,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 258,
+      "rssMB": 1244
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 257,
+      "p95": 385,
+      "max": 391,
+      "elapsed": 2215,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 261,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 257,
+      "p95": 380,
+      "max": 415,
+      "elapsed": 2290,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 263,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 260,
+      "p95": 423,
+      "max": 482,
+      "elapsed": 2344,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 265,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 252,
+      "p95": 402,
+      "max": 430,
+      "elapsed": 2298,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 268,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 258,
+      "p95": 403,
+      "max": 456,
+      "elapsed": 2264,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 270,
+      "rssMB": 1252
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 287,
+      "p95": 452,
+      "max": 498,
+      "elapsed": 2469,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 272,
+      "rssMB": 1251
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 256,
+      "p95": 373,
+      "max": 395,
+      "elapsed": 2186,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 274,
+      "rssMB": 1251
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 260,
+      "p95": 387,
+      "max": 409,
+      "elapsed": 2266,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 277,
+      "rssMB": 1253
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 291,
+      "p95": 445,
+      "max": 464,
+      "elapsed": 2498,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 279,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 264,
+      "p95": 398,
+      "max": 446,
+      "elapsed": 2287,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 282,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 265,
+      "p95": 397,
+      "max": 479,
+      "elapsed": 2334,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 284,
+      "rssMB": 1255
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 257,
+      "p95": 367,
+      "max": 396,
+      "elapsed": 2209,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 286,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 298,
+      "p95": 467,
+      "max": 509,
+      "elapsed": 2560,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 289,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 261,
+      "p95": 383,
+      "max": 398,
+      "elapsed": 2221,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 291,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 258,
+      "p95": 372,
+      "max": 392,
+      "elapsed": 2205,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 293,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 270,
+      "p95": 416,
+      "max": 454,
+      "elapsed": 2363,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 295,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 282,
+      "p95": 414,
+      "max": 469,
+      "elapsed": 2391,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 298,
+      "rssMB": 1254
+    },
+    {
+      "name": "soak",
+      "n": 48,
+      "concurrency": 8,
+      "hit": 48,
+      "used": 48,
+      "vector": 48,
+      "p50": 262,
+      "p95": 371,
+      "max": 395,
+      "elapsed": 2203,
+      "pages": 0,
+      "encoded": 0,
+      "bytes": 1666064,
+      "nodePeakMB": 1280
+    },
+    {
+      "seconds": 300,
+      "rssMB": 1256
+    }
+  ]
+}
