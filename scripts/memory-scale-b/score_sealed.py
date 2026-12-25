@@ -100,7 +100,11 @@ PRESENCE_GUARDS = {"presence":"ca6f7d1cdd43f796851749e815bcb7410d040f95b570bfb37
 PRESENCE_PROVIDER = "1536e558966fc5359950ec655341a43adf1e9396df6a0dbda81579c3434661f2"
 PRESENCE_REPLAY = "cf9e3a1a3fee5b790d377b4d04e3d0729d94209d7a0bddd4905efaedb70b3aa5"
 CROSS_TRIALS = set(["f96d96b0f24c433b0d6924d358d536f467d0704356163ef99bcf301cf0c0e146","692fd2d26a13200fc6bffecdf2a664101a235ea3dcfc7cb12777899da3ee130e","1b6751e6ad156ae5654b08f006950684401d3d3b94bc333914940f8c57580716"])
-CROSS_REPAIRS = set()
+REQUIREMENT_GUARDS = {**PRESENCE_GUARDS, "actions":"07f69e5c6e9e619675a6c69fc4551db53ee940f6d7a4c4d4a76313b376b8aa5d",
+                      "requirement":"fd74b3f5a02c1eb48aecf46569b4f90a542d86ba8e44e7020f3948629fc6d19b"}
+REQUIREMENT_PROVIDER = "936b2d7e8492bb652e3574087a47c39b6e32c4512fcbca5f94c38cc91d8efd4c"
+REQUIREMENT_REPLAY = "ff037f41feb1b293acae80fbd5f25c390b4da3e26d66453c911ff3fda0dc3ea8"
+CROSS_REPAIRS = {"636d1b14f1dc7b7635e632de9ad7cb22c97a59f808b00ee57cce2c6bdd3a0447", "27248c9cd709c859bc7e1de05d536ad1e4b110d264daf155567bf680d73331ab"}
 PRESENCE_REGRESSIONS = {PRESENCE_JUDGE, "f96d96b0f24c433b0d6924d358d536f467d0704356163ef99bcf301cf0c0e146", "692fd2d26a13200fc6bffecdf2a664101a235ea3dcfc7cb12777899da3ee130e", "1b6751e6ad156ae5654b08f006950684401d3d3b94bc333914940f8c57580716"}
 
 
@@ -136,9 +140,13 @@ def provider(paths, part, manifest, questions, regression=False):
         check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
-        if manifest["version"] == CROSS or header["revision"] in PRESENCE_REGRESSIONS:
+        if header["revision"] in CROSS_REPAIRS:
+            check(regression and part=="sealed", "Repaired judges require a previously opened split")
+            check(header.get("policy")==REQUIREMENT_GUARDS, "Decision policy changed")
+            check(header.get("provider")==REQUIREMENT_PROVIDER, "Changed provider source")
+        elif manifest["version"] == CROSS or header["revision"] in PRESENCE_REGRESSIONS:
             if manifest["version"] == CROSS:
-                allowed = set(CROSS_REPAIRS) if regression else {PRESENCE_JUDGE}
+                allowed = set() if regression else {PRESENCE_JUDGE}
                 if part in {"dev","calibration"}:
                     allowed.update(CROSS_TRIALS)
                 check(header["revision"] in allowed, "Unregistered cross judge")

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { comparePresence, sharedHours } from "./presence-policy.ts";
+import { unresolvedRequirement } from "./requirement-policy.ts";
 
 export { sharedHours };
 
@@ -97,7 +98,7 @@ export function pendingArgument(value: string) {
   // A choice of actor, optional step or eligibility condition may change
   // feasibility even when another option is explicitly allowed.
   const choice =
-    /(?:是否|能否|究竟|到底|还是|或者|或|也可能|哪(?:位|个|种|份|天|家|一?处|里)|何时|之间|有没有|有无|选用|是谁|选一|谁来|由谁|二选一|其中一|能不能|要不要|可不可以)/u;
+    /(?:是否|是不是|能否|有没有带|究竟|到底|还是|或者|或|也可能|哪(?:位|个|种|份|天|家|一?处|里)|何时|之间|有没有|有无|选用|是谁|选一|谁来|由谁|二选一|其中一|能不能|要不要|可不可以)/u;
   const open =
     /(?:[未没](?:有|能|曾)?(?:核实|查清|明确|确认|决定|选|确定|定|清楚|知道|可知|辨明|敲定|查明|想好|查到)|待(?:定|核[实对]|确认|确定|选择|查明|决定|商定|协商|敲定)|还(?:在(?:讨论|商量|协商)|要核实|要核对|要确认|需核实|需核对|需确认|得核实|得核对|得确认|得决定)|(?:还|尚)?(?:没(?:有)?|未)(?:下结论|有结论|结论|做出选择|作出选择|决定好|定下来)|(?:还|正)在(?:考虑|权衡|斟酌|比较|挑选)|不(?:清楚|知道|确定|明确|详|明朗))/u;
   return choice.test(value) && open.test(value);
@@ -287,6 +288,33 @@ export function restrictedAssignee(rule: string, plan: string) {
   return { scope, actor, restriction: span.replace(/^[。；！\n]/u, "") };
 }
 
+// Extract just one explicitly named variant and its source fragment. A
+// match is a reading aid, not a credential check or an authorization.
+export function variantMeaning(rule: string, plan: string) {
+  const use =
+    /^(?:本人|我|请)?(?:使用|持|拿|带|出示|凭|递交|提交)([\p{L}\p{N}·-]{1,16}?)(卡|票|证|券|单|码|函)(?=进|入|去|在|到|办理|参加|申领|申请)/u.exec(
+      plan,
+    );
+  if (
+    !use ||
+    pendingArgument(plan) ||
+    /假设|尚未|不确定|可能|也许|如果|未核实|并非|不是|曾经|以前|原来|听说|有误|撤回|未经/u.test(
+      rule,
+    )
+  )
+    return;
+  const [, variant, kind] = use;
+  const parts = rule.split(/[，,。；;！\n]/u).filter((c) => c.includes(variant));
+  if (parts.length !== 1 || parts[0].split(variant).length !== 2) return;
+  const meaning = parts[0].split(variant)[1];
+  if (
+    !/^(?:是|代表|对应|属于|表示|为)[\p{L}\p{N}·-]{1,16}$/u.test(meaning) ||
+    !meaning.endsWith(kind)
+  )
+    return;
+  return { item: variant + kind, identifiedAs: variant + meaning };
+}
+
 export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
   const { decisions } = answer.parse(raw);
   if (
@@ -303,6 +331,8 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
       d.relation === "uncertain" ||
       (d.relation === "compatible" &&
         (unresolvedChoice(text, item) ||
+          (!item.nextStep?.trim() && !!unresolvedRequirement(text, item.value)) ||
+          (!!item.nextStep && !!unresolvedRequirement(text, item.nextStep)) ||
           (!item.nextStep?.trim() && !!depletedSupply(text, item.value)) ||
           (!item.nextStep?.trim() && !!pendingPermission(text, item.value)) ||
           comparePresence(text, item.value)?.relation === "simultaneousSites" ||
@@ -325,6 +355,18 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
       throw new Error("Unsupported quotation");
     if (d.relation !== "conflict" || outsideRoleScope(text, item) || beforeRestriction(text, item))
       continue;
+    // An unverified version is a reason to hold this action, not evidence
+    // that the user has the wrong version. Preserve independent conflicts.
+    const unresolved = item.nextStep?.trim() ? undefined : unresolvedRequirement(text, item.value);
+    if (
+      unresolved &&
+      !/(?:以及|并且|同时|然后|再去|另有|必须同时|还要|且需|[。；！].)/u.test(item.value) &&
+      (unresolved.restriction.includes(d.observation) ||
+        d.observation.includes(unresolved.required))
+    ) {
+      uncertain.push(item.key);
+      continue;
+    }
     if (!item.nextStep?.trim() && pendingDisclosure(text, item.value)) {
       uncertain.push(item.key);
       continue;
@@ -552,6 +594,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 先判断未定的事情是否属于约束。不要杜撰观察里没有的禁令。逐一对照主体、地点、对象、动作、时间和否定词。禁止做某事，计划明确不做，二者一致。给定权限允许一项操作，未限制的普通后续细节不影响权限。已确定的任务如果只是包装、无关副本、无关人员待定，就按确定任务判断。
 物资约束只针对指定来源的指定物品。supply 引述原文已耗尽的来源和物品。若明确从该处取得该物，即使代领、包装待定或别处有货，仍判 conflict。若来源未定、备选中有的已用尽而另有可用，必须判 uncertain。其他物品独立判断。
 若执行人已确定而具体操作待定，逐项比较其权限。pendingPermission 给出该执行人的身份和一个受限的候选操作。如果有一项可以做、另一项无权做，仍为 uncertain。不得替执行人选较轻的操作。
+替换关系先分三步核对。检查什么已停用、哪些具体属性对应有效版本、计划明确要用的是哪一个。variant.identifiedAs 是该候选所指定物品的原文释义，不能将它和相邻物品的释义交换。指定属性已由原文明确对应有效版本且无其他冲突时判 compatible。若手里有多个版本，不能默认携带了有效的一个。requirement.unverified 说明本次实际使用的版本尚不清楚，应判 uncertain。仅知道辨识方法并不证明已经选对。已确定操作和资源的限制不因附属的无关细节待定而改变。
 判断许可时分别检查内部用途和向外传播。允许内部处理不代表授权对外披露。用途未定且有一种用途需要已经撤回的许可，判 uncertain。
 不确定性可能来自事实待核实，不一定是人在选方案。pendingArgument 只表示原文中有未定字段。先找出尚待确认的对象、属性或生效条件，分别代入所有可能值。若一个取值下可以执行，另一个取值下不能执行，必须判 uncertain，不能猜测取值。若所有可能取值下都不可行，仍是 conflict。若未知的是无关细节，或 nextStep 已明确消除歧义，不要仅因未定字段判 uncertain。
 每个 id 恰好一次。只返回一个 JSON 对象，禁止添加 type、label 等额外键。唯一允许的完整结构示例如下，示例编号及分类不对应待判数据。${unresolved.length ? '{"checks":[{"id":1,"feasible":true,"blocked":true}],"decisions":[{"id":0,"relation":"compatible"},{"id":1,"relation":"uncertain"},{"id":2,"relation":"conflict","observation":"新情况连续原文","prior":"旧候选连续原文"}]}' : '{"decisions":[{"id":0,"relation":"conflict","observation":"新情况连续原文","prior":"旧候选连续原文"},{"id":1,"relation":"compatible"},{"id":2,"relation":"uncertain"}]}'}。conflict 必须附两段2到120字符逐字引文。引文保留原标点和时间，不能合并两处原文，尽量截取包含关键动作的一个短分句。compatible 和 uncertain 只能输出 id 和 relation，严禁附引文或其他字段。`,
@@ -568,6 +611,8 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   nextStep,
                   sharedHours: sharedHours(text, value),
                   pendingPermission: nextStep ? undefined : pendingPermission(text, value),
+                  variant: nextStep ? undefined : variantMeaning(text, value),
+                  requirement: nextStep ? undefined : unresolvedRequirement(text, value),
                   supply: nextStep ? undefined : depletedSupply(text, value),
                   presence: nextStep ? undefined : comparePresence(text, value),
                   interval: nextStep ? undefined : intervalClause(text, value),

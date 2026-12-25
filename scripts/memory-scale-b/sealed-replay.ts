@@ -54,6 +54,7 @@ assert.equal(answers.length, spec.cases);
 assert.equal(meta.inputs, spec.inputs);
 assert.equal(meta.revision, digest(await readFile("apps/server/src/memory-judge.ts")));
 const policy = {
+  requirement: digest(await readFile("apps/server/src/requirement-policy.ts")),
   presence: digest(await readFile("apps/server/src/presence-policy.ts")),
   collection: digest(await readFile("apps/server/src/collection-policy.ts")),
   disclosure: digest(await readFile("apps/server/src/disclosure-policy.ts")),

@@ -20,6 +20,7 @@ export async function provenance(db: Store, owner: string, scope: string, model:
     "collection-policy",
     "disclosure-policy",
     "presence-policy",
+    "requirement-policy",
   ]) {
     const code = await readFile(
       new URL("../../apps/server/src/" + path + ".ts", import.meta.url),

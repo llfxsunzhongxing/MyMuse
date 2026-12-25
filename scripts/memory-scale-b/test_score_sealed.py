@@ -114,7 +114,7 @@ class ScoreTest(unittest.TestCase):
                 provider([p],"sealed",manifest,{"abc":{}})
 
     def test_cross_regression_cannot_masquerade_as_opening_or_omit_attendance_check(self):
-        from score_sealed import PRESENCE_JUDGE, PRESENCE_GUARDS, PRESENCE_PROVIDER
+        from score_sealed import PRESENCE_JUDGE, PRESENCE_GUARDS, PRESENCE_PROVIDER, CROSS_REPAIRS
         self.assertEqual(grade_kind("sealed",False,CROSS),"cross-opening")
         self.assertEqual(grade_kind("sealed",True,CROSS),"cross-known-regression")
         with self.assertRaisesRegex(ValueError, "previously sealed"):
@@ -124,6 +124,8 @@ class ScoreTest(unittest.TestCase):
             for version,rev,reg,policy,src,why in [
                 (MIXED,PRESENCE_JUDGE,False,PRESENCE_GUARDS,PRESENCE_PROVIDER,"first opening"),
                 (MIXED,MIXED_JUDGE,True,PRESENCE_GUARDS,PRESENCE_PROVIDER,"mixed repair"),
+                (CROSS,next(iter(CROSS_REPAIRS)),False,PRESENCE_GUARDS,PRESENCE_PROVIDER,"previously opened"),
+                (CROSS,next(iter(CROSS_REPAIRS)),True,PRESENCE_GUARDS,PRESENCE_PROVIDER,"policy"),
                 (CROSS,MIXED_JUDGE,False,PRESENCE_GUARDS,PRESENCE_PROVIDER,"cross judge"),
                 (CROSS,PRESENCE_JUDGE,True,PRESENCE_GUARDS,PRESENCE_PROVIDER,"cross judge"),
                 (CROSS,PRESENCE_JUDGE,False,{k:v for k,v in PRESENCE_GUARDS.items() if k!="presence"},PRESENCE_PROVIDER,"policy"),

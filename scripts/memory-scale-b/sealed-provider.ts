@@ -53,6 +53,7 @@ const estimate = () =>
   ((prompt - cache) * prices.prompt + cache * prices.cache + generation * prices.generation) /
   1000000;
 const policy = {
+  requirement: hash(await readFile("apps/server/src/requirement-policy.ts")),
   presence: hash(await readFile("apps/server/src/presence-policy.ts")),
   collection: hash(await readFile("apps/server/src/collection-policy.ts")),
   disclosure: hash(await readFile("apps/server/src/disclosure-policy.ts")),

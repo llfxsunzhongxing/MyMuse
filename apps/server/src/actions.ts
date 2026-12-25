@@ -16,6 +16,7 @@ import { backgroundFailure } from "./log.ts";
 import { snapshot } from "./personal.ts";
 import { pgEnabled, readyForTask } from "./pg-memory.ts";
 import { checkPresence } from "./presence-policy.ts";
+import { checkRequirement } from "./requirement-policy.ts";
 import { checkSuspension } from "./suspension-policy.ts";
 
 interface Options {
@@ -82,6 +83,7 @@ export class ActionService {
       checkSuspension(parsed, planned.isSuspended);
       checkDisclosure(parsed, planned.facts);
       checkPresence(parsed, planned.facts, planned.at);
+      checkRequirement(parsed, planned.facts);
     }
     const linked = taskId
       ? await this.db.get<{ goalId?: string; milestoneId?: string }>(owner, "tasks", taskId)
@@ -104,6 +106,7 @@ export class ActionService {
     if (planned && prepared) {
       checkDisclosure(input, planned.facts);
       checkPresence(input, planned.facts, planned.at);
+      checkRequirement(input, planned.facts);
     }
     const title =
       input.kind === "email.send"
@@ -284,6 +287,7 @@ export class ActionService {
           checkSuspension(input, current.isSuspended);
           checkDisclosure(input, current.facts);
           checkPresence(input, current.facts, current.at);
+          checkRequirement(input, current.facts);
           if (
             (await scheduleStamp(this.db, owner, assignment, this.now())) !==
             claimed.personal?.scheduleStamp

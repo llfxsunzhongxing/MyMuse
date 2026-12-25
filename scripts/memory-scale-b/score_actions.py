@@ -42,7 +42,11 @@ def score(base, part, responses, replay, partial=False, regression=False):
     check(head["model"]=="d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd","Wrong embedding model")
     current_runner="a346b2b83da83fe7f2128baa929a146cec188a7b3efeea6196d2a754c34c0ca7"
     from score_sealed import PRESENCE_REGRESSIONS, PRESENCE_GUARDS, PRESENCE_REPLAY, CROSS_TRIALS
-    if runs[0]["judge"] in PRESENCE_REGRESSIONS | CROSS_TRIALS:
+    from score_sealed import CROSS_REPAIRS, REQUIREMENT_GUARDS, REQUIREMENT_REPLAY
+    if runs[0]["judge"] in CROSS_REPAIRS:
+        check(head.get("policy")==REQUIREMENT_GUARDS, "Changed replay policy")
+        current_runner=REQUIREMENT_REPLAY
+    elif runs[0]["judge"] in PRESENCE_REGRESSIONS | CROSS_TRIALS:
         check(head.get("policy")==PRESENCE_GUARDS, "Changed replay policy")
         current_runner=PRESENCE_REPLAY
     elif regression or manifest["version"]==MIXED:
