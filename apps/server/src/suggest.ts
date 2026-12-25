@@ -16,6 +16,7 @@ import {
 import { boundedMode } from "./pg-bounded.ts";
 import { boundedCandidates, memoryReadCurrent as current } from "./pg-lookup.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
+import { referenceContinuation } from "./reference-continuation.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
 
@@ -593,6 +594,17 @@ async function attemptSuggest(
   }
   if (expand && top.some((c) => c.namedSource) && !top.some((c) => c.value === text)) {
     top.sort((a, b) => Number(b.namedSource) - Number(a.namedSource));
+  }
+  if (
+    batch &&
+    preferSource &&
+    !batch.ambiguous &&
+    !restricted &&
+    !batch.priority.size &&
+    !top.some((c) => c.namedSource || c.implicit || c.value === text)
+  ) {
+    const better = referenceContinuation(text, top, visible);
+    if (better !== undefined) top.unshift(...top.splice(better, 1));
   }
   mark("order");
   if (mode === "shadow" && !restricted) {

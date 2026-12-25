@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { Store } from "./db.ts";
 import { chunkText, type OutboxEvent, processOutbox } from "./memory-projection.ts";
+import { localOutboxWaiter } from "./outbox-wake.ts";
 import {
   backfillVectors,
   drainPage,
@@ -324,6 +325,10 @@ export async function readyForTask(db: Store, owner: string, agent: string) {
 export async function startPgWorker(db: Store, url: string) {
   const modelFingerprint = await preparePg(db, url);
   const stop = new AbortController();
+  const wake =
+    process.env.MYMUSE_PG_WAKE_ON_COMMIT === "true"
+      ? localOutboxWaiter(db, stop.signal)
+      : undefined;
   const loop = (async () => {
     let nextTailCheck = 0;
     while (!stop.signal.aborted) {
@@ -354,7 +359,8 @@ export async function startPgWorker(db: Store, url: string) {
       } catch {
         console.warn("Memory index worker unavailable");
       }
-      await delay(busy ? 10 : 300, undefined, { signal: stop.signal }).catch(() => {});
+      if (wake && !busy) await wake(300);
+      else await delay(busy ? 10 : 300, undefined, { signal: stop.signal }).catch(() => {});
     }
   })();
   return async () => {

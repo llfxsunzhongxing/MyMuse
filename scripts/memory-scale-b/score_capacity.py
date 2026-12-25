@@ -62,7 +62,9 @@ def version(row):
         out[name]=v[name]
     check(v["backend"]=="ivfflat" and v["exact"] is False and v["allowWidening"] is True,
           "Expected bounded ANN")
-    return {**out, "backend":"ivfflat", **numbers(v,("probes","candidates"))}
+    check(type(v.get("wakeOnCommit")) is bool, "Missing consumer wake setting")
+    return {**out,"wakeOnCommit":v["wakeOnCommit"],"backend":"ivfflat",
+            **numbers(v,("probes","candidates"))}
 
 
 def measures(row):

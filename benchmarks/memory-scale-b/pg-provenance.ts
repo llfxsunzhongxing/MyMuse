@@ -10,6 +10,8 @@ export async function provenance(db: Store, owner: string, scope: string, model:
     "pg-bounded",
     "pg-lookup",
     "pg-memory",
+    "outbox-wake",
+    "reference-continuation",
     "memory-projection",
     "memory-rank",
     "personal",
@@ -39,6 +41,7 @@ export async function provenance(db: Store, owner: string, scope: string, model:
     backend: process.env.MYMUSE_PG_INDEX === "ivfflat" ? "ivfflat" : "hnsw",
     probes,
     exact,
+    wakeOnCommit: process.env.MYMUSE_PG_WAKE_ON_COMMIT === "true",
     allowWidening,
     candidates: [64, 96, 128, 256].includes(candidates) ? candidates : 128,
   };

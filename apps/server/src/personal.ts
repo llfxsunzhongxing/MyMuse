@@ -4,6 +4,7 @@ import { addressKeys, addressPolicy, retiredMailboxPolicy } from "./address-poli
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { applyFactWrite } from "./memory-projection.ts";
+import { notifyCommittedFact } from "./outbox-wake.ts";
 import { suspensionPolicy } from "./suspension-policy.ts";
 
 const key = z
@@ -368,6 +369,7 @@ export async function remember(
     return result.rows[0].data;
   });
   if (!inserted) throw conflict();
+  notifyCommittedFact(db);
   return inserted;
 }
 export const reviewInput = z.discriminatedUnion("action", [

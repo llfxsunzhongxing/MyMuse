@@ -7,7 +7,7 @@ import {
   processOutbox,
   reconcileProjection,
 } from "../../apps/server/src/memory-projection.ts";
-import { change, remember } from "../../apps/server/src/personal.ts";
+import { change, remember, snapshot, usable } from "../../apps/server/src/personal.ts";
 import { pgSearch, preparePg, readyForTask } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
 
@@ -111,6 +111,7 @@ function report(row: Stats) {
     Math.ceil(sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)] * 100) / 100;
   return { ...rest, p50: quantile(0.5), p95: quantile(0.95), max: quantile(1) };
 }
+const recheck = process.argv.includes("--recheck");
 const db = await createStore({ databaseUrl: destination.href });
 const scope = "default";
 let model = "";
@@ -125,16 +126,54 @@ async function settle(owner: string) {
   assert(await readyForTask(db, owner, scope));
   assert((await reconcileProjection(db, owner, scope)).ok);
 }
+async function diagnose(owner: string, probes: Probe[], values: Map<string, string>) {
+  const state = await snapshot(db, owner, scope);
+  const active = state.facts.filter(usable);
+  assert.equal(active.length, values.size - probes[0].targets.size);
+  for (const f of active) assert.equal(f.value, values.get(f.key));
+  const misses = [];
+  const outcomes: Record<string, number> = {};
+  for (const p of probes.slice(1)) {
+    const direct = "请找出" + p.note + "的登记凭据。";
+    for (const [kind, text] of Object.entries({ name: direct, longName: details(direct) })) {
+      const { related } = await suggest(db, owner, { text }, url);
+      const section = kind + "." + p.position;
+      outcomes[section] = (outcomes[section] ?? 0) + Number(p.targets.has(related[0]));
+      if (p.targets.has(related[0])) continue;
+      const winner = values.get(related[0]) ?? "";
+      const next = related.findIndex((k) => p.targets.has(k));
+      const complete = values.get(related[next]) ?? "";
+      const tail = Array.from(winner).slice(-32).join("");
+      misses.push({
+        i: probes.indexOf(p),
+        kind,
+        next: next < 0 ? null : next + 1,
+        containsTitle: winner.includes(p.note),
+        fullId: winner.includes(p.code),
+        commonPrefix: tail.length > 0 && complete.startsWith(tail),
+        heading: tail.includes(p.note),
+        left: winner.length - winner.lastIndexOf(p.note) - p.note.length,
+      });
+    }
+  }
+  console.log(JSON.stringify({ owner, checks: 2 * (probes.length - 1), outcomes, misses }));
+  return 0;
+}
 async function run(documents: boolean) {
   const owner = documents ? "source-documents" : "limit-facts";
   const probes: Probe[] = [];
   const profile = new Map<string, Stats>();
+  const values = new Map<string, string>();
   let revision = 0;
   for (let i = 0; i < notes.length; i++) {
     const { rows, probe } = material(i, documents);
     probes.push(probe);
-    for (const row of rows) await remember(db, owner, { expected: revision++, ...row });
+    for (const row of rows) {
+      values.set(row.key, row.value);
+      if (!recheck) await remember(db, owner, { expected: revision++, ...row });
+    }
   }
+  if (recheck) return diagnose(owner, probes, values);
   await remember(db, owner, {
     agentId: "separate",
     expected: 0,
@@ -222,7 +261,8 @@ async function run(documents: boolean) {
   return failures.length;
 }
 try {
-  assert.equal((await db.query("SELECT 1 FROM personal_events LIMIT 1")).rows.length, 0);
+  if (!recheck)
+    assert.equal((await db.query("SELECT 1 FROM personal_events LIMIT 1")).rows.length, 0);
   model = await preparePg(db, url);
   const failures = (await run(false)) + (await run(true));
   assert.equal(failures, 0);

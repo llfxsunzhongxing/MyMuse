@@ -5,7 +5,7 @@ from score_capacity import BGE, COUNTS, GROUPS, grade
 
 def fixture():
     build = dict(revision="a"*40, searchHash="b"*64, node="24.1.0",pg="160014",vector="0.8.7",
-                 backend="ivfflat",probes=96,exact=False,allowWidening=True,candidates=128)
+                 backend="ivfflat",probes=96,exact=False,allowWidening=True,candidates=128,wakeOnCommit=True)
     start = dict(size="100k",n=1200,stage="start",mode="hybrid",build=build,model=BGE,sha="c"*64)
     groups = {}
     for i, key in enumerate(GROUPS):
@@ -49,7 +49,7 @@ class CapacityChecks(unittest.TestCase):
         self.assertIsNone(score["plain"]["groups"]["no-answer"]["mrr"])
 
     def test_mixing_releases_or_sets_cannot_pass(self):
-        for field,value in (("revision","c"*40),("searchHash","e"*64),("exact",True),("probes",48)):
+        for field,value in (("revision","c"*40),("searchHash","e"*64),("exact",True),("probes",48),("wakeOnCommit",False)):
             raw,aided,live=fixture()
             live[1]["build"][field]=value
             with self.assertRaises(ValueError):
