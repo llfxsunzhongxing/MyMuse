@@ -82,7 +82,19 @@ const scenarios = list("scenarios", "readHeavy,dailyMixed,writeHeavy,hotspot,mul
 const concurrencyLevels = list("concurrency", "1,4,8,16,32").map(Number).filter(Number.isFinite);
 const rateLimit = num("rate", 0);
 const annDelayMs = num("ann-delay-ms", 1);
-const output = resolve(str("output", "D:/MyMuse-work/memory-scale-b/reports/load-harness.json"));
+// In stream mode only the parent process persists a complete result. Progress
+// goes to stderr. Keep checking the dedicated fixture volume, independently
+// of the drive on which a caller chooses to archive the small JSON report.
+const fixtureReport = "D:/MyMuse-work/memory-scale-b/reports/load-harness.json";
+const destination = str("output", fixtureReport);
+const stream = destination === "-";
+if (
+  stream &&
+  (process.platform !== "win32" || !databaseUrl || new URL(databaseUrl).port !== "25489")
+)
+  throw Error("Streaming requires the isolated Windows PostgreSQL fixture");
+const output = resolve(stream ? fixtureReport : destination);
+const progress = stream ? console.error : console.log;
 const embeddedDataDir = str("data-dir", "");
 
 const SCENARIOS: Record<
@@ -765,7 +777,7 @@ async function main() {
       !planPresets[PLAN]
     )
       throw Error("Bad workload");
-    await mkdir(dirname(output), { recursive: true });
+    if (!stream) await mkdir(dirname(output), { recursive: true });
     const perLevelMs =
       totalSeconds > 0
         ? Math.max(
@@ -809,7 +821,7 @@ async function main() {
           perLevelMs,
         );
         levels.push(level);
-        console.log(
+        progress(
           JSON.stringify({
             scenario,
             c: concurrency,
@@ -823,7 +835,7 @@ async function main() {
           warmups,
           levels,
         };
-        await writeFile(output + ".partial", JSON.stringify(report), "utf8");
+        if (!stream) await writeFile(output + ".partial", JSON.stringify(report), "utf8");
         if (failed(level))
           throw Error("Measurement failed in " + scenario + " at concurrency " + concurrency);
       }
@@ -842,7 +854,7 @@ async function main() {
           actual: item.actual,
         })),
       };
-      console.log(
+      progress(
         JSON.stringify({
           scenario,
           levels: levels.map((l) => ({
@@ -861,9 +873,13 @@ async function main() {
     await db.close();
   }
   report.elapsedMs = Math.round(performance.now() - started);
-  await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, JSON.stringify(report, null, 2), { encoding: "utf8", flag: "wx" });
-  console.log(JSON.stringify({ output, elapsedMs: report.elapsedMs }));
+  if (stream) {
+    process.stdout.write(JSON.stringify(report) + "\n");
+  } else {
+    await mkdir(dirname(output), { recursive: true });
+    await writeFile(output, JSON.stringify(report, null, 2), { encoding: "utf8", flag: "wx" });
+    console.log(JSON.stringify({ output, elapsedMs: report.elapsedMs }));
+  }
   for (const result of Object.values(
     report.results as Record<
       string,
