@@ -196,6 +196,7 @@ let count = 0;
 let controlSQL = 0;
 let directChecks = 0;
 let widened = 0;
+const inspect = { missed: [] as number[], wrongFirst: [] as number[], absent: [] as number[] };
 const original = db.transaction.bind(db);
 db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
   original((tx) => {
@@ -209,6 +210,13 @@ db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
         assert.equal(sql, exactSQL);
         controlSQL++;
         return { rows: ref.ids.map((revision, i) => ({ revision, score: ref.scores[i] })) as R[] };
+      }
+      // Only the independent full-scan parity probe runs with an offline
+      // deadline. ANN and every application read retain production settings.
+      if (sql === exactSQL) {
+        await native("SET LOCAL statement_timeout='90s'");
+        await native("SET LOCAL work_mem='48MB'");
+        await native("SET LOCAL max_parallel_workers_per_gather=0");
       }
       const actual = await native<R>(sql, params);
       if (sql === widerSQL && sql !== annSQL) widened++;
@@ -242,10 +250,11 @@ try {
     assert(ref?.ids.length >= 10);
     if (count < 3 && size !== "1m" && size !== "300k") {
       // Cross-check the independent batch computation with real pgvector SQL.
+      const parityStart = performance.now();
       const verified = await pgSearch(db, url, owner, scope, q.query, true);
       const top = [...verified.scores.keys()].slice(0, 10);
       const overlap = top.filter((x) => ref.ids.slice(0, 10).includes(x)).length;
-      log({ stage: "parity", count, overlap });
+      log({ stage: "parity", count, overlap, ms: performance.now() - parityStart });
       assert(overlap >= 9 && Math.abs(verified.scores.get(top[0])! - ref.scores[0]) < 1e-4);
     }
     captured = [];
@@ -275,6 +284,12 @@ try {
     assert.equal(new Set(captured).size, captured.length, "duplicate dense fact");
     if (live && exact) {
       assert(live.related.length <= 8 && exact.related.length <= 8);
+      if (q.answerable) {
+        const pos = live.related.findIndex((key) => q.allowedVersions.some((v) => v.key === key));
+        if (!live.related.length) inspect.absent.push(count);
+        if (pos === -1) inspect.missed.push(count);
+        if (pos > 0) inspect.wrongFirst.push(count);
+      }
       observed.push({
         probe: q,
         related: live.related,
@@ -322,6 +337,7 @@ try {
   if (!only) assert.equal(controlSQL + directChecks, count);
   const evidence = only ? undefined : await recheck();
   if (evidence) assert.equal(evidence.complete, total.completeEvidence);
+  if (!only) log({ stage: "issues", zeroBased: true, ...inspect });
   log({
     size,
     n,

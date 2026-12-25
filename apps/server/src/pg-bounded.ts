@@ -76,6 +76,8 @@ export async function installCoverage(db: Store) {
       WHERE fact_key ~ '(邮箱|邮件地址)$';
     CREATE INDEX IF NOT EXISTS personal_mailbox_lookup ON personal_events(owner,agent_id,fact_key)
       WHERE fact_key ~ '(邮箱|邮件地址)$';
+    CREATE INDEX IF NOT EXISTS personal_business_id ON personal_events(owner,agent_id,lower(data->>'businessId'),revision)
+      WHERE data ? 'businessId';
     CREATE INDEX IF NOT EXISTS personal_valid_start ON personal_events(owner,agent_id,lower(valid_time));
     CREATE INDEX IF NOT EXISTS personal_valid_end ON personal_events(owner,agent_id,upper(valid_time)) WHERE upper(valid_time) IS NOT NULL;
     CREATE OR REPLACE FUNCTION mymuse_invalidate_chunk() RETURNS trigger LANGUAGE plpgsql AS $$

@@ -27,19 +27,20 @@ import type { ActionService } from "../actions.ts";
 import type { BrowserService } from "../browser.ts";
 import { ComputerService } from "../computer.ts";
 import type { Config } from "../config.ts";
+import { recordDailySweep } from "../daily-sweep.ts";
 import type { Store } from "../db.ts";
 import { AppError } from "../errors.ts";
 import type { Files } from "../files.ts";
 import { followGoals, visibleNotifications } from "../followup.ts";
 import { repairReceipts } from "../goal-receipts.ts";
 import { backgroundFailure } from "../log.ts";
-import { personalProjection, snapshot } from "../personal.ts";
+import { personalProjection, SnapshotLimitError, snapshot } from "../personal.ts";
 import type { PlatformService } from "../platform.ts";
 import { deliverPush } from "../push.ts";
-import { recordDailySweep } from "../daily-sweep.ts";
 import { SearchService } from "../search.ts";
 import { internalJson, runtimeSpiffeId } from "../service-client.ts";
 import type { WorkspaceService } from "../workspace.ts";
+import { needsBoundedRead } from "./bounded-read.ts";
 import { clipText, type historyInput, historyPage } from "./context.ts";
 import { classifyExternalText, requireAutonomousEgress } from "./external-content.ts";
 import { analyzeSpending } from "./finance.ts";
@@ -264,17 +265,19 @@ export class AgentService {
 
   async contextForRun(owner: string, rawThreadId: string) {
     const parsed = z.uuid().safeParse(rawThreadId);
-    if (!parsed.success)
-      return { threadId: undefined, isMain: false, context: await this.sharedContext(owner) };
-    const thread = await this.db.query<{ archived: boolean; is_main: boolean }>(
-      `SELECT archived,is_main FROM conversation_threads
+    const row = parsed.success
+      ? (
+          await this.db.query<{ archived: boolean; is_main: boolean }>(
+            `SELECT archived,is_main FROM conversation_threads
        WHERE owner=$1 AND agent_id='default' AND id=$2`,
-      [owner, parsed.data],
-    );
-    const row = thread.rows[0];
-    if (!row)
+            [owner, parsed.data],
+          )
+        ).rows[0]
+      : undefined;
+    if (row?.archived) throw new AppError("归档会话不能继续运行。", 409);
+    if (await needsBoundedRead(this.db, owner, "default")) throw new SnapshotLimitError();
+    if (!parsed.success || !row)
       return { threadId: undefined, isMain: false, context: await this.sharedContext(owner) };
-    if (row.archived) throw new AppError("归档会话不能继续运行。", 409);
     return {
       threadId: parsed.data,
       isMain: row.is_main,

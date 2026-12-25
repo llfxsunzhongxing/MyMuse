@@ -283,7 +283,10 @@ export function boundedQuery(exact: boolean, widened = false) {
     process.env.MYMUSE_PG_INDEX === "ivfflat" ? "subvector(c.embedding,1,512)" : "c.embedding";
   const distance = "(" + column + "::halfvec(512) <=> $1::halfvec(512))";
   const order = exact ? "" : `ORDER BY ${distance} LIMIT ${depth}`;
-  return `WITH pool AS ${exact ? "NOT " : ""}MATERIALIZED (
+  // Keep the exact pool narrow and materialized too. Otherwise a poor
+  // selectivity estimate of vector_revision=revision can cause a full set
+  // of random chunk lookups instead of one sequential pass plus hash join.
+  return `WITH pool AS MATERIALIZED (
      SELECT c.fact_key,c.revision,${distance} AS distance
      FROM memory_chunks c
      WHERE c.owner=$2 AND c.agent_id=$3 AND c.model_fingerprint=$4 AND c.generation=coalesce((SELECT generation FROM memory_live_generation WHERE owner=$2 AND agent_id=$3 AND model_fingerprint=$4),1)

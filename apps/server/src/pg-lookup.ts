@@ -14,6 +14,22 @@ type Window = {
   visible: boolean;
   due: boolean;
 };
+export async function memoryReadCurrent(
+  db: Store,
+  owner: string,
+  agentId: string,
+  state: { revision: number; instant?: string; boundary?: string },
+) {
+  const { rows } = await db.query<{ ok: boolean }>(
+    `SELECT
+ coalesce(max(revision),0)=$3 AND statement_timestamp()>=$4::timestamptz
+ AND ($5::timestamptz IS NULL OR statement_timestamp()<$5::timestamptz) AS ok
+ FROM personal_events WHERE owner=$1 AND agent_id=$2`,
+    [owner, agentId, state.revision, state.instant, state.boundary ?? null],
+  );
+  return rows[0].ok;
+}
+
 async function readWindow(db: Store, owner: string, agentId: string) {
   const {
     rows: [w],
@@ -98,6 +114,27 @@ export function queryConstraints(text: string) {
   return { ids, numbered, day, topic, dependencies };
 }
 
+// A number assigned to a record and a reference pasted into its text
+// serve different lookups. Only an explicit field constraint is binding.
+export function requestedBusinessId(text: string) {
+  const intent = (literalLookup(text)?.intent ?? text).normalize("NFKC").toLowerCase();
+  const ids = [
+    ...intent.matchAll(
+      /(?:业务编号|记录编号|单号|编号|业务id)\s*(?:为|是|:|#)?\s*([a-z]{2}-\d{4}-\d{5})\b/gu,
+    ),
+  ];
+  if (ids.length !== 1) return;
+  const match = ids[0];
+  if (/提(?:到|及)|引用|包含|出现|涉及|正文|关联|参考/u.test(intent.slice(0, match.index))) return;
+  if (
+    /被.{0,12}引用|出现在|在哪些.{0,12}(?:正文|记录|提过)/u.test(
+      intent.slice(match.index + match[0].length),
+    )
+  )
+    return;
+  return match[1];
+}
+
 export async function boundedCandidates(
   db: Store,
   owner: string,
@@ -108,6 +145,7 @@ export async function boundedCandidates(
 ) {
   const w = await readWindow(db, owner, agentId);
   const { ids: identifiers, topic, dependencies, numbered, day } = queryConstraints(text);
+  const businessId = identifiers.length ? requestedBusinessId(text) : undefined;
   const keyOnly = identifiers.length > 0 || !w.visible || w.due;
   const spans = identifiers.length && !literalLookup(text) ? [] : searchSpans(text);
   const query = keyOnly ? text : await expand();
@@ -161,6 +199,16 @@ export async function boundedCandidates(
     ),
     "SELECT unnest($6::integer[]) AS revision",
   ];
+  if (businessId) {
+    params.push(businessId);
+    // A popular reference must not evict the actual record at the term cap.
+    pools.push(`(SELECT e.revision FROM personal_events e JOIN memory_projection p
+        ON p.owner=e.owner AND p.agent_id=e.agent_id AND p.revision=e.revision
+        AND p.fact_key=e.fact_key AND p.usable
+        WHERE e.owner=$1 AND e.agent_id=$2 AND e.data ? 'businessId'
+          AND lower(e.data->>'businessId')=$${params.length}
+        ORDER BY e.revision DESC LIMIT 96)`);
+  }
   for (const term of spans) {
     params.push(term);
     pools.push(select("search_terms @> $" + params.length + "::text[]", 64));
@@ -247,7 +295,7 @@ export async function boundedCandidates(
   const selected = rows.map((r) => r.data);
   const contains = (s: string, token: string) =>
     s.normalize("NFKC").toLowerCase().includes(token.normalize("NFKC").toLowerCase());
-  const relevant = selected.filter((f) => {
+  let relevant = selected.filter((f) => {
     const label = [f.key, f.value, f.nextStep, f.businessId].join(" ");
     if (numbered && !contains(label, numbered)) return false;
     if (topic && !contains(label, topic)) return false;
@@ -258,6 +306,12 @@ export async function boundedCandidates(
     }
     return !dependencies || Boolean(f.depends.length);
   });
+  if (businessId) {
+    const assigned = relevant.filter((f) => f.businessId?.toLowerCase() === businessId);
+    // Old versions without a structured identifier can still be found.
+    // A different structured ID is evidence of a citation, not ownership.
+    relevant = assigned.length ? assigned : relevant.filter((f) => !f.businessId);
+  }
   const strict = identifiers.length || numbered || day || dependencies;
   state.facts = strict ? relevant : selected;
   if (dependencies) {

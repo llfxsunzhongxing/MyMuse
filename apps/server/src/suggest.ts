@@ -14,7 +14,7 @@ import {
   weekdayAliases,
 } from "./memory-rank.ts";
 import { boundedMode } from "./pg-bounded.ts";
-import { boundedCandidates } from "./pg-lookup.ts";
+import { boundedCandidates, memoryReadCurrent as current } from "./pg-lookup.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
@@ -185,16 +185,6 @@ const latest = new WeakMap<
   Store,
   { owner: string; agentId: string; loading: Promise<State>; timer?: ReturnType<typeof setTimeout> }
 >();
-async function current(db: Store, owner: string, agentId: string, state: ReadState) {
-  const { rows } = await db.query<{ ok: boolean }>(
-    `SELECT
- coalesce(max(revision),0)=$3 AND statement_timestamp()>=$4::timestamptz
- AND ($5::timestamptz IS NULL OR statement_timestamp()<$5::timestamptz) AS ok
- FROM personal_events WHERE owner=$1 AND agent_id=$2`,
-    [owner, agentId, state.revision, state.instant, state.boundary ?? null],
-  );
-  return rows[0].ok;
-}
 async function recent(db: Store, owner: string, agentId: string): Promise<State> {
   const entry = latest.get(db);
   let prior: State | undefined;
@@ -522,7 +512,9 @@ async function attemptSuggest(
     vectorRecall = hits > 0;
     retrievalSummary = {
       mode: "pgvector",
-      ...(batch ? { bounded: true, candidates: candidates.length } : {}),
+      ...(batch
+        ? { bounded: true, candidates: candidates.length, clarificationRequired: batch.ambiguous }
+        : {}),
       degraded: !found,
       incomplete: found?.incomplete ?? true,
       actionsPaused: !found || found.incomplete,

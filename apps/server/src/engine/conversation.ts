@@ -24,9 +24,12 @@ import type { Config } from "../config.ts";
 import { createJevAdapter, type JevAdapter } from "../jev/adapter.ts";
 import { JevService } from "../jev/service.ts";
 import { presentChoicesTool } from "../jev/tools.ts";
-import { snapshot } from "../personal.ts";
+import { SnapshotLimitError, snapshot } from "../personal.ts";
+import { boundedMode } from "../pg-bounded.ts";
+import { pgEnabled } from "../pg-memory.ts";
 import { searchDescription, searchInputSchema, searchInstructions } from "../search.ts";
 import { agentSpiffeId } from "../service-client.ts";
+import { boundedReadReply } from "./bounded-read.ts";
 import {
   assembleRunContext,
   historyDescription,
@@ -84,9 +87,24 @@ export class ConversationAgent extends AbstractAgent {
       let cancelled = false;
       let subscription: { unsubscribe(): void } | undefined;
       void this.serverContext(input)
-        .then(({ input: scopedInput, threadScope }) => {
+        .then((prepared) => {
           if (cancelled) return;
-          subscription = this.runInternal(scopedInput, false, threadScope).subscribe(subscriber);
+          if (typeof prepared === "string") {
+            // Never give a partial memory view to a tool-capable model, a
+            // client tool or the automatic task/choice continuation logic.
+            const messageId = randomUUID();
+            const ids = { threadId: input.threadId, runId: input.runId };
+            subscriber.next({ type: EventType.RUN_STARTED, ...ids });
+            subscriber.next({ type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" });
+            subscriber.next({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: prepared });
+            subscriber.next({ type: EventType.TEXT_MESSAGE_END, messageId });
+            subscriber.next({ type: EventType.RUN_FINISHED, ...ids });
+            subscriber.complete();
+            return;
+          }
+          subscription = this.runInternal(prepared.input, false, prepared.threadScope).subscribe(
+            subscriber,
+          );
         })
         .catch((error) => {
           if (cancelled) return;
@@ -103,9 +121,22 @@ export class ConversationAgent extends AbstractAgent {
     });
   }
   private async serverContext(input: RunAgentInput) {
-    const scope = await this.service.contextForRun(this.owner, input.threadId);
     const { recent, older } = recentConversation(input.messages);
     const latest = recent.findLast((m) => m.role === "user")?.content;
+    const scope = await this.service
+      .contextForRun(this.owner, input.threadId)
+      .catch((e: unknown) => {
+        if (!(e instanceof SnapshotLimitError) || !pgEnabled() || boundedMode() !== "on") throw e;
+        return undefined;
+      });
+    if (!scope)
+      return boundedReadReply(
+        this.service.db,
+        this.owner,
+        "default",
+        latest,
+        this.config.agentCoreUrl,
+      );
     const context = await assembleRunContext({
       query: typeof latest === "string" ? latest : undefined,
       sidecarUrl: this.config.agentCoreUrl,
