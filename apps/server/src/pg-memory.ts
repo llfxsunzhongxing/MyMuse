@@ -158,6 +158,62 @@ export async function storeEmbeddings(
     if (publication.rows.length !== 1) throw Error("Superseded vector publication");
   }
 }
+// The global estimate is a cost hint only. The real authorization predicates
+// and current model/generation are applied independently on both plans.
+export function vectorPlan(totalEstimate: number, scoped: number, configured?: string) {
+  const width = configured === undefined ? NaN : Number(configured);
+  const probes = [8, 16, 32, 48, 64, 96, 128].includes(width)
+    ? width
+    : totalEstimate > 0 && totalEstimate <= 320000
+      ? 96
+      : 48;
+  const exact =
+    Number.isSafeInteger(scoped) &&
+    scoped >= 0 &&
+    scoped <= 2048 &&
+    Number.isFinite(totalEstimate) &&
+    totalEstimate >= 8192 &&
+    scoped * 4 <= totalEstimate;
+  return { exact, probes };
+}
+
+export async function planForScope(db: Store, owner: string, agent: string, model: string) {
+  // Limit the cost of counting even for a million-record owner. The PK can
+  // satisfy this prefix with an index-only scan. Do not read other tenants'
+  // keys, payloads or vector values to estimate selectivity.
+  const {
+    rows: [counts],
+  } = await db.query<{ total: number; scoped: number }>(
+    `
+    SELECT reltuples::double precision AS total,
+      CASE WHEN reltuples>=8192 THEN (SELECT count(*)::integer FROM (
+        SELECT 1 FROM memory_chunks c
+        WHERE c.owner=$1 AND c.agent_id=$2 AND c.model_fingerprint=$3
+         AND c.generation=coalesce((SELECT generation FROM memory_live_generation
+          WHERE owner=$1 AND agent_id=$2 AND model_fingerprint=$3),1)
+        LIMIT 2049
+      ) sample) ELSE 2049 END AS scoped
+    FROM pg_class WHERE oid='memory_chunks'::regclass`,
+    [owner, agent, model],
+  );
+  return vectorPlan(Number(counts?.total), Number(counts?.scoped), process.env.MYMUSE_PG_PROBES);
+}
+
+// For sparse scopes score all eligible chunks before taking the first fact.
+// Never limit unfiltered cross-tenant hits and then apply the access check.
+export const sparseQuery = `SELECT c.revision,
+     1-min(c.embedding::halfvec(512) <=> $1::halfvec(512)) AS score
+   FROM memory_chunks c JOIN memory_projection p
+    ON p.owner=c.owner AND p.agent_id=c.agent_id
+      AND p.fact_key=c.fact_key AND p.revision=c.revision
+   WHERE c.owner=$2 AND c.agent_id=$3 AND c.model_fingerprint=$4
+     AND c.generation=coalesce((SELECT generation FROM memory_live_generation
+       WHERE owner=$2 AND agent_id=$3 AND model_fingerprint=$4),1)
+     AND c.embedding IS NOT NULL AND p.usable AND NOT p.stale AND p.status='active'
+     AND p.vector_model=$4 AND p.vector_revision=p.revision
+     AND p.valid_from<=statement_timestamp() AND (p.valid_until IS NULL OR p.valid_until>statement_timestamp())
+   GROUP BY c.revision ORDER BY 2 DESC,c.revision DESC LIMIT 128`;
+
 export async function pgSearch(
   db: Store,
   url: string,
@@ -170,16 +226,14 @@ export async function pgSearch(
   if (activeModels.get(db) !== batch.model) throw Error("Unexpected query model");
   return db.transaction(async (tx) => {
     await tx.query("SET LOCAL statement_timeout='3500ms'");
+    const plan = boundedMode() ? await planForScope(tx, owner, agent, batch.model) : undefined;
     const searchWidth = Number(process.env.MYMUSE_PG_EF_SEARCH ?? 1000);
     const ef = [40, 80, 160, 320, 640, 1000].includes(searchWidth) ? searchWidth : 1000;
     await tx.query(
       boundedMode() ? "SET LOCAL hnsw.ef_search=" + ef : "SET LOCAL hnsw.ef_search=160",
     );
     if (boundedMode() && process.env.MYMUSE_PG_INDEX === "ivfflat") {
-      const width = Number(process.env.MYMUSE_PG_PROBES ?? 48);
-      await tx.query(
-        "SET LOCAL ivfflat.probes=" + ([8, 16, 32, 48, 64, 96, 128].includes(width) ? width : 48),
-      );
+      await tx.query("SET LOCAL ivfflat.probes=" + (plan?.probes ?? 48));
       await tx.query("SET LOCAL ivfflat.iterative_scan='relaxed_order'");
     }
     await tx.query("SET LOCAL hnsw.iterative_scan='strict_order'");
@@ -187,8 +241,10 @@ export async function pgSearch(
     const scores = new Map<number, number>();
     for (const vector of batch.vectors) {
       const { rows } = await tx.query<{ revision: number; score: number }>(
-        boundedMode()
-          ? boundedQuery(exact)
+        plan
+          ? plan.exact
+            ? sparseQuery
+            : boundedQuery(exact)
           : `SELECT c.revision,1-(c.embedding <=> $1::vector) AS score
  FROM memory_chunks c JOIN memory_projection p USING(owner,agent_id,fact_key,revision)
  WHERE c.owner=$2 AND c.agent_id=$3 AND c.model_fingerprint=$4 AND c.generation=1

@@ -58,7 +58,7 @@ def grade(log, target, host=None):
     effective=max(0,duration-gap_ms/1000)
     report={
         "run":log.stem, "logSha256":hashlib.sha256(log.read_bytes()).hexdigest(),
-        "build":begin.get("revision"),"metrics":begin.get("metrics","array"),"targetSeconds":target, "configuredSeconds":begin["seconds"],
+        "build":begin.get("revision"),"metrics":begin.get("metrics","array"),"setup":begin.get("setup"),"targetSeconds":target, "configuredSeconds":begin["seconds"],
         "startedAt":begin["startedAt"],"endedAt":final.get("endedAt"),"lastSample":samples[-1]["at"],
         "closed":final.get("terminatedCleanly",False), "schema":begin.get("schema",1),
         "wallSeconds":round(stop-start,3), "observedSeconds":round(duration,3),
@@ -112,8 +112,13 @@ def grade(log, target, host=None):
                    and 0<=r["writes"]<=written and 0<=r["requests"]<=total
                    and all(isinstance(n,int) and n>=0 for n in r["counters"].values())
                    for r in samples)
+    setup=begin.get("setup") or {}
     gates={
         "duration":effective>=target and begin["seconds"]>=target,
+        "warmup":not setup.get("warmup") or (
+            setup["warmSeconds"]>=setup["warmup"] and setup["warmRounds"]>0
+            and setup["observedChanges"]==setup["warmRounds"]+3
+            and setup["readsStarted"]==4*setup["warmRounds"]+1 and setup["degraded"]==0),
         "traceable":begin.get("schema")==2 and len(begin.get("revision") or "")==40,
         "timeAlignment":timings and abs(stop-start-final["seconds"])<3,
         "steadySamples":len(samples)>=math.floor(duration/34) and max(gaps)<60,

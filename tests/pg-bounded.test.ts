@@ -4,7 +4,20 @@ import { createStore } from "../apps/server/src/db.ts";
 import { remember } from "../apps/server/src/personal.ts";
 import { directTerms, indexTerms, pgLabel } from "../apps/server/src/pg-bounded.ts";
 import { boundedCandidates, queryConstraints } from "../apps/server/src/pg-lookup.ts";
+import { vectorPlan } from "../apps/server/src/pg-memory.ts";
 import { suggest } from "../apps/server/src/suggest.ts";
+
+test("vector access costs never enable large exact scans or unsafe probe settings", () => {
+  assert.deepEqual(vectorPlan(141282, 142), { exact: true, probes: 96 });
+  assert.equal(vectorPlan(141282, 2048).exact, true);
+  assert.equal(vectorPlan(141282, 2049).exact, false);
+  assert.equal(vectorPlan(-1, 100).exact, false);
+  assert.equal(vectorPlan(1100, 900).exact, false);
+  assert.equal(vectorPlan(2000000, NaN).exact, false);
+  assert.equal(vectorPlan(2000000, 2049).probes, 48);
+  assert.equal(vectorPlan(2000000, 2049, "32").probes, 32);
+  assert.equal(vectorPlan(130000, 2049, "48; not an integer").probes, 96);
+});
 
 test("metadata constraints separate entity numbers from dates, amounts, and incidental statements", () => {
   assert.deepEqual(directTerms("PR-2024-97551 和 Foo@Example.org"), [

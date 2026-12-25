@@ -231,9 +231,59 @@ try {
   assert.equal(simulatedWrites, 1);
   const seconds = Number(process.env.MYMUSE_SOAK_SECONDS ?? 0);
   assert(Number.isInteger(seconds) && seconds >= 0 && seconds <= 86400);
+  // V8, the HTTP pool and the SQL client all commit cache pages during
+  // first use. Exercise the exact measured workload before the clock
+  // starts. Keep the warm-up visible and fail on any error or gap.
+  const warmup = Number(process.env.MYMUSE_SOAK_WARMUP_SECONDS ?? 0);
+  assert(Number.isInteger(warmup) && warmup >= 0 && warmup <= 1800);
+  const warmStart = performance.now();
+  const round = async (i: number, measured: boolean) => {
+    const batch = await Promise.all([
+      Promise.all(Array.from({ length: 4 }, () => ask(measured))),
+      change("橘猫手术已经预约星河动物医院，第" + i + "号诊室"),
+    ]);
+    for (const res of batch[0])
+      if (res !== null) assert(res.revision === revision || res.revision === revision - 1);
+  };
+  let warmRounds = 0;
+  let warmMark = warmStart;
+  let warmWall = Date.now();
+  while (performance.now() - warmStart < warmup * 1000) {
+    await round(warmRounds++, false);
+    await pause(interval);
+    const now = Date.now();
+    assert(now >= warmWall && now - warmWall <= 30000, "Interrupted preheating run");
+    warmWall = now;
+    if (performance.now() - warmMark >= 30000) {
+      warmMark = performance.now();
+      const mem = process.memoryUsage();
+      console.log(
+        JSON.stringify({
+          warmSeconds: (warmMark - warmStart) / 1000,
+          warmRounds,
+          at: new Date(),
+          rss: mem.rss,
+          heapBytes: mem.heapUsed,
+          heapTotalBytes: mem.heapTotal,
+          activeResources: process.getActiveResourcesInfo().length,
+        }),
+      );
+    }
+  }
+  const warmSeconds = (performance.now() - warmStart) / 1000;
+  assert.equal(degraded, 0);
   // Do not mix setup, destructive repair drills or cold queries into the
   // initial comparison window. Preserve separate evidence for startup.
-  const setup = { readsStarted, paused, degraded, observedChanges: visible.length };
+  const setup = {
+    readsStarted,
+    paused,
+    degraded,
+    observedChanges: visible.length,
+    warmSeconds,
+    warmRounds,
+    warmup,
+    rss: process.memoryUsage.rss(),
+  };
   readsStarted = 0;
   paused = 0;
   degraded = 0;
@@ -267,12 +317,7 @@ try {
     }),
   );
   for (let i = 0; seconds ? performance.now() - started < seconds * 1000 : i < 5; i++) {
-    const batch = await Promise.all([
-      Promise.all(Array.from({ length: 4 }, () => ask(true))),
-      change("橘猫手术已经预约星河动物医院，第" + i + "号诊室"),
-    ]);
-    for (const res of batch[0])
-      if (res !== null) assert(res.revision === revision || res.revision === revision - 1);
+    await round(warmRounds + i, true);
     if (
       counters.timeout + counters.serverError + counters.rateLimited >=
       Math.max(4, readsStarted * 0.01)
