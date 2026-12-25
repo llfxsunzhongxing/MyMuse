@@ -1,0 +1,4007 @@
+{
+  "format": "mymuse.aggregate.v1",
+  "windows": [
+    {
+      "run": "pg529",
+      "logSha256": "7918096b8a87446e354992a40a83f0448c352b867ba00058c13e1f4f65e1904a",
+      "build": "0a8813c84df16b5b177b956465ee75b478330c05",
+      "targetSeconds": 900,
+      "configuredSeconds": 900,
+      "startedAt": "2026-12-25T07:25:28.789Z",
+      "endedAt": "2026-12-25T07:40:28.988Z",
+      "effectiveSeconds": 900.199,
+      "wallSeconds": 900.199,
+      "observedSeconds": 900.199,
+      "maxSnapshotInterval": 32.92,
+      "maxRoundGapMs": 7554,
+      "offlineMs": 0,
+      "samples": 29,
+      "quarterMediansMiB": {
+        "rss": [311.951,313.578,315.615,312.99],
+        "heapBytes": [141.206,143.034,157.019,137.862],
+        "externalBytes": [19.294,19.602,21.639,18.978]
+      },
+      "writes": 1301,
+      "visibilityPerWrite": true,
+      "requests": 5205,
+      "httpRps": 5.782,
+      "unexpected": 0,
+      "unexpectedRate": 0,
+      "gates": {
+        "duration": true,
+        "warmup": true,
+        "traceable": true,
+        "timeAlignment": true,
+        "steadySamples": true,
+        "noOfflineGap": true,
+        "noUncountedRequests": true,
+        "unexpectedBelowPointOnePercent": true,
+        "noRateLimit": true,
+        "noDegradation": true,
+        "sentinels": true,
+        "stageSettings": true,
+        "burstCoverage": true,
+        "noLostWrites": true,
+        "isolation": true,
+        "startup": true,
+        "p95Drift": true,
+        "backlog": true,
+        "memoryNeedsNoReview": true
+      },
+      "passed": true,
+      "summary": {
+        "trend": {
+          "windowMs": 225000,
+          "firstP95": 102.875,
+          "lastP95": 107.625,
+          "ratio": 1.046172539489672
+        },
+        "httpMs": {
+          "n": 5205,
+          "p95": 111.625,
+          "max": 297.2133000000031,
+          "p50": 61.5625,
+          "p99": 135.5
+        },
+        "visibleMs": {
+          "n": 1301,
+          "p95": 392.875,
+          "max": 7196.395399999979,
+          "p50": 315.125,
+          "p99": 437.8125
+        },
+        "counters": {
+          "ok": 5205,
+          "timeout": 0,
+          "serverError": 0,
+          "rateLimited": 0
+        },
+        "reconciliation": {
+          "backlog": 0,
+          "orphan": 0,
+          "active": 0
+        },
+        "longestBacklogMs": 0,
+        "degraded": 0,
+        "paused": 1209,
+        "sentinels": 1,
+        "simulatedWrites": 1,
+        "burstRounds": 0
+      },
+      "resources": {
+        "rssMiB": {
+          "samples": 29,
+          "min": 227.922,
+          "median": 313.52,
+          "p95": 316.867,
+          "max": 317.922,
+          "last": 310.531
+        },
+        "heapMiB": {
+          "samples": 29,
+          "min": 113.687,
+          "median": 145.564,
+          "p95": 165.136,
+          "max": 166.697,
+          "last": 124.789
+        },
+        "backlog": {
+          "samples": 29,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0,
+          "last": 0
+        }
+      },
+      "host": {
+        "samples": 90,
+        "maxGapSeconds": 10.01,
+        "freeMiB": {
+          "samples": 90,
+          "min": 1010,
+          "median": 1784.5,
+          "p95": 2001,
+          "max": 2136,
+          "last": 1973
+        },
+        "freeGiB": {
+          "samples": 90,
+          "min": 28.714,
+          "median": 28.726,
+          "p95": 28.745,
+          "max": 28.745,
+          "last": 28.714
+        },
+        "committedPct": {
+          "samples": 90,
+          "min": 81.911,
+          "median": 83.091,
+          "p95": 85.262,
+          "max": 87.859,
+          "last": 85.33
+        },
+        "pagesInPerSec": {
+          "samples": 90,
+          "min": 37.999,
+          "median": 769.059,
+          "p95": 11979.426,
+          "max": 30045.816,
+          "last": 467.001
+        },
+        "pagesOutPerSec": {
+          "samples": 90,
+          "min": 0,
+          "median": 0,
+          "p95": 943.794,
+          "max": 6966.556,
+          "last": 0
+        },
+        "diskQueue": {
+          "samples": 90,
+          "min": 0.01,
+          "median": 0.126,
+          "p95": 16.579,
+          "max": 22.661,
+          "last": 0.111
+        },
+        "cpuPct": {
+          "samples": 90,
+          "min": 6.294,
+          "median": 9.335,
+          "p95": 15.138,
+          "max": 21.922,
+          "last": 10.878
+        }
+      }
+    },
+    {
+      "run": "pg553",
+      "logSha256": "4b72d947e495939971efce26c0dfa10d1257a2764b0c46ebec0057535fda1397",
+      "build": "78ab493db0deda28d81bee6e14c0bb1b062725f3",
+      "targetSeconds": 7200,
+      "configuredSeconds": 7200,
+      "startedAt": "2026-12-25T08:10:07.792Z",
+      "endedAt": "2026-12-25T10:10:08.117Z",
+      "effectiveSeconds": 7200.325,
+      "wallSeconds": 7200.325,
+      "observedSeconds": 7200.325,
+      "maxSnapshotInterval": 32.168,
+      "maxRoundGapMs": 7672,
+      "offlineMs": 0,
+      "samples": 237,
+      "quarterMediansMiB": {
+        "rss": [272.623,276.676,269.648,267.785],
+        "heapBytes": [139.182,147.234,139.308,146.97],
+        "externalBytes": [19.175,19.898,18.821,19.889]
+      },
+      "writes": 10849,
+      "visibilityPerWrite": true,
+      "requests": 43408,
+      "httpRps": 6.029,
+      "unexpected": 0,
+      "unexpectedRate": 0,
+      "gates": {
+        "duration": true,
+        "warmup": true,
+        "traceable": true,
+        "timeAlignment": true,
+        "steadySamples": true,
+        "noOfflineGap": true,
+        "noUncountedRequests": true,
+        "unexpectedBelowPointOnePercent": true,
+        "noRateLimit": true,
+        "noDegradation": true,
+        "sentinels": true,
+        "stageSettings": true,
+        "burstCoverage": true,
+        "noLostWrites": true,
+        "isolation": true,
+        "startup": true,
+        "p95Drift": true,
+        "backlog": true,
+        "memoryNeedsNoReview": true
+      },
+      "passed": true,
+      "summary": {
+        "trend": {
+          "windowMs": 900000,
+          "firstP95": 181.4375,
+          "lastP95": 117.3125,
+          "ratio": 0.6465725111953152
+        },
+        "httpMs": {
+          "n": 43408,
+          "p95": 141.375,
+          "max": 884.7417000001296,
+          "p50": 75.375,
+          "p99": 201.9375
+        },
+        "visibleMs": {
+          "n": 10849,
+          "p95": 410.25,
+          "max": 7194.828799999785,
+          "p50": 311.25,
+          "p99": 573.6875
+        },
+        "counters": {
+          "ok": 43408,
+          "timeout": 0,
+          "serverError": 0,
+          "rateLimited": 0
+        },
+        "reconciliation": {
+          "backlog": 0,
+          "orphan": 0,
+          "active": 0
+        },
+        "longestBacklogMs": 0,
+        "degraded": 0,
+        "paused": 17069,
+        "sentinels": 12,
+        "simulatedWrites": 1,
+        "burstRounds": 1110
+      },
+      "resources": {
+        "rssMiB": {
+          "samples": 237,
+          "min": 245.934,
+          "median": 270.004,
+          "p95": 327.438,
+          "max": 334.523,
+          "last": 269.59
+        },
+        "heapMiB": {
+          "samples": 237,
+          "min": 115.1,
+          "median": 143.54,
+          "p95": 165.08,
+          "max": 183.475,
+          "last": 165.08
+        },
+        "backlog": {
+          "samples": 237,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0,
+          "last": 0
+        }
+      },
+      "host": {
+        "samples": 240,
+        "maxGapSeconds": 30.13,
+        "freeMiB": {
+          "samples": 240,
+          "min": 480,
+          "median": 2564,
+          "p95": 3967,
+          "max": 4186,
+          "last": 4126
+        },
+        "freeGiB": {
+          "samples": 240,
+          "min": 27.266,
+          "median": 33.568,
+          "p95": 33.801,
+          "max": 33.807,
+          "last": 33.495
+        },
+        "committedPct": {
+          "samples": 240,
+          "min": 75.233,
+          "median": 79.352,
+          "p95": 87.14,
+          "max": 89.289,
+          "last": 77.697
+        },
+        "pagesInPerSec": {
+          "samples": 240,
+          "min": 24.333,
+          "median": 537.934,
+          "p95": 7113.868,
+          "max": 23666.381,
+          "last": 89.599
+        },
+        "pagesOutPerSec": {
+          "samples": 240,
+          "min": 0,
+          "median": 0,
+          "p95": 1586.386,
+          "max": 4225.016,
+          "last": 0
+        },
+        "diskQueue": {
+          "samples": 240,
+          "min": 0.009,
+          "median": 0.093,
+          "p95": 2.685,
+          "max": 22.219,
+          "last": 0.011
+        },
+        "cpuPct": {
+          "samples": 240,
+          "min": 4.779,
+          "median": 8.987,
+          "p95": 27.304,
+          "max": 45.626,
+          "last": 5.593
+        }
+      }
+    }
+  ],
+  "matrix": [
+    {
+      "id": 603,
+      "kind": "smoke",
+      "revision": "58e43f5c583d777d68ee00c2c01b81b77556bdc0",
+      "sha256": "4b706a672b0d7a3cb542868c4f4a282f828d828278c0e55ac0d2203287f172f5",
+      "environment": {
+        "node": "v24.16.0",
+        "platform": "win32",
+        "cpus": 16,
+        "totalMemoryMiB": 16116,
+        "storage": "postgresql:isolated-pgvector"
+      },
+      "elapsedMs": 292246,
+      "config": {
+        "scenarios": [
+          "readHeavy",
+          "dailyMixed",
+          "writeHeavy",
+          "hotspot",
+          "multiTenant",
+          "longText"
+        ],
+        "concurrencyLevels": [1,4,8,16,32],
+        "warmupMs": 2000,
+        "totalSeconds": 0,
+        "sampleMs": 6000,
+        "sampleIntervalMs": 1000,
+        "consumerWorkers": 4,
+        "rateLimit": 0,
+        "annDelayMs": 1,
+        "perLevelMs": 6000
+      },
+      "external": "simulated",
+      "ann": "mock",
+      "smoke": true,
+      "pass": false,
+      "verified": true,
+      "totals": {
+        "ok": 40549,
+        "conflict409": 5028,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0,
+        "requests": 45577,
+        "reads": 36561,
+        "writes": 9016,
+        "taskAccepted": 834,
+        "factsAccepted": 3154,
+        "retries409": 6305,
+        "pausedReads": 1638,
+        "staleRejected": 1638,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0
+      },
+      "cells": [
+        {
+          "scenario": "readHeavy",
+          "concurrency": 1,
+          "durationMs": 6000,
+          "sampledMs": 6003,
+          "retries409": 0,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 410,
+          "reads": 391,
+          "writes": 19,
+          "statuses": {
+            "ok": 410,
+            "conflict409": 0,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 391,
+            "meanMs": 13.596,
+            "p50Ms": 14.811,
+            "p95Ms": 21.113,
+            "p99Ms": 32.365,
+            "maxMs": 60.198
+          },
+          "writeLatency": {
+            "count": 19,
+            "meanMs": 35.908,
+            "p50Ms": 33.252,
+            "p95Ms": 51.655,
+            "p99Ms": null,
+            "maxMs": 51.655
+          },
+          "scopeDrainDelay": {
+            "count": 19,
+            "meanMs": 29.453,
+            "p50Ms": 24.661,
+            "p95Ms": 77.401,
+            "p99Ms": null,
+            "maxMs": 77.401
+          },
+          "plannedToFinish": {
+            "count": 410,
+            "meanMs": 14.64,
+            "p50Ms": 14.874,
+            "p95Ms": 29.51,
+            "p99Ms": 45.552,
+            "maxMs": 60.206
+          },
+          "throughputPerSecond": 68.29,
+          "taskAccepted": 0,
+          "factsAccepted": 19,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.04199999999946158,
+            "maxLagMs": 60.20560000000023
+          },
+          "pausedReads": 0,
+          "staleRejected": 0,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 5,
+            "rssMiB": {
+              "min": 117,
+              "max": 117.8,
+              "last": 117.8
+            },
+            "heapUsedMiB": {
+              "max": 33,
+              "last": 32.2
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "readHeavy",
+          "concurrency": 4,
+          "durationMs": 6000,
+          "sampledMs": 6008,
+          "retries409": 61,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2372,
+          "reads": 2270,
+          "writes": 102,
+          "statuses": {
+            "ok": 2356,
+            "conflict409": 16,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 2270,
+            "meanMs": 8.069,
+            "p50Ms": 7.602,
+            "p95Ms": 12.042,
+            "p99Ms": 15.294,
+            "maxMs": 27.057
+          },
+          "writeLatency": {
+            "count": 102,
+            "meanMs": 55.691,
+            "p50Ms": 52.862,
+            "p95Ms": 83.478,
+            "p99Ms": 96.822,
+            "maxMs": 118.839
+          },
+          "scopeDrainDelay": {
+            "count": 86,
+            "meanMs": 29.23,
+            "p50Ms": 27.662,
+            "p95Ms": 42.159,
+            "p99Ms": null,
+            "maxMs": 49.352
+          },
+          "plannedToFinish": {
+            "count": 2372,
+            "meanMs": 10.123,
+            "p50Ms": 7.682,
+            "p95Ms": 15.935,
+            "p99Ms": 66.393,
+            "maxMs": 118.841
+          },
+          "throughputPerSecond": 394.84,
+          "taskAccepted": 0,
+          "factsAccepted": 86,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.03950000000077125,
+            "maxLagMs": 118.84070000000065
+          },
+          "pausedReads": 36,
+          "staleRejected": 36,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 124.4,
+              "max": 152.5,
+              "last": 152
+            },
+            "heapUsedMiB": {
+              "max": 48.8,
+              "last": 41.9
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "readHeavy",
+          "concurrency": 8,
+          "durationMs": 6000,
+          "sampledMs": 6028,
+          "retries409": 126,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2950,
+          "reads": 2791,
+          "writes": 159,
+          "statuses": {
+            "ok": 2890,
+            "conflict409": 60,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 2791,
+            "meanMs": 12.756,
+            "p50Ms": 12.232,
+            "p95Ms": 17.874,
+            "p99Ms": 23.582,
+            "maxMs": 33.568
+          },
+          "writeLatency": {
+            "count": 159,
+            "meanMs": 78.262,
+            "p50Ms": 77.812,
+            "p95Ms": 117.176,
+            "p99Ms": 135.652,
+            "maxMs": 135.828
+          },
+          "scopeDrainDelay": {
+            "count": 99,
+            "meanMs": 34.572,
+            "p50Ms": 33.021,
+            "p95Ms": 49.083,
+            "p99Ms": null,
+            "maxMs": 54.068
+          },
+          "plannedToFinish": {
+            "count": 2950,
+            "meanMs": 16.294,
+            "p50Ms": 12.381,
+            "p95Ms": 51.824,
+            "p99Ms": 93.4,
+            "maxMs": 135.829
+          },
+          "throughputPerSecond": 489.38,
+          "taskAccepted": 0,
+          "factsAccepted": 99,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.07749999999941792,
+            "maxLagMs": 135.8293999999987
+          },
+          "pausedReads": 73,
+          "staleRejected": 73,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 152.9,
+              "max": 154.3,
+              "last": 154.3
+            },
+            "heapUsedMiB": {
+              "max": 37.1,
+              "last": 37
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "readHeavy",
+          "concurrency": 16,
+          "durationMs": 6000,
+          "sampledMs": 6047,
+          "retries409": 116,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2708,
+          "reads": 2556,
+          "writes": 152,
+          "statuses": {
+            "ok": 2629,
+            "conflict409": 79,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 2556,
+            "meanMs": 30.511,
+            "p50Ms": 28.035,
+            "p95Ms": 48.303,
+            "p99Ms": 60.215,
+            "maxMs": 119.367
+          },
+          "writeLatency": {
+            "count": 152,
+            "meanMs": 119.652,
+            "p50Ms": 114.493,
+            "p95Ms": 198.715,
+            "p99Ms": 269.147,
+            "maxMs": 273.536
+          },
+          "scopeDrainDelay": {
+            "count": 73,
+            "meanMs": 41.456,
+            "p50Ms": 38.285,
+            "p95Ms": 64.843,
+            "p99Ms": null,
+            "maxMs": 78.694
+          },
+          "plannedToFinish": {
+            "count": 2708,
+            "meanMs": 35.52,
+            "p50Ms": 28.528,
+            "p95Ms": 89.759,
+            "p99Ms": 144.823,
+            "maxMs": 273.537
+          },
+          "throughputPerSecond": 447.86,
+          "taskAccepted": 0,
+          "factsAccepted": 73,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.01929999999993015,
+            "maxLagMs": 273.53749999999854
+          },
+          "pausedReads": 129,
+          "staleRejected": 129,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 153.4,
+              "max": 206.1,
+              "last": 205.5
+            },
+            "heapUsedMiB": {
+              "max": 53.4,
+              "last": 28.1
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "readHeavy",
+          "concurrency": 32,
+          "durationMs": 6000,
+          "sampledMs": 6109,
+          "retries409": 107,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2532,
+          "reads": 2393,
+          "writes": 139,
+          "statuses": {
+            "ok": 2440,
+            "conflict409": 92,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 2393,
+            "meanMs": 68.958,
+            "p50Ms": 65.355,
+            "p95Ms": 100.241,
+            "p99Ms": 124.681,
+            "maxMs": 150.825
+          },
+          "writeLatency": {
+            "count": 139,
+            "meanMs": 200.828,
+            "p50Ms": 198.287,
+            "p95Ms": 292.414,
+            "p99Ms": 350.365,
+            "maxMs": 390.936
+          },
+          "scopeDrainDelay": {
+            "count": 47,
+            "meanMs": 48.329,
+            "p50Ms": 45.851,
+            "p95Ms": 70.352,
+            "p99Ms": null,
+            "maxMs": 84.509
+          },
+          "plannedToFinish": {
+            "count": 2532,
+            "meanMs": 76.201,
+            "p50Ms": 66.437,
+            "p95Ms": 143.23,
+            "p99Ms": 241.173,
+            "maxMs": 390.938
+          },
+          "throughputPerSecond": 414.44,
+          "taskAccepted": 0,
+          "factsAccepted": 47,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.06169999999838183,
+            "maxLagMs": 390.9375
+          },
+          "pausedReads": 189,
+          "staleRejected": 189,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 206.9,
+              "max": 208.1,
+              "last": 208.1
+            },
+            "heapUsedMiB": {
+              "max": 57.6,
+              "last": 40.4
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "dailyMixed",
+          "concurrency": 1,
+          "durationMs": 6000,
+          "sampledMs": 6018,
+          "retries409": 0,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 375,
+          "reads": 280,
+          "writes": 95,
+          "statuses": {
+            "ok": 375,
+            "conflict409": 0,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 280,
+            "meanMs": 10.111,
+            "p50Ms": 7.947,
+            "p95Ms": 19.366,
+            "p99Ms": 21.383,
+            "maxMs": 22.202
+          },
+          "writeLatency": {
+            "count": 95,
+            "meanMs": 33.527,
+            "p50Ms": 32.053,
+            "p95Ms": 45.618,
+            "p99Ms": null,
+            "maxMs": 62.162
+          },
+          "scopeDrainDelay": {
+            "count": 95,
+            "meanMs": 22.689,
+            "p50Ms": 21.232,
+            "p95Ms": 38.095,
+            "p99Ms": null,
+            "maxMs": 50.872
+          },
+          "plannedToFinish": {
+            "count": 375,
+            "meanMs": 16.046,
+            "p50Ms": 11.785,
+            "p95Ms": 35.809,
+            "p99Ms": 46.559,
+            "maxMs": 62.163
+          },
+          "throughputPerSecond": 62.31,
+          "taskAccepted": 0,
+          "factsAccepted": 95,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.0008999999990919605,
+            "maxLagMs": 62.16290000000299
+          },
+          "pausedReads": 0,
+          "staleRejected": 0,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 206.8,
+              "max": 208.8,
+              "last": 207
+            },
+            "heapUsedMiB": {
+              "max": 65.8,
+              "last": 35.2
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "dailyMixed",
+          "concurrency": 4,
+          "durationMs": 6000,
+          "sampledMs": 6047,
+          "retries409": 203,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1337,
+          "reads": 1076,
+          "writes": 261,
+          "statuses": {
+            "ok": 1220,
+            "conflict409": 117,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1076,
+            "meanMs": 8.106,
+            "p50Ms": 7.671,
+            "p95Ms": 11.701,
+            "p99Ms": 17.585,
+            "maxMs": 22.616
+          },
+          "writeLatency": {
+            "count": 261,
+            "meanMs": 58.739,
+            "p50Ms": 58.793,
+            "p95Ms": 84.188,
+            "p99Ms": 93.741,
+            "maxMs": 101.059
+          },
+          "scopeDrainDelay": {
+            "count": 144,
+            "meanMs": 25.517,
+            "p50Ms": 24.628,
+            "p95Ms": 34.4,
+            "p99Ms": 42.773,
+            "maxMs": 53.79
+          },
+          "plannedToFinish": {
+            "count": 1337,
+            "meanMs": 17.994,
+            "p50Ms": 8.14,
+            "p95Ms": 68.566,
+            "p99Ms": 84.189,
+            "maxMs": 101.061
+          },
+          "throughputPerSecond": 221.09,
+          "taskAccepted": 0,
+          "factsAccepted": 144,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.042199999996228144,
+            "maxLagMs": 101.06059999999707
+          },
+          "pausedReads": 14,
+          "staleRejected": 14,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 203.8,
+              "max": 206.5,
+              "last": 203.8
+            },
+            "heapUsedMiB": {
+              "max": 61.3,
+              "last": 19.9
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "dailyMixed",
+          "concurrency": 8,
+          "durationMs": 6000,
+          "sampledMs": 6075,
+          "retries409": 291,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1687,
+          "reads": 1330,
+          "writes": 357,
+          "statuses": {
+            "ok": 1457,
+            "conflict409": 230,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1330,
+            "meanMs": 16.057,
+            "p50Ms": 13.628,
+            "p95Ms": 33.7,
+            "p99Ms": 45.812,
+            "maxMs": 70.855
+          },
+          "writeLatency": {
+            "count": 357,
+            "meanMs": 75.077,
+            "p50Ms": 74.06,
+            "p95Ms": 118.969,
+            "p99Ms": 136.629,
+            "maxMs": 166.367
+          },
+          "scopeDrainDelay": {
+            "count": 127,
+            "meanMs": 29.58,
+            "p50Ms": 27.185,
+            "p95Ms": 41.375,
+            "p99Ms": 50.629,
+            "maxMs": 105.613
+          },
+          "plannedToFinish": {
+            "count": 1687,
+            "meanMs": 28.55,
+            "p50Ms": 15.627,
+            "p95Ms": 86.842,
+            "p99Ms": 119.308,
+            "maxMs": 166.368
+          },
+          "throughputPerSecond": 277.69,
+          "taskAccepted": 0,
+          "factsAccepted": 127,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.021800000002258457,
+            "maxLagMs": 166.36819999999716
+          },
+          "pausedReads": 42,
+          "staleRejected": 42,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 203.6,
+              "max": 206.7,
+              "last": 203.7
+            },
+            "heapUsedMiB": {
+              "max": 68.8,
+              "last": 20.9
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "dailyMixed",
+          "concurrency": 16,
+          "durationMs": 6000,
+          "sampledMs": 6064,
+          "retries409": 332,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2109,
+          "reads": 1697,
+          "writes": 412,
+          "statuses": {
+            "ok": 1801,
+            "conflict409": 308,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1697,
+            "meanMs": 32.09,
+            "p50Ms": 29.963,
+            "p95Ms": 51.519,
+            "p99Ms": 70.909,
+            "maxMs": 108.451
+          },
+          "writeLatency": {
+            "count": 412,
+            "meanMs": 101.654,
+            "p50Ms": 100.122,
+            "p95Ms": 149.567,
+            "p99Ms": 170.783,
+            "maxMs": 220.447
+          },
+          "scopeDrainDelay": {
+            "count": 104,
+            "meanMs": 31.805,
+            "p50Ms": 29.788,
+            "p95Ms": 46.548,
+            "p99Ms": 54.534,
+            "maxMs": 66.225
+          },
+          "plannedToFinish": {
+            "count": 2109,
+            "meanMs": 45.683,
+            "p50Ms": 36.761,
+            "p95Ms": 112.241,
+            "p99Ms": 148.901,
+            "maxMs": 220.448
+          },
+          "throughputPerSecond": 347.8,
+          "taskAccepted": 0,
+          "factsAccepted": 104,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.0038000000058673322,
+            "maxLagMs": 220.4484000000084
+          },
+          "pausedReads": 134,
+          "staleRejected": 134,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 203.6,
+              "max": 205.5,
+              "last": 204.6
+            },
+            "heapUsedMiB": {
+              "max": 50.2,
+              "last": 50.2
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "dailyMixed",
+          "concurrency": 32,
+          "durationMs": 6000,
+          "sampledMs": 6115,
+          "retries409": 410,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2344,
+          "reads": 1870,
+          "writes": 474,
+          "statuses": {
+            "ok": 1938,
+            "conflict409": 406,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1870,
+            "meanMs": 59.88,
+            "p50Ms": 58.896,
+            "p95Ms": 85.734,
+            "p99Ms": 108.585,
+            "maxMs": 120.42
+          },
+          "writeLatency": {
+            "count": 474,
+            "meanMs": 171.592,
+            "p50Ms": 169.322,
+            "p95Ms": 239.31,
+            "p99Ms": 262.785,
+            "maxMs": 306.923
+          },
+          "scopeDrainDelay": {
+            "count": 68,
+            "meanMs": 35.946,
+            "p50Ms": 33.511,
+            "p95Ms": 50.559,
+            "p99Ms": null,
+            "maxMs": 68.342
+          },
+          "plannedToFinish": {
+            "count": 2344,
+            "meanMs": 82.473,
+            "p50Ms": 62.891,
+            "p95Ms": 192.984,
+            "p99Ms": 239.311,
+            "maxMs": 306.926
+          },
+          "throughputPerSecond": 383.34,
+          "taskAccepted": 0,
+          "factsAccepted": 68,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.022400000001653098,
+            "maxLagMs": 306.925900000002
+          },
+          "pausedReads": 158,
+          "staleRejected": 158,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 204.5,
+              "max": 206,
+              "last": 206
+            },
+            "heapUsedMiB": {
+              "max": 63.3,
+              "last": 50.7
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "writeHeavy",
+          "concurrency": 1,
+          "durationMs": 6000,
+          "sampledMs": 6000,
+          "retries409": 0,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 235,
+          "reads": 104,
+          "writes": 131,
+          "statuses": {
+            "ok": 235,
+            "conflict409": 0,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 104,
+            "meanMs": 9.348,
+            "p50Ms": 8.59,
+            "p95Ms": 15.551,
+            "p99Ms": 17.409,
+            "maxMs": 18.556
+          },
+          "writeLatency": {
+            "count": 131,
+            "meanMs": 38.375,
+            "p50Ms": 36.565,
+            "p95Ms": 57.3,
+            "p99Ms": 63.331,
+            "maxMs": 72.825
+          },
+          "scopeDrainDelay": {
+            "count": 131,
+            "meanMs": 24.645,
+            "p50Ms": 23.321,
+            "p95Ms": 38.886,
+            "p99Ms": 41.8,
+            "maxMs": 44.372
+          },
+          "plannedToFinish": {
+            "count": 235,
+            "meanMs": 25.531,
+            "p50Ms": 31.853,
+            "p95Ms": 45.701,
+            "p99Ms": 62.397,
+            "maxMs": 72.827
+          },
+          "throughputPerSecond": 39.16,
+          "taskAccepted": 0,
+          "factsAccepted": 131,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.0010999999940395355,
+            "maxLagMs": 72.82660000000033
+          },
+          "pausedReads": 0,
+          "staleRejected": 0,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 204.1,
+              "max": 207.3,
+              "last": 205.1
+            },
+            "heapUsedMiB": {
+              "max": 66,
+              "last": 40.8
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "writeHeavy",
+          "concurrency": 4,
+          "durationMs": 6000,
+          "sampledMs": 6048,
+          "retries409": 232,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 645,
+          "reads": 319,
+          "writes": 326,
+          "statuses": {
+            "ok": 461,
+            "conflict409": 184,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 319,
+            "meanMs": 9.062,
+            "p50Ms": 8.291,
+            "p95Ms": 14.988,
+            "p99Ms": 18.688,
+            "maxMs": 24.057
+          },
+          "writeLatency": {
+            "count": 326,
+            "meanMs": 65.229,
+            "p50Ms": 63.878,
+            "p95Ms": 104.611,
+            "p99Ms": 157.184,
+            "maxMs": 170.929
+          },
+          "scopeDrainDelay": {
+            "count": 142,
+            "meanMs": 26.657,
+            "p50Ms": 24.458,
+            "p95Ms": 42.007,
+            "p99Ms": 49.612,
+            "maxMs": 70.773
+          },
+          "plannedToFinish": {
+            "count": 645,
+            "meanMs": 37.453,
+            "p50Ms": 31.108,
+            "p95Ms": 87.965,
+            "p99Ms": 144.243,
+            "maxMs": 170.93
+          },
+          "throughputPerSecond": 106.65,
+          "taskAccepted": 0,
+          "factsAccepted": 142,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.0044000000052619725,
+            "maxLagMs": 170.92979999999807
+          },
+          "pausedReads": 4,
+          "staleRejected": 4,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 204.7,
+              "max": 207.5,
+              "last": 205.3
+            },
+            "heapUsedMiB": {
+              "max": 66.4,
+              "last": 37.7
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "writeHeavy",
+          "concurrency": 8,
+          "durationMs": 6000,
+          "sampledMs": 6051,
+          "retries409": 405,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 967,
+          "reads": 468,
+          "writes": 499,
+          "statuses": {
+            "ok": 606,
+            "conflict409": 361,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 468,
+            "meanMs": 19.356,
+            "p50Ms": 13.553,
+            "p95Ms": 45.652,
+            "p99Ms": 57.275,
+            "maxMs": 73.476
+          },
+          "writeLatency": {
+            "count": 499,
+            "meanMs": 78.687,
+            "p50Ms": 75.563,
+            "p95Ms": 129.527,
+            "p99Ms": 153.478,
+            "maxMs": 194.416
+          },
+          "scopeDrainDelay": {
+            "count": 138,
+            "meanMs": 26.636,
+            "p50Ms": 23.734,
+            "p95Ms": 43.259,
+            "p99Ms": 48.778,
+            "maxMs": 76.956
+          },
+          "plannedToFinish": {
+            "count": 967,
+            "meanMs": 49.975,
+            "p50Ms": 45.317,
+            "p95Ms": 108.313,
+            "p99Ms": 140.626,
+            "maxMs": 194.417
+          },
+          "throughputPerSecond": 159.81,
+          "taskAccepted": 0,
+          "factsAccepted": 138,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.033400000000256114,
+            "maxLagMs": 194.41710000000603
+          },
+          "pausedReads": 22,
+          "staleRejected": 22,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 205.9,
+              "max": 207.6,
+              "last": 206.3
+            },
+            "heapUsedMiB": {
+              "max": 64.5,
+              "last": 53
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "writeHeavy",
+          "concurrency": 16,
+          "durationMs": 6000,
+          "sampledMs": 6119,
+          "retries409": 564,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1317,
+          "reads": 659,
+          "writes": 658,
+          "statuses": {
+            "ok": 765,
+            "conflict409": 552,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 659,
+            "meanMs": 34.714,
+            "p50Ms": 29.994,
+            "p95Ms": 60.143,
+            "p99Ms": 75.251,
+            "maxMs": 86.293
+          },
+          "writeLatency": {
+            "count": 658,
+            "meanMs": 112.757,
+            "p50Ms": 109.008,
+            "p95Ms": 165.978,
+            "p99Ms": 179.992,
+            "maxMs": 215.592
+          },
+          "scopeDrainDelay": {
+            "count": 106,
+            "meanMs": 29.867,
+            "p50Ms": 28.619,
+            "p95Ms": 43.886,
+            "p99Ms": 47.549,
+            "maxMs": 51.34
+          },
+          "plannedToFinish": {
+            "count": 1317,
+            "meanMs": 73.708,
+            "p50Ms": 69.303,
+            "p95Ms": 148.477,
+            "p99Ms": 173.415,
+            "maxMs": 215.594
+          },
+          "throughputPerSecond": 215.24,
+          "taskAccepted": 0,
+          "factsAccepted": 106,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.0044999999954598024,
+            "maxLagMs": 215.59350000000268
+          },
+          "pausedReads": 42,
+          "staleRejected": 42,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 204.8,
+              "max": 207.4,
+              "last": 207.4
+            },
+            "heapUsedMiB": {
+              "max": 62.7,
+              "last": 60.9
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "writeHeavy",
+          "concurrency": 32,
+          "durationMs": 6000,
+          "sampledMs": 6120,
+          "retries409": 817,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1749,
+          "reads": 863,
+          "writes": 886,
+          "statuses": {
+            "ok": 937,
+            "conflict409": 812,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 863,
+            "meanMs": 54.819,
+            "p50Ms": 54.564,
+            "p95Ms": 84.046,
+            "p99Ms": 92.942,
+            "maxMs": 95.99
+          },
+          "writeLatency": {
+            "count": 886,
+            "meanMs": 166.268,
+            "p50Ms": 162.422,
+            "p95Ms": 222.842,
+            "p99Ms": 244.202,
+            "maxMs": 274.714
+          },
+          "scopeDrainDelay": {
+            "count": 74,
+            "meanMs": 29.387,
+            "p50Ms": 28.084,
+            "p95Ms": 40.729,
+            "p99Ms": null,
+            "maxMs": 52.135
+          },
+          "plannedToFinish": {
+            "count": 1749,
+            "meanMs": 111.279,
+            "p50Ms": 100.528,
+            "p95Ms": 208.239,
+            "p99Ms": 237.014,
+            "maxMs": 274.715
+          },
+          "throughputPerSecond": 285.76,
+          "taskAccepted": 0,
+          "factsAccepted": 74,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.0026999999827239662,
+            "maxLagMs": 274.7153999999864
+          },
+          "pausedReads": 42,
+          "staleRejected": 42,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 204.9,
+              "max": 206.8,
+              "last": 205.6
+            },
+            "heapUsedMiB": {
+              "max": 53.5,
+              "last": 43.5
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "hotspot",
+          "concurrency": 1,
+          "durationMs": 6000,
+          "sampledMs": 6005,
+          "retries409": 0,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 431,
+          "reads": 305,
+          "writes": 126,
+          "statuses": {
+            "ok": 431,
+            "conflict409": 0,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 305,
+            "meanMs": 11.813,
+            "p50Ms": 11.878,
+            "p95Ms": 20.233,
+            "p99Ms": 23.533,
+            "maxMs": 33.25
+          },
+          "writeLatency": {
+            "count": 126,
+            "meanMs": 19.026,
+            "p50Ms": 4.405,
+            "p95Ms": 51.752,
+            "p99Ms": 75.091,
+            "maxMs": 76.049
+          },
+          "scopeDrainDelay": {
+            "count": 58,
+            "meanMs": 23.496,
+            "p50Ms": 20.922,
+            "p95Ms": 40.779,
+            "p99Ms": null,
+            "maxMs": 53.161
+          },
+          "plannedToFinish": {
+            "count": 431,
+            "meanMs": 13.93,
+            "p50Ms": 11.554,
+            "p95Ms": 36.797,
+            "p99Ms": 56.383,
+            "maxMs": 76.053
+          },
+          "throughputPerSecond": 71.77,
+          "taskAccepted": 68,
+          "factsAccepted": 58,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.009400000009918585,
+            "maxLagMs": 76.05270000000019
+          },
+          "pausedReads": 0,
+          "staleRejected": 0,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 205.3,
+              "max": 206.8,
+              "last": 205.7
+            },
+            "heapUsedMiB": {
+              "max": 60.7,
+              "last": 20.5
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "hotspot",
+          "concurrency": 4,
+          "durationMs": 6000,
+          "sampledMs": 6032,
+          "retries409": 210,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1444,
+          "reads": 985,
+          "writes": 459,
+          "statuses": {
+            "ok": 1335,
+            "conflict409": 109,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 985,
+            "meanMs": 8.372,
+            "p50Ms": 8.038,
+            "p95Ms": 11.467,
+            "p99Ms": 14.992,
+            "maxMs": 22.932
+          },
+          "writeLatency": {
+            "count": 459,
+            "meanMs": 34.405,
+            "p50Ms": 37.365,
+            "p95Ms": 84.719,
+            "p99Ms": 99.238,
+            "maxMs": 128.494
+          },
+          "scopeDrainDelay": {
+            "count": 137,
+            "meanMs": 24.925,
+            "p50Ms": 23.691,
+            "p95Ms": 34.041,
+            "p99Ms": 40.485,
+            "maxMs": 60.153
+          },
+          "plannedToFinish": {
+            "count": 1444,
+            "meanMs": 16.651,
+            "p50Ms": 8.12,
+            "p95Ms": 69.958,
+            "p99Ms": 88.629,
+            "maxMs": 128.496
+          },
+          "throughputPerSecond": 239.39,
+          "taskAccepted": 213,
+          "factsAccepted": 137,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.004800000024260953,
+            "maxLagMs": 128.49640000000363
+          },
+          "pausedReads": 21,
+          "staleRejected": 21,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 205.4,
+              "max": 206.9,
+              "last": 205.4
+            },
+            "heapUsedMiB": {
+              "max": 65.4,
+              "last": 21
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "hotspot",
+          "concurrency": 8,
+          "durationMs": 6000,
+          "sampledMs": 6058,
+          "retries409": 271,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1770,
+          "reads": 1248,
+          "writes": 522,
+          "statuses": {
+            "ok": 1590,
+            "conflict409": 180,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1248,
+            "meanMs": 17.201,
+            "p50Ms": 15.575,
+            "p95Ms": 29.632,
+            "p99Ms": 43.769,
+            "maxMs": 51.721
+          },
+          "writeLatency": {
+            "count": 522,
+            "meanMs": 51.104,
+            "p50Ms": 44.897,
+            "p95Ms": 110.797,
+            "p99Ms": 145.568,
+            "maxMs": 209.59
+          },
+          "scopeDrainDelay": {
+            "count": 109,
+            "meanMs": 31.967,
+            "p50Ms": 29.713,
+            "p95Ms": 47.903,
+            "p99Ms": 68.015,
+            "maxMs": 79.611
+          },
+          "plannedToFinish": {
+            "count": 1770,
+            "meanMs": 27.205,
+            "p50Ms": 16.554,
+            "p95Ms": 94.842,
+            "p99Ms": 121.288,
+            "maxMs": 209.591
+          },
+          "throughputPerSecond": 292.16,
+          "taskAccepted": 233,
+          "factsAccepted": 109,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.11530000000493601,
+            "maxLagMs": 209.5909999999858
+          },
+          "pausedReads": 58,
+          "staleRejected": 58,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 205.4,
+              "max": 206.6,
+              "last": 205.4
+            },
+            "heapUsedMiB": {
+              "max": 65.7,
+              "last": 43.6
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "hotspot",
+          "concurrency": 16,
+          "durationMs": 6000,
+          "sampledMs": 6085,
+          "retries409": 320,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1627,
+          "reads": 1143,
+          "writes": 484,
+          "statuses": {
+            "ok": 1379,
+            "conflict409": 248,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1143,
+            "meanMs": 42.624,
+            "p50Ms": 37.148,
+            "p95Ms": 74.197,
+            "p99Ms": 118.401,
+            "maxMs": 150.1
+          },
+          "writeLatency": {
+            "count": 484,
+            "meanMs": 98.632,
+            "p50Ms": 90.601,
+            "p95Ms": 196.521,
+            "p99Ms": 269.035,
+            "maxMs": 345.376
+          },
+          "scopeDrainDelay": {
+            "count": 72,
+            "meanMs": 42.393,
+            "p50Ms": 38.767,
+            "p95Ms": 73.615,
+            "p99Ms": null,
+            "maxMs": 84.534
+          },
+          "plannedToFinish": {
+            "count": 1627,
+            "meanMs": 59.291,
+            "p50Ms": 44.774,
+            "p95Ms": 149.405,
+            "p99Ms": 210.658,
+            "maxMs": 345.38
+          },
+          "throughputPerSecond": 267.38,
+          "taskAccepted": 164,
+          "factsAccepted": 72,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.14970000000903383,
+            "maxLagMs": 345.37950000001
+          },
+          "pausedReads": 87,
+          "staleRejected": 87,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 205.7,
+              "max": 206.5,
+              "last": 206.3
+            },
+            "heapUsedMiB": {
+              "max": 59.1,
+              "last": 54.4
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "hotspot",
+          "concurrency": 32,
+          "durationMs": 6000,
+          "sampledMs": 6080,
+          "retries409": 570,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2384,
+          "reads": 1663,
+          "writes": 721,
+          "statuses": {
+            "ok": 1882,
+            "conflict409": 502,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1663,
+            "meanMs": 58.82,
+            "p50Ms": 56.968,
+            "p95Ms": 89.349,
+            "p99Ms": 117.73,
+            "maxMs": 134.381
+          },
+          "writeLatency": {
+            "count": 721,
+            "meanMs": 132.529,
+            "p50Ms": 120.705,
+            "p95Ms": 239.084,
+            "p99Ms": 286.948,
+            "maxMs": 328.747
+          },
+          "scopeDrainDelay": {
+            "count": 63,
+            "meanMs": 36.458,
+            "p50Ms": 33.731,
+            "p95Ms": 55.967,
+            "p99Ms": null,
+            "maxMs": 74.046
+          },
+          "plannedToFinish": {
+            "count": 2384,
+            "meanMs": 81.115,
+            "p50Ms": 63.479,
+            "p95Ms": 184.817,
+            "p99Ms": 254.539,
+            "maxMs": 328.748
+          },
+          "throughputPerSecond": 392.12,
+          "taskAccepted": 156,
+          "factsAccepted": 63,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.01759999999194406,
+            "maxLagMs": 328.7483999999822
+          },
+          "pausedReads": 167,
+          "staleRejected": 167,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 205.7,
+              "max": 206.9,
+              "last": 206.5
+            },
+            "heapUsedMiB": {
+              "max": 68.7,
+              "last": 67.5
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "multiTenant",
+          "concurrency": 1,
+          "durationMs": 6000,
+          "sampledMs": 6006,
+          "retries409": 0,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 396,
+          "reads": 332,
+          "writes": 64,
+          "statuses": {
+            "ok": 396,
+            "conflict409": 0,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 332,
+            "meanMs": 11.393,
+            "p50Ms": 10.385,
+            "p95Ms": 19.427,
+            "p99Ms": 22.607,
+            "maxMs": 25.171
+          },
+          "writeLatency": {
+            "count": 64,
+            "meanMs": 34.606,
+            "p50Ms": 31.563,
+            "p95Ms": 51.906,
+            "p99Ms": null,
+            "maxMs": 83.498
+          },
+          "scopeDrainDelay": {
+            "count": 64,
+            "meanMs": 22.657,
+            "p50Ms": 21.077,
+            "p95Ms": 32.526,
+            "p99Ms": null,
+            "maxMs": 38.665
+          },
+          "plannedToFinish": {
+            "count": 396,
+            "meanMs": 15.164,
+            "p50Ms": 13.699,
+            "p95Ms": 35.186,
+            "p99Ms": 51.91,
+            "maxMs": 83.501
+          },
+          "throughputPerSecond": 65.93,
+          "taskAccepted": 0,
+          "factsAccepted": 64,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.030100000003585592,
+            "maxLagMs": 83.50090000001364
+          },
+          "pausedReads": 0,
+          "staleRejected": 0,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": {
+            "dispatches": 4,
+            "scopeChangesRejected": 4,
+            "retries": 4,
+            "duplicates": 0
+          },
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 206.8,
+              "max": 209.3,
+              "last": 207.3
+            },
+            "heapUsedMiB": {
+              "max": 60.3,
+              "last": 26.7
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": 0,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "multiTenant",
+          "concurrency": 4,
+          "durationMs": 6000,
+          "sampledMs": 6010,
+          "retries409": 87,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1263,
+          "reads": 1013,
+          "writes": 250,
+          "statuses": {
+            "ok": 1250,
+            "conflict409": 13,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1013,
+            "meanMs": 9.32,
+            "p50Ms": 9.007,
+            "p95Ms": 12.734,
+            "p99Ms": 14.982,
+            "maxMs": 21.102
+          },
+          "writeLatency": {
+            "count": 250,
+            "meanMs": 58.255,
+            "p50Ms": 52.669,
+            "p95Ms": 96.112,
+            "p99Ms": 116.864,
+            "maxMs": 123.188
+          },
+          "scopeDrainDelay": {
+            "count": 237,
+            "meanMs": 33.056,
+            "p50Ms": 31.928,
+            "p95Ms": 45.601,
+            "p99Ms": 50.558,
+            "maxMs": 59.357
+          },
+          "plannedToFinish": {
+            "count": 1263,
+            "meanMs": 19.019,
+            "p50Ms": 9.563,
+            "p95Ms": 67.611,
+            "p99Ms": 96.114,
+            "maxMs": 123.19
+          },
+          "throughputPerSecond": 210.15,
+          "taskAccepted": 0,
+          "factsAccepted": 237,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.022399999987101182,
+            "maxLagMs": 123.18969999998808
+          },
+          "pausedReads": 5,
+          "staleRejected": 5,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": {
+            "dispatches": 4,
+            "scopeChangesRejected": 4,
+            "retries": 4,
+            "duplicates": 0
+          },
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 208.1,
+              "max": 209.2,
+              "last": 208.1
+            },
+            "heapUsedMiB": {
+              "max": 61.2,
+              "last": 20.5
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": 0,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "multiTenant",
+          "concurrency": 8,
+          "durationMs": 6000,
+          "sampledMs": 6083,
+          "retries409": 156,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1605,
+          "reads": 1300,
+          "writes": 305,
+          "statuses": {
+            "ok": 1555,
+            "conflict409": 50,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1300,
+            "meanMs": 17.825,
+            "p50Ms": 16.416,
+            "p95Ms": 28.801,
+            "p99Ms": 41.801,
+            "maxMs": 104.69
+          },
+          "writeLatency": {
+            "count": 305,
+            "meanMs": 82.158,
+            "p50Ms": 73.489,
+            "p95Ms": 137.766,
+            "p99Ms": 186.219,
+            "maxMs": 206.586
+          },
+          "scopeDrainDelay": {
+            "count": 255,
+            "meanMs": 34.404,
+            "p50Ms": 32.291,
+            "p95Ms": 53.295,
+            "p99Ms": 74.286,
+            "maxMs": 79.404
+          },
+          "plannedToFinish": {
+            "count": 1605,
+            "meanMs": 30.061,
+            "p50Ms": 17.617,
+            "p95Ms": 99.38,
+            "p99Ms": 136.988,
+            "maxMs": 206.589
+          },
+          "throughputPerSecond": 263.85,
+          "taskAccepted": 0,
+          "factsAccepted": 255,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.017300000006798655,
+            "maxLagMs": 206.58860000001732
+          },
+          "pausedReads": 34,
+          "staleRejected": 34,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": {
+            "dispatches": 4,
+            "scopeChangesRejected": 4,
+            "retries": 4,
+            "duplicates": 0
+          },
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 208.6,
+              "max": 210,
+              "last": 208.6
+            },
+            "heapUsedMiB": {
+              "max": 69.8,
+              "last": 23.8
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": 0,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "multiTenant",
+          "concurrency": 16,
+          "durationMs": 6000,
+          "sampledMs": 6090,
+          "retries409": 182,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1475,
+          "reads": 1187,
+          "writes": 288,
+          "statuses": {
+            "ok": 1385,
+            "conflict409": 90,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1187,
+            "meanMs": 45.68,
+            "p50Ms": 42.291,
+            "p95Ms": 76.627,
+            "p99Ms": 120.271,
+            "maxMs": 157.905
+          },
+          "writeLatency": {
+            "count": 288,
+            "meanMs": 146.936,
+            "p50Ms": 134.974,
+            "p95Ms": 297.493,
+            "p99Ms": 388.864,
+            "maxMs": 433.088
+          },
+          "scopeDrainDelay": {
+            "count": 198,
+            "meanMs": 41.018,
+            "p50Ms": 36.931,
+            "p95Ms": 73.519,
+            "p99Ms": 94.799,
+            "maxMs": 109.555
+          },
+          "plannedToFinish": {
+            "count": 1475,
+            "meanMs": 65.462,
+            "p50Ms": 46.901,
+            "p95Ms": 164.143,
+            "p99Ms": 297.496,
+            "maxMs": 433.091
+          },
+          "throughputPerSecond": 242.21,
+          "taskAccepted": 0,
+          "factsAccepted": 198,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.024399999994784594,
+            "maxLagMs": 433.09130000000005
+          },
+          "pausedReads": 57,
+          "staleRejected": 57,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": {
+            "dispatches": 4,
+            "scopeChangesRejected": 4,
+            "retries": 4,
+            "duplicates": 0
+          },
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 208.3,
+              "max": 210,
+              "last": 208.5
+            },
+            "heapUsedMiB": {
+              "max": 71.1,
+              "last": 25.7
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": 0,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "multiTenant",
+          "concurrency": 32,
+          "durationMs": 6000,
+          "sampledMs": 6087,
+          "retries409": 326,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2017,
+          "reads": 1575,
+          "writes": 442,
+          "statuses": {
+            "ok": 1768,
+            "conflict409": 249,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1575,
+            "meanMs": 69.039,
+            "p50Ms": 66.643,
+            "p95Ms": 100.235,
+            "p99Ms": 116.92,
+            "maxMs": 146.481
+          },
+          "writeLatency": {
+            "count": 442,
+            "meanMs": 190.991,
+            "p50Ms": 188.389,
+            "p95Ms": 282.771,
+            "p99Ms": 333.795,
+            "maxMs": 378.789
+          },
+          "scopeDrainDelay": {
+            "count": 193,
+            "meanMs": 31.914,
+            "p50Ms": 30.944,
+            "p95Ms": 47.175,
+            "p99Ms": 55.889,
+            "maxMs": 70.394
+          },
+          "plannedToFinish": {
+            "count": 2017,
+            "meanMs": 95.769,
+            "p50Ms": 72.761,
+            "p95Ms": 226.684,
+            "p99Ms": 285.975,
+            "maxMs": 378.79
+          },
+          "throughputPerSecond": 331.36,
+          "taskAccepted": 0,
+          "factsAccepted": 193,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.0033999999868683517,
+            "maxLagMs": 378.7899000000034
+          },
+          "pausedReads": 122,
+          "staleRejected": 122,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": {
+            "dispatches": 4,
+            "scopeChangesRejected": 4,
+            "retries": 4,
+            "duplicates": 0
+          },
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 208,
+              "max": 209.6,
+              "last": 208.4
+            },
+            "heapUsedMiB": {
+              "max": 66.9,
+              "last": 50.4
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": 0,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "longText",
+          "concurrency": 1,
+          "durationMs": 6000,
+          "sampledMs": 6007,
+          "retries409": 0,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 370,
+          "reads": 340,
+          "writes": 30,
+          "statuses": {
+            "ok": 370,
+            "conflict409": 0,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 340,
+            "meanMs": 14.359,
+            "p50Ms": 14.747,
+            "p95Ms": 22.876,
+            "p99Ms": 34.708,
+            "maxMs": 53.161
+          },
+          "writeLatency": {
+            "count": 30,
+            "meanMs": 37.215,
+            "p50Ms": 34.657,
+            "p95Ms": 57.515,
+            "p99Ms": null,
+            "maxMs": 85.823
+          },
+          "scopeDrainDelay": {
+            "count": 30,
+            "meanMs": 26.692,
+            "p50Ms": 24.112,
+            "p95Ms": 47.245,
+            "p99Ms": null,
+            "maxMs": 49.183
+          },
+          "plannedToFinish": {
+            "count": 370,
+            "meanMs": 16.231,
+            "p50Ms": 14.987,
+            "p95Ms": 34.743,
+            "p99Ms": 49.459,
+            "maxMs": 85.827
+          },
+          "throughputPerSecond": 61.6,
+          "taskAccepted": 0,
+          "factsAccepted": 30,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.06639999998151325,
+            "maxLagMs": 85.82739999998012
+          },
+          "pausedReads": 0,
+          "staleRejected": 0,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 209.9,
+              "max": 214.2,
+              "last": 210.2
+            },
+            "heapUsedMiB": {
+              "max": 54.7,
+              "last": 30.2
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          },
+          "positions": {
+            "head": {
+              "hits": 80,
+              "n": 80
+            },
+            "middle": {
+              "hits": 61,
+              "n": 61
+            },
+            "end": {
+              "hits": 83,
+              "n": 83
+            },
+            "boundary": {
+              "hits": 60,
+              "n": 60
+            },
+            "repeated": {
+              "hits": 56,
+              "n": 56
+            }
+          }
+        },
+        {
+          "scenario": "longText",
+          "concurrency": 4,
+          "durationMs": 6000,
+          "sampledMs": 6048,
+          "retries409": 92,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1318,
+          "reads": 1190,
+          "writes": 128,
+          "statuses": {
+            "ok": 1284,
+            "conflict409": 34,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1190,
+            "meanMs": 12.059,
+            "p50Ms": 11.087,
+            "p95Ms": 18.841,
+            "p99Ms": 24.953,
+            "maxMs": 39.993
+          },
+          "writeLatency": {
+            "count": 128,
+            "meanMs": 75.753,
+            "p50Ms": 72.749,
+            "p95Ms": 130.567,
+            "p99Ms": 159.334,
+            "maxMs": 164.932
+          },
+          "scopeDrainDelay": {
+            "count": 94,
+            "meanMs": 37.463,
+            "p50Ms": 33.113,
+            "p95Ms": 63.679,
+            "p99Ms": null,
+            "maxMs": 83.285
+          },
+          "plannedToFinish": {
+            "count": 1318,
+            "meanMs": 18.256,
+            "p50Ms": 11.483,
+            "p95Ms": 72.726,
+            "p99Ms": 106.228,
+            "maxMs": 164.934
+          },
+          "throughputPerSecond": 217.93,
+          "taskAccepted": 0,
+          "factsAccepted": 94,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.009199999971315265,
+            "maxLagMs": 164.93399999995017
+          },
+          "pausedReads": 4,
+          "staleRejected": 4,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 209.5,
+              "max": 217.4,
+              "last": 217.4
+            },
+            "heapUsedMiB": {
+              "max": 63.9,
+              "last": 59.7
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          },
+          "positions": {
+            "head": {
+              "hits": 247,
+              "n": 247
+            },
+            "middle": {
+              "hits": 248,
+              "n": 248
+            },
+            "end": {
+              "hits": 280,
+              "n": 280
+            },
+            "boundary": {
+              "hits": 208,
+              "n": 208
+            },
+            "repeated": {
+              "hits": 207,
+              "n": 207
+            }
+          }
+        },
+        {
+          "scenario": "longText",
+          "concurrency": 8,
+          "durationMs": 6000,
+          "sampledMs": 6070,
+          "retries409": 145,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1606,
+          "reads": 1440,
+          "writes": 166,
+          "statuses": {
+            "ok": 1517,
+            "conflict409": 89,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1440,
+            "meanMs": 20.778,
+            "p50Ms": 19.209,
+            "p95Ms": 31.55,
+            "p99Ms": 46.178,
+            "maxMs": 64.206
+          },
+          "writeLatency": {
+            "count": 166,
+            "meanMs": 110.266,
+            "p50Ms": 105.148,
+            "p95Ms": 172.166,
+            "p99Ms": 211.174,
+            "maxMs": 230.799
+          },
+          "scopeDrainDelay": {
+            "count": 77,
+            "meanMs": 49.929,
+            "p50Ms": 46.791,
+            "p95Ms": 78.805,
+            "p99Ms": null,
+            "maxMs": 87.504
+          },
+          "plannedToFinish": {
+            "count": 1606,
+            "meanMs": 30.045,
+            "p50Ms": 19.827,
+            "p95Ms": 107.491,
+            "p99Ms": 149.614,
+            "maxMs": 230.802
+          },
+          "throughputPerSecond": 264.59,
+          "taskAccepted": 0,
+          "factsAccepted": 77,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.004100000020116568,
+            "maxLagMs": 230.8018999999622
+          },
+          "pausedReads": 29,
+          "staleRejected": 29,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 214.5,
+              "max": 222.3,
+              "last": 216.6
+            },
+            "heapUsedMiB": {
+              "max": 68.9,
+              "last": 19
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          },
+          "positions": {
+            "head": {
+              "hits": 296,
+              "n": 296
+            },
+            "middle": {
+              "hits": 339,
+              "n": 339
+            },
+            "end": {
+              "hits": 306,
+              "n": 306
+            },
+            "boundary": {
+              "hits": 236,
+              "n": 236
+            },
+            "repeated": {
+              "hits": 263,
+              "n": 263
+            }
+          }
+        },
+        {
+          "scenario": "longText",
+          "concurrency": 16,
+          "durationMs": 6000,
+          "sampledMs": 6108,
+          "retries409": 134,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 1968,
+          "reads": 1792,
+          "writes": 176,
+          "statuses": {
+            "ok": 1859,
+            "conflict409": 109,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1792,
+            "meanMs": 40.521,
+            "p50Ms": 37.573,
+            "p95Ms": 61.483,
+            "p99Ms": 74.107,
+            "maxMs": 152.057
+          },
+          "writeLatency": {
+            "count": 176,
+            "meanMs": 134.541,
+            "p50Ms": 131.538,
+            "p95Ms": 189.847,
+            "p99Ms": 315.749,
+            "maxMs": 351.787
+          },
+          "scopeDrainDelay": {
+            "count": 67,
+            "meanMs": 52.444,
+            "p50Ms": 49.896,
+            "p95Ms": 73.276,
+            "p99Ms": null,
+            "maxMs": 135.739
+          },
+          "plannedToFinish": {
+            "count": 1968,
+            "meanMs": 48.941,
+            "p50Ms": 38.398,
+            "p95Ms": 130.033,
+            "p99Ms": 171.422,
+            "maxMs": 351.79
+          },
+          "throughputPerSecond": 322.22,
+          "taskAccepted": 0,
+          "factsAccepted": 67,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.0590000000083819,
+            "maxLagMs": 351.78960000001825
+          },
+          "pausedReads": 71,
+          "staleRejected": 71,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 221.5,
+              "max": 225.3,
+              "last": 225.3
+            },
+            "heapUsedMiB": {
+              "max": 67,
+              "last": 66.9
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          },
+          "positions": {
+            "head": {
+              "hits": 404,
+              "n": 404
+            },
+            "middle": {
+              "hits": 389,
+              "n": 389
+            },
+            "end": {
+              "hits": 388,
+              "n": 388
+            },
+            "boundary": {
+              "hits": 312,
+              "n": 312
+            },
+            "repeated": {
+              "hits": 299,
+              "n": 299
+            }
+          }
+        },
+        {
+          "scenario": "longText",
+          "concurrency": 32,
+          "durationMs": 6000,
+          "sampledMs": 6086,
+          "retries409": 148,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 2166,
+          "reads": 1981,
+          "writes": 185,
+          "statuses": {
+            "ok": 2028,
+            "conflict409": 138,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 1981,
+            "meanMs": 76.761,
+            "p50Ms": 72.456,
+            "p95Ms": 115.408,
+            "p99Ms": 152.745,
+            "maxMs": 168.932
+          },
+          "writeLatency": {
+            "count": 185,
+            "meanMs": 220.643,
+            "p50Ms": 208.977,
+            "p95Ms": 361.769,
+            "p99Ms": 436.21,
+            "maxMs": 454.802
+          },
+          "scopeDrainDelay": {
+            "count": 47,
+            "meanMs": 60.124,
+            "p50Ms": 56.003,
+            "p95Ms": 90.159,
+            "p99Ms": null,
+            "maxMs": 113.499
+          },
+          "plannedToFinish": {
+            "count": 2166,
+            "meanMs": 89.06,
+            "p50Ms": 74.032,
+            "p95Ms": 202.121,
+            "p99Ms": 301.282,
+            "maxMs": 454.804
+          },
+          "throughputPerSecond": 355.93,
+          "taskAccepted": 0,
+          "factsAccepted": 47,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 0.025399999984074384,
+            "maxLagMs": 454.803899999999
+          },
+          "pausedReads": 98,
+          "staleRejected": 98,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 6,
+            "rssMiB": {
+              "min": 225.5,
+              "max": 229.7,
+              "last": 226.2
+            },
+            "heapUsedMiB": {
+              "max": 54.8,
+              "last": 40.2
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          },
+          "positions": {
+            "head": {
+              "hits": 442,
+              "n": 442
+            },
+            "middle": {
+              "hits": 422,
+              "n": 422
+            },
+            "end": {
+              "hits": 461,
+              "n": 461
+            },
+            "boundary": {
+              "hits": 336,
+              "n": 336
+            },
+            "repeated": {
+              "hits": 320,
+              "n": 320
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 607,
+      "kind": "paced-smoke",
+      "revision": "58e43f5c583d777d68ee00c2c01b81b77556bdc0",
+      "sha256": "0b53e175cfb0e0b910ca21a6ea91ac69a02a945c9dab53955ebcf0776939fe8f",
+      "environment": {
+        "node": "v24.16.0",
+        "platform": "win32",
+        "cpus": 16,
+        "totalMemoryMiB": 16116,
+        "storage": "postgresql:isolated-pgvector"
+      },
+      "elapsedMs": 34394,
+      "config": {
+        "scenarios": [
+          "dailyMixed",
+          "hotspot"
+        ],
+        "concurrencyLevels": [
+          8
+        ],
+        "warmupMs": 4000,
+        "totalSeconds": 0,
+        "sampleMs": 12000,
+        "sampleIntervalMs": 1000,
+        "consumerWorkers": 4,
+        "rateLimit": 44,
+        "annDelayMs": 1,
+        "perLevelMs": 12000
+      },
+      "external": "simulated",
+      "ann": "mock",
+      "smoke": true,
+      "pass": false,
+      "verified": true,
+      "totals": {
+        "ok": 1045,
+        "conflict409": 11,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0,
+        "requests": 1056,
+        "reads": 786,
+        "writes": 270,
+        "taskAccepted": 73,
+        "factsAccepted": 186,
+        "retries409": 50,
+        "pausedReads": 3,
+        "staleRejected": 3,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0
+      },
+      "cells": [
+        {
+          "scenario": "dailyMixed",
+          "concurrency": 8,
+          "durationMs": 12000,
+          "sampledMs": 12012,
+          "retries409": 32,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 528,
+          "reads": 421,
+          "writes": 107,
+          "statuses": {
+            "ok": 520,
+            "conflict409": 8,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 421,
+            "meanMs": 13.22,
+            "p50Ms": 12.601,
+            "p95Ms": 21.396,
+            "p99Ms": 25.556,
+            "maxMs": 46.037
+          },
+          "writeLatency": {
+            "count": 107,
+            "meanMs": 51.352,
+            "p50Ms": 41.387,
+            "p95Ms": 108.454,
+            "p99Ms": 168.497,
+            "maxMs": 194.813
+          },
+          "scopeDrainDelay": {
+            "count": 99,
+            "meanMs": 29.718,
+            "p50Ms": 26.477,
+            "p95Ms": 57.605,
+            "p99Ms": null,
+            "maxMs": 78.836
+          },
+          "plannedToFinish": {
+            "count": 528,
+            "meanMs": 23.57,
+            "p50Ms": 18.138,
+            "p95Ms": 59.257,
+            "p99Ms": 108.067,
+            "maxMs": 194.223
+          },
+          "throughputPerSecond": 43.96,
+          "taskAccepted": 0,
+          "factsAccepted": 99,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 14.963536363636194,
+            "maxLagMs": 194.22274545454457
+          },
+          "pausedReads": 2,
+          "staleRejected": 2,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 12,
+            "rssMiB": {
+              "min": 119.2,
+              "max": 126.8,
+              "last": 126.8
+            },
+            "heapUsedMiB": {
+              "max": 38,
+              "last": 22.7
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "hotspot",
+          "concurrency": 8,
+          "durationMs": 12000,
+          "sampledMs": 12008,
+          "retries409": 18,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 528,
+          "reads": 365,
+          "writes": 163,
+          "statuses": {
+            "ok": 525,
+            "conflict409": 3,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 365,
+            "meanMs": 13.77,
+            "p50Ms": 13.662,
+            "p95Ms": 23.079,
+            "p99Ms": 31.498,
+            "maxMs": 42.055
+          },
+          "writeLatency": {
+            "count": 163,
+            "meanMs": 26.499,
+            "p50Ms": 32.927,
+            "p95Ms": 63.207,
+            "p99Ms": 88.254,
+            "maxMs": 100.032
+          },
+          "scopeDrainDelay": {
+            "count": 87,
+            "meanMs": 27.402,
+            "p50Ms": 26.665,
+            "p95Ms": 45.73,
+            "p99Ms": null,
+            "maxMs": 49.07
+          },
+          "plannedToFinish": {
+            "count": 528,
+            "meanMs": 20.497,
+            "p50Ms": 17.3,
+            "p95Ms": 52.106,
+            "p99Ms": 66.59,
+            "maxMs": 100.625
+          },
+          "throughputPerSecond": 43.97,
+          "taskAccepted": 73,
+          "factsAccepted": 87,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 14.7553181818148,
+            "maxLagMs": 100.62539090909195
+          },
+          "pausedReads": 1,
+          "staleRejected": 1,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 11,
+            "rssMiB": {
+              "min": 152.2,
+              "max": 153.3,
+              "last": 153.3
+            },
+            "heapUsedMiB": {
+              "max": 48.5,
+              "last": 40.8
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": 799,
+      "kind": "paced-smoke",
+      "revision": "0ea1bb6f7032b12d933e4f54f36bd30bee820c4f",
+      "sha256": "d315901d1bea9f2ac799df7b4e92d5d94e748d7064446bc63a13d36a1ccd7492",
+      "environment": {
+        "node": "v24.16.0",
+        "platform": "win32",
+        "cpus": 16,
+        "totalMemoryMiB": 16116,
+        "storage": "postgresql:isolated-pgvector"
+      },
+      "elapsedMs": 8180,
+      "config": {
+        "scenarios": [
+          "dailyMixed",
+          "hotspot"
+        ],
+        "concurrencyLevels": [
+          8
+        ],
+        "warmupMs": 1000,
+        "totalSeconds": 0,
+        "sampleMs": 2000,
+        "sampleIntervalMs": 500,
+        "consumerWorkers": 4,
+        "rateLimit": 44,
+        "annDelayMs": 1,
+        "perLevelMs": 2000
+      },
+      "external": "simulated",
+      "ann": "mock",
+      "smoke": true,
+      "pass": false,
+      "verified": true,
+      "totals": {
+        "ok": 176,
+        "conflict409": 0,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0,
+        "requests": 176,
+        "reads": 137,
+        "writes": 39,
+        "taskAccepted": 12,
+        "factsAccepted": 27,
+        "retries409": 5,
+        "pausedReads": 0,
+        "staleRejected": 0,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0
+      },
+      "cells": [
+        {
+          "scenario": "dailyMixed",
+          "concurrency": 8,
+          "durationMs": 2000,
+          "sampledMs": 2029,
+          "retries409": 5,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 88,
+          "reads": 72,
+          "writes": 16,
+          "statuses": {
+            "ok": 88,
+            "conflict409": 0,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 72,
+            "meanMs": 15.856,
+            "p50Ms": 17.409,
+            "p95Ms": 33.988,
+            "p99Ms": null,
+            "maxMs": 48.512
+          },
+          "writeLatency": {
+            "count": 16,
+            "meanMs": 43.616,
+            "p50Ms": 35.428,
+            "p95Ms": 90.908,
+            "p99Ms": null,
+            "maxMs": 90.908
+          },
+          "scopeDrainDelay": {
+            "count": 16,
+            "meanMs": 25.622,
+            "p50Ms": 22.493,
+            "p95Ms": 36.893,
+            "p99Ms": null,
+            "maxMs": 36.893
+          },
+          "plannedToFinish": {
+            "count": 88,
+            "meanMs": 23.731,
+            "p50Ms": 20.622,
+            "p95Ms": 49.526,
+            "p99Ms": null,
+            "maxMs": 97.792
+          },
+          "throughputPerSecond": 43.38,
+          "taskAccepted": 0,
+          "factsAccepted": 16,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 13.193872727273174,
+            "maxLagMs": 97.79179999999997
+          },
+          "pausedReads": 0,
+          "staleRejected": 0,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 4,
+            "rssMiB": {
+              "min": 113.9,
+              "max": 114.6,
+              "last": 114.6
+            },
+            "heapUsedMiB": {
+              "max": 35.9,
+              "last": 21.7
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "hotspot",
+          "concurrency": 8,
+          "durationMs": 2000,
+          "sampledMs": 2004,
+          "retries409": 0,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 88,
+          "reads": 65,
+          "writes": 23,
+          "statuses": {
+            "ok": 88,
+            "conflict409": 0,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 65,
+            "meanMs": 14.165,
+            "p50Ms": 16.263,
+            "p95Ms": 22.292,
+            "p99Ms": null,
+            "maxMs": 35.397
+          },
+          "writeLatency": {
+            "count": 23,
+            "meanMs": 18.26,
+            "p50Ms": 9.509,
+            "p95Ms": 44.335,
+            "p99Ms": null,
+            "maxMs": 60.419
+          },
+          "scopeDrainDelay": {
+            "count": 11,
+            "meanMs": 27.401,
+            "p50Ms": 28.654,
+            "p95Ms": 40.839,
+            "p99Ms": null,
+            "maxMs": 40.839
+          },
+          "plannedToFinish": {
+            "count": 88,
+            "meanMs": 18.321,
+            "p50Ms": 18.491,
+            "p95Ms": 37.6,
+            "p99Ms": null,
+            "maxMs": 61.552
+          },
+          "throughputPerSecond": 43.91,
+          "taskAccepted": 12,
+          "factsAccepted": 11,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 13.649372727272748,
+            "maxLagMs": 61.551645454544996
+          },
+          "pausedReads": 0,
+          "staleRejected": 0,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 3,
+            "rssMiB": {
+              "min": 114.9,
+              "max": 115.6,
+              "last": 115.6
+            },
+            "heapUsedMiB": {
+              "max": 35.7,
+              "last": 30.9
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": 785,
+      "kind": "paced",
+      "revision": "0ea1bb6f7032b12d933e4f54f36bd30bee820c4f",
+      "sha256": "d51bcb444e874a6f0027240eac698ab9c737dd30fd1a6dca2040a82e9fca5481",
+      "environment": {
+        "node": "v24.16.0",
+        "platform": "win32",
+        "cpus": 16,
+        "totalMemoryMiB": 16116,
+        "storage": "postgresql:isolated-pgvector"
+      },
+      "elapsedMs": 843273,
+      "config": {
+        "scenarios": [
+          "dailyMixed",
+          "hotspot"
+        ],
+        "concurrencyLevels": [
+          8
+        ],
+        "warmupMs": 120000,
+        "totalSeconds": 0,
+        "sampleMs": 300000,
+        "sampleIntervalMs": 10000,
+        "consumerWorkers": 4,
+        "rateLimit": 44,
+        "annDelayMs": 1,
+        "perLevelMs": 300000
+      },
+      "external": "simulated",
+      "ann": "mock",
+      "smoke": false,
+      "pass": true,
+      "verified": true,
+      "totals": {
+        "ok": 26127,
+        "conflict409": 273,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0,
+        "requests": 26400,
+        "reads": 19762,
+        "writes": 6638,
+        "taskAccepted": 2010,
+        "factsAccepted": 4355,
+        "retries409": 1693,
+        "pausedReads": 558,
+        "staleRejected": 558,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0
+      },
+      "cells": [
+        {
+          "scenario": "dailyMixed",
+          "concurrency": 8,
+          "durationMs": 300000,
+          "sampledMs": 300008,
+          "retries409": 990,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 13200,
+          "reads": 10515,
+          "writes": 2685,
+          "statuses": {
+            "ok": 13040,
+            "conflict409": 160,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 10515,
+            "meanMs": 31.594,
+            "p50Ms": 29.006,
+            "p95Ms": 56.411,
+            "p99Ms": 74.418,
+            "maxMs": 129.778
+          },
+          "writeLatency": {
+            "count": 2685,
+            "meanMs": 62.767,
+            "p50Ms": 54.275,
+            "p95Ms": 123.86,
+            "p99Ms": 168.836,
+            "maxMs": 297.657
+          },
+          "scopeDrainDelay": {
+            "count": 2525,
+            "meanMs": 27.037,
+            "p50Ms": 24.148,
+            "p95Ms": 49.453,
+            "p99Ms": 77.248,
+            "maxMs": 137.248
+          },
+          "plannedToFinish": {
+            "count": 13200,
+            "meanMs": 40.06,
+            "p50Ms": 35.139,
+            "p95Ms": 81.196,
+            "p99Ms": 126.721,
+            "maxMs": 304.39
+          },
+          "throughputPerSecond": 44,
+          "taskAccepted": 0,
+          "factsAccepted": 2525,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 25.306963636365253,
+            "maxLagMs": 304.38955454545794
+          },
+          "pausedReads": 309,
+          "staleRejected": 309,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 29,
+            "rssMiB": {
+              "min": 94.6,
+              "max": 147.5,
+              "last": 120.5
+            },
+            "heapUsedMiB": {
+              "max": 46.9,
+              "last": 24.5
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        },
+        {
+          "scenario": "hotspot",
+          "concurrency": 8,
+          "durationMs": 300000,
+          "sampledMs": 300089,
+          "retries409": 703,
+          "lateReads": 0,
+          "lateWrites": 0,
+          "requests": 13200,
+          "reads": 9247,
+          "writes": 3953,
+          "statuses": {
+            "ok": 13087,
+            "conflict409": 113,
+            "timeout": 0,
+            "serverError": 0,
+            "degraded": 0
+          },
+          "consumerErrors": 0,
+          "readLatency": {
+            "count": 9247,
+            "meanMs": 31.537,
+            "p50Ms": 29.417,
+            "p95Ms": 55.293,
+            "p99Ms": 66.83,
+            "maxMs": 125.828
+          },
+          "writeLatency": {
+            "count": 3953,
+            "meanMs": 44.663,
+            "p50Ms": 24.478,
+            "p95Ms": 134.178,
+            "p99Ms": 175.133,
+            "maxMs": 468.69
+          },
+          "scopeDrainDelay": {
+            "count": 1829,
+            "meanMs": 33.559,
+            "p50Ms": 28.698,
+            "p95Ms": 66.426,
+            "p99Ms": 94.866,
+            "maxMs": 232.256
+          },
+          "plannedToFinish": {
+            "count": 13200,
+            "meanMs": 37.839,
+            "p50Ms": 32.215,
+            "p95Ms": 93.766,
+            "p99Ms": 149.107,
+            "maxMs": 476.051
+          },
+          "throughputPerSecond": 43.99,
+          "taskAccepted": 2010,
+          "factsAccepted": 1830,
+          "plannedVsCompleted": {
+            "maxQueueDelayMs": 24.178109091008082,
+            "maxLagMs": 476.05145454546437
+          },
+          "pausedReads": 249,
+          "staleRejected": 249,
+          "backlog": {
+            "max": 0,
+            "end": 0
+          },
+          "execution": null,
+          "resources": {
+            "samples": 30,
+            "rssMiB": {
+              "min": 145.6,
+              "max": 147.7,
+              "last": 147
+            },
+            "heapUsedMiB": {
+              "max": 47.8,
+              "last": 42.9
+            }
+          },
+          "assertions": {
+            "leaks": 0,
+            "staleAdopted": 0,
+            "lostUpdates": 0,
+            "duplicateExternalWrites": null,
+            "scopedMismatch": 0
+          }
+        }
+      ]
+    }
+  ],
+  "defaultLimit455": {
+    "stage": "defaultRate",
+    "size": "10k",
+    "statuses": {
+      "200": 120,
+      "429": 8
+    },
+    "windowMs": 13192,
+    "after": 200,
+    "seconds": 61.553
+  },
+  "fault452": {
+    "total": 13,
+    "passed": true,
+    "passedCount": 13,
+    "elapsedMs": 1590,
+    "sha256": "b0868a41461c80ab4f01900a6f4393ef44bfd784efdccd2833098ca052f7ce2c",
+    "cases": [
+      {
+        "name": "crashAfterFactCommitBeforeVectorWrite",
+        "passed": true
+      },
+      {
+        "name": "crashAfterIndexWriteBeforeAck",
+        "passed": true
+      },
+      {
+        "name": "leaseExpiryOldConsumerCannotComplete",
+        "passed": true
+      },
+      {
+        "name": "duplicateAndOutOfOrderDelivery",
+        "passed": true
+      },
+      {
+        "name": "withdrawalPermissionAndExpiryMidQuery",
+        "passed": true
+      },
+      {
+        "name": "physicalForgetClearsChunksAndRebuilds",
+        "passed": true
+      },
+      {
+        "name": "sidecarTimeoutAndIndexCorruptionDegrade",
+        "passed": true
+      },
+      {
+        "name": "databaseShortOutageThenRecovery",
+        "passed": true
+      },
+      {
+        "name": "modelFingerprintChangeKeepsSeparateWatermarks",
+        "passed": true
+      },
+      {
+        "name": "rebuildRollbackAndBoundaryRefresh",
+        "passed": true
+      },
+      {
+        "name": "restartRecoveryFromPersistentStore",
+        "passed": true
+      },
+      {
+        "name": "simulatedQuotaMidChunkWrite",
+        "passed": true
+      },
+      {
+        "name": "checkedOutClientDisconnectAndRollback",
+        "passed": true
+      }
+    ]
+  },
+  "encryptedPages432": {
+    "resume": {
+      "sha256": "36dab534b67fe4c9cc0c2a949a199c31b2355ec0dd694d240f4a3778ab345dab",
+      "recovery": {
+        "status": "complete",
+        "pages": 376,
+        "elapsedMs": 5923
+      },
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 10129,
+        "p95": 10129,
+        "max": 10129,
+        "pages": 376,
+        "encoded": 35,
+        "nodePeakMB": 1069
+      },
+      "semantic": {
+        "n": 24,
+        "hit": 24,
+        "top1": 24,
+        "used": 24,
+        "vector": 24,
+        "p50": 90,
+        "p95": 116,
+        "max": 117,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1137
+      }
+    },
+    "pair0": {
+      "sha256": "442063090af56224c53cd5c7c821fd890b85cb1037f1b9f20e15b728d74926ed",
+      "recovery": null,
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 7630,
+        "p95": 7630,
+        "max": 7630,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1055
+      },
+      "semantic": {
+        "n": 24,
+        "hit": 24,
+        "top1": 24,
+        "used": 24,
+        "vector": 24,
+        "p50": 137,
+        "p95": 179,
+        "max": 204,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1132
+      }
+    },
+    "pair1": {
+      "sha256": "f27f53005b4541dfe18d8afeccecb762599006e92d25d978d8cfa84192fa0f8d",
+      "recovery": null,
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 7477,
+        "p95": 7477,
+        "max": 7477,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1052
+      },
+      "semantic": {
+        "n": 24,
+        "hit": 24,
+        "top1": 24,
+        "used": 24,
+        "vector": 24,
+        "p50": 135,
+        "p95": 185,
+        "max": 198,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1127
+      }
+    },
+    "external": {
+      "sha256": "2bf1db4d6ff21e939fae5b1f28ef8b77fd06a1dafb4c87d6435197f4d75937f4",
+      "recovery": {
+        "status": "complete",
+        "pages": 65,
+        "elapsedMs": 2720
+      },
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 7911,
+        "p95": 7911,
+        "max": 7911,
+        "pages": 65,
+        "encoded": 64,
+        "nodePeakMB": 1070
+      },
+      "semantic": {
+        "n": 32,
+        "hit": 32,
+        "top1": 21,
+        "used": 31,
+        "vector": 32,
+        "p50": 731,
+        "p95": 1159,
+        "max": 1976,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1132
+      }
+    },
+    "contrast": {
+      "sha256": "4c5b1d3e51c1dc800749737576062faad8c59a0e32008d751d93fd16d03bc3aa",
+      "recovery": {
+        "status": "complete",
+        "pages": 109,
+        "elapsedMs": 7358
+      },
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 12247,
+        "p95": 12247,
+        "max": 12247,
+        "pages": 109,
+        "encoded": 64,
+        "nodePeakMB": 1076
+      },
+      "semantic": {
+        "n": 32,
+        "hit": 32,
+        "top1": 26,
+        "used": 32,
+        "vector": 32,
+        "p50": 713,
+        "p95": 919,
+        "max": 1118,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1138
+      }
+    }
+  }
+}

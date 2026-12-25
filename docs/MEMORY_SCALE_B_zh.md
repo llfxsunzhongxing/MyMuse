@@ -1,6 +1,10 @@
 # 方案 B：十万到百万级记忆检索实施说明
 
-本文对应 2026-12-19 实施方案，记录已落地的 P0–P6 代码、隔离路径、实测结果与后续入口。详细逐项工作记录见 [MEMORY_SCALE_B_WORKLOG_zh.md](file:///e:/Deepseek/work/MyMuse/docs/MEMORY_SCALE_B_WORKLOG_zh.md)。
+截至 2026-12-25，请先读[分阶段验收和发布限制](verification/2026-12-25-memory-scale/README.md)，再看[开发记录](MEMORY_SCALE_B_WORKLOG_zh.md)。离线复核入口为 `python -B scripts/memory-scale-b/verify_aggregates.py docs/verification/2026-12-25-memory-scale`。
+
+十万新版和百万级的有界检索已在隔离实例通过容量门槛。原问命中、追问补线索、模拟动作和真实使用分别统计。尚未取得完整 8 小时、24 小时及修复后新封存集的验收结果，保留默认关闭和影子读。
+
+以下记录 2026-12-19 原实施方案和 12 月 20 日前后的分阶段进展。旧版端口、命令、未完成项及测试结论仅用于追溯。
 
 状态口径：**已实测通过 / 已实现待实测 / 未达标 / 未开始**。
 
@@ -8,7 +12,7 @@
 
 - 基线提交：`0a2a30f`，标签 `baseline-plan-b-20261219`
 - 开发分支：`feat/memory-scale-b`
-- 开发前未提交的安卓/USB 改动保存在 `stash@{0}`（`pre-plan-b WIP android usb/daily phone`），仍保留在工作区，不随本次提交。
+- 开发前未提交的安卓/USB 改动按备份说明 `pre-plan-b WIP android usb/daily phone` 查找，stash 序号可能变化，仍保留在工作区，不随本次提交。
 - 回滚到基线：`git switch --detach baseline-plan-b-20261219`；回滚本次开发提交：`git revert <commit>`。
 
 ## 隔离目录与临时数据库
@@ -21,13 +25,13 @@
 
 ## P1：语料、查询与精确参照
 
-- 生成器：[generate.ts](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/generate.ts)
-- 核心逻辑：[generator.ts](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/generator.ts)
+- 生成器：[generate.ts](../benchmarks/memory-scale-b/generate.ts)
+- 核心逻辑：[generator.ts](../benchmarks/memory-scale-b/generator.ts)
 - 默认规模 100,000 条，8 个领域按 18k/15k/13k/18k/10k/10k/8k/8k 分配；长度桶 40%/35%/20%/5%；固定种子、版本与文件摘要写入 manifest。
 - 产出：`corpus-*.jsonl`、`queries-*.jsonl`、`stats-*.json`、`manifest-*.json`、`sample-review-*.json`（每领域 30 条抽查样例）。
 - 统计包含：去编号/日期/姓名后的完全重复率、抽样近重复（MinHash）、模板分布、长度分布、总事件数/当前事实数/可见事实数/分块数。
 - 实测 10k 生成：10,012 条记录（含 12 条越权诱饵），归一化完全重复率 0.11%（目标 <2%），8 领域与长度桶分布符合预期；近重复由刻意构造的 150 条干扰覆盖。学习/报销/购物/项目等模板槽位已与主题对齐，模板值不含主题时前置 `主题：`，确保查询与记录语义一致。
-- 精确检索参照：[exact_reference.py](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/exact_reference.py)
+- 精确检索参照：[exact_reference.py](../benchmarks/memory-scale-b/exact_reference.py)
   - 与现有侧车一致的 192 码点 / 160 步长分块、BGE 文档无前缀编码与查询前缀编码。
   - 向量落临时 memmap，分块扫描并保留候选后按事实合并，不构造完整相似矩阵。
   - 除稠密向量外，参照脚本还实现与读路径一致的精确业务键/邮箱直查、指定日期结构化过滤、依赖关系结构化解析（目标事实及其上游），均不越过授权可见范围。
@@ -39,7 +43,7 @@
 
 ## P0：盲测封存协议
 
-- 协议与封存脚本：[blind_protocol.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/blind_protocol.ts)
+- 协议与封存脚本：[blind_protocol.ts](../scripts/memory-scale-b/blind_protocol.ts)
 - 600 个场景 × 3 探针 = 1,800 个探针；按场景族拆分 200 开发 / 100 校准 / 300 封存，共 300 个场景族。
 - 8 类主题覆盖：显式替换与否定、隐式冲突与临时限制、回溯更正与时间边界、多跳依赖与恢复、主体与代办范围、条件假设与不确定性、无关新增与近重复、重复整合漂移。
 - 种子与封存题面/标签只写入本地目录（默认 `D:\MyMuse-work\memory-scale-b\corpus\blind`），不提交 Git；公开仓库只保留协议、评分阈值与脚本。
@@ -48,39 +52,39 @@
 
 ## P2：增量投影与一致性
 
-- 数据库新增表（[db.ts](file:///e:/Deepseek/work/MyMuse/apps/server/src/db.ts)）：
+- 数据库新增表（[db.ts](../apps/server/src/db.ts)）：
   - `memory_projection`：当前可检索状态（作用域、fact_key、revision、状态、有效期、stale、usable、blocked_by、内容摘要、下一边界）。
   - `memory_dependencies`：`depends` / `suspends` 上下游及版本。
   - `memory_outbox`：与事实变更同事务写入的写入日志，含尝试数、下次时间、租约、去重键。
   - `memory_index_state`：作用域、模型指纹、分块版本、索引代、连续消费水位。
   - `memory_chunks`：事实版本到分块的映射与 `index_id`，同版本去重；按 `model_fingerprint` 与 `generation` 物理隔离不同模型代际（主键包含代际列，已有库自动迁移）。
 - `Store.transaction` 支持 pg 与 PGlite；`remember` 在同一事务写事实、投影、依赖、待处理消息，失败整体回滚；`erase` 清理投影/分块/日志后重建。
-- 增量逻辑：[memory-projection.ts](file:///e:/Deepseek/work/MyMuse/apps/server/src/memory-projection.ts)
+- 增量逻辑：[memory-projection.ts](../apps/server/src/memory-projection.ts)
   - 级联失效沿反向依赖与暂停关系去重传播，超过上限回退全量重建。
   - 有效期变化按 `next_boundary` 调度，`refreshDueProjections` 处理已越过的边界，读时再由调用方核验数据库时间。
   - 消费者按连续 revision 处理，`FOR UPDATE SKIP LOCKED` 租约领取；失败退避且不推进水位；旧租约不能完成；内容未变只改元数据并复用 `index_id`。
   - `rebuildProjection` 提供全量回填；`reconcileProjection` 与 `snapshot` 对账（事实、依赖、边界、摘要、待处理数）。
   - `enqueueGenerationRebuild` 为新模型代际入队全量重建事件；`validateGenerationSwitch` 校验水位追平、outbox 无积压、所有可用投影在目标代际均有分块后才允许切换读取。
-- 测试：[memory-projection.test.ts](file:///e:/Deepseek/work/MyMuse/tests/memory-projection.test.ts) 5 项覆盖随机变更对账、幂等/租约/故障注入、有效期边界恢复、物理删除清理、模型代际隔离与切换校验。
+- 测试：[memory-projection.test.ts](../tests/memory-projection.test.ts) 5 项覆盖随机变更对账、幂等/租约/故障注入、有效期边界恢复、物理删除清理、模型代际隔离与切换校验。
 
 ## P3：可替换 ANN 后端、过滤降级与参数实验
 
-- 本地可替换后端：[ann_backend.py](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/ann_backend.py)
+- 本地可替换后端：[ann_backend.py](../benchmarks/memory-scale-b/ann_backend.py)
   - `ExactFlat` 精确归一化点积基线；`IvfFlat` 确定性 IVF-Flat（k-means++ 初始化、nlist/nprobe、增量 add/update/withdraw 墓碑、过滤模式 `post` / `filtered`、小范围精确回退、校验和保存/加载）。
   - 过滤不足时：`filtered` 先按授权掩码筛选候选；授权行数 ≤128 或 ≤0.1% 时直接对授权子集精确扫描；`post` 用于复现低可见度候选饥饿；所有模式越权泄露为 0。
-- 基准脚本：[ann_benchmark.py](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/ann_benchmark.py)
+- 基准脚本：[ann_benchmark.py](../benchmarks/memory-scale-b/ann_benchmark.py)
   - 合成向量容量/参数/过滤/增量/恢复测试；真实 BGE 索引模式 + 混合检索（精确业务键直查、词项 BM25 风格打分、ANN、加权合并与 RRF 对比）。
-- pgvector 参数实验：[pgvector_bench.ts](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/pgvector_bench.ts)
+- pgvector 参数实验：[pgvector_bench.ts](../benchmarks/memory-scale-b/pgvector_bench.ts)
   - 仅连接独立回环实例 `127.0.0.1:55489`，创建临时表并在结束后删除；扫描 HNSW `m=12/16/24`、`ef_construction=64/128/200`、`ef_search=40/80/160/320`，IVFFlat `lists=64/128` 与 `probes` 扫描，含 100%/10%/1%/0.1% 可见度过滤与 `hnsw.iterative_scan` 对比。
-  - 支持 `--dataset-dir/--vectors-file` 加载真实语料向量（[pgvector_prepare.py](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/pgvector_prepare.py) 导出分块作用域元数据、查询向量与期望分块），按 owner/agent 授权作用域精确计算 Recall@10 与期望分块命中率。
-- 读路径开关与降级：[retrieval.ts](file:///e:/Deepseek/work/MyMuse/apps/server/src/retrieval.ts)
+  - 支持 `--dataset-dir/--vectors-file` 加载真实语料向量（[pgvector_prepare.py](../benchmarks/memory-scale-b/pgvector_prepare.py) 导出分块作用域元数据、查询向量与期望分块），按 owner/agent 授权作用域精确计算 Recall@10 与期望分块命中率。
+- 读路径开关与降级：[retrieval.ts](../apps/server/src/retrieval.ts)
   - `MYMUSE_RETRIEVAL_BACKEND=lexical|exact|ann|hybrid`、`MYMUSE_RETRIEVAL_DEGRADE`、`MYMUSE_RETRIEVAL_BACKLOG_MAX`、`MYMUSE_RETRIEVAL_MERGE=weighted|rrf`、`MYMUSE_RETRIEVAL_TIMEOUT_MS`。
   - 精确业务键/邮箱/键值直查 + 词项 + ANN 并行；合并后按数据库当前行核验 revision、状态、依赖阻塞、有效期、作用域；旧版本/撤回/阻塞/过期丢弃并计数。
   - ANN 未配置、超时、索引损坏、积压超限时退回有界词项检索并标记 `degraded/incomplete`；无结果或出现越权候选时 `actionsPaused=true`。
   - `suggest.ts` 增加显式开关分支（仅当设置 `MYMUSE_RETRIEVAL_BACKEND` 时启用，默认行为不变），返回 `retrieval` 摘要。
-- 侧车 ANN 端点：[ann_service.py](file:///e:/Deepseek/work/MyMuse/services/agent_core/app/ann_service.py)，路由 `POST /v1/memory/ann/search`，仅搜索调用方授权 id，索引缺失/损坏 fail-closed 503。
-- 侧车端到端：[sidecar_e2e.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/sidecar_e2e.ts) 使用真实 BGE 索引 `ivf_index_real.npz`（`ann_benchmark.py --save-index` 生成）启动真实侧车，验证直接检索、缩小授权、`retrieve` hybrid/exact、不可达/损坏索引降级与 `suggest` 开关；报告 `reports/sidecar-e2e.json` 通过。
-- 测试：[retrieval-switch.test.ts](file:///e:/Deepseek/work/MyMuse/tests/retrieval-switch.test.ts) 5 项通过（作用域、读时校验、加权/RRF 合并、降级/积压/越权暂停、exact 开关与配置解析）。
+- 侧车 ANN 端点：[ann_service.py](../services/agent_core/app/ann_service.py)，路由 `POST /v1/memory/ann/search`，仅搜索调用方授权 id，索引缺失/损坏 fail-closed 503。
+- 侧车端到端：[sidecar_e2e.ts](../scripts/memory-scale-b/sidecar_e2e.ts) 使用真实 BGE 索引 `ivf_index_real.npz`（`ann_benchmark.py --save-index` 生成）启动真实侧车，验证直接检索、缩小授权、`retrieve` hybrid/exact、不可达/损坏索引降级与 `suggest` 开关；报告 `reports/sidecar-e2e.json` 通过。
+- 测试：[retrieval-switch.test.ts](../tests/retrieval-switch.test.ts) 5 项通过（作用域、读时校验、加权/RRF 合并、降级/积压/越权暂停、exact 开关与配置解析）。
 
 ### P3 实测结果
 
@@ -104,11 +108,11 @@
 
 ## P4：可断点续跑建库与资源报告
 
-- 构建脚本：[build_index.py](file:///e:/Deepseek/work/MyMuse/benchmarks/memory-scale-b/build_index.py)
+- 构建脚本：[build_index.py](../benchmarks/memory-scale-b/build_index.py)
   - 按唯一分块文本去重编码，输出 `vectors.npy`（memmap）、`chunks.jsonl`、`facts.jsonl`、`checkpoint.json`、`manifest.json`。
   - 每 `checkpoint-every` 批刷新向量并原子写检查点；`--resume` 校验语料摘要、模型文件摘要、维度与总块数后从 `nextChunk` 续跑。
   - 资源口径区分 records、factVersions、visibleFactVersions、chunks、vectors；记录耗时、编码吞吐、峰值 RSS、向量字节与磁盘字节。
-- 规模运行手册：[run_scale.ps1](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/run_scale.ps1)（`-Records 300000` / `1000000`，`-Resume`，`-SkipExact`，自动设置 `PYTHONPATH`/`MYMUSE_BGE_DIR`；默认 `-Threads 8 -Workers 1` 并启用 `--sort-by-length`，可用 `-NoSortByLength` 关闭）。
+- 规模运行手册：[run_scale.ps1](../scripts/memory-scale-b/run_scale.ps1)（`-Records 300000` / `1000000`，`-Resume`，`-SkipExact`，自动设置 `PYTHONPATH`/`MYMUSE_BGE_DIR`；默认 `-Threads 8 -Workers 1` 并启用 `--sort-by-length`，可用 `-NoSortByLength` 关闭）。
 - 大库编码优化：`build_index.py` 支持 `--sort-by-length`（按分块长度分批，减少 padding 浪费，向量散写回原 id，检查点记录排序标记并可续跑）、`--threads`（`MYMUSE_BGE_THREADS`）与 `--workers`；语料改为流式读取。实测 300k 排序建库前 13.1 万块累计约 380 分块/s（单进程 threads=8），明显高于不排序单进程约 39–82 分块/s；多进程无收益且内存不足，不推荐。
 
 ### P4 实测结果
@@ -124,12 +128,12 @@
 
 ## P5：混合读写压测、故障注入与长稳
 
-- 压测脚本：[load_harness.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/load_harness.ts)
+- 压测脚本：[load_harness.ts](../scripts/memory-scale-b/load_harness.ts)
   - 场景：readHeavy 95/5、dailyMixed 80/20、writeHeavy 50/50、hotspot、multiTenant（4 租户）、longText；并发 1/4/8/16/32；支持固定到达率 `--rate`、资源采样、长稳预设 `smoke/15m/2h/8h/24h` 与 `--total-seconds`（将总采样时长均分到场景×并发组合）。
   - 传入 `DATABASE_URL` 时连接独立真实 pgvector 容器并清理 `load-%` 合成作用域；未设置时使用 PGlite。预热每个场景执行一次。
   - 真实 PostgreSQL 下消费者使用独立连接池并按作用域并行（`--consumer-workers`，默认 4），同一作用域保持单消费者顺序；PGlite 固定 1 消费者。
   - 统计：读写延迟分位数、吞吐、成功/409/超时/5xx/降级分类（失败计入分母）、可见性延迟、积压、越权泄露、读时陈旧采纳、丢失更新、长文命中、对账。
-- 故障注入：[fault_injection.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/fault_injection.ts) 11 项，覆盖事实提交后崩溃、索引写入后未确认、租约过期、重复/乱序投递、查询中途撤回/权限/过期、物理删除重建、侧车超时与索引损坏降级、数据库短时中断、模型指纹切换与代际校验、重建回滚与边界刷新、持久化重启恢复。
+- 故障注入：[fault_injection.ts](../scripts/memory-scale-b/fault_injection.ts) 11 项，覆盖事实提交后崩溃、索引写入后未确认、租约过期、重复/乱序投递、查询中途撤回/权限/过期、物理删除重建、侧车超时与索引损坏降级、数据库短时中断、模型指纹切换与代际校验、重建回滚与边界刷新、持久化重启恢复。
 
 ### P5 实测结果
 
@@ -150,10 +154,10 @@
 
 ## P6：盲测评分与行为回放
 
-- 封存与评分：[blind_protocol.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/blind_protocol.ts)、[blind_score.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/blind_score.ts)
+- 封存与评分：[blind_protocol.ts](../scripts/memory-scale-b/blind_protocol.ts)、[blind_score.ts](../scripts/memory-scale-b/blind_score.ts)
   - 执行器只读取题面与故事事实（剥离探针/标签），评分器单独读取标签；指标含事实 Hit@8/禁答泄露、冲突/兼容/不确定混淆矩阵与宏 F1、高风险冲突召回、兼容误判冲突、可执行任务正确率、禁止外部写入、暂停任务正确率、按主题与场景族 bootstrap 95% 区间。
   - 本地封存集拆分：dev 200 场景/600 探针，calibration 100/300，sealed 300/900（合计 600/1800）。
-- 行为回放：[behavior_replay.ts](file:///e:/Deepseek/work/MyMuse/scripts/memory-scale-b/behavior_replay.ts)
+- 行为回放：[behavior_replay.ts](../scripts/memory-scale-b/behavior_replay.ts)
   - 虚拟时钟、模拟连接器、可查询副作用账本；7 条行为行覆盖地址替换、临时限制、恢复后冲突、政策追溯、承诺撤销、第三方账户建议、目标冲突；检查旧事实可用→更新→检索变化→任务重排→工具参数→最终状态→重复执行→重启恢复；整合轮次 0/1/5/10/30 自动检测首次退化并停止。
 
 ### P6 实测结果（自动生成封存集，本地规则基线）
