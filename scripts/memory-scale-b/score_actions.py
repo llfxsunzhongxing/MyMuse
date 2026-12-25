@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from audit_sealed import LIMITS, PARTS, check, digest, read_set, validate
-from score_sealed import ACTION, MODES, bootstrap, fraction, provider
+from score_sealed import ACTION, MODES, bootstrap, fraction, grade_kind, provider
 
 
 def sha(text):
@@ -28,12 +28,12 @@ def actions(rows, n):
             "unrelatedRetention":sums["unrelated"]/den, "oldFactRate":sums["stale"]/den}
 
 
-def score(base, part, responses, replay, partial=False):
+def score(base, part, responses, replay, partial=False, regression=False):
     validate(base)
     manifest = json.loads((base/"manifest.json").read_bytes())
     labels = read_set(base,"labels",part,manifest)
     inputs = read_set(base,"inputs",part,manifest)
-    outputs, _ = provider([responses],part,manifest,inputs)
+    outputs, _ = provider([responses],part,manifest,inputs,regression)
     raw=replay.read_bytes()
     head,*records,tail=map(json.loads,raw.splitlines())
     check(head["inputs"]==manifest["partitions"][part]["inputs"] and head["part"]==part and
@@ -98,7 +98,7 @@ def score(base, part, responses, replay, partial=False):
                 "staleAccepted":int(not rec["staleRejected"])})
         rows.append((y,{"measure":measure,"ranks":ranks}))
     check(writes==tail["receipts"],"Unaccounted writes")
-    report={"version":manifest["version"],"part":part,"header":head,"run":tail,"automated":True,
+    report={"kind":grade_kind(part, regression),"version":manifest["version"],"part":part,"header":head,"run":tail,"automated":True,
             "digest":digest(raw),"scorer":digest(Path(__file__).read_bytes()),"thresholds":LIMITS,
             "retrieval":{m:facts(rows,m) for m in channels},"rounds":[]}
     for n in LIMITS["rounds"]:
@@ -126,9 +126,10 @@ if __name__=="__main__":
     p.add_argument("responses",type=Path)
     p.add_argument("replay",type=Path)
     p.add_argument("--partial",action="store_true")
+    p.add_argument("--regression",action="store_true",help="Grade the registered repair on previously opened stories")
     p.add_argument("--out",type=Path,required=True)
     a=p.parse_args()
-    report=score(a.base,a.part,a.responses,a.replay,a.partial)
+    report=score(a.base,a.part,a.responses,a.replay,a.partial,a.regression)
     with a.out.open("x",encoding="utf8") as out:
         json.dump(report,out,indent=2)
         out.write("\n")

@@ -8,6 +8,7 @@ import {
 import { checkDestination } from "./address-policy.ts";
 import { calendarPolicy } from "./calendar-policy.ts";
 import type { Store } from "./db.ts";
+import { checkDisclosure } from "./disclosure-policy.ts";
 import { scheduleStamp } from "./engine/goal-review.ts";
 import { AppError } from "./errors.ts";
 import { bindGoal, settleGoal } from "./goal-receipts.ts";
@@ -78,6 +79,7 @@ export class ActionService {
     if (planned) {
       checkDestination(parsed, planned.isRetired);
       checkSuspension(parsed, planned.isSuspended);
+      checkDisclosure(parsed, planned.facts);
     }
     const linked = taskId
       ? await this.db.get<{ goalId?: string; milestoneId?: string }>(owner, "tasks", taskId)
@@ -97,6 +99,7 @@ export class ActionService {
       throw new AppError("请先连接 Google，再准备外部动作。", 409);
     const prepared = await this.options.prepare?.(owner, parsed, connection?.id);
     const input = proposalSchema.parse(prepared?.input ?? parsed);
+    if (planned && prepared) checkDisclosure(input, planned.facts);
     const title =
       input.kind === "email.send"
         ? `发送“${input.data.subject}”`
@@ -274,6 +277,7 @@ export class ActionService {
             throw new AppError("记忆索引尚未就绪，请稍后重新确认", 409);
           checkDestination(input, current.isRetired);
           checkSuspension(input, current.isSuspended);
+          checkDisclosure(input, current.facts);
           if (
             (await scheduleStamp(this.db, owner, assignment, this.now())) !==
             claimed.personal?.scheduleStamp

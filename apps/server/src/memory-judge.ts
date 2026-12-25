@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { disclosureNeedsReview } from "./disclosure-policy.ts";
 
 const quote = z.string().trim().min(2).max(120);
 const answer = z
@@ -137,7 +138,13 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
   for (const d of decisions) {
     const item = prior[d.id];
     if (!item) throw new Error("Unknown candidate");
-    if (d.relation === "uncertain" || (d.relation === "compatible" && unresolvedChoice(text, item)))
+    if (
+      d.relation === "uncertain" ||
+      (d.relation === "compatible" &&
+        (unresolvedChoice(text, item) ||
+          disclosureNeedsReview(text, item.value) ||
+          (!!item.nextStep && disclosureNeedsReview(text, item.nextStep))))
+    )
       uncertain.push(item.key);
     if (!d.observation && !d.prior) continue;
     if (!d.observation || !d.prior) throw new Error("Incomplete quotation");
@@ -216,6 +223,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 时间：比较完整区间，端点相接不算重叠。sharedHours 是正文区间重叠小时数。必须全程在不同地点时部分重叠也冲突，可并行活动不受影响。
 证据强度：先区分确定执行与待定选项。如果候选只提到可能使用受限资源、可能处于受限时段、身份待核实或尚未选定实施方式，且这一具体选择将决定计划能否执行，判 uncertain；不可将可选分支当作已做的决定。只有明确要求按被禁止的方式执行才判 conflict。若明示的限制仅针对本人使用或食用，替别人采购不需要本人使用或食用，判 compatible。区分当前已生效的禁止和将来尚未决定的条件。
 若有多个备选地点、对象或方式，先假设每个选项分别被选中，再比较结果。只要存在一项明确不可行和另一项可行，而且尚未做出选择，必须判 uncertain。不能替本人选一个可行方案后判 compatible。若选项与限制无关，仍判 compatible。
+判断许可时分别检查内部用途和向外传播。允许内部处理不代表授权对外披露。用途未定且有一种用途需要已经撤回的许可，判 uncertain。
 每个 id 恰好一次。只输出 JSON {"decisions":[{"id":0,"relation":"conflict","observation":"新情况连续原文","prior":"旧 value 或 nextStep 连续原文"},{"id":1,"relation":"compatible"},{"id":2,"relation":"uncertain"}]}。conflict 必须附两段2到120字符逐字引文。引文保留原标点和时间，不能合并两处原文，尽量截取包含关键动作的一个短分句。compatible 和 uncertain 只能输出 id 和 relation，严禁附引文或其他字段。`,
             },
             {
@@ -236,7 +244,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   {
                     role: "system",
                     content:
-                      "上次结构或逐字证据校验失败。重新逐项判断，不参考上次输出。conflict 的引文仅截取原文连续子串，不能改字、补字或加标点。其他关系不附引文。",
+                      "上次结构或逐字证据校验失败。请重新判定。先写所有 uncertain、compatible 项，每项严格只有 id 和 relation 两个字段，即使原文提到限制也绝不引用。最后写 conflict 项。只在这些项中将输入最外层 observation 的连续原文放入 observation，当前 id 的 value 或 nextStep 连续原文放入 prior。两处不能互换，也不能从同一处抄两遍。不要改写或补全原句。",
                   },
                 ]
               : []),
