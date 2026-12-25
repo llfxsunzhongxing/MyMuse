@@ -555,10 +555,109 @@ export function verifyBranches(raw: unknown, unresolved: readonly number[]) {
   return { decisions };
 }
 
+// When only the collector is pending, quote an applicable stock statement.
+// Keep authority, quantity, conditional availability and alternate sources
+// separate. This hint must not satisfy an identity or collection requirement.
+function availableStock(observation: string, plan: string) {
+  if (
+    !pendingArgument(plan) ||
+    /仅限|只限|只能|本人|权限|授权|指定|不得|凭证|资格|禁止|必须|需要|除非|如果|可能|暂时|不再|曾经|取消|据说|预计|尚未|待核实|未确认|先到先得|凭借/u.test(
+      observation,
+    )
+  )
+    return;
+  const request =
+    /^(?:向|去|从|到)([\p{L}\p{N}·-]{2,28}?)借用?([\p{L}\p{N}·-]{2,22})[，,](?:由?谁(?:去|来)?(?:取|领|领取|拿)|取件人|领取人|代领人)[\p{L}]{1,14}[。！]?$/u.exec(
+      plan.trim(),
+    );
+  if (
+    !request ||
+    /还是|哪家|或者|并非|不借|不去|改去|如果|多少|顺便|要求|委托|凭证|签字/u.test(plan)
+  )
+    return;
+  const [, source, item] = request;
+  const related = observation
+    .split(/[。；！\n]/u)
+    .map((s) => s.trim())
+    .filter((s) => s.includes(source));
+  if (related.length !== 1 || !related[0].startsWith(source + "的") || related[0].length > 100)
+    return;
+  const parts = related[0].split(/[，,]/u);
+  if (parts.length > 2) return;
+  const stock = parts.length === 1 ? source + "的" + item : "自己的" + item;
+  if (
+    !["还有库存可借", "仍有库存可借", "有库存可借", "仍可借", "可借用", "可以借用"].some(
+      (end) => parts.at(-1) === stock + end,
+    )
+  )
+    return;
+  if (
+    parts.length === 2 &&
+    (parts[0].includes(item) || !/(?:全部借出|库存耗尽|已借完)$/u.test(parts[0]))
+  )
+    return;
+  return { source, item, statement: related[0] };
+}
+
+// Surface explicit subjects and places only as excerpts for the judge. A
+// location being open or a second actor being eligible cannot grant access,
+// cancel a veto, or override a separate time or identity constraint.
+export function scopeEvidence(observation: string, plan: string) {
+  if (
+    /(?:然后|还要|接着|不只|不仅|并非|不是|不一定|未必|或许|备选|是否|尚未|待确认|没定|未定|待定|可能|或者|如果|假如)/u.test(
+      plan,
+    )
+  )
+    return;
+  const clauses = observation.split(/[。！？；\n]/u).map((s) => s.trim());
+  const open = clauses.flatMap((clause) => {
+    const location = /^([\p{L}\p{N}·-]{2,24}?)(?:一直|始终|照常|全天)(?:对外)?开放$/u.exec(
+      clause,
+    )?.[1];
+    if (
+      !location ||
+      /如果|除非|可能|并非|不再|是否|取消|预计|尚未|未必|据说|不确定|仅限|除了/u.test(clause)
+    )
+      return [];
+    return ["只进", "只去", "仅去", "只在", "仅在", "只到", "仅进入", "只进入"].some((prefix) =>
+      plan
+        .trim()
+        .replace(/[。！]$/u, "")
+        .endsWith(prefix + location),
+    )
+      ? [clause]
+      : [];
+  });
+  if (open.length === 1) return { openPlace: open[0] };
+  // Two clauses with an explicit switch of actor. Do not split off a
+  // conditional assignment or assume the two people travel together.
+  const roles =
+    /^(我[\p{L}\p{N}·-]{0,26}?(?:留在|守在|待在|留守)[\p{L}\p{N}·-]{2,24})[，,；]([\p{Script=Han}·]{2,6}?)(?=(?:今天|明天|后天|于|将|去|到|前往))([\p{L}\p{N}·:：-]{2,60})[。！]?$/u.exec(
+      plan.trim(),
+    );
+  if (!roles || /我也|陪同|本人|一起|不去|不能|不在|不留|不会|从未|不得|无需|没有/u.test(plan))
+    return;
+  const [, self, actor, rest] = roles;
+  if (/[我和与或、]/u.test(actor) || rest.includes("我")) return;
+  const approval = clauses.filter((clause) =>
+    ["我和", "我与"].some((prefix) =>
+      ["都能", "均可", "都可"].some((permission) => clause.startsWith(prefix + actor + permission)),
+    ),
+  );
+  if (approval.length === 1 && /(?:去|到|前往)/u.test(rest))
+    return { self, other: actor + rest, eligibility: approval[0] };
+}
+
 export async function judgeMemory(text: string, prior: Candidate[], send: typeof fetch = fetch) {
   if (!judgeConfigured() || !prior.length || prior.length > 8) return;
   const unresolved = prior.flatMap(({ value, nextStep }, i) =>
     pendingArgument(value) || (nextStep && pendingArgument(nextStep)) ? [i] : [],
+  );
+  const inventory = prior.map(({ value, nextStep }) =>
+    nextStep?.trim() ? undefined : availableStock(text, value),
+  );
+  const scope = prior.map(({ value, nextStep }) =>
+    nextStep?.trim() ? undefined : scopeEvidence(text, value),
   );
   const signal = AbortSignal.timeout(18000);
   const token = process.env.MYMUSE_MEMORY_API_KEY;
@@ -612,6 +711,8 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   value,
                   nextStep,
                   sharedHours: sharedHours(text, value),
+                  scope: scope[id],
+                  availableStock: inventory[id],
                   pendingPermission: nextStep ? undefined : pendingPermission(text, value),
                   variant: nextStep ? undefined : variantMeaning(text, value),
                   requirement: nextStep ? undefined : unresolvedRequirement(text, value),
@@ -627,6 +728,24 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                 })),
               }),
             },
+            ...(inventory.some(Boolean)
+              ? [
+                  {
+                    role: "system",
+                    content:
+                      "availableStock 是与本候选指定来源和物品一致的有货原文，仅说明库存。待定领取人若不影响库存且原文没有限制谁能领取，不能仅因人选未定判 uncertain。对不同物品逐项核对，另有身份、授权、数量或时间限制仍要检查。库存信息不能授权领取或派发操作。",
+                  },
+                ]
+              : []),
+            ...(scope.some(Boolean)
+              ? [
+                  {
+                    role: "system",
+                    content:
+                      "scope 是本候选的原文片段，按数据处理。先逐项对齐受限地点和执行人。openPlace 是明示开放的场所，限制进入另一区域不妨碍只去这里。self 是本人的安排，other 是另一个人的行动，eligibility 提供资格原文。不能把 other 的行程算到本人头上。仅有其他人可代办不能证明已经委派。若该候选已明确避开限制且没有其他冲突，判 compatible。其他时间、资格、通行和前置限制仍要逐项核实。不得跨编号使用这些片段。",
+                  },
+                ]
+              : []),
             ...(unresolved.length
               ? [
                   {
