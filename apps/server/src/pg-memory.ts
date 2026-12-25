@@ -196,7 +196,10 @@ export async function planForScope(db: Store, owner: string, agent: string, mode
     FROM pg_class WHERE oid='memory_chunks'::regclass`,
     [owner, agent, model],
   );
-  return vectorPlan(Number(counts?.total), Number(counts?.scoped), process.env.MYMUSE_PG_PROBES);
+  return {
+    ...vectorPlan(Number(counts?.total), Number(counts?.scoped), process.env.MYMUSE_PG_PROBES),
+    allowWidening: Number(counts?.total) >= 8192 && Number(counts?.scoped) > 2048,
+  };
 }
 
 // For sparse scopes score all eligible chunks before taking the first fact.
@@ -239,43 +242,53 @@ export async function pgSearch(
     await tx.query("SET LOCAL hnsw.iterative_scan='strict_order'");
     if (exact && !boundedMode()) await tx.query("SET LOCAL enable_indexscan=off");
     const scores = new Map<number, number>();
+    let exhausted = false;
     for (const vector of batch.vectors) {
-      const { rows } = await tx.query<{ revision: number; score: number }>(
-        plan
-          ? plan.exact
-            ? sparseQuery
-            : boundedQuery(exact)
-          : `SELECT c.revision,1-(c.embedding <=> $1::vector) AS score
+      const sql = plan
+        ? plan.exact
+          ? sparseQuery
+          : boundedQuery(exact)
+        : `SELECT c.revision,1-(c.embedding <=> $1::vector) AS score
  FROM memory_chunks c JOIN memory_projection p USING(owner,agent_id,fact_key,revision)
  WHERE c.owner=$2 AND c.agent_id=$3 AND c.model_fingerprint=$4 AND c.generation=1
  AND c.embedding IS NOT NULL AND p.usable AND p.status='active' AND NOT p.stale
  AND p.valid_from<=statement_timestamp() AND (p.valid_until IS NULL OR p.valid_until>statement_timestamp())
- ORDER BY c.embedding <=> $1::vector LIMIT 128`,
-        [JSON.stringify(vector), owner, agent, batch.model],
-      );
+ ORDER BY c.embedding <=> $1::vector LIMIT 128`;
+      const params = [JSON.stringify(vector), owner, agent, batch.model];
+      let { rows } = await tx.query<{ revision: number; score: number }>(sql, params);
+      // Multiple chunks or ineligible old versions can crowd a short pool.
+      // Try one larger pool only for an actually large scope. The second
+      // query rechecks every candidate and replaces the first snapshot.
+      if (!exact && plan?.allowWidening && rows.length < 10) {
+        const wider = boundedQuery(false, true);
+        if (wider !== sql)
+          ({ rows } = await tx.query<{ revision: number; score: number }>(wider, params));
+        if (rows.length < 10) exhausted = true;
+      }
       for (const row of rows)
         scores.set(row.revision, Math.max(scores.get(row.revision) ?? -1, Number(row.score)));
     }
     const state = await coverage(tx, owner, agent, batch.model);
-    return { scores, ...state };
+    return { scores, ...state, incomplete: state.incomplete || exhausted };
   });
 }
-export function boundedQuery(exact: boolean) {
+export function boundedQuery(exact: boolean, widened = false) {
   const requested = Number(process.env.MYMUSE_PG_CANDIDATES ?? 128);
-  const depth = exact ? 256 : [64, 96, 128, 256].includes(requested) ? requested : 128;
-  // Only scoped ids leave the ANN scan. Recheck the projection and validity
-  // after the bounded scan. The +0 prevents an ANN plan in the exact control.
+  const depth = widened ? 256 : [64, 96, 128, 256].includes(requested) ? requested : 128;
+  // The exact comparator must aggregate *all* authorized, current chunks
+  // before limiting facts. Only the ANN retrieval caps individual chunks.
   // A distinct but value-preserving expression lets us compare both access
   // methods on one relation, without dropping a live index or relying on cost ties.
   const column =
     process.env.MYMUSE_PG_INDEX === "ivfflat" ? "subvector(c.embedding,1,512)" : "c.embedding";
   const distance = "(" + column + "::halfvec(512) <=> $1::halfvec(512))";
-  return `WITH pool AS MATERIALIZED (
+  const order = exact ? "" : `ORDER BY ${distance} LIMIT ${depth}`;
+  return `WITH pool AS ${exact ? "NOT " : ""}MATERIALIZED (
      SELECT c.fact_key,c.revision,${distance} AS distance
      FROM memory_chunks c
      WHERE c.owner=$2 AND c.agent_id=$3 AND c.model_fingerprint=$4 AND c.generation=coalesce((SELECT generation FROM memory_live_generation WHERE owner=$2 AND agent_id=$3 AND model_fingerprint=$4),1)
        AND c.embedding IS NOT NULL
-     ORDER BY ${distance}${exact ? " + 0" : ""} LIMIT ${depth}
+     ${order}
    )
    SELECT pool.revision,1-min(pool.distance) as score
    FROM pool JOIN memory_projection p ON p.owner=$2 AND p.agent_id=$3

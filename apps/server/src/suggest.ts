@@ -25,7 +25,14 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { addressKeys } from "./address-policy.ts";
 import type { Store } from "./db.ts";
-import { advanceSnapshot, resolveFacts, scope, snapshot, usable } from "./personal.ts";
+import {
+  advanceSnapshot,
+  resolveFacts,
+  SnapshotLimitError,
+  scope,
+  snapshot,
+  usable,
+} from "./personal.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 const draft = z.object({
@@ -315,7 +322,7 @@ async function attemptSuggest(
       retrievalHints: z.array(z.string().trim().min(2).max(16)).max(16).optional(),
     })
     .parse(raw);
-  const live =
+  let live =
     !from &&
     (expandQuery ||
       Boolean(retrievalHints?.length) ||
@@ -352,7 +359,7 @@ async function attemptSuggest(
       ...new Set(topicAliases(text)),
       ...hints,
     ].join(" ");
-  const batch =
+  let batch =
     mode === "on"
       ? await boundedCandidates(db, owner, agentId, text, url, async () => {
           if (!(expandQuery || retrievalHints?.length) || text.length > 192 || literalLookup(text))
@@ -360,11 +367,31 @@ async function attemptSuggest(
           return withHints(retrievalHints ?? (await once()));
         })
       : undefined;
-  const state: ReadState = batch
-    ? batch.state
-    : live
-      ? await recent(db, owner, agentId)
-      : await snapshot(db, owner, agentId, from);
+  let state: ReadState;
+  let restricted = false;
+  try {
+    state = batch
+      ? batch.state
+      : live
+        ? await recent(db, owner, agentId)
+        : await snapshot(db, owner, agentId, from);
+  } catch (error) {
+    // A disabled or shadow backend can encounter a scope beyond the
+    // legacy snapshot limit. Consult only scoped keys/terms. No outbound
+    // expansion, sidecar, automatic action, conflict or historical claim.
+    if (!(error instanceof SnapshotLimitError) || from || semantic || fact || matches.active)
+      throw error;
+    const {
+      rows: [schema],
+    } = await db.query<{ ready: boolean }>(
+      "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='memory_projection'::regclass AND attname='search_terms' AND NOT attisdropped) AS ready",
+    );
+    if (!schema?.ready) throw error;
+    restricted = true;
+    live = true;
+    batch = await boundedCandidates(db, owner, agentId, text, undefined, async () => text);
+    state = batch.state;
+  }
   mark("snapshot");
 
   const priorAddress =
@@ -425,6 +452,7 @@ async function attemptSuggest(
   // Optional query vocabulary must never become an observation, instruction
   // or change to conflict assessment. Ignore hints for writes and judgments.
   const eligible =
+    !restricted &&
     (expandQuery || retrievalHints?.length) &&
     !semantic &&
     !fact &&
@@ -466,7 +494,18 @@ async function attemptSuggest(
   mark("lexical");
   let retrievalSummary: Record<string, unknown> | undefined;
   let vectorRecall = false;
-  if (pgEnabled() && !from && (candidates.length || batch)) {
+  if (restricted) {
+    retrievalSummary = {
+      mode: "lexical",
+      bounded: true,
+      reason: "snapshot_limit",
+      degraded: true,
+      incomplete: true,
+      actionsPaused: true,
+      candidates: candidates.length,
+      results: candidates.length,
+    };
+  } else if (pgEnabled() && !from && (candidates.length || batch)) {
     const found = batch
       ? batch.found
       : url
@@ -510,7 +549,7 @@ async function attemptSuggest(
       semanticStatus: "off",
       semanticAvailable: judgeConfigured(),
       evidence: [] as { key: string; observation: string; prior: string }[],
-      uncertain: matches.length > 1 ? matches.slice(0, 8).map((c) => c.key) : [],
+      uncertain: restricted || matches.length > 1 ? matches.slice(0, 8).map((c) => c.key) : [],
       revision: state.revision,
       fact,
       ranked: false,
@@ -536,7 +575,9 @@ async function attemptSuggest(
   } else candidates.sort((a, b) => b.score - a.score);
   const ranked =
     vectorRecall ||
-    (!process.env.MYMUSE_RETRIEVAL_BACKEND && (await rankCandidates(url, text, candidates)));
+    (!restricted &&
+      !process.env.MYMUSE_RETRIEVAL_BACKEND &&
+      (await rankCandidates(url, text, candidates)));
 
   const top = candidates.sort((a, b) => b.score - a.score).slice(0, 8);
   if (concise.length) {
@@ -562,7 +603,7 @@ async function attemptSuggest(
     top.sort((a, b) => Number(b.namedSource) - Number(a.namedSource));
   }
   mark("order");
-  if (mode === "shadow") {
+  if (mode === "shadow" && !restricted) {
     const projected = await boundedCandidates(
       db,
       owner,
@@ -596,7 +637,7 @@ async function attemptSuggest(
           : "unavailable";
   // A disagreement is a reason to ask the user, never to prefill a suspension.
   const uncertain = new Set(verdict?.uncertain);
-  if (batch?.ambiguous) for (const item of top) uncertain.add(item.key);
+  if (restricted || batch?.ambiguous) for (const item of top) uncertain.add(item.key);
   if (expand && top.length > 1) {
     for (const other of top.slice(1, 4)) {
       if (needsClarification(text, top[0].value, other.value)) {

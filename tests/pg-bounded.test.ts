@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { createStore } from "../apps/server/src/db.ts";
-import { remember } from "../apps/server/src/personal.ts";
+import { remember, snapshot, snapshotLimit } from "../apps/server/src/personal.ts";
 import { directTerms, indexTerms, pgLabel } from "../apps/server/src/pg-bounded.ts";
 import { boundedCandidates, queryConstraints } from "../apps/server/src/pg-lookup.ts";
-import { vectorPlan } from "../apps/server/src/pg-memory.ts";
+import { boundedQuery, vectorPlan } from "../apps/server/src/pg-memory.ts";
 import { suggest } from "../apps/server/src/suggest.ts";
 
 test("vector access costs never enable large exact scans or unsafe probe settings", () => {
@@ -144,4 +144,53 @@ test("bounded candidates recheck source, owner, scope, dependencies, retirement 
     "UPDATE memory_projection SET next_boundary=now()-interval '1 minute' WHERE owner='a' AND agent_id='default' AND usable",
   );
   assert.deepEqual(await candidates("新地址"), []);
+});
+
+test("only ANN can truncate chunks before the version and fact filters", () => {
+  const original = process.env.MYMUSE_PG_CANDIDATES;
+  try {
+    process.env.MYMUSE_PG_CANDIDATES = "64";
+    const beforeJoin = (sql: string) => sql.slice(0, sql.indexOf("FROM pool JOIN"));
+    assert.doesNotMatch(beforeJoin(boundedQuery(true)), /\bLIMIT\b/i);
+    assert.match(boundedQuery(true), /GROUP BY pool\.revision[\s\S]+LIMIT 128/);
+    assert.match(beforeJoin(boundedQuery(false)), /LIMIT 64\b/);
+    assert.match(beforeJoin(boundedQuery(false, true)), /LIMIT 256\b/);
+    process.env.MYMUSE_PG_CANDIDATES = "999999";
+    assert.match(beforeJoin(boundedQuery(false)), /LIMIT 128\b/);
+  } finally {
+    if (original === undefined) delete process.env.MYMUSE_PG_CANDIDATES;
+    else process.env.MYMUSE_PG_CANDIDATES = original;
+  }
+});
+
+test("a high event revision with few live keys still allows complete and historical reads", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  await remember(db, "sparse", { expected: 0, key: "meeting", value: "09:30" });
+  const revision = snapshotLimit + 1;
+  // Gaps can remain after erasure. Neither the watermark nor the number
+  // of historical versions determines the cardinality of the snapshot.
+  await db.query(
+    `INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
+       SELECT owner,agent_id,$1::integer,fact_key,valid_time,known_at+interval '1 ms',
+              data || jsonb_build_object('revision',$1::integer,'value','10:30')
+         FROM personal_events WHERE owner='sparse' AND revision=1`,
+    [revision],
+  );
+  const current = await snapshot(db, "sparse", "default");
+  assert.equal(current.revision, revision);
+  assert.deepEqual(
+    current.facts.map((r) => r.value),
+    ["10:30"],
+  );
+  const known = (
+    await db.query<{ at: string }>(
+      `SELECT to_char(known_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at FROM personal_events WHERE owner='sparse' AND revision=1`,
+    )
+  ).rows[0].at;
+  const historical = await snapshot(db, "sparse", "default", current.at, known);
+  assert.deepEqual(
+    historical.facts.map((r) => r.value),
+    ["09:30"],
+  );
 });

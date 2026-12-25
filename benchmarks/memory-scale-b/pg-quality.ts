@@ -187,6 +187,7 @@ const summary = () => ({
 const groups: Record<string, ReturnType<typeof summary>> = {};
 const total = summary();
 const annSQL = boundedQuery(false),
+  widerSQL = boundedQuery(false, true),
   exactSQL = boundedQuery(true);
 let ref: Ref;
 let mode: "ann" | "offline" = "ann";
@@ -194,12 +195,13 @@ let captured: number[] = [];
 let count = 0;
 let controlSQL = 0;
 let directChecks = 0;
+let widened = 0;
 const original = db.transaction.bind(db);
 db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
   original((tx) => {
     const native = tx.query.bind(tx);
     tx.query = async <R = Record<string, unknown>>(sql: string, params?: unknown[]) => {
-      if (sql !== annSQL && sql !== exactSQL) return native<R>(sql, params);
+      if (sql !== annSQL && sql !== exactSQL && sql !== widerSQL) return native<R>(sql, params);
       assert(params && params[1] === owner && params[2] === scope && params[3] === control.model);
       const vector = Float32Array.from(JSON.parse(String(params[0])));
       assert.equal(sha(Buffer.from(vector.buffer)), ref.vector, "query encoder drift");
@@ -209,7 +211,9 @@ db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
         return { rows: ref.ids.map((revision, i) => ({ revision, score: ref.scores[i] })) as R[] };
       }
       const actual = await native<R>(sql, params);
-      if (sql === annSQL) captured = (actual.rows as { revision: number }[]).map((r) => r.revision);
+      if (sql === widerSQL && sql !== annSQL) widened++;
+      if (sql === annSQL || sql === widerSQL)
+        captured = (actual.rows as { revision: number }[]).map((r) => r.revision);
       return actual;
     };
     return fn(tx);
@@ -327,6 +331,7 @@ try {
     queryHash: control.probes,
     model: control.model,
     directChecks,
+    widened,
     candidates: process.env.MYMUSE_PG_CANDIDATES ?? "128",
     suite,
     unique: new Set(queries.map((q) => q.query)).size,

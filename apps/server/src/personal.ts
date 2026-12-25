@@ -85,6 +85,14 @@ export function resolveFacts(rows: Fact[], stale = new Set<number>()) {
   return rows;
 }
 export const usable = (r: Fact) => r.status === "active" && !r.blocked?.length;
+// The bounded projection is the online read path above this size. Never let
+// an old reader produce a partial action stamp from a truncated history.
+export const snapshotLimit = 100_000;
+export class SnapshotLimitError extends AppError {
+  constructor() {
+    super("当前范围超过十万条，完整状态暂不可用。请恢复有界检索或缩小范围。", 503);
+  }
+}
 type SnapshotRows = {
   revision: number;
   facts: Fact[];
@@ -106,11 +114,27 @@ export async function snapshot(
   known?: string,
   trackValidity = false,
 ) {
+  // Projection keys include inactive rows that a complete live snapshot
+  // would need to reason about. Use an index-only prefix test before JSON
+  // aggregation or address scans. The source guard below is still required
+  // for historical reads and databases with an incomplete projection.
+  const quickLimit =
+    valid || known
+      ? ""
+      : `WHERE NOT (
+    SELECT CASE WHEN coalesce((SELECT max(revision) FROM personal_events WHERE owner=$1 AND agent_id=$2),0)>${snapshotLimit} THEN
+    EXISTS(SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 ORDER BY revision OFFSET ${snapshotLimit} LIMIT 1)
+    ELSE false END)`;
   const stream = trackValidity && !valid && !known && db.supportsTransaction;
   const sql = `
- WITH moment AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at),
+ WITH moment AS MATERIALIZED (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at ${quickLimit}),
  visible AS NOT MATERIALIZED (SELECT * FROM personal_events WHERE owner=$1 AND agent_id=$2
  AND ($4::timestamptz IS NULL OR known_at <= $4)),
+ oversized AS (SELECT CASE
+   WHEN EXISTS (SELECT 1 FROM visible WHERE revision>${snapshotLimit}) THEN
+     EXISTS (SELECT 1 FROM visible,moment WHERE valid_time @> moment.at
+             GROUP BY fact_key ORDER BY fact_key OFFSET ${snapshotLimit} LIMIT 1)
+   ELSE false END AS blocked),
  selected AS (SELECT DISTINCT ON (fact_key) data,revision FROM visible,moment
  WHERE valid_time @> moment.at ORDER BY fact_key,revision DESC)
  SELECT coalesce((SELECT max(revision) FROM visible),0) AS revision,
@@ -123,7 +147,7 @@ export async function snapshot(
      : ""
  }
  to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
- ${stream ? "'[]'::json" : "coalesce((SELECT json_agg(data ORDER BY revision DESC) FROM selected),'[]')"} AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
+ CASE WHEN (SELECT blocked FROM oversized) THEN NULL ELSE ${stream ? "'[]'::json" : "coalesce((SELECT json_agg(data ORDER BY revision DESC) FROM selected),'[]')"} END AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
  ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key ~ '(邮箱|邮件地址)$' AND lower(valid_time)<=moment.at AND data->>'status'='active' AND data->>'value' LIKE '%@%') AS mailboxes FROM moment`,
     args = [owner, agentId, valid ?? null, known ?? null, addressKeys];
   if (stream) {
@@ -134,6 +158,7 @@ export async function snapshot(
       const {
         rows: [meta],
       } = await tx.query<SnapshotRows>(sql, args);
+      if (!meta || meta.facts === null) throw new SnapshotLimitError();
       await tx.query(
         `DECLARE muse_facts NO SCROLL CURSOR FOR
        SELECT data FROM (SELECT DISTINCT ON (fact_key) data,revision FROM personal_events
@@ -151,6 +176,7 @@ export async function snapshot(
     return materialize(db, owner, agentId, row, true);
   }
   const { rows } = await db.query<SnapshotRows>(sql, args);
+  if (!rows[0] || rows[0].facts === null) throw new SnapshotLimitError();
   return materialize(db, owner, agentId, rows[0], trackValidity, !known && !valid);
 }
 function materialize(
@@ -162,6 +188,7 @@ function materialize(
   incremental = true,
 ) {
   const { revision, facts, at, addresses, mailboxes } = row;
+  if (facts.length > snapshotLimit) throw new SnapshotLimitError();
   resolveFacts(facts);
   const retiredAddress = addressPolicy(addresses, facts);
   const retiredMailbox = retiredMailboxPolicy(mailboxes, facts);
