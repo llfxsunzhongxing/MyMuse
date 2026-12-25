@@ -8,6 +8,15 @@ import { AppError } from "../../apps/server/src/errors.ts";
 import { processOutbox, reconcileProjection } from "../../apps/server/src/memory-projection.ts";
 import { remember, snapshot } from "../../apps/server/src/personal.ts";
 import { type AnnBackend, type RetrievalRow, retrieve } from "../../apps/server/src/retrieval.ts";
+import {
+  checkSpace,
+  databaseDelta,
+  databaseSample,
+  type HotTask,
+  sharedTask,
+  tenantId,
+  verifyScopeActions,
+} from "./load-observe.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) process.env.MYMUSE_EMBEDDED_DB = "true";
@@ -176,7 +185,7 @@ function longDocument(index: number, tenant: number, scenario: string) {
       : position === "middle"
         ? 280
         : position === "end"
-          ? 540
+          ? 590 - query.length
           : position === "boundary"
             ? 186 - `事实:${scenario}:${index} = `.length
             : 90;
@@ -188,17 +197,30 @@ function longDocument(index: number, tenant: number, scenario: string) {
   ).slice(0, 590);
 }
 
-async function seedScenario(db: Store, scenario: string, config: (typeof SCENARIOS)[string]) {
+async function seedScenario(
+  db: Store,
+  scenario: string,
+  config: (typeof SCENARIOS)[string],
+  level: number,
+) {
   const tenants = config.tenants ?? 1;
   const scopes: { owner: string; agentId: string }[] = [];
   for (let t = 0; t < tenants; t++) {
-    const owner = `${runId}${scenario}-u${t}`;
+    const owner = `${runId}${scenario}-c${level}-u${Math.floor(t / 2)}`;
     const agentId = t % 2 === 0 ? "default" : "work";
     scopes.push({ owner, agentId });
+    if (config.hotspot)
+      await db.put<HotTask>(owner, "tasks", {
+        id: sharedTask,
+        revision: 0,
+        status: "running",
+        agentId,
+        change: "initial",
+      });
     for (let i = 0; i < 18; i++) {
       const value = config.longText
         ? longDocument(i, t, scenario)
-        : `第${i}项${scenario}记录 值${t}-${i} 编号 ${scenario.slice(0, 2).toUpperCase()}-2026-${String(10000 + t * 100 + i).slice(0, 5)}`;
+        : `第${i}项${scenario}记录 ${tenantId(t)} 编号 ${scenario.slice(0, 2).toUpperCase()}-2026-${String(10000 + i).slice(0, 5)}`;
       await remember(db, owner, {
         agentId,
         key: `事实:${scenario}:${i}`,
@@ -235,13 +257,20 @@ async function runLevel(
     visibilityDelays: [] as number[],
     endToEnd: [] as number[],
     retries409: 0,
+    taskAccepted: 0,
+    taskAttempts: 0,
+    factsAccepted: 0,
+    staleRejected: 0,
+    pausedReads: 0,
+    lateReads: 0,
+    lateWrites: 0,
     consumerErrors: 0,
     plannedVsCompleted: { maxQueueDelayMs: 0, maxLagMs: 0 },
     assertions: {
       leaks: 0,
       staleAdopted: 0,
       lostUpdates: 0,
-      duplicateExternalWrites: null,
+      duplicateExternalWrites: null as number | null,
       scopedMismatch: 0,
       byPosition: Object.fromEntries(positions.map((x) => [x, { hits: 0, n: 0 }])),
       longTextHits: 0,
@@ -249,6 +278,14 @@ async function runLevel(
     },
     backlog: { max: 0, end: 0 },
   };
+  const initialTask = config.hotspot
+    ? await db.get<HotTask>(scopes[0].owner, "tasks", sharedTask)
+    : null;
+  if (config.hotspot && !initialTask) throw Error("missing hot task");
+  let lastTask = initialTask;
+  const freeBefore = await checkSpace(output);
+  const previous = await databaseSample(consumerDb, !!databaseUrl);
+  const lockSamples: number[] = [];
   const writeLog = new Map<
     string,
     { revision: number; value: string; owner: string; agentId: string; key: string }
@@ -321,7 +358,20 @@ async function runLevel(
     heapUsedMiB: number;
     pendingScopeCount: number;
   }[] = [];
+  let reading: Promise<void> | undefined;
   const sampler = setInterval(() => {
+    if (databaseUrl && !reading) {
+      reading = databaseSample(consumerDb, true)
+        .then((res) => {
+          if (res) lockSamples.push(Number(res.blocked));
+        })
+        .catch(() => {
+          metrics.consumerErrors++;
+        })
+        .finally(() => {
+          reading = undefined;
+        });
+    }
     const usage = process.memoryUsage();
     maxGapMs = Math.max(maxGapMs, Date.now() - lastSample);
     lastSample = Date.now();
@@ -335,13 +385,18 @@ async function runLevel(
 
   async function oneRequest(index: number, plannedAt: number) {
     const started = performance.now();
-    const lag = started - plannedAt;
+    const lag = Math.max(0, started - plannedAt);
+    metrics.plannedVsCompleted.maxQueueDelayMs = Math.max(
+      metrics.plannedVsCompleted.maxQueueDelayMs,
+      lag,
+    );
     metrics.plannedVsCompleted.maxLagMs = Math.max(metrics.plannedVsCompleted.maxLagMs, lag);
     try {
       const isRead = random() < config.readRatio;
       const scope = scopes[Math.floor(random() * scopes.length)];
       if (isRead) {
         metrics.reads++;
+        if (lag > 1000) metrics.lateReads++;
         const { rows, revision } = await rowsFor(db, scope.owner, scope.agentId);
         const target = rows[Math.floor(random() * rows.length)];
         const probe = config.longText
@@ -352,7 +407,12 @@ async function runLevel(
           : target
             ? `${target.factKey.split(":").slice(1).join(" ")} ${target.text.slice(0, 24)}`
             : "记录";
+        let verified = rows;
         const response = await retrieve({
+          recheck: async () => {
+            verified = (await rowsFor(db, scope.owner, scope.agentId)).rows;
+            return verified;
+          },
           owner: scope.owner,
           agentId: scope.agentId,
           query,
@@ -363,8 +423,12 @@ async function runLevel(
         const latency = performance.now() - started;
         metrics.readLatencies.push(latency);
         if (response.degraded) metrics.statuses.degraded++;
+        metrics.staleRejected += response.staleDropped;
+        if (response.actionsPaused) metrics.pausedReads++;
         for (const result of response.results) {
-          const current = rows.find((row) => row.factKey === result.factKey);
+          const current = verified.find((row) => row.factKey === result.factKey);
+          if (config.tenants && !result.text.includes(tenantId(scopes.indexOf(scope))))
+            metrics.assertions.leaks++;
           if (!current || current.revision !== result.revision) metrics.assertions.staleAdopted++;
           if (
             current &&
@@ -389,15 +453,33 @@ async function runLevel(
         metrics.statuses.ok++;
       } else {
         metrics.writes++;
+        if (lag > 1000) metrics.lateWrites++;
+        const writeTask = config.hotspot && random() < 0.5;
+        if (writeTask) metrics.taskAttempts++;
         const key = config.hotspot ? "住址" : `写入:${scenario}:${index % 12}`;
         const value = config.hotspot
           ? `海星路${index % 97}号`
-          : `并发写入值${index}-${Math.floor(random() * 100000)}`;
+          : `${tenantId(scopes.indexOf(scope))}并发写入值${index}-${Math.floor(random() * 100000)}`;
         let ok = false;
         for (let attempt = 0; attempt < 2 && !ok; attempt++) {
           try {
+            if (writeTask) {
+              const prior = await db.get<HotTask>(scope.owner, "tasks", sharedTask);
+              if (!prior) throw Error("hot task disappeared");
+              const saved = await db.compareAndSwap<HotTask>(
+                scope.owner,
+                "tasks",
+                sharedTask,
+                { revision: prior.revision, status: "running", agentId: scope.agentId },
+                { revision: prior.revision + 1, change: value },
+              );
+              if (!saved) throw new AppError("stale task revision", 409);
+              metrics.taskAccepted++;
+              if (!lastTask || lastTask.revision < saved.revision) lastTask = saved;
+              ok = true;
+              continue;
+            }
             const state = await snapshot(db, scope.owner, scope.agentId);
-            const existing = state.facts.find((fact) => fact.key === key);
             const input: Record<string, unknown> = {
               agentId: scope.agentId,
               key,
@@ -405,10 +487,8 @@ async function runLevel(
               expected: state.revision,
               source: "load-harness",
             };
-            if (existing && existing.status === "active" && !existing.blocked?.length) {
-              input.depends = undefined;
-            }
             const written = await remember(db, scope.owner, input);
+            metrics.factsAccepted++;
             ok = true;
             const logKey = `${scope.owner}|${scope.agentId}|${key}`;
             if ((writeLog.get(logKey)?.revision ?? -1) < written.revision)
@@ -435,10 +515,6 @@ async function runLevel(
         metrics.writeLatencies.push(latency);
         if (ok) {
           metrics.statuses.ok++;
-          metrics.plannedVsCompleted.maxQueueDelayMs = Math.max(
-            metrics.plannedVsCompleted.maxQueueDelayMs,
-            Math.max(0, lag),
-          );
         }
       }
     } catch (error) {
@@ -446,21 +522,28 @@ async function runLevel(
         metrics.statuses.timeout++;
       else metrics.statuses.serverError++;
     } finally {
-      metrics.endToEnd.push(performance.now() - plannedAt);
+      const endToEnd = performance.now() - plannedAt;
+      metrics.endToEnd.push(endToEnd);
+      metrics.plannedVsCompleted.maxLagMs = Math.max(metrics.plannedVsCompleted.maxLagMs, endToEnd);
       metrics.requests++;
     }
   }
 
+  const arrivals =
+    rateLimit > 0 && !preset.burstEveryS ? Math.ceil((rateLimit * durationMs) / 1000) : undefined;
+  let arrivalOverflow = false;
   if (rateLimit > 0) {
     const interval = 1000 / rateLimit;
     let planned = began;
     let inFlight = 0;
     let index = 0;
     const waiters: (() => void)[] = [];
-    while (planned < deadline) {
+    while (arrivals === undefined ? planned < deadline : index < arrivals) {
       while (inFlight >= concurrency) await new Promise<void>((resolve) => waiters.push(resolve));
-      if (performance.now() >= deadline + 30000)
-        throw Error("Arrival queue over 30 seconds behind");
+      if (performance.now() >= planned + 30000) {
+        arrivalOverflow = true;
+        break;
+      }
       const now = performance.now();
       if (planned > now) await new Promise((resolve) => setTimeout(resolve, planned - now));
       const due = planned;
@@ -469,7 +552,10 @@ async function runLevel(
         preset.burstEveryS &&
         seconds >= preset.burstEveryS &&
         seconds % preset.burstEveryS < preset.burstS;
-      planned += burst ? interval / 1.5 : interval;
+      planned =
+        arrivals === undefined
+          ? planned + (burst ? interval / 1.5 : interval)
+          : began + ((index + 1) * 1000) / rateLimit;
       inFlight++;
       void oneRequest(index++, due).finally(() => {
         inFlight--;
@@ -505,6 +591,25 @@ async function runLevel(
   consumerRunning = false;
   await consumer;
   clearInterval(sampler);
+  await reading;
+  const after = await databaseSample(consumerDb, !!databaseUrl);
+  const freeAfter = await checkSpace(output);
+  const database = databaseDelta(
+    previous,
+    after,
+    metrics.taskAccepted + metrics.factsAccepted,
+    lockSamples,
+  );
+  if (initialTask) {
+    const now = await db.get<HotTask>(scopes[0].owner, "tasks", sharedTask);
+    if (
+      !now ||
+      now.revision - initialTask.revision !== metrics.taskAccepted ||
+      lastTask?.revision !== now.revision ||
+      lastTask.change !== now.change
+    )
+      metrics.assertions.lostUpdates++;
+  }
   // Verify each scope/key's final fact equals the highest accepted revision.
   const latestByKey = new Map<
     string,
@@ -527,9 +632,26 @@ async function runLevel(
     [runId + "%"],
   );
   metrics.backlog.end = Number(backlogRows.rows[0].count);
+  const execution = config.tenants
+    ? await verifyScopeActions(db, scopes, randomUUID(), rowsFor)
+    : null;
+  if (execution) metrics.assertions.duplicateExternalWrites = execution.duplicates;
   return {
     concurrency,
     startedAt,
+    scheduled: arrivals ?? metrics.requests,
+    arrivalOverflow,
+    freeBefore,
+    freeAfter,
+    database,
+    execution,
+    taskAccepted: metrics.taskAccepted,
+    taskAttempts: metrics.taskAttempts,
+    factsAccepted: metrics.factsAccepted,
+    staleRejected: metrics.staleRejected,
+    pausedReads: metrics.pausedReads,
+    lateReads: metrics.lateReads,
+    lateWrites: metrics.lateWrites,
     sampledMs: Math.round(sampledMs),
     finishedAt: new Date(),
     maxGapMs,
@@ -564,6 +686,29 @@ async function runLevel(
   };
 }
 
+type Level = Awaited<ReturnType<typeof runLevel>>;
+function failed(l: Level) {
+  return (
+    !l.requests ||
+    l.arrivalOverflow ||
+    l.requests !== l.scheduled ||
+    l.statuses.serverError ||
+    l.statuses.timeout ||
+    l.statuses.degraded ||
+    l.backlog.end ||
+    l.consumerErrors ||
+    l.database?.deadlocks ||
+    l.assertions.leaks ||
+    l.assertions.staleAdopted ||
+    l.assertions.lostUpdates ||
+    l.assertions.scopedMismatch ||
+    l.assertions.duplicateExternalWrites ||
+    l.assertions.longTextHits !== l.assertions.longTextQueries ||
+    l.statuses.ok + l.statuses.conflict409 !== l.requests ||
+    l.taskAccepted + l.factsAccepted + l.statuses.conflict409 !== l.writes ||
+    l.writes + l.reads !== l.requests
+  );
+}
 async function main() {
   const started = performance.now();
   const db = await createStore(
@@ -585,6 +730,7 @@ async function main() {
           : "pglite:memory",
     },
     plan: PLAN,
+    revision: process.env.MYMUSE_BENCH_REVISION,
     runId,
     ann: "mock",
     config: {
@@ -606,10 +752,16 @@ async function main() {
       !validScenarios.length ||
       validScenarios.length !== scenarios.length ||
       !concurrencyLevels.length ||
+      new Set(concurrencyLevels).size !== concurrencyLevels.length ||
+      new Set(scenarios).size !== scenarios.length ||
       !concurrencyLevels.every((n) => Number.isInteger(n) && n >= 1 && n <= 128) ||
       sampleMs <= 0 ||
       rateLimit < 0 ||
       sampleIntervalMs < 100 ||
+      warmupMs < 0 ||
+      !Number.isInteger(num("consumer-workers", 4)) ||
+      num("consumer-workers", 4) < 1 ||
+      num("consumer-workers", 4) > 16 ||
       !planPresets[PLAN]
     )
       throw Error("Bad workload");
@@ -626,9 +778,14 @@ async function main() {
     (report.config as Record<string, unknown>).perLevelMs = perLevelMs;
     for (const scenario of validScenarios) {
       const config = SCENARIOS[scenario];
-      const scopes = await seedScenario(db, scenario, config);
+      const allScopes: { owner: string; agentId: string }[] = [];
       const levels = [];
+      const warmups = [];
       for (const concurrency of concurrencyLevels) {
+        // Otherwise the next level starts with a longer event history, so
+        // concurrency and retained history size change at the same time.
+        const scopes = await seedScenario(db, scenario, config, concurrency);
+        allScopes.push(...scopes);
         if (warmupMs > 0) {
           const warm = await runLevel(
             db,
@@ -639,14 +796,8 @@ async function main() {
             concurrency,
             warmupMs,
           );
-          if (
-            warm.statuses.serverError ||
-            warm.statuses.timeout ||
-            warm.assertions.leaks ||
-            warm.assertions.lostUpdates ||
-            warm.backlog.end
-          )
-            throw Error("Warmup failure: " + JSON.stringify(warm));
+          warmups.push(warm);
+          if (failed(warm)) throw Error("Warmup failure: " + JSON.stringify(warm));
         }
         const level = await runLevel(
           db,
@@ -667,16 +818,23 @@ async function main() {
             errors: level.statuses.serverError,
           }),
         );
-        (report.results as Record<string, unknown>)[scenario] = { scopes: scopes.length, levels };
+        (report.results as Record<string, unknown>)[scenario] = {
+          scopes: scopes.length,
+          warmups,
+          levels,
+        };
         await writeFile(output + ".partial", JSON.stringify(report), "utf8");
+        if (failed(level))
+          throw Error("Measurement failed in " + scenario + " at concurrency " + concurrency);
       }
       const reconcile = [];
-      for (const scope of scopes) {
+      for (const scope of allScopes) {
         reconcile.push(await reconcileProjection(db, scope.owner, scope.agentId));
       }
       (report.results as Record<string, unknown>)[scenario] = {
-        scopes: scopes.length,
+        scopes: config.tenants ?? 1,
         levels,
+        warmups,
         reconcileOk: reconcile.every((item) => item.ok),
         reconcile: reconcile.map((item) => ({
           ok: item.ok,
@@ -704,7 +862,7 @@ async function main() {
   }
   report.elapsedMs = Math.round(performance.now() - started);
   await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, JSON.stringify(report, null, 2), "utf8");
+  await writeFile(output, JSON.stringify(report, null, 2), { encoding: "utf8", flag: "wx" });
   console.log(JSON.stringify({ output, elapsedMs: report.elapsedMs }));
   for (const result of Object.values(
     report.results as Record<
@@ -712,24 +870,7 @@ async function main() {
       { reconcileOk: boolean; levels: Awaited<ReturnType<typeof runLevel>>[] }
     >,
   )) {
-    if (
-      !result.reconcileOk ||
-      result.levels.some(
-        (l) =>
-          l.statuses.serverError ||
-          l.statuses.timeout ||
-          l.statuses.degraded ||
-          l.backlog.end ||
-          l.consumerErrors ||
-          l.assertions.leaks ||
-          l.assertions.staleAdopted ||
-          l.assertions.lostUpdates ||
-          l.assertions.scopedMismatch ||
-          l.assertions.longTextHits !== l.assertions.longTextQueries ||
-          l.statuses.ok + l.statuses.conflict409 !== l.requests,
-      )
-    )
-      process.exitCode = 1;
+    if (!result.reconcileOk || result.levels.some(failed)) process.exitCode = 1;
   }
 }
 
