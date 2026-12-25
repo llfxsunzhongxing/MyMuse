@@ -88,7 +88,29 @@ const cross = {
     },
   },
 } as const;
-const releases = [original, transfer, mixed, cross] as const;
+const shift = {
+  provenance: "synthetic-only",
+  version: "B-shift-742",
+  seedDigest: "dc716baf5671d0a872189ab99b468e2ca9c7c18abf24a01a5b7b6a70da4cdd6b",
+  partitions: {
+    dev: {
+      cases: 200,
+      inputs: "008cd773a8cd87b39baa3efe73b98a444b648a646bf2e77630a4d33e36012eed",
+      labels: "64fbca7d6b1fa480edef0a728ef085cb6130242566af8f30fb529de1c4abac34",
+    },
+    calibration: {
+      cases: 100,
+      inputs: "19f6dc944b8de5bd103982f6205d7c9772888feb3ab7a13386a85a201e7609bd",
+      labels: "8c6a06bc7008505ffd8caff8bc12215f786d98221e23cb2d6aee3dd52fa0b175",
+    },
+    sealed: {
+      cases: 300,
+      inputs: "0ca88d75bb10c1d2f0b56a838ddc34b52402458229faeaec390dae83c9ee92e4",
+      labels: "175a726cc4d544b2226828d28642fd715c1e5bb0581aea9ce279989b8467ba98",
+    },
+  },
+} as const;
+const releases = [original, transfer, mixed, cross, shift] as const;
 function activeProtocol() {
   const version = process.env.MYMUSE_SEALED_PROTOCOL ?? original.version;
   const match = releases.find((s) => s.version === version);

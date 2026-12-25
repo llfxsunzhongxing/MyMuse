@@ -137,6 +137,57 @@ class ScoreTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,why):
                     provider([p],"sealed",manifest,{"abc":{}},reg)
 
+    def test_shift_pins_only_the_reviewed_build(self):
+        from audit_sealed import SHIFT
+        from score_sealed import SHIFT_JUDGE, REQUIREMENT_GUARDS, PRESENCE_PROVIDER
+        self.assertEqual(grade_kind("sealed",False,SHIFT),"shift-opening")
+        self.assertEqual(grade_kind("sealed",True,SHIFT),"shift-known-regression")
+        with self.assertRaisesRegex(ValueError,"sealed"):
+            grade_kind("dev",True,SHIFT)
+        meta={"version":SHIFT, "limit":1, "part":"sealed", "inputs":"sample",
+              "model":"deepseek-chat","revision":MIXED_JUDGE,
+              "policy":REQUIREMENT_GUARDS, "provider":PRESENCE_PROVIDER}
+        manifest={"version":SHIFT,"partitions":{"sealed":{"inputs":"sample"}}}
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"answers.jsonl"
+            for rev,why in ((MIXED_JUDGE,"shift judge"),(SHIFT_JUDGE,"provider source")):
+                meta["revision"]=rev
+                p.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+                with self.assertRaisesRegex(ValueError,why):
+                    provider([p],"sealed",manifest,{"abc":{}})
+
+    def test_opening_cannot_see_repaired_amount_or_date_guard(self):
+        from audit_sealed import SHIFT
+        from score_sealed import BOUNDARY_JUDGE, BOUNDARY_GUARDS, REQUIREMENT_GUARDS, REQUIREMENT_PROVIDER, STOCK_GUARDS
+        meta={"version":SHIFT,"limit":1,"part":"sealed","inputs":"sample",
+              "model":"deepseek-chat","revision":BOUNDARY_JUDGE,"policy":BOUNDARY_GUARDS,
+              "provider":REQUIREMENT_PROVIDER}
+        manifest={"version":SHIFT,"partitions":{"sealed":{"inputs":"sample"}}}
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"answers.jsonl"
+            for policy,regression,why in ((BOUNDARY_GUARDS,False,"opened split"),(REQUIREMENT_GUARDS,True,"policy changed"),
+                                          (STOCK_GUARDS,True,"policy changed")):
+                meta["policy"]=policy
+                p.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+                with self.assertRaisesRegex(ValueError,why):
+                    provider([p],"sealed",manifest,{"abc":{}},regression)
+
+    def test_shift_requires_registered_retrieval_and_runner(self):
+        from audit_sealed import SHIFT
+        from score_actions import ranking_runner, RANK_REPLAY, SOURCE_RANK
+        from score_sealed import REQUIREMENT_REPLAY
+        legacy={"runner": REQUIREMENT_REPLAY}
+        current={"runner": RANK_REPLAY, "retrieval": SOURCE_RANK}
+        self.assertEqual(ranking_runner(CROSS,legacy),REQUIREMENT_REPLAY)
+        for version in (CROSS, SHIFT):
+            self.assertEqual(ranking_runner(version,current),RANK_REPLAY)
+            for bad in (dict(current,retrieval="wrong"),dict(current,runner="wrong"),
+                        dict(legacy,retrieval=SOURCE_RANK)):
+                with self.assertRaises(ValueError):
+                    ranking_runner(version,bad)
+        with self.assertRaises(ValueError):
+            ranking_runner(SHIFT,legacy)
+
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)
         self.assertEqual(x["executionRate"],0)

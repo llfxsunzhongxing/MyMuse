@@ -174,6 +174,7 @@ try {
     take,
     model,
     rounds: allRounds,
+    retrieval: digest(await readFile("apps/server/src/suggest.ts")),
     runner: digest(await readFile("scripts/memory-scale-b/sealed-replay.ts")),
     synthetic: true,
     probe: "dedicated-hnsw-comparison-v1",

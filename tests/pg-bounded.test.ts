@@ -5,7 +5,7 @@ import { remember, snapshot, snapshotLimit } from "../apps/server/src/personal.t
 import { directTerms, indexTerms, pgLabel } from "../apps/server/src/pg-bounded.ts";
 import { boundedCandidates, queryConstraints } from "../apps/server/src/pg-lookup.ts";
 import { boundedQuery, vectorPlan } from "../apps/server/src/pg-memory.ts";
-import { suggest } from "../apps/server/src/suggest.ts";
+import { requestsDerivedMemory, suggest } from "../apps/server/src/suggest.ts";
 
 test("vector access costs never enable large exact scans or unsafe probe settings", () => {
   assert.deepEqual(vectorPlan(141282, 142), { exact: true, probes: 96 });
@@ -38,6 +38,28 @@ test("metadata constraints separate entity numbers from dates, amounts, and inci
   assert.deepEqual(directTerms("ＡＢ-２０２５-００００９"), ["=ab-2025-00009"]);
 });
 
+test("a refusal to draw conclusions only scopes the immediate request", () => {
+  for (const text of [
+    "先别急着帮我下结论，核实原记录",
+    "不要给我摘要",
+    "暂时不用总结",
+    "请勿推断",
+    "请不要只看归纳",
+  ]) {
+    assert.equal(requestsDerivedMemory(text), false, text);
+  }
+  for (const text of [
+    "给我总结一下",
+    "不要改动，展示摘要",
+    "不要摘要，给我结论",
+    "不是不要总结",
+    "别推测，查上游依赖",
+    "不要只看原文，还要看归纳",
+  ]) {
+    assert.equal(requestsDerivedMemory(text), true, text);
+  }
+});
+
 test("repeated consolidation keeps the named source ahead of its derivatives", async (t) => {
   const db = await createStore();
   t.after(() => db.close());
@@ -53,6 +75,16 @@ test("repeated consolidation keeps the named source ahead of its derivatives", a
     });
   const answer = await suggest(db, "me", { text: "北城门店的最新安排是什么？" });
   assert.equal(answer.related[0], key);
+  for (const text of [
+    "先别急着帮我下结论，想重新核实北城门店的有效记录。",
+    "暂时不要给我摘要，北城门店的最新安排是什么？",
+  ]) {
+    const check = await suggest(db, "me", { text });
+    assert.equal(check.related[0], key, text);
+    assert.equal(check.fact, null);
+  }
+  const summary = await suggest(db, "me", { text: "请给我北城门店的最新安排摘要，仍需核实。" });
+  assert.match(summary.related[0], /^分析\./u);
   const explicit = await suggest(db, "me", {
     text: "查找「北城门店的最新安排是上午营业，仍需核实」对应记录。",
   });

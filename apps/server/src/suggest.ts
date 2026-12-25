@@ -36,6 +36,27 @@ import {
 } from "./personal.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
 
+// A negative instruction about summaries is not a request for a derivative.
+// Limit negation to the immediate verb phrase; a later positive request or
+// a dependency walk still opts out of the named-source preference.
+export function requestsDerivedMemory(text: string) {
+  if (/依赖|上游|前提|前置|假设/u.test(text)) return true;
+  for (const match of text.matchAll(/推测|推断|结论|摘要|归纳|总结/gu)) {
+    const prefix = text.slice(Math.max(0, match.index - 32), match.index);
+    const negative =
+      /(?:别|不要|不用|无需|不必|不想|不能|请勿|避免|拒绝)(?:再|只|急着|直接|随便|擅自|过早|现在|先|去|给我|帮我|替我|为我|做出|作出|生成|提供|给出|引用|展示|查看|看|读|作|做|下|用|要|的|\s){0,9}$/u.exec(
+        prefix,
+      );
+    if (
+      !negative ||
+      /(?:并非|不是|没有说|不代表|并不|不)$/u.test(prefix.slice(0, negative.index))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const draft = z.object({
   key: z
     .string()
@@ -397,11 +418,7 @@ async function attemptSuggest(
   // Don't change the candidate order for observations, explicit summary
   // requests, quotes or dependency walks.
   const preferSource =
-    !fact &&
-    !semantic &&
-    !readLiteral &&
-    !matches.active &&
-    !/推测|推断|结论|摘要|归纳|总结|依赖|上游|前提|前置|假设/u.test(text);
+    !fact && !semantic && !readLiteral && !matches.active && !requestsDerivedMemory(text);
   const candidates = visible.map(({ fact: f, label }) => {
     const implicit =
       f.key !== fact?.key &&

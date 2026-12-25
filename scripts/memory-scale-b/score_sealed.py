@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import random
 
-from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, LIMITS, PARTS, check, digest, read_set, validate
+from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, LIMITS, PARTS, check, digest, read_set, validate
 
 CLASSES = ("conflict", "compatible", "uncertain")
 OUTPUTS = (*CLASSES, "unavailable")
@@ -108,7 +108,24 @@ CROSS_REPAIRS = {"636d1b14f1dc7b7635e632de9ad7cb22c97a59f808b00ee57cce2c6bdd3a04
 PRESENCE_REGRESSIONS = {PRESENCE_JUDGE, "f96d96b0f24c433b0d6924d358d536f467d0704356163ef99bcf301cf0c0e146", "692fd2d26a13200fc6bffecdf2a664101a235ea3dcfc7cb12777899da3ee130e", "1b6751e6ad156ae5654b08f006950684401d3d3b94bc333914940f8c57580716"}
 
 
+SHIFT_JUDGE = "27248c9cd709c859bc7e1de05d536ad1e4b110d264daf155567bf680d73331ab"
+
+
+BOUNDARY_JUDGE = "94b251fe9e25b8b8934ed0154127b9a7f11b742bc98248ffb9a1c7a3d7c6369a"
+BOUNDARY_GUARDS = {**REQUIREMENT_GUARDS,"requirement":"121eadc240de6ea03ade64723b440b6dd7d9b0649efd09ce86e28f9ea26d2be7"}
+
+
+STOCK_JUDGE = "b873ac011c6c2d988495d7d13049a89175936eb346f91e8336f9f770b44d5a50"
+STOCK_GUARDS = {**REQUIREMENT_GUARDS,"requirement":"e8f025afad8294a3e05406e07609aad64cfdb0ffa769dac7533f3121643d6090"}
+REVIEWED_REPAIRS = {BOUNDARY_JUDGE: BOUNDARY_GUARDS, STOCK_JUDGE: STOCK_GUARDS}
+
+
 def grade_kind(part, regression, version=FIRST):
+    if version == SHIFT:
+        if regression:
+            check(part=="sealed","Regression requires the sealed split")
+            return "shift-known-regression"
+        return "shift-opening" if part=="sealed" else "shift-"+part
     if version in (MIXED,CROSS):
         label = "mixed" if version == MIXED else "cross"
         if regression:
@@ -140,7 +157,16 @@ def provider(paths, part, manifest, questions, regression=False):
         check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
-        if header["revision"] in CROSS_REPAIRS:
+        if header["revision"] in REVIEWED_REPAIRS:
+            check(regression and part=="sealed", "New guards require a previously opened split")
+            check(header.get("policy")==REVIEWED_REPAIRS[header["revision"]], "Decision policy changed")
+            check(header.get("provider")==REQUIREMENT_PROVIDER, "Changed provider source")
+        elif manifest["version"]==SHIFT:
+            check(not regression,"Wrong shift regression judge")
+            check(header["revision"]==SHIFT_JUDGE, "Unregistered shift judge")
+            check(header.get("policy")==REQUIREMENT_GUARDS, "Decision policy changed")
+            check(header.get("provider")==REQUIREMENT_PROVIDER, "Changed provider source")
+        elif header["revision"] in CROSS_REPAIRS:
             check(regression and part=="sealed", "Repaired judges require a previously opened split")
             check(header.get("policy")==REQUIREMENT_GUARDS, "Decision policy changed")
             check(header.get("provider")==REQUIREMENT_PROVIDER, "Changed provider source")

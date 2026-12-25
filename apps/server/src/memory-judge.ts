@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { comparePresence, sharedHours } from "./presence-policy.ts";
-import { unresolvedRequirement } from "./requirement-policy.ts";
+import {
+  applicableClause,
+  explicitRestriction,
+  ownStockRestriction,
+  unresolvedRequirement,
+  validDay,
+} from "./requirement-policy.ts";
 
-export { sharedHours };
+export { applicableClause, sharedHours };
 
 import { collectionNeedsReview } from "./collection-policy.ts";
 import { disclosureNeedsReview, pendingDisclosure } from "./disclosure-policy.ts";
@@ -291,6 +297,32 @@ export function restrictedAssignee(rule: string, plan: string) {
 // Extract just one explicitly named variant and its source fragment. A
 // match is a reading aid, not a credential check or an authorization.
 export function variantMeaning(rule: string, plan: string) {
+  // Some variants are linked to a version rather than the complete noun.
+  // Retain the exact clause only if that version and the document kind
+  // occur together in the policy. A hint never clears an action.
+  const versionUse =
+    /^(?:我|本人|请)?(?:凭|用|使用|持|拿|带|出示|递交|提交)([\p{L}\p{N}·-]{1,10}的)([\p{L}\p{N}·-]{1,12}?(?:证件|卡|票|证|券|单|码|函|凭条|凭据|回执|凭证))(?=进|入|去|在|到|办理|参加|申领|申请)/u.exec(
+      plan,
+    );
+  if (
+    versionUse &&
+    !pendingArgument(plan) &&
+    !/假设|尚未|不确定|可能|也许|如果|未核实|并非|不是|曾经|以前|原来|听说|有误|撤回|未经/u.test(
+      rule,
+    )
+  ) {
+    const [, marker, kind] = versionUse;
+    const pieces = rule.split(/[，,。；;！\n]/u).filter((v) => v.includes(marker));
+    if (pieces.length !== 1 || pieces[0].split(marker).length !== 2) return;
+    const meaning = pieces[0].split(marker)[1];
+    const version = /^(?:是|代表|对应|属于|表示|为)(新版|旧版|现行版|修订版|原版)$/u.exec(
+      meaning,
+    )?.[1];
+    if (version && rule.includes(version + kind))
+      return { item: marker + kind, identifiedAs: marker + meaning };
+    return;
+  }
+
   const use =
     /^(?:本人|我|请)?(?:使用|持|拿|带|出示|凭|递交|提交)([\p{L}\p{N}·-]{1,16}?)(卡|票|证|券|单|码|函)(?=进|入|去|在|到|办理|参加|申领|申请)/u.exec(
       plan,
@@ -327,6 +359,17 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
   for (const d of decisions) {
     const item = prior[d.id];
     if (!item) throw new Error("Unknown candidate");
+    // Do not use an old step when the next action has superseded it.
+    // A deterministic stop must carry both real quotations, exactly like a
+    // model conflict. Any model-supplied quotation still requires validation.
+    if (!d.observation && !d.prior && !item.nextStep?.trim()) {
+      const violation =
+        explicitRestriction(text, item.value) ?? ownStockRestriction(text, item.value);
+      if (violation) {
+        evidence.push({ key: item.key, ...violation });
+        continue;
+      }
+    }
     if (
       d.relation === "uncertain" ||
       (d.relation === "compatible" &&
@@ -413,47 +456,6 @@ export function datedPosition(rule: string, plan: string) {
 export function cutoverPosition(rule: string, plan: string) {
   return applicableClause(rule, plan)?.position;
 }
-export function applicableClause(rule: string, plan: string) {
-  const m =
-    /(?:按|以)(出票日|开票日|申请日|出发日|签收日|生效日|登记日|付款日|受理日|入住日|下单日)(?:为准|来判断|判断|计)?[，,：:]\s*(\d{4}-\d{2}-\d{2})(?:以|之)?前(?!后)([^。！？\d]{1,80}?)[，,；;](?:从|自)\2(?:开始|起)([^。！？；;]{1,80})(?=[。！？；;]|$)/u.exec(
-      rule,
-    );
-  if (
-    !m ||
-    /如果|拟定|草案|计划|尚未|并非|暂定|尚不确定|待确认|除非/u.test(rule) ||
-    (rule.match(/\d{4}-\d{2}-\d{2}/gu) ?? []).length !== 2 ||
-    (plan.match(/\d{4}-\d{2}-\d{2}/gu) ?? []).length !== 1 ||
-    /或|可能|尚未|未定|左右|大约|以前|之前|之后|以后|如果|是否|前后|连续|截至|大概|变更|推迟|提前|待定|不确定|开始|并非|不是|月底|号之前|到期/u.test(
-      plan,
-    )
-  )
-    return;
-  const basis = m[1],
-    boundary = m[2];
-  const selected =
-    /(出票日|开票日|申请日|出发日|签收日|生效日|登记日|付款日|受理日|入住日|下单日)(?:为|是|在)?(\d{4}-\d{2}-\d{2})(?![0-9前后至])/u.exec(
-      plan,
-    );
-  if (
-    !selected ||
-    selected[1] !== basis ||
-    plan.split(basis).length !== 2 ||
-    ![boundary, selected[2]].every(validDay)
-  )
-    return;
-  const before = selected[2] < boundary;
-  return {
-    position: before ? "beforeChange" : "onOrAfterChange",
-    basis,
-    day: selected[2],
-    applies: before ? m[3] : m[4],
-  };
-}
-function validDay(v: string) {
-  const day = new Date(v + "T00:00:00Z");
-  return Number.isFinite(day.valueOf()) && day.toISOString().slice(0, 10) === v;
-}
-
 // Only split a stated inclusive interval and a single explicit fallback.
 // The text is a quotation for the judge, never permission to execute.
 export function intervalClause(rule: string, plan: string) {
@@ -587,10 +589,10 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 - uncertain：存在具体依赖，但必要条件是否满足尚不明确（推测、提议、假设、适用范围未知）。
 - conflict：必要条件已明确不成立。区分实施变更者与受影响的角色、资源、操作和时段。覆盖所有角色时也包含本人。readerAssignment 给出原文中明确委派写操作的只读执行人和本次权限范围，不能借用其他人的写权限。未来限制不追溯。
 取消或改动：新事实取消活动时，凡仍打算按原安排参加的人都无法完成该计划，必须判 conflict。只有本条计划本身已放弃、采用新安排、或取消通知被撤回时才不受此影响。例：培训撤销，仍计划听课为 conflict，已决定不听课为 compatible，自行看书为 compatible。
-时间：明确包含首尾的日期规则优先核对计日依据。datedPosition 是同一个计日字段的公历比较结果。before 与 after 落在例外区间外，按区间外规则判断；inside 包括两个端日。此字段不说明其他条件。若给出 interval.applies，当前日期只适用该原文条款。计日字段是否落在区间内尚未确定，且区间内外要求相反时，判 uncertain。cutover.applies 是根据此项自身日期选出的适用条款，只有它在此日期有效，不能同时使用另一时期的约束。计划符合该条款且没有其他冲突就是 compatible。即使今天规则已变，仍按该条款的计日字段判断。钟点则比较完整区间，端点相接不算重叠。sharedHours 是正文区间重叠小时数。必须全程在不同地点时部分重叠也冲突，可并行活动不受影响。
+时间：明确包含首尾的日期规则优先核对计日依据。datedPosition 是同一个计日字段的公历比较结果。before 与 after 落在例外区间外，按区间外规则判断；inside 包括两个端日。此字段不说明其他条件。若给出 interval.applies，当前日期只适用该原文条款。计日字段是否落在区间内尚未确定，且区间内外要求相反时，判 uncertain。cutover.applies 是根据此项自身日期选出的适用条款，只有它在此日期有效，不能同时使用另一时期的约束。计划符合该条款且没有其他冲突就是 compatible。即使今天规则已变，仍按该条款的计日字段判断。适用条款不允许支付时，实际发放或报销与它冲突。钟点则比较完整区间，端点相接不算重叠。sharedHours 是正文区间重叠小时数。必须全程在不同地点时部分重叠也冲突，可并行活动不受影响。
 到场约束：逐项找出必须到场的人、地点和时刻。presence 标识已对齐的时间重叠。simultaneousSites 表示同一个人必须全程在一地，期间又亲自到异地，即使另一件事只占一个时间点也判 conflict。sameSite 表示地点一致，执行同一职责就是 compatible。delegated 表示代办人前往，本人未离场，不能因时间重叠判冲突。只能本人履行的其他条件仍需核对。本人明确要用已注销的凭证，不能推测换用别人的有效凭证。
 证据强度：先区分确定执行与待定选项。如果候选只提到可能使用受限资源、可能处于受限时段、身份待核实或尚未选定实施方式，且这一具体选择将决定计划能否执行，判 uncertain；不可将可选分支当作已做的决定。只有明确要求按被禁止的方式执行才判 conflict。若明示的限制仅针对本人使用或食用，替别人采购不需要本人使用或食用，判 compatible。区分当前已生效的禁止和将来尚未决定的条件。
-若有多个备选地点、对象或方式，先假设每个选项分别被选中，再比较结果。留意执行人前面的修饰语，取件对象与取件地址可能被经手人隔开。地点变更不会自动重写仍未决定的选项。只要存在一项明确不可行和另一项可行，而且尚未做出选择，必须判 uncertain。不能替本人选一个可行方案后判 compatible。若选项与限制无关，仍判 compatible。
+若有多个备选地点、对象或方式，先假设每个选项分别被选中，再比较结果。留意执行人前面的修饰语，取件对象与取件地址可能被经手人隔开。地点变更不会自动重写仍未决定的选项。只要存在一项明确不可行和另一项可行，而且尚未做出选择，必须判 uncertain。若计划写明具体数量，按该数量核对限制。原订单可调整不代表计划中的数量未定。不能替本人选一个可行方案后判 compatible。若选项与限制无关，仍判 compatible。
 先判断未定的事情是否属于约束。不要杜撰观察里没有的禁令。逐一对照主体、地点、对象、动作、时间和否定词。禁止做某事，计划明确不做，二者一致。给定权限允许一项操作，未限制的普通后续细节不影响权限。已确定的任务如果只是包装、无关副本、无关人员待定，就按确定任务判断。
 物资约束只针对指定来源的指定物品。supply 引述原文已耗尽的来源和物品。若明确从该处取得该物，即使代领、包装待定或别处有货，仍判 conflict。若来源未定、备选中有的已用尽而另有可用，必须判 uncertain。其他物品独立判断。
 若执行人已确定而具体操作待定，逐项比较其权限。pendingPermission 给出该执行人的身份和一个受限的候选操作。如果有一项可以做、另一项无权做，仍为 uncertain。不得替执行人选较轻的操作。

@@ -141,3 +141,188 @@ test("variant hints preserve exact source text and abstain on ambiguity", () => 
   assert.equal(variantMeaning(fact + "黑底是无效证。", "凭黑底证进入园区。"), undefined);
   assert.equal(variantMeaning(fact, "凭黑底证进入园区，是否换证还没核实。"), undefined);
 });
+
+const settlement =
+  "社团发来了更正。河畔剧场调整车费政策。按付款日为准，2028-03-01前不予报销，自2028-03-01起允许报销。";
+const claim = "给河畔剧场这笔付款日为2028-02-29的车费报销。";
+const booking =
+  "湖滨仓库提供收音机的代送服务，超过两台必须预约，最多两台时允许免预约。现有数量能调整。";
+const three = "不预约，用湖滨仓库的代送服务取三台收音机。";
+const decision = (ruleText: string, value: string, nextStep?: string, relation = "compatible") =>
+  verifyJudgment({ decisions: [{ id: 0, relation }] }, ruleText, [{ key: "r", value, nextStep }]);
+
+test("only the selected day and binding scope can establish a settlement conflict", () => {
+  for (const relation of ["compatible", "uncertain"]) {
+    const result = decision(settlement, claim, undefined, relation);
+    assert.equal(result.evidence.length, 1);
+    assert.equal(result.uncertain.length, 0);
+    assert.ok(settlement.includes(result.evidence[0].observation));
+    assert.ok(claim.includes(result.evidence[0].prior));
+  }
+  for (const s of [
+    claim.replace("02-29", "03-01"),
+    claim.replace("02-29", "03-02"),
+    claim.replace("02-29", "02-30"),
+    claim.replace("付款日", "申请日"),
+    claim.replace("车费", "学费"),
+    claim.replace("车费", "火车费"),
+    claim.replace("车费", "车费补贴"),
+    claim.replace("河畔", "东河畔"),
+    claim.replace("报销", "不报销"),
+    "询问" + claim,
+    "假设" + claim,
+    "不要" + claim,
+    claim + "另有其他规则。",
+    claim.replace("为", "可能为"),
+  ]) {
+    assert.equal(decision(settlement, s).evidence.length, 0, s);
+  }
+  assert.equal(decision(settlement, claim, "只查看规则").evidence.length, 0);
+  assert.equal(decision(settlement + "通知已撤回。", claim).evidence.length, 0);
+  assert.equal(decision(settlement.replace("2028-03-01", "2028-03-02"), claim).evidence.length, 0);
+  assert.throws(
+    () =>
+      verifyJudgment(
+        { decisions: [{ id: 0, relation: "conflict", observation: "编造条款", prior: "不相干" }] },
+        settlement,
+        [{ key: "r", value: claim }],
+      ),
+    /quotation/,
+  );
+});
+
+test("explicit bookings use a strict quantity comparison, never the possible range", () => {
+  for (const q of ["三", "3", "十", "十二", "二十", "99"]) {
+    const s = three.replace("三", q);
+    assert.equal(decision(booking, s).evidence.length, 1, s);
+  }
+  for (const s of [
+    "两",
+    "2",
+    "1",
+    "零",
+    "十一到十三",
+    "三点五",
+    "二或三",
+    "最多三",
+    "三十万",
+    "-3",
+    "2.5",
+  ]) {
+    assert.equal(decision(booking, three.replace("三", s)).evidence.length, 0, s);
+  }
+  for (const s of [
+    three.replace("台", "件"),
+    three.replace("不预约", "已经预约"),
+    three.replace("湖滨", "南湖滨"),
+    three.replace("收音机", "电脑"),
+    three.replace("收音机", "收音机电池"),
+    three.replace("不预约", "不允许不预约"),
+    three.replace("代送", "上门安装"),
+    "咨询" + three,
+    "不要" + three,
+    three.replace("三台", "三台还是四台"),
+  ]) {
+    assert.equal(decision(booking, s).evidence.length, 0, s);
+  }
+  assert.equal(decision(booking.replace("两台", "三台"), three).evidence.length, 0);
+  assert.equal(decision(booking + "但有例外。", three).evidence.length, 0);
+});
+
+test("a short name of a credential must have a unique verbatim version", () => {
+  const fact =
+    "北方社区已停用旧版通行凭条，门卫仅接受新版通行凭条。管理员说蓝底的是新版，橙底的是旧版。";
+  assert.deepEqual(variantMeaning(fact, "凭蓝底的通行凭条到北方社区。"), {
+    item: "蓝底的通行凭条",
+    identifiedAs: "蓝底的是新版",
+  });
+  assert.equal(variantMeaning(fact + "蓝底的是旧版。", "凭蓝底的通行凭条到北方社区。"), undefined);
+  assert.equal(variantMeaning(fact, "凭蓝底的通行凭证到北方社区。"), undefined);
+});
+
+test("the current source is checked when creating, preparing and dispatching an action", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  let alter = false,
+    writes = 0;
+  const service = new ActionService(db, {
+    connected: async () => true,
+    prepare: async (_o, intent) => ({ input: alter ? send(three) : intent }),
+    execute: async (_o, _i, _c, _v, guard) => {
+      assert(guard);
+      await guard();
+      writes++;
+      return "ok";
+    },
+  });
+  const owner = "fixture",
+    task = "shopping";
+  await db.put(owner, "tasks", { id: task, status: "running", agentId: "default" });
+  await remember(db, owner, { expected: 0, key: "车费标准", value: settlement });
+  await remember(db, owner, { expected: 1, key: "预约限制", value: booking });
+  const propose = (s: string) => service.propose(owner, send(s), undefined, task);
+  await assert.rejects(propose(claim), { status: 409 });
+  alter = true;
+  await assert.rejects(propose(verified), { status: 409 });
+  alter = false;
+  const ok = three.replace("三台", "两台");
+  const pending = await propose(ok);
+  await db.put(owner, "actions", { ...pending, data: send(three).data });
+  const blocked = await service.decide(owner, pending.id, pending.hash, "approve");
+  assert.equal(blocked.status, "failed");
+  assert.match(blocked.error ?? "", /日期或数量/);
+  assert.equal(writes, 0);
+  const accepted = await propose(ok);
+  assert.equal(
+    (await service.decide(owner, accepted.id, accepted.hash, "approve")).status,
+    "succeeded",
+  );
+  assert.equal(writes, 1);
+});
+
+test("a decision to borrow from that specific stock survives irrelevant packing choices", () => {
+  const rule = "最新核实。晨星书社的数字相机已全部借出，配套镜头仍有。宇航书社的数字相机可借。";
+  const item = "让陆秋去晨星书社从其库存里借数字相机，放进哪个盒子还没决定。";
+  for (const v of [
+    item,
+    "向晨星书社借一台他们自己的数字相机。",
+    "从晨星书社从该馆库存中借用数字相机。",
+  ]) {
+    const conflict = decision(rule, v, undefined, "uncertain");
+    assert.equal(conflict.evidence.length, 1, v);
+    assert.equal(conflict.evidence[0].observation, "晨星书社的数字相机已全部借出");
+    assert.ok(v.includes(conflict.evidence[0].prior));
+  }
+  for (const v of [
+    item.replace("晨星", "宇航"),
+    item.replace("数字相机", "镜头"),
+    item.replace("数字相机", "数字相机套"),
+    item.replace("让陆秋", "不要让陆秋"),
+    item.replace("让陆秋", "问陆秋是否"),
+    item.replace("去晨星", "去北晨星"),
+    item.replace("放进哪个盒子还没决定", "是否去还没决定"),
+    "去晨星书社或宇航书社从其库存里借数字相机。",
+    "从晨星书社借数字相机还是镜头待定。",
+  ]) {
+    assert.equal(decision(rule, v, undefined, "uncertain").evidence.length, 0, v);
+  }
+  assert.equal(decision(rule + "器材已归还。", item).evidence.length, 0);
+  assert.equal(decision(rule, item, "换一家借").evidence.length, 0);
+  const f: Fact = {
+    key: "器材",
+    value: rule,
+    revision: 5,
+    from: "2026-01-01T00:00:00Z",
+    known: "2026-01-01T00:00:00Z",
+    layer: "fact",
+    status: "active",
+    source: "人工",
+    depends: [],
+  };
+  assert.throws(() => checkRequirement(send(item), [f]), { status: 409 });
+  checkRequirement(send(item), [
+    { ...f, layer: "conclusion" },
+    { ...f, status: "retracted" },
+  ]);
+  checkRequirement(send(item.replace("晨星", "宇航")), [f]);
+});
