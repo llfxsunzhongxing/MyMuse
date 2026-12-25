@@ -76,11 +76,31 @@ test("business lookup favors structured fields, preserves literal references and
   const multiple = await reply(query);
   assert.match(multiple, /多条记录/u);
   assert.doesNotMatch(multiple, /甲项已有回执|还在等消息|禁止混入|乙项/u);
+  const choices = multiple.split("\n").filter((line) => line.startsWith("查看记录「"));
+  assert.equal(choices.length, 2);
+  const pick = choices.find((v) => v.includes("项目:源头"));
+  assert(pick);
+  const selected = await reply(pick);
+  assert.match(selected, /甲项已有回执/u);
+  assert.doesNotMatch(selected, /乙项|还在等消息|禁止混入/u);
+  for (const bad of [
+    pick.replace("项目:源头", "项目:分部"),
+    pick + "，然后发送邮件。",
+    choices.join("\n"),
+    pick + "0",
+    pick.replace(/版本 \d+$/u, "版本 9999999999999999"),
+  ]) {
+    assert.doesNotMatch(await reply(bad), /甲项已有回执|还在等消息|禁止混入/u);
+  }
+  assert.match(await boundedReadReply(db, "a", "other", pick), /不可用/u);
+  assert.match(await boundedReadReply(db, "b", "default", pick), /不可用/u);
   assert.match(await reply("编号 ST-2025-12345，查询分部的记录。"), /还在等消息/u);
   assert.doesNotMatch(await reply("编号 ST-2025-12345，还剩多少额度？"), /甲项|消息/u);
   await add("项目:分部", "分部更新到新单", "ST-2025-00004");
   await add("项目:源头", "已调整到新单", "ST-2025-00005");
   assert.deepEqual((await read(query)).state.facts, []);
+  assert.match(await reply(pick), /不可用/u);
+  assert.doesNotMatch(await reply(pick), /已调整到新单|甲项已有回执/u);
   await add("旧数据", "记录号来自旧笔记 ST-2025-15000");
   assert.deepEqual(
     (await read("查询编号 ST-2025-15000")).state.facts.map((f) => f.key),
