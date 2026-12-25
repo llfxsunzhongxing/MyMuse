@@ -19,6 +19,7 @@ def main():
     parser.add_argument("corpus", type=Path)
     parser.add_argument("reports", type=Path)
     parser.add_argument("--seconds", type=int, default=300)
+    parser.add_argument("--profile", action="store_true")
     parser.add_argument("--external", action="store_true",
                         help="Opt in to sending only synthetic contrast-32 and external-32 questions to DeepSeek")
     args = parser.parse_args()
@@ -47,8 +48,13 @@ def main():
         children = []
 
         def start_server():
-            server = subprocess.Popen([sys.executable, "-B", "-m", "uvicorn", "app.main:app",
-                                       "--host", "127.0.0.1", "--port", str(port), "--no-access-log"])
+            if args.profile:
+                with (args.reports / "profile.jsonl").open("ab") as log:
+                    server = subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name(
+                        "profile_pages.py")), str(port)], stdout=log)
+            else:
+                server = subprocess.Popen([sys.executable, "-B", "-m", "uvicorn", "app.main:app",
+                                           "--host", "127.0.0.1", "--port", str(port), "--no-access-log"])
             children.append(server)
             for _ in range(300):
                 if server.poll() is not None:

@@ -25,6 +25,7 @@ from .models import (
 )
 from .rank import embed, rank, search
 from .ann_service import ann_search
+from .vector_index import index_lifetime
 from .vector_pages import lookup, publish
 from .policy import classify_content, evaluate_risk
 
@@ -42,7 +43,8 @@ _configure_telemetry()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    yield
+    with index_lifetime():
+        yield
 
 
 app = FastAPI(title="MyMuse Agent Core", version="0.1.0", lifespan=lifespan)

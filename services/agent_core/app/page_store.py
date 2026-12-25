@@ -5,7 +5,7 @@ import sqlite3
 import struct
 from contextlib import closing
 
-from .vector_index import fingerprint
+from .vector_index import configure_cache, fingerprint
 
 _LIMIT = 768 << 20
 _HEADER = struct.Struct("<III")
@@ -28,7 +28,7 @@ def exchange_pages(directory, digests, write=None):
         model = fingerprint(directory)
         cipher = AESGCM(hmac.digest(key, b"mymuse/page/v1" + model, "sha256"))
         with closing(sqlite3.connect(path, timeout=0.3)) as db, db:
-            db.execute("PRAGMA secure_delete=ON")
+            configure_cache(db)
             db.execute("""CREATE TABLE IF NOT EXISTS vector_pages_v1(
                 id BLOB UNIQUE, payload BLOB NOT NULL)""")
             used = 0

@@ -4,7 +4,7 @@ import hmac
 import logging
 import os
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -15,6 +15,40 @@ def fingerprint(directory):
     for name in ("model_quantized.onnx", "tokenizer.json"):
         digest.update(hashlib.sha256((Path(directory) / name).read_bytes()).digest())
     return digest.digest()
+
+
+@contextmanager
+def index_lifetime():
+    """Keep SQLite's WAL open between page batches in the opt-in disk cache."""
+    path = os.getenv("MYMUSE_VECTOR_INDEX")
+    db = None
+    if path and os.getenv("MYMUSE_VECTOR_KEY") and os.getenv("MYMUSE_PERSIST_PAGES") == "true":
+        try:
+            db = sqlite3.connect(path, timeout=1)
+            db.execute("PRAGMA journal_mode=WAL").fetchone()
+            # Open the shared WAL handle without holding a read transaction.
+            db.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        except sqlite3.Error:
+            logging.getLogger(__name__).warning("Restart cache unavailable at startup")
+    try:
+        yield
+    finally:
+        if db is not None:
+            db.close()
+
+
+def configure_cache(db):
+    db.execute("PRAGMA secure_delete=ON")
+    if os.getenv("MYMUSE_PERSIST_PAGES") == "true" and db.execute(
+            "PRAGMA journal_mode").fetchone()[0] == "wal":
+        # This stores reconstructible cache entries, never the authoritative
+        # events. A power loss may require replaying the last checkpoint.
+        db.execute("PRAGMA synchronous=NORMAL")
+        # Let a normal 100k publication finish before a checkpoint competes
+        # with the foreground writer. Bound the WAL again on the next reset.
+        size = db.execute("PRAGMA page_size").fetchone()[0]
+        db.execute(f"PRAGMA wal_autocheckpoint={(384 << 20) // size}")
+        db.execute("PRAGMA journal_size_limit=67108864")
 
 
 def _trim(db, limit=250000):
@@ -52,7 +86,7 @@ def exchange(path, directory, keys, vectors, dimension, write=False):
 
         model = fingerprint(directory)
         with closing(sqlite3.connect(path, timeout=0.3)) as db, db:
-            db.execute("PRAGMA secure_delete=ON")
+            configure_cache(db)
             db.execute("""CREATE TABLE IF NOT EXISTS embeddings(
                 model BLOB, digest BLOB, data BLOB NOT NULL, checksum BLOB NOT NULL,
                 PRIMARY KEY(model,digest))""")

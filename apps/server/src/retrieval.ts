@@ -111,9 +111,9 @@ function parseMode(value: string | undefined): RetrievalMode | undefined {
     : undefined;
 }
 
-const BUSINESS_ID = /\b[A-Z]{2}-\d{4}-\d{5}\b/g;
+const BUSINESS_ID = /\b[A-Z]{2}-\d{4}-\d{5}\b/gi;
 const EMAIL = /[a-z0-9.!#$%&'*+/=?^_{}|~-]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,}/gi;
-const KEY_TOKEN = /\b[\p{Script=Han}A-Za-z0-9_.:-]{2,80}\b/gu;
+const KEY_TOKEN = /[\p{Script=Han}A-Za-z0-9_.-]{1,40}(?::[\p{Script=Han}A-Za-z0-9_.-]{1,40})+/gu;
 
 export function chunkKey(row: Pick<RetrievalRow, "factKey" | "revision" | "chunkNo" | "chunkId">) {
   return row.chunkId ?? `${row.factKey}#${row.revision}#${row.chunkNo ?? 0}`;
@@ -123,32 +123,75 @@ function factKeyOf(row: Pick<RetrievalRow, "factKey" | "revision">) {
   return `${row.factKey}#${row.revision}`;
 }
 
+function effective(row: RetrievalRow, nowMs: number) {
+  return (
+    Number.isFinite(nowMs) &&
+    (row.validFrom == null || Date.parse(row.validFrom) <= nowMs) &&
+    (row.validUntil == null || Date.parse(row.validUntil) > nowMs)
+  );
+}
+
+// Choose the winner at this time before checking usability. A withdrawal
+// suppresses its predecessor, a future or expired override does not.
+function winners(rows: RetrievalRow[], at: number) {
+  const latest = new Map<string, RetrievalRow>();
+  for (const row of rows) {
+    if (!effective(row, at)) continue;
+    const prev = latest.get(row.factKey);
+    if (
+      !prev ||
+      row.revision > prev.revision ||
+      (row.revision === prev.revision && !isCurrent(row, at))
+    )
+      latest.set(row.factKey, row);
+  }
+  return latest;
+}
 function isCurrent(row: RetrievalRow, nowMs: number) {
   if (row.status !== "active" || !row.usable) return false;
   if (row.blockedBy?.length) return false;
-  if (row.validFrom && Date.parse(row.validFrom) > nowMs) return false;
-  if (row.validUntil && Date.parse(row.validUntil) <= nowMs) return false;
-  return true;
+  return effective(row, nowMs);
 }
 
 export function exactKeyCandidates(query: string, rows: RetrievalRow[]): RetrievalCandidate[] {
-  const lowered = query.normalize("NFKC").toLowerCase();
+  const lowered = query.normalize("NFKC").trim().toLowerCase();
   const exactTokens = new Set<string>();
-  for (const match of query.matchAll(BUSINESS_ID)) exactTokens.add(match[0].toLowerCase());
-  for (const match of query.matchAll(EMAIL)) exactTokens.add(match[0].toLowerCase());
+  for (const match of lowered.matchAll(BUSINESS_ID)) exactTokens.add(match[0]);
+  for (const match of lowered.matchAll(EMAIL)) exactTokens.add(match[0]);
   if (/[\p{Script=Han}]{2,20}[:：]/u.test(query)) {
-    for (const match of query.matchAll(KEY_TOKEN)) {
+    for (const match of lowered.matchAll(KEY_TOKEN)) {
       const token = match[0].toLowerCase();
       if (token.includes(":") || token.includes("：")) exactTokens.add(token.replace("：", ":"));
     }
   }
-  if (!exactTokens.size) return [];
+  // A long verbatim excerpt is strong evidence, including evidence across
+  // chunk boundaries. Never elevate an arbitrary substring of an identifier.
+  const phrase = lowered.length >= 8 && !exactTokens.size ? lowered : undefined;
+  if (!exactTokens.size && !phrase) return [];
   const out: RetrievalCandidate[] = [];
   for (const row of rows) {
     const text = row.text.normalize("NFKC").toLowerCase();
     const key = row.factKey.normalize("NFKC").toLowerCase();
+    if (phrase && text.includes(phrase)) {
+      out.push({
+        factKey: row.factKey,
+        revision: row.revision,
+        chunkId: chunkKey(row),
+        score: 1,
+        source: "exact-key",
+      });
+      continue;
+    }
     for (const token of exactTokens) {
-      if (text.includes(token) || key === token || key.endsWith(`:${token}`)) {
+      if (
+        key === token ||
+        key.endsWith(`:${token}`) ||
+        (token.includes("@")
+          ? [...text.matchAll(EMAIL)].some((m) => m[0] === token)
+          : token.includes(":")
+            ? text.includes(token)
+            : [...text.matchAll(BUSINESS_ID)].some((m) => m[0] === token))
+      ) {
         out.push({
           factKey: row.factKey,
           revision: row.revision,
@@ -169,7 +212,7 @@ export function lexicalCandidates(query: string, rows: RetrievalRow[]): Retrieva
   rankLocal(query.slice(0, 800), scored);
   const matched = scored.filter((item) => item.score > 0);
   if (!matched.length) return [];
-  const max = Math.max(...matched.map((item) => item.score)) || 1;
+  const max = matched.reduce((best, item) => Math.max(best, item.score), 0) || 1;
   return matched
     .sort((a, b) => b.score - a.score || a.row.factKey.localeCompare(b.row.factKey))
     .slice(0, 128)
@@ -185,68 +228,49 @@ export function lexicalCandidates(query: string, rows: RetrievalRow[]): Retrieva
 export function mergeCandidates(
   candidates: RetrievalCandidate[],
   strategy: MergeStrategy,
-): { factKey: string; revision: number; chunkId?: string; score: number; source: RetrievalCandidate["source"] }[] {
-  type Entry = {
-    factKey: string;
-    revision: number;
-    chunkId?: string;
-    score: number;
-    source: RetrievalCandidate["source"];
-    exact: boolean;
-  };
-  const bySource = new Map<RetrievalCandidate["source"], RetrievalCandidate[]>();
+): {
+  factKey: string;
+  revision: number;
+  chunkId?: string;
+  score: number;
+  source: RetrievalCandidate["source"];
+}[] {
+  const bySource = new Map<RetrievalCandidate["source"], Map<string, RetrievalCandidate>>();
   for (const candidate of candidates) {
-    const list = bySource.get(candidate.source) ?? [];
-    list.push(candidate);
+    if (!Number.isFinite(candidate.score)) continue;
+    const list = bySource.get(candidate.source) ?? new Map<string, RetrievalCandidate>();
+    const key = factKeyOf(candidate);
+    if ((list.get(key)?.score ?? -Infinity) < candidate.score) list.set(key, candidate);
     bySource.set(candidate.source, list);
   }
-  const merged = new Map<string, Entry>();
-  const upsert = (candidate: RetrievalCandidate, score: number, exact: boolean) => {
-    const key = `${candidate.factKey}#${candidate.revision}`;
-    const current = merged.get(key);
-    if (!current) {
-      merged.set(key, {
-        factKey: candidate.factKey,
-        revision: candidate.revision,
-        chunkId: candidate.chunkId,
-        score,
-        source: candidate.source,
-        exact,
-      });
-      return;
-    }
-    if (score > current.score) {
-      current.score = score;
-      current.chunkId = candidate.chunkId ?? current.chunkId;
-      current.source = candidate.source;
-    }
-    current.exact = current.exact || exact;
-  };
-  if (strategy === "weighted") {
-    const weights: Record<RetrievalCandidate["source"], number> = {
-      "exact-key": 1,
-      lexical: 0.45,
-      ann: 0.55,
-    };
-    for (const candidate of candidates) {
-      const exact = candidate.source === "exact-key";
-      const base = weights[candidate.source] * candidate.score;
-      upsert(candidate, exact ? 1 + base : base, exact);
-    }
-  } else {
-    for (const [source, list] of bySource) {
-      const ordered = [...list].sort(
-        (a, b) => b.score - a.score || a.factKey.localeCompare(b.factKey) || a.revision - b.revision,
+  const merged = new Map<string, RetrievalCandidate & { exact: boolean }>();
+  const strongest = new Map<string, number>();
+  const weights = { "exact-key": 1, lexical: 0.45, ann: 0.55 };
+  // At most one contribution from each channel per fact. Sum them; taking
+  // the maximum silently discards evidence shared by two retrieval routes.
+  for (const [source, list] of bySource) {
+    const ordered = [...list.values()];
+    if (strategy === "rrf")
+      ordered.sort(
+        (a, b) =>
+          b.score - a.score || a.factKey.localeCompare(b.factKey) || b.revision - a.revision,
       );
-      const seen = new Set<string>();
-      let rank = 0;
-      for (const candidate of ordered) {
-        const key = `${candidate.factKey}#${candidate.revision}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        rank++;
-        const exact = source === "exact-key";
-        upsert(candidate, (exact ? 1 : 0) + 1 / (60 + rank), exact);
+    for (const [i, candidate] of ordered.entries()) {
+      const key = factKeyOf(candidate);
+      const exact = source === "exact-key";
+      const contribution =
+        (exact ? 1 : 0) +
+        (strategy === "rrf"
+          ? 1 / (61 + i)
+          : weights[source] * Math.max(0, Math.min(1, candidate.score)));
+      const current = merged.get(key);
+      const score = (current?.score ?? 0) + contribution;
+      if (!current || contribution > (strongest.get(key) ?? 0)) {
+        strongest.set(key, contribution);
+        merged.set(key, { ...candidate, score, exact: exact || !!current?.exact });
+      } else {
+        current.score = score;
+        current.exact ||= exact;
       }
     }
   }
@@ -277,7 +301,22 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
   const scoped = request.rows.filter(
     (row) => row.owner === request.owner && row.agentId === request.agentId,
   );
-  diagnostics.authorizedChunks = new Set(scoped.map(chunkKey)).size;
+  const latest = winners(scoped, nowMs);
+  const active = scoped.filter((row) => {
+    const current = latest.get(row.factKey);
+    return (
+      current &&
+      row.revision === current.revision &&
+      isCurrent(current, nowMs) &&
+      isCurrent(row, nowMs)
+    );
+  });
+  const indexed = new Map(active.map((row) => [chunkKey(row), row]));
+  const excluded = new Map(
+    scoped.filter((r) => !indexed.has(chunkKey(r))).map((row) => [chunkKey(row), row]),
+  );
+  const rejected = new Set<string>();
+  diagnostics.authorizedChunks = indexed.size;
 
   let effectiveMode: RetrievalMode = mode;
   let degraded = false;
@@ -298,20 +337,21 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
     fallback(`index backlog ${request.backlog} exceeds ${config.backlogMax}`);
   }
 
-  const lexical = lexicalCandidates(request.query, scoped);
-  const exactKey = exactKeyCandidates(request.query, scoped);
+  const lexical = lexicalCandidates(request.query, active);
+  const exactKey = exactKeyCandidates(request.query, active);
   diagnostics.lexicalCandidates = lexical.length;
   diagnostics.exactKeyCandidates = exactKey.length;
 
   const wantsAnn =
-    !degraded && (effectiveMode === "ann" || effectiveMode === "hybrid" || effectiveMode === "exact");
+    !degraded &&
+    (effectiveMode === "ann" || effectiveMode === "hybrid" || effectiveMode === "exact");
   if (wantsAnn) {
     if (!request.ann) {
       fallback("ANN backend not configured");
     } else {
       const started = performance.now();
       try {
-        const allowedIds = Array.from(new Set(scoped.map(chunkKey)));
+        const allowedIds = Array.from(indexed.keys());
         const response = await request.ann.search({
           query: request.query.slice(0, 800),
           allowedIds,
@@ -323,7 +363,9 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
         const allowed = new Set(allowedIds);
         for (const item of response) {
           if (!allowed.has(String(item.chunkId))) {
-            scopeViolations++;
+            const stale = excluded.get(String(item.chunkId));
+            if (stale) rejected.add(factKeyOf(stale));
+            else scopeViolations++;
             continue;
           }
           if (!Number.isFinite(item.score)) continue;
@@ -336,7 +378,7 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
           });
         }
         // Resolve ANN chunk ids back to rows; unknown ids are ignored.
-        const byChunk = new Map(scoped.map((row) => [chunkKey(row), row]));
+        const byChunk = indexed;
         annCandidates = annCandidates.flatMap((candidate) => {
           const row = candidate.chunkId ? byChunk.get(candidate.chunkId) : undefined;
           return row
@@ -367,28 +409,37 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
 
   // Read-time verification against current scoped rows: revision, status,
   // dependency blocking and validity window all come from the database row.
-  const currentByFact = new Map<string, RetrievalRow>();
-  for (const row of scoped) {
-    if (isCurrent(row, nowMs)) {
-      const existing = currentByFact.get(row.factKey);
-      if (!existing || row.revision > existing.revision) currentByFact.set(row.factKey, row);
-    }
-  }
-  let staleDropped = 0;
+  const checkedAt = request.now ? nowMs : Date.now();
+  const currentByFact = winners(scoped, checkedAt);
+  const requiresIdentifier =
+    [...request.query.normalize("NFKC").matchAll(BUSINESS_ID)].length > 0 ||
+    [...request.query.normalize("NFKC").matchAll(EMAIL)].length > 0;
   const results: RetrievalResult[] = [];
   for (const item of merged) {
     const current = currentByFact.get(item.factKey);
-    if (!current || current.revision !== item.revision) {
-      staleDropped++;
+    const evidence = item.chunkId ? indexed.get(item.chunkId) : current;
+    if (
+      !current ||
+      current.revision !== item.revision ||
+      !isCurrent(current, checkedAt) ||
+      !evidence ||
+      !isCurrent(evidence, checkedAt) ||
+      evidence.owner !== request.owner ||
+      evidence.agentId !== request.agentId ||
+      evidence.factKey !== item.factKey ||
+      evidence.revision !== item.revision
+    ) {
+      rejected.add(factKeyOf(item));
       continue;
     }
+    if (requiresIdentifier && item.source !== "exact-key") continue;
     results.push({
       factKey: item.factKey,
       revision: item.revision,
       chunkId: item.chunkId,
       score: Math.round(item.score * 1e6) / 1e6,
       source: item.source,
-      text: current.text,
+      text: evidence.text,
     });
     if (results.length >= limit) break;
   }
@@ -402,7 +453,7 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
     incomplete,
     actionsPaused,
     results,
-    staleDropped,
+    staleDropped: rejected.size,
     scopeViolations,
     diagnostics,
   };

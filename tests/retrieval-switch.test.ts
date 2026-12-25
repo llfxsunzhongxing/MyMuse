@@ -11,7 +11,9 @@ import {
 
 const now = "2026-12-19T00:00:00.000Z";
 
-function row(overrides: Partial<RetrievalRow> & Pick<RetrievalRow, "factKey" | "text">): RetrievalRow {
+function row(
+  overrides: Partial<RetrievalRow> & Pick<RetrievalRow, "factKey" | "text">,
+): RetrievalRow {
   return {
     owner: "u1",
     agentId: "default",
@@ -173,7 +175,10 @@ test("ANN failure, backlog and unknown ids degrade safely and pause actions when
   });
   assert.equal(unsafe.scopeViolations, 1);
   assert.equal(unsafe.actionsPaused, true);
-  assert.equal(unsafe.results.some((item) => item.chunkId === "999"), false);
+  assert.equal(
+    unsafe.results.some((item) => item.chunkId === "999"),
+    false,
+  );
 
   const empty = await retrieve({
     owner: "u1",
@@ -222,4 +227,95 @@ test("exact mode requests exact scoring and retrieval config parses switches", a
   assert.equal(config.backlogMax, 50);
   assert.equal(config.timeoutMs, 1200);
   assert.ok(lexicalCandidates("住址", rows).length > 0);
+});
+
+test("each retrieval channel votes once per revision even with overlapping chunks", () => {
+  const candidates = [
+    { factKey: "a", revision: 1, score: 1, source: "ann" as const },
+    { factKey: "b", revision: 1, score: 0.82, source: "ann" as const },
+    { factKey: "b", revision: 1, score: 0.8, source: "lexical" as const },
+  ];
+  for (const mode of ["weighted", "rrf"] as const) {
+    const merged = mergeCandidates(candidates, mode);
+    assert.equal(merged[0].factKey, "b");
+    const repeat = [...candidates, { ...candidates[0], chunkId: "duplicate", score: 0.6 }];
+    assert.deepEqual(mergeCandidates(repeat, mode), merged);
+  }
+});
+
+test("a current withdrawal or block shadows an older valid row, a future override waits", async () => {
+  const first = row({ factKey: "行程", text: "周末去南湖骑车", chunkId: "one" });
+  const latest = row({
+    factKey: "行程",
+    text: "周末改去复诊",
+    revision: 2,
+    chunkId: "two",
+    status: "retracted",
+  });
+  const run = () =>
+    retrieve({
+      owner: "u1",
+      agentId: "default",
+      now,
+      query: "周末去南湖骑车",
+      rows: [first, latest],
+      mode: "lexical",
+    });
+  assert.deepEqual((await run()).results, []);
+  latest.status = "active";
+  latest.blockedBy = ["医嘱"];
+  assert.deepEqual((await run()).results, []);
+  latest.validFrom = "2027-01-01T00:00:00Z";
+  assert.equal((await run()).results[0].revision, 1);
+});
+
+test("retrieve preserves the matching evidence and checks the authority after a slow ANN read", async () => {
+  const rows = [
+    row({ factKey: "合同", chunkId: "head", text: "合同的第一页" }),
+    row({ factKey: "合同", chunkId: "tail", text: "合同结尾另有特别保密条款" }),
+  ];
+  const request = {
+    owner: "u1",
+    agentId: "default",
+    query: "结尾另有特别保密条款",
+    now,
+    rows,
+    mode: "hybrid" as const,
+  };
+  const response = await retrieve({
+    ...request,
+    ann: {
+      async search() {
+        return [{ chunkId: "head", score: 1 }];
+      },
+    },
+  });
+  assert.equal(response.results[0].chunkId, "tail");
+  assert.equal(response.results[0].text, rows[1].text);
+  const revoked = await retrieve({
+    ...request,
+    ann: {
+      async search() {
+        rows[0].status = "retracted";
+        return [{ chunkId: "tail", score: 1 }];
+      },
+    },
+  });
+  assert.equal(revoked.results.length, 0);
+});
+
+test("missing business IDs and mailboxes do not return plausible neighbours", async () => {
+  const rows = [row({ factKey: "合同", text: "发票 AB-2026-10240 收件人 xaa@example.org" })];
+  for (const query of ["找发票 AB-2026-10241", "收件人 aa@example.org"]) {
+    const r = await retrieve({
+      owner: "u1",
+      agentId: "default",
+      now,
+      query,
+      rows,
+      mode: "lexical",
+    });
+    assert.deepEqual(r.results, []);
+    assert(r.actionsPaused);
+  }
 });
