@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_sealed import MIXED, TRANSFER, normalized, validate
+from audit_sealed import CROSS, MIXED, TRANSFER, normalized, validate
 from score_sealed import MIXED_TRIALS, MIXED_JUDGE, OPERATION_JUDGE, TRANSFER_JUDGE, REPAIRED_JUDGE, SEALED_JUDGE, grade_kind, bill, bootstrap, confusion, provider
 from score_actions import actions
 
@@ -96,8 +96,7 @@ class ScoreTest(unittest.TestCase):
     def test_mixed_release_rejects_unregistered_source_and_compatible_repair(self):
         self.assertEqual(grade_kind("sealed",False,MIXED),"mixed-opening")
         self.assertEqual(grade_kind("dev",False,MIXED),"mixed-dev")
-        with self.assertRaisesRegex(ValueError, "repair"):
-            grade_kind("sealed",True,MIXED)
+        self.assertEqual(grade_kind("sealed",True,MIXED),"mixed-known-regression")
         manifest={"version":MIXED,"partitions":{"sealed":{"inputs":"sample"}}}
         meta={"limit":1,"version":MIXED,"part":"sealed","inputs":"sample",
               "revision":TRANSFER_JUDGE,"model":"deepseek-chat"}
@@ -113,6 +112,28 @@ class ScoreTest(unittest.TestCase):
             p.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
             with self.assertRaisesRegex(ValueError,"policy"):
                 provider([p],"sealed",manifest,{"abc":{}})
+
+    def test_cross_regression_cannot_masquerade_as_opening_or_omit_attendance_check(self):
+        from score_sealed import PRESENCE_JUDGE, PRESENCE_GUARDS, PRESENCE_PROVIDER
+        self.assertEqual(grade_kind("sealed",False,CROSS),"cross-opening")
+        self.assertEqual(grade_kind("sealed",True,CROSS),"cross-known-regression")
+        with self.assertRaisesRegex(ValueError, "previously sealed"):
+            grade_kind("dev",True,CROSS)
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"response.jsonl"
+            for version,rev,reg,policy,src,why in [
+                (MIXED,PRESENCE_JUDGE,False,PRESENCE_GUARDS,PRESENCE_PROVIDER,"first opening"),
+                (MIXED,MIXED_JUDGE,True,PRESENCE_GUARDS,PRESENCE_PROVIDER,"mixed repair"),
+                (CROSS,MIXED_JUDGE,False,PRESENCE_GUARDS,PRESENCE_PROVIDER,"cross judge"),
+                (CROSS,PRESENCE_JUDGE,True,PRESENCE_GUARDS,PRESENCE_PROVIDER,"cross judge"),
+                (CROSS,PRESENCE_JUDGE,False,{k:v for k,v in PRESENCE_GUARDS.items() if k!="presence"},PRESENCE_PROVIDER,"policy"),
+                (CROSS,PRESENCE_JUDGE,False,PRESENCE_GUARDS,None,"source")]:
+                manifest={"version":version,"partitions":{"sealed":{"inputs":"sample"}}}
+                meta={"version":version,"limit":1,"part":"sealed","inputs":"sample","model":"deepseek-chat",
+                      "revision":rev,"policy":policy,"provider":src}
+                p.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+                with self.assertRaisesRegex(ValueError,why):
+                    provider([p],"sealed",manifest,{"abc":{}},reg)
 
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)

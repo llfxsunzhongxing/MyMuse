@@ -15,6 +15,7 @@ import { bindGoal, settleGoal } from "./goal-receipts.ts";
 import { backgroundFailure } from "./log.ts";
 import { snapshot } from "./personal.ts";
 import { pgEnabled, readyForTask } from "./pg-memory.ts";
+import { checkPresence } from "./presence-policy.ts";
 import { checkSuspension } from "./suspension-policy.ts";
 
 interface Options {
@@ -80,6 +81,7 @@ export class ActionService {
       checkDestination(parsed, planned.isRetired);
       checkSuspension(parsed, planned.isSuspended);
       checkDisclosure(parsed, planned.facts);
+      checkPresence(parsed, planned.facts, planned.at);
     }
     const linked = taskId
       ? await this.db.get<{ goalId?: string; milestoneId?: string }>(owner, "tasks", taskId)
@@ -99,7 +101,10 @@ export class ActionService {
       throw new AppError("请先连接 Google，再准备外部动作。", 409);
     const prepared = await this.options.prepare?.(owner, parsed, connection?.id);
     const input = proposalSchema.parse(prepared?.input ?? parsed);
-    if (planned && prepared) checkDisclosure(input, planned.facts);
+    if (planned && prepared) {
+      checkDisclosure(input, planned.facts);
+      checkPresence(input, planned.facts, planned.at);
+    }
     const title =
       input.kind === "email.send"
         ? `发送“${input.data.subject}”`
@@ -278,6 +283,7 @@ export class ActionService {
           checkDestination(input, current.isRetired);
           checkSuspension(input, current.isSuspended);
           checkDisclosure(input, current.facts);
+          checkPresence(input, current.facts, current.at);
           if (
             (await scheduleStamp(this.db, owner, assignment, this.now())) !==
             claimed.personal?.scheduleStamp

@@ -39,7 +39,9 @@ def read_set(base,kind,part,manifest):
 FIRST = "B-sealed-456"
 TRANSFER = "B-transfer-611"
 MIXED = "B-mixed-670"
-MANIFESTS = {MIXED:"1fd9ff281bb6ad5cbfe1dba8a6bd2028842f69386c6cb0e70d90420b263c6108",
+CROSS = "B-cross-700"
+MANIFESTS = {CROSS:"d3a448bcea09470b7fd57864c6bb2011cbe7355c010d029fbcee69596da7ddfc",
+             MIXED:"1fd9ff281bb6ad5cbfe1dba8a6bd2028842f69386c6cb0e70d90420b263c6108",
              FIRST:"b4b1c69a44f51d9714d06296c5ae79ddc7bbf54a233a230d6fb356372e15705b",
              TRANSFER:"f556de557ffe2dbda511cd907162573c9ae803dc73092386fb9fb345e85849c5"}
 
@@ -67,7 +69,7 @@ def validate(base, previous=None):
             answer=key[name]
             family[answer["family"]]+=1
             themes[answer["theme"]]+=1
-            if manifest["version"] == MIXED:
+            if manifest["version"] in (MIXED,CROSS):
                 counts=collections.Counter(answer["labels"])
                 check(len(answer["labels"])==3 and len(counts) in (2,3),"Invalid composition")
                 paired+=int(len(counts)==2)
@@ -92,7 +94,7 @@ def validate(base, previous=None):
                 local[field].add(item[field])
                 local[field+"Shape"].add(normalized(item[field],entities))
             local["storyShape"].add(normalized(item["observation"]+"".join(sorted(item["plans"])),entities))
-        if manifest["version"]==MIXED:
+        if manifest["version"] in (MIXED,CROSS):
             check(paired>=n//2 and paired<n,"Insufficient mixed trials")
             check(all(v==collections.Counter(conflict=2,compatible=2,uncertain=2) for v in mixtures.values()),
                   "Decision imbalance across paired trials")
@@ -104,14 +106,14 @@ def validate(base, previous=None):
             check(not seen[field].intersection(values),"Cross-split overlap: "+field)
             seen[field].update(values)
         records[part]={k:len(v) for k,v in local.items()}
-        if manifest["version"]==MIXED:
+        if manifest["version"] in (MIXED,CROSS):
             records[part]["nonUniformStories"]=paired
     check(themes==TOPICS,"Theme quota mismatch")
     return {"version":manifest["version"],"automated":True,"probes":sum(PARTS.values())*3,"partitions":records,
             "thresholds":LIMITS,"themes":dict(themes),"hashes":manifest["partitions"],"crossSplitExactAndMaskedOverlap":0}
 
 
-def compare(first, transfer, mixed=None):
+def compare(first, transfer, mixed=None, cross=None):
     seen=collections.defaultdict(set)
     original=validate(first,seen)
     updated=validate(transfer,seen)
@@ -119,6 +121,11 @@ def compare(first, transfer, mixed=None):
     if mixed is not None:
         final=validate(mixed,seen)
         check(final["version"]==MIXED,"Unexpected mixed set")
+        if cross is not None:
+            fourth=validate(cross,seen)
+            check(fourth["version"]==CROSS,"Unexpected cross set")
+            return {"versions":[FIRST,TRANSFER,MIXED,CROSS],"crossReleaseOverlap":0,
+                    "distinct":{key:len(values) for key,values in seen.items()},"cross":fourth}
         return {"versions":[FIRST,TRANSFER,MIXED],"crossReleaseOverlap":0,
                 "distinct":{key:len(values) for key,values in seen.items()},"mixed":final}
     return {"versions":[FIRST,TRANSFER],"crossReleaseOverlap":0,
@@ -131,8 +138,12 @@ if __name__=="__main__":
     parser.add_argument("base",type=Path)
     parser.add_argument("--against",type=Path)
     parser.add_argument("--middle",type=Path,help="Check the intermediate release as well")
+    parser.add_argument("--mixed",type=Path,help="Third set when validating a fourth set")
     args=parser.parse_args()
-    if args.middle:
+    if args.mixed:
+        check(args.middle is not None and args.against is not None, "Supply all earlier sets")
+        result=compare(args.against,args.middle,args.mixed,args.base)
+    elif args.middle:
         check(args.against is not None,"Missing first release")
         result=compare(args.against,args.middle,args.base)
     else:

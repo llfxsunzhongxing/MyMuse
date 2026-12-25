@@ -54,10 +54,12 @@ assert.equal(answers.length, spec.cases);
 assert.equal(meta.inputs, spec.inputs);
 assert.equal(meta.revision, digest(await readFile("apps/server/src/memory-judge.ts")));
 const policy = {
+  presence: digest(await readFile("apps/server/src/presence-policy.ts")),
   collection: digest(await readFile("apps/server/src/collection-policy.ts")),
   disclosure: digest(await readFile("apps/server/src/disclosure-policy.ts")),
   actions: digest(await readFile("apps/server/src/actions.ts")),
 };
+assert.equal(meta.provider, digest(await readFile("scripts/memory-scale-b/sealed-provider.ts")));
 assert.deepEqual(meta.policy, policy, "Decision or action policy changed after inference");
 const take = Number(limit ?? spec.cases);
 assert(

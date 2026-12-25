@@ -66,7 +66,29 @@ const mixed = {
     },
   },
 } as const;
-const releases = [original, transfer, mixed] as const;
+const cross = {
+  provenance: "synthetic-only",
+  version: "B-cross-700",
+  seedDigest: "c046f0967bc0c7bbc044b06229097a3082eeb90b43eb9ad174b2a9fac79aba97",
+  partitions: {
+    dev: {
+      cases: 200,
+      inputs: "0d6be6b816decf76f4f358eb5b7f3e912adfb70c7c026730fcd9ec352243b9b6",
+      labels: "f8cb83fdee6ce1f4da987076d247ff2acf507aab7bc1efccef80b9ce5241515a",
+    },
+    calibration: {
+      cases: 100,
+      inputs: "c4df4d9d3a4208ef9cf41e94dbb2097b1a7f801ca061d271602614d9cca5790d",
+      labels: "04b11326d003a8d94f2298443b8bfddf9e617a489aa5fd9abfefde705bcd69cf",
+    },
+    sealed: {
+      cases: 300,
+      inputs: "be49d3b7a008b4a9ddd0b2eac37a87c2c01e1aba9bd37bb892268ca27ccccec0",
+      labels: "631fd06e2254f48923aa15a10b8a1f885a2e96c8371004cdd55474e9e449aea0",
+    },
+  },
+} as const;
+const releases = [original, transfer, mixed, cross] as const;
 function activeProtocol() {
   const version = process.env.MYMUSE_SEALED_PROTOCOL ?? original.version;
   const match = releases.find((s) => s.version === version);

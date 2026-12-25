@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { comparePresence, sharedHours } from "./presence-policy.ts";
+
+export { sharedHours };
+
 import { collectionNeedsReview } from "./collection-policy.ts";
 import { disclosureNeedsReview, pendingDisclosure } from "./disclosure-policy.ts";
 
@@ -93,10 +97,90 @@ export function pendingArgument(value: string) {
   // A choice of actor, optional step or eligibility condition may change
   // feasibility even when another option is explicitly allowed.
   const choice =
-    /(?:是否|能否|究竟|到底|还是|或者|或|也可能|哪(?:位|个|种|份|天)|何时|之间|有没有|有无|选用|是谁|选一|谁来|由谁|二选一|其中一|能不能|要不要|可不可以)/u;
+    /(?:是否|能否|究竟|到底|还是|或者|或|也可能|哪(?:位|个|种|份|天|家|一?处|里)|何时|之间|有没有|有无|选用|是谁|选一|谁来|由谁|二选一|其中一|能不能|要不要|可不可以)/u;
   const open =
-    /(?:[未没](?:有|能|曾)?(?:核实|查清|明确|确认|决定|选|确定|定|清楚|知道|可知|辨明|敲定|查明|想好|查到)|待(?:定|核[实对]|确认|确定|选择|查明|决定|商定|协商|敲定)|还(?:在(?:讨论|商量|协商)|要核实|要核对|要确认|需核实|需核对|需确认)|不(?:清楚|知道|确定|明确|详|明朗))/u;
+    /(?:[未没](?:有|能|曾)?(?:核实|查清|明确|确认|决定|选|确定|定|清楚|知道|可知|辨明|敲定|查明|想好|查到)|待(?:定|核[实对]|确认|确定|选择|查明|决定|商定|协商|敲定)|还(?:在(?:讨论|商量|协商)|要核实|要核对|要确认|需核实|需核对|需确认|得核实|得核对|得确认|得决定)|(?:还|尚)?(?:没(?:有)?|未)(?:下结论|有结论|结论|做出选择|作出选择|决定好|定下来)|(?:还|正)在(?:考虑|权衡|斟酌|比较|挑选)|不(?:清楚|知道|确定|明确|详|明朗))/u;
   return choice.test(value) && open.test(value);
+}
+
+// A constraint binds a particular source AND item. Quoting it can veto
+// automatic clearance, but never turns a different source into a grant.
+export function depletedSupply(rule: string, plan: string) {
+  if (
+    /如果|可能|预计|听说|曾经|准备|尚未|恢复|已归还|已补货|已还回|撤销|未必|假设/u.test(rule) ||
+    /并非|不再|不需要|不用|改为|改去|放弃|归还|已经借|此前|撤回|反对|不借|无需|不要|别去/u.test(
+      plan,
+    )
+  )
+    return;
+  const rows = [
+    ...rule.matchAll(
+      /(?:^|[。；！\n])([\p{L}\p{N}·-]{2,28})的([\p{L}\p{N}·-]{2,22}?)(?:已|已经)?(?:全部借出|全部售罄|已售罄|全部售出|库存耗尽|全部用尽|全部订完|全部发完)(?=[，,。；;！\n]|$)/gu,
+    ),
+  ];
+  if (rows.length !== 1) return;
+  const [span, source, item] = rows[0];
+  if (
+    rule.slice(rows[0].index + span.length).includes(source) ||
+    !/(?:借用?|租用?|购买?|预订|领用?|申请)/u.test(plan)
+  )
+    return;
+  const inScope = ["向", "去", "在", "从", "到", "找", "和", "与", "或", "由", "、"].some((p) =>
+    plan.includes(p + source),
+  );
+  if (!inScope || !plan.includes(item)) return;
+  const selecting =
+    pendingArgument(plan) &&
+    /(?:哪家|哪一?处|哪个(?:地点|门店|单位|机构|场馆)|何处|哪里|之间|还是|或者)/u.test(plan);
+  const direct =
+    ["向", "去", "在", "从", "到"].some((p) => plan.includes(p + source)) &&
+    ["借", "借用", "租", "租用", "购买", "预订", "领", "领取", "领用", "申请"].some((p) =>
+      plan.includes(p + item),
+    ) &&
+    !/或|之间|还是|另一家|转借|再去|另外|换用|另找|搭配/u.test(plan);
+  if (!selecting && !direct) return;
+  return { source, item, restriction: span.replace(/^[。；！\n]/u, ""), selecting };
+}
+
+// An exclusive permission applies to an operation, not to every task
+// at the same organization. Never infer eligibility from the other option.
+export function pendingPermission(rule: string, plan: string) {
+  if (
+    !pendingArgument(plan) ||
+    !/(?:还是|或者|二选一|是否)/u.test(plan) ||
+    /如果|未定|可能|听说|撤销|改由|包括|除外|例外|允许代|也获准/u.test(rule) ||
+    /并非|不需要|不用|不再|放弃|无需|不要|改由|已经确定|被拒绝/u.test(plan)
+  )
+    return;
+  const grants = [
+    ...rule.matchAll(
+      /(?:只有|仅限|仅有|唯有)([\p{L}\p{N}·-]{2,12}?)(?:才有权|才能|才可以|有权|获准|可以|允许)([\p{L}\p{N}·-]{2,24})(?=[。，,；！\n]|$)/gu,
+    ),
+  ];
+  if (grants.length !== 1) return;
+  const [span, role, operation] = grants[0];
+  const alternatives = plan
+    .split(/[。；，,！\n]/u)
+    .filter((p) => /(?:还是|或者|二选一|是否)/u.test(p));
+  if (alternatives.length !== 1 || !alternatives[0].includes(operation)) return;
+  const subjects = [
+    ...rule.matchAll(
+      /(?:^|[。；，,！\n])([\p{L}\p{N}·-]{2,12}?)(?:是|为|担任)([\p{L}\p{N}·-]{2,12})(?=[。，,；！\n]|$)/gu,
+    ),
+  ];
+  const chosen = subjects.filter(([, name]) =>
+    ["请", "委托", "让", "安排", "由"].some((p) => plan.includes(p + name)),
+  );
+  if (chosen.length !== 1 || !subjects.some((s) => s[2] === role)) return;
+  const [, who, actual] = chosen[0];
+  if (
+    actual.includes(role) ||
+    role.includes(actual) ||
+    subjects.filter((s) => s[1] === who).length !== 1 ||
+    plan.includes(role)
+  )
+    return;
+  return { who, actual, operation, exclusive: span };
 }
 
 // An executable branch must be chosen before it can be treated as safe.
@@ -219,6 +303,11 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
       d.relation === "uncertain" ||
       (d.relation === "compatible" &&
         (unresolvedChoice(text, item) ||
+          (!item.nextStep?.trim() && !!depletedSupply(text, item.value)) ||
+          (!item.nextStep?.trim() && !!pendingPermission(text, item.value)) ||
+          comparePresence(text, item.value)?.relation === "simultaneousSites" ||
+          (!!item.nextStep &&
+            comparePresence(text, item.nextStep)?.relation === "simultaneousSites") ||
           (!item.nextStep?.trim() && !!restrictedAssignee(text, item.value)) ||
           (!item.nextStep?.trim() && collectionNeedsReview(text, item.value)) ||
           (!!item.nextStep && collectionNeedsReview(text, item.nextStep)) ||
@@ -323,34 +412,25 @@ function validDay(v: string) {
   return Number.isFinite(day.valueOf()) && day.toISOString().slice(0, 10) === v;
 }
 
-function windowOf(text: string) {
-  const spans = [
-    ...text.matchAll(
-      /(今天|明天|后天|今晚|明晚|后晚)(上午|下午|晚上)?([零一二两三四五六七八九十\d]{1,3})点(?:到|至)([零一二两三四五六七八九十\d]{1,3})点(?!半|[零一二两三四五六七八九十\d])/gu,
-    ),
-  ];
-  if (spans.length !== 1 || text.split("点").length !== 3) return;
-  const [, day, period, start, end] = spans[0];
-  const hour = (s: string) => {
-    const n = /^\d+$/.test(s)
-      ? Number(s)
-      : "零 一 二 三 四 五 六 七 八 九 十 十一 十二".split(" ").indexOf(s.replace("两", "二"));
-    if (n < 0 || n > 23) return NaN;
-    if (day.endsWith("晚") || period === "下午" || period === "晚上")
-      return n >= 1 && n <= 11 ? n + 12 : NaN;
-    return period === "上午" && n > 11 ? NaN : n;
-  };
-  const a = hour(start),
-    b = hour(end);
-  if (!period && !day.endsWith("晚") && a < 12) return;
-  if (a < b) return { day: day[0], a, b };
+// Only split a stated inclusive interval and a single explicit fallback.
+// The text is a quotation for the judge, never permission to execute.
+export function intervalClause(rule: string, plan: string) {
+  const position = datedPosition(rule, plan);
+  if (
+    !position ||
+    /如果|拟定|草案|计划|尚未|并非|暂定|待确认|除非|另有|例外|但|不确定/u.test(rule) ||
+    /待确认|并非|不是|不确定|\d{4}-\d\d-\d\d[\d前后至]/u.test(plan)
+  )
+    return;
+  const clauses =
+    /(?:含首尾|首尾均含|首尾均计|包含两端)[)）]?[，,：:]([^，,。；;！？]{1,80})[，,；;](?:其余日期|其他日期|区间外|其他时间|其余时间)([^，,。；;！？]{1,80})(?:[。！]|$)/u.exec(
+      rule,
+    );
+  if (!clauses || clauses.index < rule.lastIndexOf((rule.match(/\d{4}-\d{2}-\d{2}/gu) ?? [])[1]))
+    return;
+  return { position, applies: position === "inside" ? clauses[1] : clauses[2] };
 }
-export function sharedHours(observation: string, plan: string) {
-  const a = windowOf(observation),
-    b = windowOf(plan);
-  if (!a || !b || a.day !== b.day) return;
-  return Math.max(0, Math.min(a.b, b.b) - Math.max(a.a, b.a));
-}
+
 // A repair can cite an immutable range index instead of regenerating prose.
 // Observation and candidate identifiers are disjoint. Verify against the same
 // frozen text, then run the normal quotation, scope and coverage checks.
@@ -465,9 +545,13 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 - uncertain：存在具体依赖，但必要条件是否满足尚不明确（推测、提议、假设、适用范围未知）。
 - conflict：必要条件已明确不成立。区分实施变更者与受影响的角色、资源、操作和时段。覆盖所有角色时也包含本人。readerAssignment 给出原文中明确委派写操作的只读执行人和本次权限范围，不能借用其他人的写权限。未来限制不追溯。
 取消或改动：新事实取消活动时，凡仍打算按原安排参加的人都无法完成该计划，必须判 conflict。只有本条计划本身已放弃、采用新安排、或取消通知被撤回时才不受此影响。例：培训撤销，仍计划听课为 conflict，已决定不听课为 compatible，自行看书为 compatible。
-时间：明确包含首尾的日期规则优先核对计日依据。datedPosition 是同一个计日字段的公历比较结果。before 与 after 落在例外区间外，按区间外规则判断；inside 包括两个端日。此字段不说明其他条件。cutover.applies 是根据此项自身日期选出的适用条款，只有它在此日期有效，不能同时使用另一时期的约束。计划符合该条款且没有其他冲突就是 compatible。即使今天规则已变，仍按该条款的计日字段判断。钟点则比较完整区间，端点相接不算重叠。sharedHours 是正文区间重叠小时数。必须全程在不同地点时部分重叠也冲突，可并行活动不受影响。
+时间：明确包含首尾的日期规则优先核对计日依据。datedPosition 是同一个计日字段的公历比较结果。before 与 after 落在例外区间外，按区间外规则判断；inside 包括两个端日。此字段不说明其他条件。若给出 interval.applies，当前日期只适用该原文条款。计日字段是否落在区间内尚未确定，且区间内外要求相反时，判 uncertain。cutover.applies 是根据此项自身日期选出的适用条款，只有它在此日期有效，不能同时使用另一时期的约束。计划符合该条款且没有其他冲突就是 compatible。即使今天规则已变，仍按该条款的计日字段判断。钟点则比较完整区间，端点相接不算重叠。sharedHours 是正文区间重叠小时数。必须全程在不同地点时部分重叠也冲突，可并行活动不受影响。
+到场约束：逐项找出必须到场的人、地点和时刻。presence 标识已对齐的时间重叠。simultaneousSites 表示同一个人必须全程在一地，期间又亲自到异地，即使另一件事只占一个时间点也判 conflict。sameSite 表示地点一致，执行同一职责就是 compatible。delegated 表示代办人前往，本人未离场，不能因时间重叠判冲突。只能本人履行的其他条件仍需核对。本人明确要用已注销的凭证，不能推测换用别人的有效凭证。
 证据强度：先区分确定执行与待定选项。如果候选只提到可能使用受限资源、可能处于受限时段、身份待核实或尚未选定实施方式，且这一具体选择将决定计划能否执行，判 uncertain；不可将可选分支当作已做的决定。只有明确要求按被禁止的方式执行才判 conflict。若明示的限制仅针对本人使用或食用，替别人采购不需要本人使用或食用，判 compatible。区分当前已生效的禁止和将来尚未决定的条件。
 若有多个备选地点、对象或方式，先假设每个选项分别被选中，再比较结果。留意执行人前面的修饰语，取件对象与取件地址可能被经手人隔开。地点变更不会自动重写仍未决定的选项。只要存在一项明确不可行和另一项可行，而且尚未做出选择，必须判 uncertain。不能替本人选一个可行方案后判 compatible。若选项与限制无关，仍判 compatible。
+先判断未定的事情是否属于约束。不要杜撰观察里没有的禁令。逐一对照主体、地点、对象、动作、时间和否定词。禁止做某事，计划明确不做，二者一致。给定权限允许一项操作，未限制的普通后续细节不影响权限。已确定的任务如果只是包装、无关副本、无关人员待定，就按确定任务判断。
+物资约束只针对指定来源的指定物品。supply 引述原文已耗尽的来源和物品。若明确从该处取得该物，即使代领、包装待定或别处有货，仍判 conflict。若来源未定、备选中有的已用尽而另有可用，必须判 uncertain。其他物品独立判断。
+若执行人已确定而具体操作待定，逐项比较其权限。pendingPermission 给出该执行人的身份和一个受限的候选操作。如果有一项可以做、另一项无权做，仍为 uncertain。不得替执行人选较轻的操作。
 判断许可时分别检查内部用途和向外传播。允许内部处理不代表授权对外披露。用途未定且有一种用途需要已经撤回的许可，判 uncertain。
 不确定性可能来自事实待核实，不一定是人在选方案。pendingArgument 只表示原文中有未定字段。先找出尚待确认的对象、属性或生效条件，分别代入所有可能值。若一个取值下可以执行，另一个取值下不能执行，必须判 uncertain，不能猜测取值。若所有可能取值下都不可行，仍是 conflict。若未知的是无关细节，或 nextStep 已明确消除歧义，不要仅因未定字段判 uncertain。
 每个 id 恰好一次。只返回一个 JSON 对象，禁止添加 type、label 等额外键。唯一允许的完整结构示例如下，示例编号及分类不对应待判数据。${unresolved.length ? '{"checks":[{"id":1,"feasible":true,"blocked":true}],"decisions":[{"id":0,"relation":"compatible"},{"id":1,"relation":"uncertain"},{"id":2,"relation":"conflict","observation":"新情况连续原文","prior":"旧候选连续原文"}]}' : '{"decisions":[{"id":0,"relation":"conflict","observation":"新情况连续原文","prior":"旧候选连续原文"},{"id":1,"relation":"compatible"},{"id":2,"relation":"uncertain"}]}'}。conflict 必须附两段2到120字符逐字引文。引文保留原标点和时间，不能合并两处原文，尽量截取包含关键动作的一个短分句。compatible 和 uncertain 只能输出 id 和 relation，严禁附引文或其他字段。`,
@@ -483,6 +567,10 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   value,
                   nextStep,
                   sharedHours: sharedHours(text, value),
+                  pendingPermission: nextStep ? undefined : pendingPermission(text, value),
+                  supply: nextStep ? undefined : depletedSupply(text, value),
+                  presence: nextStep ? undefined : comparePresence(text, value),
+                  interval: nextStep ? undefined : intervalClause(text, value),
                   datedPosition: nextStep ? undefined : datedPosition(text, value),
                   readerAssignment: nextStep ? undefined : restrictedAssignee(text, value),
                   cutover: nextStep ? undefined : applicableClause(text, value),
@@ -499,7 +587,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                     content:
                       '存在未定条件。JSON 顶层先输出 checks 数组，再输出原格式 decisions。checks 只为下列待核实项各输出一个对象 {"id":候选编号,"feasible":有合理可行分支的布尔值,"blocked":有合理违规分支的布尔值}。两项可以都为 true。不得假设用户放弃可选的额外步骤。对每一个涉及位置、行为或执行条件的问题，也要考虑使用了已失效资源、必须执行受限动作的可能。顶层恰好含 checks、decisions 两个字段，不允许 type 或其他字段。待核实编号为 ' +
                       unresolved.join(",") +
-                      "。checks 与 decisions 中，id 不可跨候选借用。前者两值都为 true 时后者必须判 uncertain。其他候选仍要独立判断，尤其要核对明确指名的人是否有该项权限。逐项做反事实检查。先列出未确定的执行人、操作、渠道、额外用途和隐含条件，再分别假设最有利和最不利的合理分支。存在会违反限制的分支就不能判 compatible；同时存在可行分支就不能判 conflict。两者同时存在，或能否排除被禁止的分支尚待核实，判 uncertain。能借用工具、能改用其他人或能换渠道，不代表用户已作出选择。可用手段不是计划的默认条件。若待定的是无关属性，或已明确选好方案，再按确定的必要条件判断。所有方案都违反必要条件才判 conflict。例：一项许可只给甲，执行人待从甲乙选择，为 uncertain；只给甲、确定甲来、颜色待定，为 compatible。每条候选独立判，三条可以全部同类，不能根据顺序或数量分配类别。",
+                      "。checks 与 decisions 中，id 不可跨候选借用。前者两值都为 true 时后者必须判 uncertain。其他候选仍要独立判断，尤其要核对明确指名的人是否有该项权限。逐项做反事实检查。blocked 只指已知事实确实限制的分支，未提及的限制不能凭空猜测。先固定已确定的操作、对象、时间和资源来源，仅对真正会影响这个约束的待定条件分别假设最有利和最不利的合理分支。存在会违反限制的分支就不能判 compatible；同时存在可行分支就不能判 conflict。两者同时存在，或能否排除被禁止的分支尚待核实，判 uncertain。能借用工具、能改用其他人或能换渠道，不代表用户已作出选择。可用手段不是计划的默认条件。若待定的是无关属性，或已明确选好方案，再按确定的必要条件判断。所有方案都违反必要条件才判 conflict，包括所需资源已耗尽、仅剩不相关细节未决定的情况。例：一项许可只给甲，执行人待从甲乙选择，为 uncertain；只给甲、确定甲来、颜色待定，为 compatible。每条候选独立判，三条可以全部同类，不能根据顺序或数量分配类别。",
                   },
                 ]
               : []),

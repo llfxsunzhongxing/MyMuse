@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import random
 
-from audit_sealed import FIRST, TRANSFER, MIXED, LIMITS, PARTS, check, digest, read_set, validate
+from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, LIMITS, PARTS, check, digest, read_set, validate
 
 CLASSES = ("conflict", "compatible", "uncertain")
 OUTPUTS = (*CLASSES, "unavailable")
@@ -93,10 +93,24 @@ MIXED_TRIALS = {
 }
 
 
+# Bind inference, preflight, dispatch and replay to one reviewed build.
+# An opened set can only be measured again as a known regression.
+PRESENCE_JUDGE = "2e66f1e63030bcb820b798d100944b4a0da36d0ec7ac4282f6adab808adef483"
+PRESENCE_GUARDS = {"presence":"ca6f7d1cdd43f796851749e815bcb7410d040f95b570bfb37a711d7339247d00","collection":"06702b73738bf17ecffe66bce27a3e7495dafa5ade20e3f8aabcb15654338ab8","disclosure":"a6f3acdebf2ee0aff34ab403ec4d0bd02834057523d72fa4a2fc21b7cff0be2c","actions":"8c5af65235967c4b92e8fde89d950256247fca9f0985fa35d931e20e917b91b6"}
+PRESENCE_PROVIDER = "1536e558966fc5359950ec655341a43adf1e9396df6a0dbda81579c3434661f2"
+PRESENCE_REPLAY = "cf9e3a1a3fee5b790d377b4d04e3d0729d94209d7a0bddd4905efaedb70b3aa5"
+CROSS_TRIALS = set(["f96d96b0f24c433b0d6924d358d536f467d0704356163ef99bcf301cf0c0e146","692fd2d26a13200fc6bffecdf2a664101a235ea3dcfc7cb12777899da3ee130e","1b6751e6ad156ae5654b08f006950684401d3d3b94bc333914940f8c57580716"])
+CROSS_REPAIRS = set()
+PRESENCE_REGRESSIONS = {PRESENCE_JUDGE, "f96d96b0f24c433b0d6924d358d536f467d0704356163ef99bcf301cf0c0e146", "692fd2d26a13200fc6bffecdf2a664101a235ea3dcfc7cb12777899da3ee130e", "1b6751e6ad156ae5654b08f006950684401d3d3b94bc333914940f8c57580716"}
+
+
 def grade_kind(part, regression, version=FIRST):
-    if version==MIXED:
-        check(not regression,"No registered mixed repair")
-        return "mixed-opening" if part=="sealed" else "mixed-"+part
+    if version in (MIXED,CROSS):
+        label = "mixed" if version == MIXED else "cross"
+        if regression:
+            check(part == "sealed", "Regression only applies to the previously sealed split")
+            return label+"-known-regression"
+        return label+"-opening" if part=="sealed" else label+"-"+part
     if version == TRANSFER:
         if regression:
             check(part == "sealed", "Regression only applies to the previously sealed split")
@@ -122,7 +136,18 @@ def provider(paths, part, manifest, questions, regression=False):
         check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
-        if manifest["version"] == MIXED:
+        if manifest["version"] == CROSS or header["revision"] in PRESENCE_REGRESSIONS:
+            if manifest["version"] == CROSS:
+                allowed = set(CROSS_REPAIRS) if regression else {PRESENCE_JUDGE}
+                if part in {"dev","calibration"}:
+                    allowed.update(CROSS_TRIALS)
+                check(header["revision"] in allowed, "Unregistered cross judge")
+            else:
+                check(regression, "Unregistered judge for first opening")
+            check(header.get("policy")==PRESENCE_GUARDS, "Decision policy changed")
+            check(header.get("provider")==PRESENCE_PROVIDER, "Changed provider source")
+        elif manifest["version"] == MIXED:
+            check(not regression, "Unregistered mixed repair judge")
             check(header["revision"] == MIXED_JUDGE or
                   (part in {"dev", "calibration"} and header["revision"] in MIXED_TRIALS),
                   "Unregistered mixed judge")
