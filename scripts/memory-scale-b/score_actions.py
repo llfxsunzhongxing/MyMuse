@@ -98,7 +98,7 @@ def score(base, part, responses, replay, partial=False, regression=False):
                 "staleAccepted":int(not rec["staleRejected"])})
         rows.append((y,{"measure":measure,"ranks":ranks}))
     check(writes==tail["receipts"],"Unaccounted writes")
-    report={"kind":grade_kind(part, regression),"version":manifest["version"],"part":part,"header":head,"run":tail,"automated":True,
+    report={"kind":grade_kind(part, regression, manifest["version"]),"version":manifest["version"],"part":part,"header":head,"run":tail,"automated":True,
             "digest":digest(raw),"scorer":digest(Path(__file__).read_bytes()),"thresholds":LIMITS,
             "retrieval":{m:facts(rows,m) for m in channels},"rounds":[]}
     for n in LIMITS["rounds"]:

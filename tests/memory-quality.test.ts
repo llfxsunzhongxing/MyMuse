@@ -53,6 +53,36 @@ test("a usable alternative does not establish the choice of a restricted venue",
     1,
   );
 });
+test("unresolved ownership of a restricted article requires clarification, including in a pasted reference", () => {
+  const observation = "东院样张暂停印刷，南院照常印刷。";
+  const pending = "送去印刷，究竟是东院那份还是南院那份还要核实。";
+  const outcome = (value: string, text = observation, nextStep?: string) =>
+    verifyJudgment({ decisions: [{ id: 0, relation: "compatible" }] }, text, [
+      { key: "印刷", value, nextStep },
+    ]).uncertain;
+  assert.deepEqual(outcome(pending), ["印刷"]);
+  assert.deepEqual(outcome("安排印制，东院那份还是南院那份尚未查明。"), ["印刷"]);
+  assert.deepEqual(outcome(pending, "东院没有暂停印刷，南院照常印刷。"), []);
+  assert.deepEqual(outcome("我已选了南院，车票颜色还要核实。"), []);
+  assert.deepEqual(outcome(pending, observation, "只印南院那份。"), []);
+  assert.deepEqual(outcome("复核账单，是南院那份还是西院那份待确认。"), []);
+});
+
+test("unassigned actors cannot borrow the other person's permission", () => {
+  const text = "甲方的签收权限已被收回。乙方仍有签收权。";
+  const task = "核对材料，受托人到底是甲方还是乙方还没确定。";
+  const evaluate = (s: string, v = task, nextStep?: string) =>
+    verifyJudgment({ decisions: [{ id: 0, relation: "compatible" }] }, s, [
+      { key: "签收", value: v, nextStep },
+    ]).uncertain;
+  assert.deepEqual(evaluate(text), ["签收"]);
+  assert.deepEqual(evaluate("甲方未被收回权限，乙方也还可以签收。"), []);
+  assert.deepEqual(evaluate(text, "只交给乙方签收。"), []);
+  assert.deepEqual(evaluate(text, task, "已经选定乙方。"), []);
+  assert.deepEqual(evaluate(text, "受托人是乙方还是丙方尚未定。"), []);
+  assert.deepEqual(evaluate("如果收回甲方的权限，则由乙方签收。"), []);
+});
+
 test("only an invalid contract can be regenerated once, with the original deadline", async (t) => {
   const env = process.env;
   const before = [env.MYMUSE_MEMORY_MODEL, env.MYMUSE_MEMORY_API_KEY];
@@ -107,6 +137,58 @@ test("only an invalid contract can be regenerated once, with the original deadli
   );
   assert.equal(requests, 3);
 });
+test("one repair resolves only ranges from the matching source and candidate", async (t) => {
+  const previous = [process.env.MYMUSE_MEMORY_MODEL, process.env.MYMUSE_MEMORY_API_KEY];
+  t.after(() => {
+    for (const [i, name] of ["MYMUSE_MEMORY_MODEL", "MYMUSE_MEMORY_API_KEY"].entries()) {
+      if (previous[i] === undefined) delete process.env[name];
+      else process.env[name] = previous[i];
+    }
+  });
+  process.env.MYMUSE_MEMORY_MODEL = "test";
+  process.env.MYMUSE_MEMORY_API_KEY = "test";
+  const observation = "已取消夜间配送。";
+  const prior = [
+    { key: "甲", value: "白天送件" },
+    { key: "乙", value: "当天交接", nextStep: "夜间配送" },
+  ];
+  const evaluate = async (source: string, candidate: string, extra = false) => {
+    let n = 0;
+    const result = await judgeMemory(observation, prior, async (_target, init) => {
+      n++;
+      const payload = JSON.parse(String(init?.body));
+      const input = JSON.parse(payload.messages[1].content);
+      if (n === 1) assert.equal(input.quotes, undefined);
+      else {
+        assert.equal(input.quotes.observation.o0, observation);
+        assert.equal(input.quotes.prior[1]["s1.0"], prior[1].nextStep);
+        assert(!("v0.0" in input.quotes.prior[1]));
+      }
+      const decisions = [
+        { id: 0, relation: "compatible", ...(extra ? { explanation: "ignored" } : {}) },
+        { id: 1, relation: "conflict", observation: source, prior: candidate },
+      ];
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ decisions }) } }] });
+    });
+    assert.equal(n, 2);
+    return result;
+  };
+  assert.deepEqual((await evaluate("o0", "s1.0"))?.evidence, [
+    { key: "乙", observation, prior: "夜间配送" },
+  ]);
+  for (const [left, right] of [
+    ["o0", "v0.0"],
+    ["o0", "o0"],
+    ["o0", "s1.5"],
+    ["s1.0", "o0"],
+    ["__proto__", "s1.0"],
+    ["o0", "constructor"],
+  ]) {
+    assert.equal(await evaluate(left, right), undefined);
+  }
+  assert.equal(await evaluate("o0", "s1.0", true), undefined);
+});
+
 test("version feedback, scoped history, invalidation and append-only restoration", async (t) => {
   const db = await createStore();
   t.after(() => db.close());

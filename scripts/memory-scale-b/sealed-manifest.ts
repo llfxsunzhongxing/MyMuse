@@ -1,4 +1,4 @@
-export const manifest = {
+const original = {
   provenance: "synthetic-only",
   version: "B-sealed-456",
   seedDigest: "efa04976bb7af8aec7703216824ef7e2b4a316a9784add3a1ab6ded4354d5251",
@@ -20,3 +20,31 @@ export const manifest = {
     },
   },
 } as const;
+
+const transfer = {
+  provenance: "synthetic-only",
+  version: "B-transfer-611",
+  seedDigest: "9485912c23e7b7ef0dc43879ac715c8120284677417d79d6e2183fbc6c108be3",
+  partitions: {
+    dev: {
+      cases: 200,
+      inputs: "e0962406206f05d4a9adf20d7474b40dbbbb9e48d421b201077f0d8575a96d0b",
+      labels: "abfd4766ee96f522bd6968af96268a4ac642d05a6a4d46a888783a3f3780a1a2",
+    },
+    calibration: {
+      cases: 100,
+      inputs: "b1648bb33d1f49c724a853a18217a373158badf1524c6cc6e21029432e5fb560",
+      labels: "1106b99ae4dd1582e01ce84e61eae57cf5a0e3726cf077187495bd14380c5bc8",
+    },
+    sealed: {
+      cases: 300,
+      inputs: "468a1f9890e613f248c7e03a7dafa0c5b41e6e7053639055ad514b0f48474edc",
+      labels: "c51f7a9ecb314263ae90a559bddd9daa3534db862dc0fa39b9f6335cd00c35a7",
+    },
+  },
+} as const;
+
+const version = process.env.MYMUSE_SEALED_PROTOCOL ?? original.version;
+if (version !== original.version && version !== transfer.version)
+  throw new Error("Unregistered evaluation");
+export const manifest = version === transfer.version ? transfer : original;

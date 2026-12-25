@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_sealed import normalized, validate
+from audit_sealed import TRANSFER, normalized, validate
 from score_sealed import REPAIRED_JUDGE, SEALED_JUDGE, grade_kind, bill, bootstrap, confusion, provider
 from score_actions import actions
 
@@ -72,6 +72,19 @@ class ScoreTest(unittest.TestCase):
                 path.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
                 with self.assertRaisesRegex(ValueError,"judge"):
                     provider([path],"sealed",manifest,{"abc":{}},regression)
+
+    def test_transfer_uses_its_own_protocol_and_rejects_old_judge(self):
+        self.assertEqual(grade_kind("sealed",False,TRANSFER),"transfer-opening")
+        with self.assertRaisesRegex(ValueError,"separate opening"):
+            grade_kind("sealed",True,TRANSFER)
+        meta={"limit":1,"version":TRANSFER,"part":"sealed","inputs":"sample",
+              "revision":SEALED_JUDGE,"model":"deepseek-chat"}
+        manifest={"version":TRANSFER,"partitions":{"sealed":{"inputs":"sample"}}}
+        with TemporaryDirectory() as temp:
+            path=Path(temp)/"example.jsonl"
+            path.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+            with self.assertRaisesRegex(ValueError,"judge"):
+                provider([path],"sealed",manifest,{"abc":{}})
 
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)

@@ -36,13 +36,20 @@ def read_set(base,kind,part,manifest):
     return {r["id"]:r for r in result}
 
 
-def validate(base):
+FIRST = "B-sealed-456"
+TRANSFER = "B-transfer-611"
+MANIFESTS = {FIRST:"b4b1c69a44f51d9714d06296c5ae79ddc7bbf54a233a230d6fb356372e15705b",
+             TRANSFER:"f556de557ffe2dbda511cd907162573c9ae803dc73092386fb9fb345e85849c5"}
+
+
+def validate(base, previous=None):
     descriptor=(base/"manifest.json").read_bytes()
-    check(digest(descriptor)=="b4b1c69a44f51d9714d06296c5ae79ddc7bbf54a233a230d6fb356372e15705b", "Unknown evaluation manifest")
+    check(digest(descriptor) in MANIFESTS.values(), "Unknown evaluation manifest")
     manifest=json.loads(descriptor)
+    check(MANIFESTS.get(manifest["version"])==digest(descriptor),"Manifest identity mismatch")
     check(manifest["provenance"]=="synthetic-only","Wrong protocol")
     themes=collections.Counter()
-    seen=collections.defaultdict(set)
+    seen=previous if previous is not None else collections.defaultdict(set)
     records={}
     for part,n in PARTS.items():
         students=read_set(base,"inputs",part,manifest)
@@ -55,6 +62,8 @@ def validate(base):
             answer=key[name]
             family[answer["family"]]+=1
             themes[answer["theme"]]+=1
+            check(sorted(answer["labels"])==["compatible","conflict","uncertain"],"Decision mix drift")
+            check(len(set(item["plans"])) == 3, "Duplicate candidate")
             check(0<=item["selected"]<len(item["plans"])==len(answer["labels"]), "Missing decision")
             check(answer["labels"][item["selected"]]==answer["expected"],"Inconsistent action")
             facts=item["history"]
@@ -82,7 +91,20 @@ def validate(base):
             "thresholds":LIMITS,"themes":dict(themes),"hashes":manifest["partitions"],"crossSplitExactAndMaskedOverlap":0}
 
 
+def compare(first, transfer):
+    seen=collections.defaultdict(set)
+    original=validate(first,seen)
+    updated=validate(transfer,seen)
+    check((original["version"],updated["version"])==(FIRST,TRANSFER),"Unexpected comparison")
+    return {"versions":[FIRST,TRANSFER],"crossReleaseOverlap":0,
+            "distinct":{key:len(values) for key,values in seen.items()},
+            "transfer":updated}
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("base",type=Path)
-    print(json.dumps(validate(parser.parse_args().base),separators=(",",":")))
+    parser.add_argument("--against",type=Path)
+    args=parser.parse_args()
+    result=compare(args.against,args.base) if args.against else validate(args.base)
+    print(json.dumps(result,separators=(",",":")))

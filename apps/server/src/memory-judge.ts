@@ -86,6 +86,19 @@ function beforeRestriction(text: string, item: Candidate) {
   return days.indexOf(plan[1]) < days.indexOf(starts);
 }
 
+// Mark unresolved *arguments*, not tentative words in isolation. It is
+// still the judge's job to check whether this choice affects feasibility.
+function pendingArgument(value: string) {
+  return (
+    /(?:是否|能否|究竟|到底|还是|或者|也可能|哪(?:位|个|种|份|天)|何时|之间|有没[有]?|选用)/u.test(
+      value,
+    ) &&
+    /(?:[未没](?:有|能|曾)?(?:核实|查清|明确|确认|决定|选|确定|定|清楚|知道|可知|辨明|敲定|查明)|待(?:定|核[实对]|确认|选择|查明)|还(?:要|需)(?:核实|核对|确认)|不(?:清楚|知道|确定))/u.test(
+      value,
+    )
+  );
+}
+
 // An executable branch must be chosen before it can be treated as safe.
 // Both alternatives must be named in the new evidence, including one
 // explicitly restricted option. Never erase a verified hard conflict.
@@ -93,7 +106,9 @@ function unresolvedChoice(text: string, item: Candidate) {
   const plan = item.value.trim();
   if (
     item.nextStep?.trim() ||
-    !/(?:尚?[未没](?:决定|选定|确定|敲定)|待(?:定|确认|选择))[。！?？]?$/u.test(plan)
+    !/(?:尚?[未没](?:决定|选定|确定|敲定|核实|查明|确认)|待(?:定|确认|选择|核实)|还(?:要|需)(?:核实|核对|确认))[。！?？]?$/u.test(
+      plan,
+    )
   )
     return false;
   const options = plan.split(/还是|或者|也可能/u);
@@ -104,15 +119,26 @@ function unresolvedChoice(text: string, item: Candidate) {
     .split(/[，,。；;！!]/u)
     .filter(
       (clause) =>
-        /暂停|停止|停用|禁止|不再|关闭|取消|撤销|失效|无法|售罄|用尽|发完|耗尽|告罄|不准/u.test(
+        /暂停|停止|停用|禁止|不再|关闭|取消|撤销|失效|无法|售罄|用尽|发完|耗尽|告罄|不准|收回|撤回|作废|吊销|不得/u.test(
           clause,
-        ) && !/并未|没有|不会|并非|取消禁令|解除限制|恢复|如果|可能/u.test(clause),
+        ) &&
+        !/并未|尚未|没有|不会|并非|从未|取消禁令|解除限制|恢复|如果|可能|计划|拟(?:将|收回|撤回)|未(?:被)?(?:撤|收回)/u.test(
+          clause,
+        ),
     );
   if (!negative.length) return false;
   const mention = (part: string) => {
     const name = part
-      .replace(/^(?:究竟|到底|也)?(?:可能)?(?:去|用|使用|前往|选择|由|到|在)?/u, "")
-      .replace(/(?:还|尚)?(?:[未没](?:决定|确定|选定|敲定)|待(?:定|确认|选择))[。！?？]?$/u, "");
+      .replace(
+        /^(?:执行人|处理人|经办人|代理人|负责人|承办人|签收人|办理人|受托人|参与者|对象|地点|人选|发起人|候选人)(?=究竟|到底|是|由)/u,
+        "",
+      )
+      .replace(/^(?:究竟|到底|也)?(?:可能)?(?:是由|去|用|使用|前往|选择|由|到|在|是|请|让)?/u, "")
+      .replace(
+        /(?:还|尚)?(?:[未没](?:决定|确定|选定|敲定|核实|查明|确认)|待(?:定|确认|选择|核实)|还(?:要|需)(?:核实|核对|确认))[。！?？]?$/u,
+        "",
+      )
+      .replace(/(?:的)?(?:那|这)(?:个|份|项|张|本|场|篇|批)$/u, "");
     return name.length >= 2 && name.length <= 32 && text.includes(name) ? name : "";
   };
   const a = mention(left),
@@ -122,7 +148,7 @@ function unresolvedChoice(text: string, item: Candidate) {
     !!b &&
     !a.includes(b) &&
     !b.includes(a) &&
-    negative.some((clause) => clause.includes(a) !== clause.includes(b))
+    negative.some((clause) => clause.includes(a)) !== negative.some((clause) => clause.includes(b))
   );
 }
 
@@ -190,14 +216,71 @@ export function sharedHours(observation: string, plan: string) {
   if (!a || !b || a.day !== b.day) return;
   return Math.max(0, Math.min(a.b, b.b) - Math.max(a.a, b.a));
 }
+// A repair can cite an immutable range index instead of regenerating prose.
+// Observation and candidate identifiers are disjoint. Verify against the same
+// frozen text, then run the normal quotation, scope and coverage checks.
+function quotationRanges(text: string, prefix: string) {
+  const ranges: Record<string, string> = Object.create(null);
+  const source = text.trim();
+  if (source.length < 2) return ranges;
+  const parts = source.length <= 120 ? [source] : source.split(/[。！？；\n]/u);
+  for (const part of parts) {
+    const scalars = Array.from(part.trim());
+    for (let start = 0; start < scalars.length; start += 50) {
+      const piece = scalars
+        .slice(start, start + 60)
+        .join("")
+        .trim();
+      if (piece.length >= 2) ranges[prefix + Object.keys(ranges).length] = piece;
+      if (start + 60 >= scalars.length) break;
+    }
+  }
+  return ranges;
+}
+
+function quoteOptions(text: string, prior: Candidate[]) {
+  return {
+    observation: quotationRanges(text, "o"),
+    prior: prior.map(({ value, nextStep }, i) => ({
+      ...quotationRanges(value, "v" + i + "."),
+      ...quotationRanges(nextStep ?? "", "s" + i + "."),
+    })),
+  };
+}
+
+function restoreQuotations(raw: unknown, options: ReturnType<typeof quoteOptions>) {
+  const result = answer.parse(raw);
+  for (const item of result.decisions) {
+    if (item.relation !== "conflict") {
+      if (item.observation !== undefined || item.prior !== undefined)
+        throw Error("Extra reference");
+      continue;
+    }
+    const candidates = options.prior[item.id];
+    if (
+      !candidates ||
+      !Object.hasOwn(options.observation, item.observation) ||
+      !Object.hasOwn(candidates, item.prior)
+    )
+      throw Error("Wrong source range");
+    item.observation = options.observation[item.observation];
+    item.prior = candidates[item.prior];
+  }
+  return result;
+}
+
 export async function judgeMemory(text: string, prior: Candidate[], send: typeof fetch = fetch) {
   if (!judgeConfigured() || !prior.length || prior.length > 8) return;
+  const unresolved = prior.flatMap(({ value, nextStep }, i) =>
+    pendingArgument(value) || (nextStep && pendingArgument(nextStep)) ? [i] : [],
+  );
   const signal = AbortSignal.timeout(18000);
   const token = process.env.MYMUSE_MEMORY_API_KEY;
   const model = process.env.MYMUSE_MEMORY_MODEL;
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
       signal.throwIfAborted();
+      const quotes = attempt ? quoteOptions(text, prior) : undefined;
       const r = await send("https://api.deepseek.com/chat/completions", {
         method: "POST",
         redirect: "error",
@@ -224,27 +307,43 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 证据强度：先区分确定执行与待定选项。如果候选只提到可能使用受限资源、可能处于受限时段、身份待核实或尚未选定实施方式，且这一具体选择将决定计划能否执行，判 uncertain；不可将可选分支当作已做的决定。只有明确要求按被禁止的方式执行才判 conflict。若明示的限制仅针对本人使用或食用，替别人采购不需要本人使用或食用，判 compatible。区分当前已生效的禁止和将来尚未决定的条件。
 若有多个备选地点、对象或方式，先假设每个选项分别被选中，再比较结果。只要存在一项明确不可行和另一项可行，而且尚未做出选择，必须判 uncertain。不能替本人选一个可行方案后判 compatible。若选项与限制无关，仍判 compatible。
 判断许可时分别检查内部用途和向外传播。允许内部处理不代表授权对外披露。用途未定且有一种用途需要已经撤回的许可，判 uncertain。
+不确定性可能来自事实待核实，不一定是人在选方案。pendingArgument 只表示原文中有未定字段。先找出尚待确认的对象、属性或生效条件，分别代入所有可能值。若一个取值下可以执行，另一个取值下不能执行，必须判 uncertain，不能猜测取值。若所有可能取值下都不可行，仍是 conflict。若未知的是无关细节，或 nextStep 已明确消除歧义，不要仅因未定字段判 uncertain。
 每个 id 恰好一次。只输出 JSON {"decisions":[{"id":0,"relation":"conflict","observation":"新情况连续原文","prior":"旧 value 或 nextStep 连续原文"},{"id":1,"relation":"compatible"},{"id":2,"relation":"uncertain"}]}。conflict 必须附两段2到120字符逐字引文。引文保留原标点和时间，不能合并两处原文，尽量截取包含关键动作的一个短分句。compatible 和 uncertain 只能输出 id 和 relation，严禁附引文或其他字段。`,
             },
             {
               role: "user",
               content: JSON.stringify({
                 observation: text,
+                quotes,
                 prior: prior.map(({ key, value, nextStep }, id) => ({
                   id,
                   key,
                   value,
                   nextStep,
                   sharedHours: sharedHours(text, value),
+                  ...(pendingArgument(value) || (nextStep && pendingArgument(nextStep))
+                    ? { pendingArgument: true }
+                    : {}),
                 })),
               }),
             },
+            ...(unresolved.length
+              ? [
+                  {
+                    role: "system",
+                    content:
+                      "先单独判定待核实的 id " +
+                      unresolved.join(",") +
+                      "，将其放在 decisions 头部。若限制只针对其中一类人、版本、地点、属性或方式，而此项是否属于受限类别仍需核实，就判 uncertain。证据中同时明确允许一项、拒绝另一项，不能替用户选定。仅当待核实的差异与限制无关，才能在所有可能下都判 compatible 或都判 conflict。例如两种渠道都停办且必须通过其一才是 conflict。只停一种而渠道尚未确定是 uncertain。换外包装颜色不影响办理是 compatible。之后继续判其他项，不能根据顺序或总数量分配类别。",
+                  },
+                ]
+              : []),
             ...(attempt
               ? [
                   {
                     role: "system",
                     content:
-                      "上次结构或逐字证据校验失败。请重新判定。先写所有 uncertain、compatible 项，每项严格只有 id 和 relation 两个字段，即使原文提到限制也绝不引用。最后写 conflict 项。只在这些项中将输入最外层 observation 的连续原文放入 observation，当前 id 的 value 或 nextStep 连续原文放入 prior。两处不能互换，也不能从同一处抄两遍。不要改写或补全原句。",
+                      "上次引文或结构校验失败。本次只用原文编号代替逐字抄写，其他判断标准不变。只输出包含 decisions 的 JSON，不附理由。仅 conflict 必须附 observation 和 prior，分别填入 quotes.observation 和 quotes.prior[id] 中支持判断的键，示例为 observation 填 o0，id 为 2 的 prior 填 v2.0。不准引用其他 id，不得抄文字。uncertain 与 compatible 项严格只有 id 和 relation。所有 id 都要输出。",
                   },
                 ]
               : []),
@@ -254,7 +353,8 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
       if (!r.ok) return;
       const payload = await r.json();
       try {
-        return verifyJudgment(JSON.parse(payload.choices[0].message.content), text, prior);
+        const raw = JSON.parse(payload.choices[0].message.content);
+        return verifyJudgment(quotes ? restoreQuotations(raw, quotes) : raw, text, prior);
       } catch {
         // A malformed, side-effect-free answer can be regenerated once.
         // Never relax the verifier, retry transport failures or reset the deadline.
