@@ -226,3 +226,35 @@ test("a high event revision with few live keys still allows complete and histori
     ["09:30"],
   );
 });
+
+test("a clause names an exact scoped key missed by both edge spans without widening evidence", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  await db.query(
+    "ALTER TABLE memory_projection ADD COLUMN vector_model text, ADD COLUMN vector_revision integer, ADD COLUMN search_terms text[]",
+  );
+  const key = "青林展览馆";
+  for (const [owner, agentId, value] of [
+    ["me", "default", "周二下午闭馆"],
+    ["me", "other", "另一个助手的私有信息"],
+    ["someone", "default", "其他人的私有信息"],
+  ]) {
+    const f = await remember(db, owner, { agentId, expected: 0, key, value });
+    await db.query(
+      "UPDATE memory_projection SET vector_model='ready',vector_revision=revision,search_terms=$3::text[] WHERE owner=$1 AND agent_id=$2",
+      [owner, agentId, indexTerms(pgLabel(f), f.value)],
+    );
+  }
+  const lookup = async (text: string) =>
+    (
+      await boundedCandidates(db, "me", "default", text, undefined, async () => text)
+    ).state.facts.map((f) => f.value);
+  const question = "我在核实上周的待办，青林展览馆那边后来怎么说的？";
+  assert.deepEqual(await lookup(question), ["周二下午闭馆"]);
+  assert.deepEqual(await lookup("我还想知道。请问青林展览馆最终决定了什么？"), ["周二下午闭馆"]);
+  assert.deepEqual(await lookup("我在核实上周的待办，青林展览馆那边编号 PR-2026-10023 呢？"), []);
+  assert.deepEqual(await lookup("我在核实上周的待办，青林展览馆那边的上游依赖是什么？"), []);
+  assert.deepEqual(await lookup("我在核实上周的待办，青林展览馆那边 2021-06-02 当天呢？"), []);
+  await remember(db, "me", { expected: 1, key, value: "收回", status: "retracted" });
+  assert.deepEqual(await lookup(question), []);
+});

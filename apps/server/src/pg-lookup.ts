@@ -76,6 +76,29 @@ function searchSpans(text: string) {
   return [distinct, ...(phrase || raw.length < 3 ? [] : [raw.slice(0, 3), raw.slice(-3)])];
 }
 
+// Dense retrieval and the two edge spans can all miss a record named in the
+// middle of a question. Probe a small set of exact keys at clause boundaries.
+// Never put wildcards on fact_key or enumerate the caller's vocabulary.
+function clauseKeys(text: string) {
+  if (!/[?？]|什么|怎么|如何|哪些|吗|呢/u.test(text)) return [];
+  const keys = new Set<string>();
+  for (const clause of text.split(/[，,。；;？！?!\n]/u, 6)) {
+    const start = clause.trimStart();
+    const withoutPrompt = start.replace(/^(?:请问|请帮我查一下|帮我查一下|关于)\s*/u, "");
+    for (const part of new Set([withoutPrompt, start])) {
+      const prefix = part.match(/^\p{Script=Han}{3,18}/u)?.[0];
+      if (!prefix) continue;
+      const chars = [...prefix];
+      for (let n = 3; n <= chars.length; n++) {
+        const key = chars.slice(0, n).join("");
+        if (key !== text) keys.add(key);
+        if (keys.size === 48) return [...keys];
+      }
+    }
+  }
+  return [...keys];
+}
+
 // Explicit identifiers and dates constrain evidence. They do not add
 // evidence, turn a question into a write, or authorize another scope.
 export function queryConstraints(text: string) {
@@ -199,6 +222,13 @@ export async function boundedCandidates(
     ),
     "SELECT unnest($6::integer[]) AS revision",
   ];
+  if (!identifiers.length && !topic && !numbered && !day && !dependencies && !literalLookup(text)) {
+    const names = clauseKeys(text);
+    if (names.length) {
+      params.push(names);
+      pools.push(select(`fact_key=ANY($${params.length}::text[])`, names.length));
+    }
+  }
   if (businessId) {
     params.push(businessId);
     // A popular reference must not evict the actual record at the term cap.
