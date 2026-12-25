@@ -69,7 +69,24 @@ assert(
 const rateOnly = process.argv.includes("--default-rate");
 const owner = "local-user";
 const scope = "default";
-const log = (o: unknown) => console.log(JSON.stringify(o));
+// Only the paired harness uses IPC. Ordinary score_capacity inputs do not
+// use this mode and keep the original single-service 1/8 measurements.
+const replica = process.argv.includes("--replica");
+if (replica) {
+  assert(process.send && scoped && !rateOnly && !assisted);
+  assert.equal(process.env.MYMUSE_BENCH_WRITES, "0");
+}
+const log = (o: object) => {
+  if (replica) process.send!({ kind: "row", ...o });
+  else console.log(JSON.stringify(o));
+};
+async function sync(step: string) {
+  if (!replica) return;
+  const next = once(process, "message", { signal: AbortSignal.timeout(90_000) });
+  process.send!({ kind: "wait", step });
+  const [reply] = await next;
+  assert.equal(reply, step);
+}
 const summary = (delays: number[]) => {
   const sorted = [...delays].sort((a, b) => a - b);
   const pct = (p: number) => Number(sorted[Math.ceil(sorted.length * p) - 1]?.toFixed(2));
@@ -264,7 +281,10 @@ try {
     });
     assert.equal(after, 200);
   } else {
+    await sync("cold");
+    const beganMs = Date.now();
     const cold = await request(queries[0].query);
+    if (replica) log({ stage: "boot", beganMs, completedMs: Date.now() });
     assert(!cold.result.retrieval.degraded, "BGE unavailable");
     const toy = "[1," + "0,".repeat(510) + "0]";
     const plan = await db.query<{ "QUERY PLAN": string }>("EXPLAIN " + boundedQuery(false), [
@@ -282,7 +302,10 @@ try {
     );
     log({ stage: "cold", coldMs: cold.ms, indexes, candidates: cold.result.retrieval.candidates });
     for (const q of queries.slice(0, 8)) await request(q.query);
-    for (const concurrency of [1, 8]) log({ stage: "http", ...(await run(concurrency)) });
+    for (const concurrency of replica ? [1, 4] : [1, 8]) {
+      await sync("hot-" + concurrency);
+      log({ stage: "http", ...(await run(concurrency)) });
+    }
     const writes = Number(process.env.MYMUSE_BENCH_WRITES ?? 12);
     assert(Number.isInteger(writes) && writes >= 0 && writes <= 100);
     const probe = "校验" + randomBytes(7).toString("hex");
@@ -335,6 +358,7 @@ try {
       paused,
       maxCandidates,
       peak,
+      ...(replica ? { processPeakKiB: process.resourceUsage().maxRSS } : {}),
       visible: summary(visible),
       accepted: summary(accepted),
       crossScope: 0,
