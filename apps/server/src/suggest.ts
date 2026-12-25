@@ -3,16 +3,18 @@ import { AppError } from "./errors.ts";
 import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
 import {
   denseOrder,
-  literalLookup,
-  rankLocal,
-  revisionTerms,
-  weekdayAliases,
-  relationAliases,
-  topicAliases,
-  personalMatch,
   expandedOrder,
+  literalLookup,
   needsClarification,
+  personalMatch,
+  rankLocal,
+  relationAliases,
+  revisionTerms,
+  topicAliases,
+  weekdayAliases,
 } from "./memory-rank.ts";
+import { boundedMode } from "./pg-bounded.ts";
+import { boundedCandidates } from "./pg-lookup.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
@@ -36,6 +38,8 @@ const draft = z.object({
 });
 
 function extract(text: string) {
+  // A question can quote "key: value" or a time. It is not an assertion.
+  if (/[?？]["”」』）)]*$/u.test(text)) return null;
   const match = /^(.{1,80}?)[=：:]\s*(.+)$/u.exec(text);
   const address = /^(?:我)?(?:已经|刚|现在)?(?:搬到了|搬去了|搬到|住在)(.{2,80}?)了?[。！]?$/u.exec(
     text,
@@ -161,19 +165,20 @@ type State = Awaited<ReturnType<typeof snapshot>>;
 // One short-lived, read-only entry per store. Explicit historical reads never use it.
 // Immutable labels are scoped by snapshot identity. Never reuse a score,
 // implicit conflict, or model response between requests.
-function visibleRows(state: State) {
+type ReadState = Pick<State, "revision" | "facts" | "instant" | "boundary" | "isRetired">;
+function visibleRows(state: ReadState) {
   return state.facts
     .filter((f) => usable(f) && !state.isRetired(f.value) && !state.isRetired(f.nextStep ?? ""))
     .map((f) => ({ fact: f, label: [f.key, f.value, f.nextStep].filter(Boolean).join(" ") }));
 }
-const labels = new WeakMap<State, ReturnType<typeof visibleRows>>();
-const prepared = new WeakMap<State, ReturnType<typeof revisionTerms>>();
-const bases = new WeakMap<State, NonNullable<ReturnType<typeof revisionTerms>>["base"]>();
+const labels = new WeakMap<ReadState, ReturnType<typeof visibleRows>>();
+const prepared = new WeakMap<ReadState, ReturnType<typeof revisionTerms>>();
+const bases = new WeakMap<ReadState, NonNullable<ReturnType<typeof revisionTerms>>["base"]>();
 const latest = new WeakMap<
   Store,
   { owner: string; agentId: string; loading: Promise<State>; timer?: ReturnType<typeof setTimeout> }
 >();
-async function current(db: Store, owner: string, agentId: string, state: State) {
+async function current(db: Store, owner: string, agentId: string, state: ReadState) {
   const { rows } = await db.query<{ ok: boolean }>(
     `SELECT
  coalesce(max(revision),0)=$3 AND statement_timestamp()>=$4::timestamptz
@@ -228,6 +233,7 @@ async function recent(db: Store, owner: string, agentId: string): Promise<State>
     throw error;
   }
 }
+
 import { budget } from "./budget.ts";
 
 // Bound simultaneous 100k candidate arrays before allocating them. Waiters
@@ -324,10 +330,42 @@ async function attemptSuggest(
     timing.publish({ stage, ms: now - tick });
     tick = now;
   }
-  const state = live ? await recent(db, owner, agentId) : await snapshot(db, owner, agentId, from);
-  mark("snapshot");
-  const matches = conflictMatcher(text);
   const fact = extract(text);
+  // A verbatim search may quote someone else's restriction. Conditions
+  // outside the quoted span still take the full conflict path.
+  const readLiteral = !semantic && !fact && literalLookup(text);
+  const matches = conflictMatcher(readLiteral ? readLiteral.intent : text);
+  const mode =
+    live && pgEnabled() && !semantic && !fact && !matches.active ? boundedMode() : undefined;
+  // The bounded path needs vocabulary before vector retrieval. Share even
+  // a timed-out result with ranking to keep a single provider deadline.
+  let vocabularyRequest: ReturnType<typeof vocabulary> | undefined;
+  const once = () => {
+    vocabularyRequest ??= vocabulary(text);
+    return vocabularyRequest;
+  };
+  const withHints = (hints: string[]) =>
+    [
+      text,
+      ...weekdayAliases(text),
+      ...relationAliases(text),
+      ...new Set(topicAliases(text)),
+      ...hints,
+    ].join(" ");
+  const batch =
+    mode === "on"
+      ? await boundedCandidates(db, owner, agentId, text, url, async () => {
+          if (!(expandQuery || retrievalHints?.length) || text.length > 192 || literalLookup(text))
+            return text;
+          return withHints(retrievalHints ?? (await once()));
+        })
+      : undefined;
+  const state: ReadState = batch
+    ? batch.state
+    : live
+      ? await recent(db, owner, agentId)
+      : await snapshot(db, owner, agentId, from);
+  mark("snapshot");
 
   const priorAddress =
     fact && addressKeys.includes(fact.key)
@@ -360,7 +398,9 @@ async function attemptSuggest(
       implicit,
       // Long verbatim evidence must remain visible even when the same
       // observation also triggers a broad conflict rule.
-      score: fact?.key === f.key ? 10 : text.length >= 8 && f.value === text ? 9 : implicit ? 5 : 0,
+      score:
+        (fact?.key === f.key ? 10 : text.length >= 8 && f.value === text ? 9 : implicit ? 5 : 0) +
+        (batch?.priority.get(f.revision) ?? 0),
     };
   });
   // Optional query vocabulary must never become an observation, instruction
@@ -376,7 +416,7 @@ async function attemptSuggest(
     !candidates.some((c) => c.implicit);
   // Start only after all eligibility checks. Build the local term table
   // while the approved vocabulary request is in flight.
-  const pendingHints = eligible && !retrievalHints ? vocabulary(text) : undefined;
+  const pendingHints = eligible && !retrievalHints ? once() : undefined;
   if (live && !prepared.has(state)) {
     prepared.set(state, revisionTerms(candidates, bases.get(state)));
     bases.delete(state);
@@ -387,11 +427,7 @@ async function attemptSuggest(
   const expand = Boolean(eligible);
   const expansion = hints.length ? "used" : eligible ? "unavailable" : "off";
   const anchors = expand ? new Set(topicAliases(text)) : undefined;
-  const lookup = expand
-    ? [text, ...weekdayAliases(text), ...relationAliases(text), ...(anchors ?? []), ...hints].join(
-        " ",
-      )
-    : text;
+  const lookup = expand ? withHints(hints) : text;
   // Long recurring templates can fill all slots. Reserve up to half for
   // concentrated lexical evidence in expanded, read-only lookups.
   const density = expand && candidates.length > 8 ? new Float64Array(candidates.length) : undefined;
@@ -411,8 +447,12 @@ async function attemptSuggest(
   mark("lexical");
   let retrievalSummary: Record<string, unknown> | undefined;
   let vectorRecall = false;
-  if (pgEnabled() && !from && candidates.length) {
-    const found = url ? await pgSearch(db, url, owner, agentId, lookup).catch(() => null) : null;
+  if (pgEnabled() && !from && (candidates.length || batch)) {
+    const found = batch
+      ? batch.found
+      : url
+        ? await pgSearch(db, url, owner, agentId, lookup).catch(() => null)
+        : null;
     let hits = 0;
     for (const item of candidates) {
       const score = found?.scores.get(item.revision);
@@ -424,6 +464,7 @@ async function attemptSuggest(
     vectorRecall = hits > 0;
     retrievalSummary = {
       mode: "pgvector",
+      ...(batch ? { bounded: true, candidates: candidates.length } : {}),
       degraded: !found,
       incomplete: found?.incomplete ?? true,
       actionsPaused: !found || found.incomplete,
@@ -446,10 +487,10 @@ async function attemptSuggest(
     const matches = candidates.filter((c) => literal(c.label)).sort((a, b) => b.score - a.score);
     if (live && !(await current(db, owner, agentId, state))) return undefined;
     return {
-      affected: [],
+      affected: [] as string[],
       semanticStatus: "off",
       semanticAvailable: judgeConfigured(),
-      evidence: [],
+      evidence: [] as { key: string; observation: string; prior: string }[],
       uncertain: matches.length > 1 ? matches.slice(0, 8).map((c) => c.key) : [],
       revision: state.revision,
       fact,
@@ -457,8 +498,9 @@ async function attemptSuggest(
       vectorRecall,
       retrieval: retrievalSummary,
       judged: false,
-      conflicts: [],
-      related: matches.slice(0, 8).map((c) => c.key),
+      conflicts: [] as string[],
+      // A common prefix identifies alternatives, not a safe fact to act on.
+      related: matches.length === 1 ? [matches[0].key] : [],
       expansion,
       literalStatus: !matches.length ? "missing" : matches.length === 1 ? "unique" : "ambiguous",
     };
@@ -494,6 +536,25 @@ async function attemptSuggest(
     channel("mymuse.vector.permutation").publish(permutation);
   }
   mark("order");
+  if (mode === "shadow") {
+    const projected = await boundedCandidates(
+      db,
+      owner,
+      agentId,
+      text,
+      url,
+      async () => lookup,
+    ).catch(() => null);
+    const shadowIds = new Set(
+      projected ? visibleRows(projected.state).map((r) => r.fact.revision) : [],
+    );
+    channel("mymuse.memory.shadow").publish({
+      comparable: projected?.state.revision === state.revision && Boolean(projected?.found),
+      candidates: shadowIds.size,
+      reference: top.length,
+      matched: top.filter((c) => shadowIds.has(c.revision)).length,
+    });
+  }
   const conflicts = new Set(candidates.filter((c) => c.implicit).map((c) => c.key));
   const priorCandidates = top.filter((c) => c.key !== fact?.key);
   const verdict = semantic ? await judgeMemory(text, priorCandidates) : undefined;
@@ -509,6 +570,7 @@ async function attemptSuggest(
           : "unavailable";
   // A disagreement is a reason to ask the user, never to prefill a suspension.
   const uncertain = new Set(verdict?.uncertain);
+  if (batch?.ambiguous) for (const item of top) uncertain.add(item.key);
   if (expand && top.length > 1) {
     for (const other of top.slice(1, 4)) {
       if (needsClarification(text, top[0].value, other.value)) {

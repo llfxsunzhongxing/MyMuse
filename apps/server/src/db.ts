@@ -215,6 +215,13 @@ export async function createStore(
     };
     runTransaction = async (fn) => {
       const client = await pool.connect();
+      // pg.Pool only observes idle clients. A disconnect between two queries
+      // of a checked-out transaction must reject it, not crash the server.
+      let broken = false;
+      const lost = () => {
+        broken = true;
+      };
+      client.on("error", lost);
       try {
         await client.query("BEGIN");
         const tx = new Store({
@@ -229,10 +236,11 @@ export async function createStore(
         await client.query("COMMIT");
         return result;
       } catch (error) {
-        await client.query("ROLLBACK");
+        if (!broken) await client.query("ROLLBACK").catch(lost);
         throw error;
       } finally {
-        client.release();
+        client.off("error", lost);
+        client.release(broken);
       }
     };
   } else {

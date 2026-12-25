@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { addressKeys, addressPolicy, retiredMailboxPolicy } from "./address-policy.ts";
 import type { Store } from "./db.ts";
 import type { Fact } from "./personal.ts";
+import { indexTerms, pgLabel } from "./pg-bounded.ts";
 
 export const CHUNK_VERSION = 1;
 export const MAX_CASCADE = 5000;
@@ -13,6 +14,7 @@ export function modelFingerprint(value = process.env.MYMUSE_VECTOR_MODEL_FINGERP
 
 export type FactData = {
   key: string;
+  businessId?: string;
   value: string;
   source?: string;
   layer?: string;
@@ -171,7 +173,7 @@ async function scopeBoundaries(db: Store, owner: string, agentId: string, at: st
   return new Map(rows.map((row) => [row.fact_key, row.next]));
 }
 
-async function loadRetiredPolicy(db: Store, owner: string, agentId: string, at: string) {
+export async function loadRetiredPolicy(db: Store, owner: string, agentId: string, at: string) {
   const { rows: active } = await db.query<{
     fact_key: string;
     status: string;
@@ -519,13 +521,52 @@ async function refreshKeys(
     changes.set(key, change);
     for (const target of oldSuspendedTargets) oldTargets.add(target);
   }
-  const seeds = [...primary, ...oldTargets];
+  // A replacement may leave the parent usable while changing its revision.
+  // Re-evaluate direct dependents and newly suspended targets in either case.
+  const children = await tx.query<{ downstream_key: string }>(
+    `
+    SELECT downstream_key FROM memory_dependencies
+    WHERE owner=$1 AND agent_id=$2 AND upstream_key=ANY($3::text[])`,
+    [owner, agentId, [...primary]],
+  );
+  const seeds = [
+    ...new Set([...primary, ...oldTargets, ...children.rows.map((r) => r.downstream_key)]),
+  ];
   // Address/mailbox usability must be known before computing retired predicates.
   const preliminary = await cascadeBlocked(tx, owner, agentId, seeds, () => false);
   for (const [key, change] of preliminary) {
     if (!changes.has(key)) changes.set(key, change);
   }
   const retired = await loadRetiredPolicy(tx, owner, agentId, at);
+  // A text-only reference can go stale even when it has no dependency edge.
+  // Stream the relevant layers only for an actual contact change.
+  if (
+    [...seeds, ...preliminary.keys()].some(
+      (key) => addressKeys.includes(key) || /(邮箱|邮件地址)$/.test(key),
+    )
+  ) {
+    let cursor = "";
+    for (;;) {
+      const page = await tx.query<{
+        fact_key: string;
+        stale: boolean;
+        value: string;
+        step: string | null;
+      }>(
+        `
+        SELECT p.fact_key,p.stale,e.data->>'value' AS value,e.data->>'nextStep' AS step
+        FROM memory_projection p JOIN personal_events e USING(owner,agent_id,fact_key,revision)
+        WHERE p.owner=$1 AND p.agent_id=$2 AND p.fact_key>$3 AND p.layer IN ('goal','conclusion')
+        ORDER BY p.fact_key LIMIT 512`,
+        [owner, agentId, cursor],
+      );
+      for (const row of page.rows) {
+        if (row.stale !== (retired(row.value) || retired(row.step ?? ""))) seeds.push(row.fact_key);
+        cursor = row.fact_key;
+      }
+      if (page.rows.length < 512) break;
+    }
+  }
   const final = await cascadeBlocked(tx, owner, agentId, seeds, retired);
   for (const [key, change] of final) {
     changes.set(key, {
@@ -1120,12 +1161,9 @@ async function handleOutboxEvent(
   }
   const data = await eventByRevision(db, event.owner, event.agent_id, row.revision);
   if (!data) throw Error("Projection source missing");
-  const text = retrievalText({
-    key: row.fact_key,
-    value: data.value,
-    nextStep: data.nextStep,
-    due: data.due,
-  });
+  const fields = { key: row.fact_key, value: data.value, nextStep: data.nextStep, due: data.due };
+  const labelV2 = options?.chunkVersion === 2;
+  const text = labelV2 ? pgLabel(fields) : retrievalText(fields);
   const chunks = chunkText(text);
   if (!chunks.length) return { chunks: 0, reused: 0 };
   const hashes = chunks.map((chunk) => contentHash(chunk));
@@ -1163,7 +1201,17 @@ async function handleOutboxEvent(
   }
   if (embeddingUrl) {
     const { storeEmbeddings } = await import("./pg-memory.ts");
-    await storeEmbeddings(db, event, chunks, row.revision, fingerprint, generation, embeddingUrl);
+    const terms = labelV2 ? indexTerms(text, data.value, data.businessId) : undefined;
+    await storeEmbeddings(
+      db,
+      event,
+      chunks,
+      row.revision,
+      fingerprint,
+      generation,
+      embeddingUrl,
+      terms,
+    );
   }
   return { chunks: chunks.length, reused };
 }

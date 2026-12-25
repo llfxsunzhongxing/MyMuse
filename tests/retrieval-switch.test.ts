@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  type AnnBackend,
   lexicalCandidates,
   mergeCandidates,
+  type RetrievalRow,
   retrievalConfig,
   retrieve,
-  type AnnBackend,
-  type RetrievalRow,
 } from "../apps/server/src/retrieval.ts";
 
 const now = "2026-12-19T00:00:00.000Z";
@@ -96,6 +96,25 @@ test("read-time validation drops stale, withdrawn, blocked and expired candidate
   assert.equal(response.results[0].factKey, "住址");
   assert.equal(response.results[0].revision, 2);
   assert.equal(response.staleDropped, 3);
+});
+
+test("lexical pre-filtering counts stale fact versions once across chunks", async () => {
+  const rows = [
+    row({ factKey: "键", text: "报销", revision: 1, chunkId: "old0" }),
+    row({ factKey: "键", text: "报销", revision: 1, chunkId: "old1" }),
+    row({ factKey: "键", text: "报销", revision: 2, chunkId: "current" }),
+    row({ owner: "elsewhere", factKey: "键", text: "报销", revision: 1, chunkId: "other" }),
+  ];
+  const result = await retrieve({
+    owner: "u1",
+    agentId: "default",
+    query: "报销",
+    mode: "lexical",
+    rows,
+    now,
+  });
+  assert.equal(result.staleDropped, 1);
+  assert.equal(result.diagnostics.authorizedChunks, 1);
 });
 
 test("weighted and RRF merges keep exact-key priority and deduplicate fact versions", () => {

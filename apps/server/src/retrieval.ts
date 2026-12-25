@@ -315,7 +315,9 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
   const excluded = new Map(
     scoped.filter((r) => !indexed.has(chunkKey(r))).map((row) => [chunkKey(row), row]),
   );
-  const rejected = new Set<string>();
+  // Superseded versions never reach the rankers. Account for them here as
+  // well as at post-search validation, once per scoped fact revision.
+  const rejected = new Set([...excluded.values()].map(factKeyOf));
   diagnostics.authorizedChunks = indexed.size;
 
   let effectiveMode: RetrievalMode = mode;

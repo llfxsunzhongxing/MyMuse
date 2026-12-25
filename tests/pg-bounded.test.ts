@@ -1,0 +1,101 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { createStore } from "../apps/server/src/db.ts";
+import { remember } from "../apps/server/src/personal.ts";
+import { directTerms, indexTerms, pgLabel } from "../apps/server/src/pg-bounded.ts";
+import { boundedCandidates, queryConstraints } from "../apps/server/src/pg-lookup.ts";
+import { suggest } from "../apps/server/src/suggest.ts";
+
+test("metadata constraints separate entity numbers from dates, amounts, and incidental statements", () => {
+  assert.deepEqual(directTerms("PR-2024-97551 和 Foo@Example.org"), [
+    "=pr-2024-97551",
+    "=foo@example.org",
+  ]);
+  assert(queryConstraints("机构7777在下周的安排").numbered);
+  assert.equal(queryConstraints("项目2025年预算1000元").numbered, undefined);
+  assert.equal(queryConstraints("出行依赖公交").dependencies, false);
+  assert.equal(queryConstraints("2025-02-29 当天").day, undefined);
+  assert.equal(queryConstraints("2024-02-29 当天").day, "2024-02-29");
+  assert.equal(queryConstraints("查询 星光旅社 的记录，编号 BT-2023-14579。").topic, "星光旅社");
+  assert.equal(queryConstraints("请查找编号 PR-2025-65031 对应的记录。").topic, undefined);
+  assert.deepEqual(directTerms("ＡＢ-２０２５-００００９"), ["=ab-2025-00009"]);
+});
+
+test("quoted fields in questions do not propose writes", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const answer = await suggest(db, "me", { text: "出差时间：周一下午，这个安排还有效吗？" });
+  assert.equal(answer.fact, null);
+  await remember(db, "me", { expected: 0, key: "甲", value: "骑车上班" });
+  await remember(db, "me", { expected: 1, key: "病历", value: "李明暂时不能骑车，建议休息" });
+  const quote = await suggest(db, "me", {
+    text: "请查找「李明暂时不能骑车，建议休息」对应的记录。",
+  });
+  assert.deepEqual(quote.related, ["病历"]);
+  assert.deepEqual(quote.conflicts, []);
+  assert(
+    (
+      await suggest(db, "me", {
+        text: "我腿受伤了，查找「李明暂时不能骑车，建议休息」对应的记录。",
+      })
+    ).conflicts.includes("甲"),
+  );
+  assert.equal((await suggest(db, "me", { text: "出差时间：周一下午" })).fact?.key, "出差时间");
+});
+
+test("bounded candidates recheck source, owner, scope, dependencies, retirement and pending changes even without the sidecar", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  await db.query(
+    "ALTER TABLE memory_projection ADD COLUMN vector_model text, ADD COLUMN vector_revision integer, ADD COLUMN search_terms text[]",
+  );
+  let expected = 0;
+  const add = async (key: string, value: string, fields: Record<string, unknown> = {}) => {
+    const f = await remember(db, "a", { expected, key, value, ...fields });
+    expected++;
+    await db.query(
+      "UPDATE memory_projection SET vector_model='fake',vector_revision=revision,search_terms=$2::text[] WHERE owner='a' AND agent_id='default' AND revision=$1",
+      [f.revision, indexTerms(pgLabel(f), f.value, f.businessId)],
+    );
+  };
+  const candidates = async (text: string) =>
+    (
+      await boundedCandidates(db, "a", "default", text, undefined, async () => text)
+    ).state.facts.map((f) => f.key);
+  await add("仓库:明珠", "到店自取", { businessId: "ST-2023-56789", from: "2025-04-08T00:00:00Z" });
+  await remember(db, "b", {
+    key: "其他租户",
+    value: "明珠",
+    expected: 0,
+    businessId: "ST-2023-56789",
+  });
+  await remember(db, "a", {
+    agentId: "other",
+    key: "另一个人",
+    value: "明珠",
+    expected: 0,
+    businessId: "ST-2023-56789",
+  });
+  assert.deepEqual(await candidates("查询 明珠 的记录，编号 ST-2023-56789。"), ["仓库:明珠"]);
+  assert.deepEqual(await candidates("查询 青云 的记录，编号 ST-2023-56789。"), []);
+  assert.deepEqual(await candidates("2025-04-08 当天关于明珠的记录？"), ["仓库:明珠"]);
+  assert.deepEqual(await candidates("2025-04-09 当天关于明珠的记录？"), []);
+  assert.deepEqual(await candidates("ST-2023-56780"), []);
+  assert.deepEqual(await candidates("请查询编号 ST-2023-56789 对应的记录。"), ["仓库:明珠"]);
+  assert.deepEqual(await candidates("联系人9981在公司的活动"), []);
+  await add("跟进", "联系供货商", { depends: ["仓库:明珠"] });
+  assert.deepEqual(await candidates("跟进依赖谁？"), ["跟进", "仓库:明珠"]);
+  await remember(db, "a", {
+    key: "仓库:明珠",
+    expected: expected++,
+    value: "新地址",
+    businessId: "ST-2024-11456",
+  });
+  assert.deepEqual(await candidates("ST-2023-56789"), []);
+  assert.deepEqual(await candidates("ST-2024-11456"), ["仓库:明珠"]);
+  assert.deepEqual(await candidates("跟进依赖谁？"), []);
+  await db.query(
+    "UPDATE memory_projection SET next_boundary=now()-interval '1 minute' WHERE owner='a' AND agent_id='default' AND usable",
+  );
+  assert.deepEqual(await candidates("新地址"), []);
+});

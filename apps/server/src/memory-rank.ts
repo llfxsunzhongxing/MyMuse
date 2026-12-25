@@ -93,7 +93,7 @@ export function revisionTerms(rows: RevisionRow[], base?: BaseTerms): RevisionTe
 }
 // Document frequencies are computed only over the caller's current, scoped snapshot.
 // Weight distinctive terms before the bounded sidecar rerank.
-function tokens(value: string) {
+export function tokens(value: string) {
   const normalized = value
     .normalize("NFKC")
     .toLowerCase()
@@ -312,6 +312,33 @@ const contexts = [
   /电费|电表|用电|电网/,
 ];
 
+// Give a bounded tie-break to a concrete object in the user's question.
+// Extract only grammatical anchors from the original, never from model hints.
+function focusTerms(question: string) {
+  const terms = new Set<string>();
+  for (const match of question.matchAll(
+    /[\p{Script=Han}]{1,2}(?:卡|证|券|险|凭证|手册|钥匙|合同|发票|账单|报告|申请表|收据|单据|清单)(?=[的丢弄掉在到去有没办怎需还哪该是何新，。？！?]|$)/gu,
+  )) {
+    const term = match[0].replace(/^[我哪的给办取了买借]/u, "");
+    if (term.length >= 2) terms.add(term);
+  }
+  for (const match of question.matchAll(
+    /(?:买|挑|送|订|换|领|借|用|穿|戴|收到|带|养)(?:过|到|来)?的(?:那?[件双本把台套张只盒个份辆瓶])?([\p{Script=Han}]{2,6}?)(?=是在|[是有还丢哪怎啥去装，。？！?]|什么时候|在哪|$)/gu,
+  ))
+    terms.add(match[1]);
+  for (const [word] of question.matchAll(
+    /(?:黑|白|黄|灰|橘|花|三花|狸花|金毛|布偶|奶牛|小|老)(?:猫|狗|犬)|(?:接种|打)?(?:疫苗|预防针)|(?:差旅|医疗|交通|办公|餐饮|住宿|培训)报销/gu,
+  ))
+    terms.add(word.replace(/^(?:接种|打)/u, ""));
+  return [...terms];
+}
+
+function advice(value: string) {
+  if (/(?:试过|做过|换了|上次|已(?:经|更换)|还是不|仍然|仍旧|又.{0,5}了|没(?:有)?用)/u.test(value))
+    return -1;
+  return /(?:可以|建议|需要|记得|应该|先|务必|请|检查|确认|再|最后)/u.test(value) ? 1 : 0;
+}
+
 // Reciprocal-rank fusion. Preserve both recall lanes and use only the
 // original question for the independent lexical tie-breaker.
 export function expandedOrder<T extends { label: string; value?: string }>(
@@ -337,6 +364,8 @@ export function expandedOrder<T extends { label: string; value?: string }>(
   // subject synonyms. Never give this extra weight to caller-supplied hints.
   const variants = subjectHints.filter((term) => term.length >= 2 && !text.includes(term));
   const relevant = contexts.filter((domain) => domain.test(text));
+  const focus = focusTerms(text);
+  const procedural = /(?:先.{0,6}(?:什么|哪|怎么)|怎么办理|应该怎么|如何处理)/u.test(text);
   const weights = literal.map(({ index }) => {
     const position = concise.indexOf(top[index]);
     if (text.length >= 8 && top[index].value === text) return Number.MAX_SAFE_INTEGER;
@@ -344,6 +373,8 @@ export function expandedOrder<T extends { label: string; value?: string }>(
     const value = top[index].value ?? label;
     const variant = variants.some((term) => value.includes(term));
     return (
+      (focus.some((t) => value.includes(t)) ? 1.25 : 0) +
+      (procedural && literal[index].score > 0 ? 0.6 * advice(value) : 0) +
       0.9 * ((opposite ? direction * role(value, true) : 0) + commitment * role(value)) +
       (variant ? (groups.length ? 0.2 : 0.65) : 0) +
       1.05 *
@@ -379,6 +410,21 @@ export function relationAliases(text: string) {
     ["爸爸", "我爸", "父亲", "老爸"],
     ["姨妈", "小姨"],
     ["姐姐", "我姐", "家姐"],
+    ["哥哥", "我哥", "兄长"],
+    ["弟弟", "我弟"],
+    ["妹妹", "我妹"],
+    ["表妹"],
+    ["表弟"],
+    ["表姐"],
+    ["表哥"],
+    ["堂兄", "堂哥"],
+    ["堂弟"],
+    ["堂姐"],
+    ["堂妹"],
+    ["小舅子", "妻弟"],
+    ["小姨子", "妻妹"],
+    ["大舅子", "妻兄"],
+    ["大姨子", "妻姐"],
   ]
     .filter((group) =>
       group.some((word) => {
@@ -478,7 +524,7 @@ export function literalLookup(query: string) {
   const normalize = (v: string) => v.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
   const phrase = normalize(quotes[0][1] ?? quotes[0][2] ?? quotes[0][3]).trim();
   if (Array.from(phrase).length < 8) return;
-  return (text: string) => normalize(text).includes(phrase);
+  return Object.assign((text: string) => normalize(text).includes(phrase), { phrase, intent });
 }
 
 // Stable descending traversal. Stop as soon as enough distinct families
@@ -519,7 +565,15 @@ export function needsClarification(query: string, first: string, other: string) 
     }
     return false;
   });
-  if (!shared) return false;
+  const focus = focusTerms(query);
+  if (focus.some((t) => first.includes(t) !== other.includes(t))) return false;
+  const objectMatch = focus.some((t) => first.includes(t) && other.includes(t));
+  if (!shared && !objectMatch) return false;
+  if (
+    /(?:先.{0,6}(?:什么|哪|怎么)|怎么办理|应该怎么|如何处理)/u.test(query) &&
+    advice(first) * advice(other) < 0
+  )
+    return false;
   let support = 0;
   for (const word of tokens(query)) {
     const a = first.includes(word),
@@ -530,5 +584,5 @@ export function needsClarification(query: string, first: string, other: string) 
   for (const group of subjectGroups(query)) {
     if (group.some((s) => first.includes(s)) !== group.some((s) => other.includes(s))) return false;
   }
-  return support >= 2;
+  return support >= 2 || (objectMatch && support > 0);
 }

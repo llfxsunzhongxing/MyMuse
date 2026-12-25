@@ -1,12 +1,10 @@
 // Synthetic, isolated PostgreSQL and loopback BGE only. Never use the daily database.
 
-import { once } from "node:events";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-
+import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
-
-import { tmpdir } from "node:os";
+import { freemem, tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 
@@ -16,8 +14,17 @@ if (embedded) process.env.MYMUSE_TEST_EMBEDDED_VECTOR = "true";
 const pg = new URL(databaseUrl || "http://localhost");
 const agentCoreUrl = process.env.MYMUSE_BENCH_URL;
 if (!embedded)
-  assert(pg.hostname === "127.0.0.1" && pg.pathname === "/mymuse_vector301" && pg.port === "55489");
+  assert(
+    pg.hostname === "127.0.0.1" &&
+      pg.pathname === "/mymuse_vector301" &&
+      ["55489", "25489"].includes(pg.port) &&
+      !pg.search &&
+      !pg.hash,
+  );
 assert(agentCoreUrl && /^http:\/\/127\.0\.0\.1:\d+$/.test(agentCoreUrl));
+const interval = Number(process.env.MYMUSE_BENCH_INTERVAL_MS ?? 2300);
+const bursts = process.argv.includes("--bursts");
+assert(Number.isInteger(interval) && interval >= 0 && interval < 60000);
 const root = process.cwd();
 const dataDir = await mkdtemp(join(tmpdir(), "muse-vector-"));
 process.chdir(dataDir);
@@ -36,13 +43,16 @@ const { app, agent, auth } = await createApp(db, {
   agentBackend: "sample",
   dataDir,
   computerEnabled: false,
+  rateLimitMax: process.argv.includes("--isolated-throughput") ? 6000 : undefined,
   encryptionKey: randomBytes(32).toString("base64"),
   agentCoreUrl,
 });
 const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
 const owner = "local-user";
 const { token } = await auth.session();
+
 import { setTimeout as pause } from "node:timers/promises";
+
 const { startPgWorker, pgSearch, preparePg } = await import("../apps/server/src/pg-memory.ts");
 const { snapshot } = await import("../apps/server/src/personal.ts");
 if (!server.listening) await once(server, "listening");
@@ -62,9 +72,13 @@ await db.query(
   [legacyOwner],
 );
 const stop = await startPgWorker(db, agentCoreUrl);
+let readsStarted = 0;
+let paused = 0;
+let degraded = 0;
 const latencies: number[] = [],
   visible: number[] = [];
 async function ask() {
+  readsStarted++;
   const start = performance.now();
   const res = await fetch(endpoint, {
     method: "POST",
@@ -74,6 +88,8 @@ async function ask() {
   });
   assert.equal(res.status, 200);
   const response = await res.json();
+  if (response.retrieval?.degraded) degraded++;
+  if (response.retrieval?.actionsPaused) paused++;
   latencies.push(performance.now() - start);
   return response;
 }
@@ -178,41 +194,151 @@ try {
   assert.equal(simulatedWrites, 1);
   const seconds = Number(process.env.MYMUSE_SOAK_SECONDS ?? 0);
   const started = performance.now();
+  const wall = Date.now();
+  let lastWall = wall;
+  let maxGapMs = 0;
+  let offlineMs = 0;
   let lastSample = started;
+  let nextSentinel = started + 600000;
+  let sentinels = 0;
+  let burstRounds = 0;
+  const first: number[] = [],
+    last: { at: number; ms: number }[] = [];
+  let sampled = 0,
+    expired = 0,
+    backlogSince = 0,
+    longestBacklogMs = 0;
+  const windowMs = Math.min(900000, (seconds * 1000) / 4);
+  const cut = (n: number) => Math.round(n * 100) / 100;
+  let lastReads = 0,
+    lastWrites = 0;
+  const pct = (values: number[]) =>
+    values.length
+      ? Math.round(values.sort((a, b) => a - b)[Math.ceil(0.95 * values.length) - 1])
+      : null;
+  console.log(
+    JSON.stringify({
+      startedAt: new Date(wall),
+      seconds,
+      interval,
+      bursts,
+      rateLimit: process.argv.includes("--isolated-throughput") ? 6000 : 120,
+    }),
+  );
   for (let i = 0; seconds ? performance.now() - started < seconds * 1000 : i < 5; i++) {
     const batch = await Promise.all([
       Promise.all(Array.from({ length: 4 }, ask)),
       change("橘猫手术已经预约星河动物医院，第" + i + "号诊室"),
     ]);
     for (const res of batch[0]) assert(res.revision === revision || res.revision === revision - 1);
-    if (seconds) await pause(2300);
+    const now = performance.now();
+    for (; sampled < latencies.length; sampled++) {
+      const ms = latencies[sampled];
+      if (now - started < windowMs) first.push(ms);
+      last.push({ at: now, ms });
+    }
+    while (expired < last.length && last[expired].at < now - windowMs) expired++;
+    if (expired > 8192) {
+      last.splice(0, expired);
+      expired = 0;
+    }
+    const gap = Date.now() - lastWall;
+    lastWall += gap;
+    maxGapMs = Math.max(maxGapMs, gap);
+    if (gap > 30000) offlineMs += gap;
+    if (now >= nextSentinel) {
+      const check = await ask();
+      assert.equal(check.revision, revision);
+      assert(
+        check.vectorRecall && check.related.includes(key) && !check.retrieval.incomplete,
+        "Sentinel missed committed revision",
+      );
+      assert.equal((await pgSearch(db, agentCoreUrl, owner, "sibling", query)).scores.size, 0);
+      sentinels++;
+      nextSentinel += 600000;
+    }
+    const hot = bursts && now - started >= 900000 && (now - started) % 900000 < 60000;
+    if (hot) burstRounds++;
+    if (seconds) await pause(hot ? Math.floor(interval / 4) : interval);
     if (performance.now() - lastSample >= 30000) {
       lastSample = performance.now();
+      const pending = await db.query<{ n: string }>(
+        "SELECT count(*) AS n FROM memory_outbox WHERE processed_at IS NULL AND next_attempt_at <= now()",
+      );
+      if (Number(pending.rows[0].n) > 0) {
+        if (!backlogSince) backlogSince = lastSample;
+        longestBacklogMs = Math.max(longestBacklogMs, lastSample - backlogSince);
+      } else backlogSince = 0;
+      const mem = process.memoryUsage();
       console.log(
         JSON.stringify({
           elapsed: Math.floor((lastSample - started) / 1000),
           writes: i + 1,
           requests: latencies.length,
-          rss: process.memoryUsage().rss,
-          visibleMax: Math.max(...visible),
+          at: new Date(),
+          readsStarted,
+          paused,
+          degraded,
+          sentinels,
+          burstRounds,
+          maxGapMs,
+          offlineMs,
+          backlog: Number(pending.rows[0].n),
+          httpP95: pct(latencies.slice(lastReads)),
+          visibleP95: pct(visible.slice(lastWrites)),
+          rss: mem.rss,
+          heapBytes: mem.heapUsed,
+          externalBytes: mem.external,
+          osFreeBytes: freemem(),
+          userCpuUs: process.cpuUsage().user,
+          visibleMax: Math.round(visible.reduce((a, b) => Math.max(a, b), 0)),
         }),
       );
+      lastReads = latencies.length;
+      lastWrites = visible.length;
     }
   }
   await change("取消", "retracted");
   const final = await ask();
   assert(!final.related.includes(key));
+  const reconciliation = await db.query<{ backlog: number; orphan: number; active: number }>(
+    `
+   SELECT
+     (SELECT count(*)::int FROM memory_outbox WHERE owner=$1 AND agent_id='default' AND processed_at IS NULL AND next_attempt_at<=now()) AS backlog,
+     (SELECT count(*)::int FROM memory_chunks WHERE owner=$1 AND agent_id='default' AND fact_key=$2) AS orphan,
+     (SELECT count(*)::int FROM memory_projection WHERE owner=$1 AND agent_id='default' AND fact_key=$2 AND usable) AS active`,
+    [owner, key],
+  );
+  assert.deepEqual(reconciliation.rows[0], { backlog: 0, orphan: 0, active: 0 });
+  const a = pct(first);
+  const b = pct(last.slice(expired).map((row) => row.ms));
   const summary = (values: number[]) => {
     values.sort((a, b) => a - b);
     return {
       n: values.length,
       p95: Math.round(values[Math.ceil(values.length * 0.95) - 1]),
       max: Math.round(values.at(-1)!),
+      p50: Math.round(values[Math.ceil(values.length * 0.5) - 1]),
+      p99: values.length >= 100 ? Math.round(values[Math.ceil(values.length * 0.99) - 1]) : null,
     };
   };
   console.log(
     JSON.stringify({
       embedded,
+      endedAt: new Date(),
+      terminatedCleanly: true,
+      trend: { windowMs, firstP95: a, lastP95: b, ratio: a && b ? cut(b / a) : null },
+      reconciliation: reconciliation.rows[0],
+      longestBacklogMs,
+      index: process.env.MYMUSE_PG_BOUNDED === "on" ? "bounded" : "classic",
+      maxGapMs,
+      offlineMs,
+      sentinels,
+      burstRounds,
+      readsStarted,
+      paused,
+      degraded,
+      wallSeconds: (Date.now() - wall) / 1000,
       seconds: (performance.now() - started) / 1000,
       httpMs: summary(latencies),
       visibleMs: summary(visible),

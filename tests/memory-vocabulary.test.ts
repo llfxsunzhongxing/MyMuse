@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { expandQuestion } from "../apps/server/src/memory-vocabulary.ts";
-import { budget } from "../apps/server/src/budget.ts";
 import { createApp } from "../apps/server/src/app.ts";
+import { budget } from "../apps/server/src/budget.ts";
+import { expandQuestion } from "../apps/server/src/memory-vocabulary.ts";
 import { remember } from "../apps/server/src/personal.ts";
 import { suggest } from "../apps/server/src/suggest.ts";
 import { browserFixture } from "./helpers/browser.ts";
@@ -197,4 +197,40 @@ test("streamed vocabulary handles split UTF-8, fragmented lines and invalid even
   assert.deepEqual(await expandQuestion("probe", stream(lines)), terms);
   assert.deepEqual(await expandQuestion("probe", stream("data: invalid\n\n")), []);
   assert.deepEqual(await expandQuestion("probe", stream(lines.slice(0, 100))), []);
+});
+
+test("a stalled SSE body can yield complete phrases but never fragments, error frames or revoked hints", async (t) => {
+  const previous = { ...process.env };
+  t.after(() => {
+    process.env = previous;
+  });
+  process.env.MYMUSE_MEMORY_API_KEY = "fixture";
+  process.env.MYMUSE_MEMORY_MODEL = "fixture";
+  const first = ["发票", "抬头", "报销", "额度"];
+  const stream =
+    (error = false): typeof fetch =>
+    async () => {
+      const data = JSON.stringify({ terms: first }).slice(0, -2) + ',"最后';
+      const output =
+        "data: " +
+        JSON.stringify({ choices: [{ delta: { content: data } }] }) +
+        "\n\n" +
+        (error ? 'data: {"error":"failed"}\n\n' : "");
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(output));
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    };
+  const timer = setTimeout(() => {}, 3200);
+  t.after(() => clearTimeout(timer));
+  assert.deepEqual(await expandQuestion("probe", stream()), first);
+  assert.deepEqual(await expandQuestion("probe", stream(true)), []);
+  assert.deepEqual(
+    await budget.run(AbortSignal.timeout(40), () => expandQuestion("probe", stream())),
+    [],
+  );
 });

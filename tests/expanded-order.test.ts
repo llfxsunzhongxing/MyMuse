@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  needsClarification,
-  rankLocal,
-  prepareTerms,
-  topicAliases,
-  personalMatch,
   expandedOrder,
-  weekdayAliases,
+  needsClarification,
+  personalMatch,
+  prepareTerms,
+  rankLocal,
   relationAliases,
+  topicAliases,
+  weekdayAliases,
 } from "../apps/server/src/memory-rank.ts";
 
 test("calendar terms expand the intended weekdays only", () => {
@@ -123,6 +123,32 @@ test("opposite commitments and travel directions do not win on shared words", ()
     const rows = [other, match].map((label) => ({ label }));
     assert.equal(expandedOrder(rows, rows, text)[0], 1);
   }
+});
+
+test("explicit object and kinship disambiguate matching actions, competing estimates need clarification", () => {
+  for (const [question, distractor, match] of [
+    ["我给姐姐买的水杯是哪种？", "给姐姐买的鞋子不是防水的", "水杯是有盖款"],
+    ["表姐寄的包裹到哪了", "表妹寄的包裹已到西门", "表姐寄的快件在北门"],
+    ["公交卡丢了要怎么办理", "饭卡丢失在窗口补办", "公交卡挂失可以先用服务号"],
+    ["洗衣机漏水，先要检查什么？", "洗衣机漏水，换了接头还是不行", "洗衣机漏水先检查进水管"],
+  ]) {
+    const top = [distractor, match].map((value) => ({ value, label: value }));
+    assert.equal(expandedOrder(top, top, question)[0], 1, question);
+  }
+  assert(
+    needsClarification(
+      "我买的那双球鞋什么时候能到",
+      "球鞋的预计到货时间是周三",
+      "球鞋的预计到货时间是周四",
+    ),
+  );
+  assert(
+    !needsClarification(
+      "洗衣机漏水，先要检查什么？",
+      "洗衣机漏水先检查进水管",
+      "洗衣机漏水，换了接头还是不行",
+    ),
+  );
 });
 
 test("flag overlapping answers without treating distinct scopes as a tie", () => {

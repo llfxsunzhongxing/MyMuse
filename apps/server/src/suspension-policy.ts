@@ -35,7 +35,9 @@ export function conflictMatcher(text: string) {
   const active = uncertain.test(source)
     ? []
     : rules.filter(([condition]) => condition.test(source));
-  return (prior: string) => active.some(([, activity]) => matches(activity, prior));
+  return Object.assign((prior: string) => active.some(([, activity]) => matches(activity, prior)), {
+    active: active.length > 0,
+  });
 }
 export function incompatible(text: string, prior: string) {
   return conflictMatcher(text)(prior);

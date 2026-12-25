@@ -1,8 +1,10 @@
 // Fault-injection suite for plan B (P5). Exercises projection, outbox leases,
 // duplicate/out-of-order delivery, mid-query withdrawal, sidecar failure,
 // database outage, index corruption handling, model fingerprint changes,
-// rebuild rollback and restart recovery. Uses embedded PGlite only.
-import { mkdir, rm, writeFile } from "node:fs/promises";
+// rebuild rollback and restart recovery. Uses embedded PGlite or the dedicated loopback test database.
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { createStore, type Store } from "../../apps/server/src/db.ts";
 import { erase, previewErase } from "../../apps/server/src/forget.ts";
@@ -18,10 +20,25 @@ import {
   validateGenerationSwitch,
 } from "../../apps/server/src/memory-projection.ts";
 import { remember, snapshot } from "../../apps/server/src/personal.ts";
-import { retrieve, type RetrievalRow } from "../../apps/server/src/retrieval.ts";
+import { type RetrievalRow, retrieve } from "../../apps/server/src/retrieval.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) process.env.MYMUSE_EMBEDDED_DB = "true";
+if (databaseUrl) {
+  const target = new URL(databaseUrl);
+  if (
+    target.protocol !== "postgresql:" ||
+    target.hostname !== "127.0.0.1" ||
+    target.username !== "mymuse_scale_b" ||
+    target.pathname !== "/mymuse_scale_b" ||
+    !["25489", "55489"].includes(target.port) ||
+    target.search ||
+    target.hash
+  ) {
+    throw Error("Use the isolated scale database only");
+  }
+}
+const run = randomUUID();
 const openDb = () => createStore(databaseUrl ? { databaseUrl } : {});
 
 type Args = Record<string, string | boolean>;
@@ -41,7 +58,9 @@ function parseArgs(): Args {
 }
 const args = parseArgs();
 const output = resolve(
-  typeof args.output === "string" ? args.output : "D:/MyMuse-work/memory-scale-b/reports/fault-injection.json",
+  typeof args.output === "string"
+    ? args.output
+    : "D:/MyMuse-work/memory-scale-b/reports/fault-injection.json",
 );
 
 type Scenario = { name: string; passed: boolean; evidence: Record<string, unknown> };
@@ -88,7 +107,7 @@ async function main() {
   await scenario("crashAfterFactCommitBeforeVectorWrite", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-crash-before";
+      const owner = "fault-crash-before-" + run;
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       const failed = await processOutbox(db, owner, "default", {
         onEvent: () => {
@@ -131,7 +150,7 @@ async function main() {
   await scenario("crashAfterIndexWriteBeforeAck", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-after-write";
+      const owner = "fault-after-write-" + run;
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       const claimed = await claimOutbox(db, owner, "default", { leaseMs: 1000 });
       if (!claimed) throw new Error("expected an outbox event");
@@ -167,7 +186,7 @@ async function main() {
   await scenario("leaseExpiryOldConsumerCannotComplete", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-lease";
+      const owner = "fault-lease-" + run;
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       const oldLease = await claimOutbox(db, owner, "default", { leaseMs: 1000 });
       if (!oldLease) throw new Error("expected lease");
@@ -177,7 +196,9 @@ async function main() {
       );
       const newLease = await claimOutbox(db, owner, "default", { leaseMs: 5000 });
       const staleComplete = await completeOutbox(db, oldLease);
-      const freshComplete = newLease ? await completeOutbox(db, newLease) : { completed: false, watermark: null };
+      const freshComplete = newLease
+        ? await completeOutbox(db, newLease)
+        : { completed: false, watermark: null };
       const reconcile = await reconcileProjection(db, owner, "default");
       return {
         passed:
@@ -198,7 +219,7 @@ async function main() {
   await scenario("duplicateAndOutOfOrderDelivery", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-order";
+      const owner = "fault-order-" + run;
       await remember(db, owner, { key: "住址", value: "A", expected: 0 });
       await remember(db, owner, { key: "住址", value: "B", expected: 1 });
       // A duplicate of revision 1 arrives with a later event_id while revision 2
@@ -222,7 +243,9 @@ async function main() {
           processed.watermark === 2 &&
           fact?.value === "B" &&
           fact.revision === 2 &&
-          order.rows.every((row, index) => index === 0 || row.revision >= order.rows[index - 1].revision) &&
+          order.rows.every(
+            (row, index) => index === 0 || row.revision >= order.rows[index - 1].revision,
+          ) &&
           reconcile.ok,
         processed,
         processedOrder: order.rows,
@@ -238,7 +261,7 @@ async function main() {
   await scenario("withdrawalPermissionAndExpiryMidQuery", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-midquery";
+      const owner = "fault-midquery-" + run;
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       const oldRows = await rowsFor(db, owner, "default");
       await remember(db, owner, { key: "住址", value: "朝阳路35号", expected: 1 });
@@ -270,7 +293,12 @@ async function main() {
         mode: "lexical",
       });
       // Retraction removes the fact from current usable rows.
-      await remember(db, owner, { key: "住址", value: "朝阳路35号", status: "retracted", expected: 2 });
+      await remember(db, owner, {
+        key: "住址",
+        value: "朝阳路35号",
+        status: "retracted",
+        expected: 2,
+      });
       const afterRetract = await rowsFor(db, owner, "default");
       const retractedResponse = await retrieve({
         owner,
@@ -324,9 +352,14 @@ async function main() {
   await scenario("physicalForgetClearsChunksAndRebuilds", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-forget";
+      const owner = "fault-forget-" + run;
       await remember(db, owner, { key: "旧地址", value: "海星路12号", expected: 0 });
-      await remember(db, owner, { key: "计划", value: "寄往海星路12号", depends: ["旧地址"], expected: 1 });
+      await remember(db, owner, {
+        key: "计划",
+        value: "寄往海星路12号",
+        depends: ["旧地址"],
+        expected: 1,
+      });
       await processOutbox(db, owner, "default", { maxEvents: 20 });
       const plan = await previewErase(db, owner, "default", "旧地址");
       await erase(db, owner, "default", "旧地址", plan.version);
@@ -336,9 +369,7 @@ async function main() {
       );
       const reconcile = await reconcileProjection(db, owner, "default");
       return {
-        passed:
-          chunks.rows.every((row) => row.fact_key !== "旧地址") &&
-          reconcile.ok,
+        passed: chunks.rows.every((row) => row.fact_key !== "旧地址") && reconcile.ok,
         remainingKeys: chunks.rows.map((row) => row.fact_key),
         reconcileOk: reconcile.ok,
       };
@@ -348,7 +379,7 @@ async function main() {
   });
 
   await scenario("sidecarTimeoutAndIndexCorruptionDegrade", async () => {
-    const owner = "fault-sidecar";
+    const owner = "fault-sidecar-" + run;
     const rows: RetrievalRow[] = [
       {
         owner,
@@ -404,7 +435,7 @@ async function main() {
   await scenario("databaseShortOutageThenRecovery", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-db-outage";
+      const owner = "fault-db-outage-" + run;
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       let outage = true;
       const flaky = new Proxy(db, {
@@ -448,7 +479,7 @@ async function main() {
   await scenario("modelFingerprintChangeKeepsSeparateWatermarks", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-fingerprint";
+      const owner = "fault-fingerprint-" + run;
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       const modelA = await processOutbox(db, owner, "default", { modelFingerprint: "model-a" });
       await remember(db, owner, { key: "通勤", value: "骑车上班", expected: 1 });
@@ -462,8 +493,12 @@ async function main() {
       const stateB = await indexState(db, owner, "default", { modelFingerprint: "model-b" });
       const chunksA = await projectionChunks(db, owner, "default", { modelFingerprint: "model-a" });
       const chunksB = await projectionChunks(db, owner, "default", { modelFingerprint: "model-b" });
-      const checkA = await validateGenerationSwitch(db, owner, "default", { modelFingerprint: "model-a" });
-      const checkB = await validateGenerationSwitch(db, owner, "default", { modelFingerprint: "model-b" });
+      const checkA = await validateGenerationSwitch(db, owner, "default", {
+        modelFingerprint: "model-a",
+      });
+      const checkB = await validateGenerationSwitch(db, owner, "default", {
+        modelFingerprint: "model-b",
+      });
       const reconcile = await reconcileProjection(db, owner, "default");
       return {
         passed:
@@ -497,7 +532,7 @@ async function main() {
   await scenario("rebuildRollbackAndBoundaryRefresh", async () => {
     const db = await openDb();
     try {
-      const owner = "fault-rebuild";
+      const owner = "fault-rebuild-" + run;
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       await processOutbox(db, owner, "default");
       let rolledBack = false;
@@ -537,10 +572,9 @@ async function main() {
   });
 
   await scenario("restartRecoveryFromPersistentStore", async () => {
-    const dataDir = resolve(`D:/MyMuse-work/memory-scale-b/tmp/fault-restart-${process.pid}`);
-    await rm(dataDir, { recursive: true, force: true });
+    const dataDir = await mkdtemp(resolve(tmpdir(), "muse-fault-"));
     let db = await createStore(databaseUrl ? { databaseUrl } : { dataDir });
-    const owner = databaseUrl ? "fault-restart-pg" : "fault-restart";
+    const owner = "fault-restart-" + run;
     try {
       await remember(db, owner, { key: "住址", value: "海星路12号", expected: 0 });
       await db.close();
@@ -567,6 +601,92 @@ async function main() {
     }
   });
 
+  await scenario("simulatedQuotaMidChunkWrite", async () => {
+    const db = await openDb();
+    const owner = "fault-quota-" + run;
+    try {
+      await remember(db, owner, { key: "报告", value: "分块模拟内容。".repeat(74), expected: 0 });
+      const transaction = db.transaction.bind(db);
+      let chunks = 0;
+      db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
+        transaction(async (tx) => {
+          const original = tx.query.bind(tx);
+          tx.query = async <R = Record<string, unknown>>(sql: string, params?: unknown[]) => {
+            if (/INSERT INTO memory_chunks/.test(sql) && ++chunks === 2)
+              throw Object.assign(Error("simulated quota exceeded"), { code: "ENOSPC" });
+            return original<R>(sql, params);
+          };
+          return fn(tx);
+        });
+      const failed = await processOutbox(db, owner, "default");
+      db.transaction = transaction;
+      const partial = (await projectionChunks(db, owner, "default")).length;
+      await db.query(
+        "UPDATE memory_outbox SET next_attempt_at=now() WHERE owner=$1 AND processed_at IS NULL",
+        [owner],
+      );
+      const retry = await processOutbox(db, owner, "default");
+      const recovered = (await projectionChunks(db, owner, "default")).length;
+      return {
+        passed:
+          chunks === 2 &&
+          failed.failed === 1 &&
+          failed.watermark === 0 &&
+          !partial &&
+          retry.watermark === 1 &&
+          recovered > 1,
+        partial,
+        recovered,
+      };
+    } finally {
+      await db.close();
+    }
+  });
+  if (databaseUrl)
+    await scenario("checkedOutClientDisconnectAndRollback", async () => {
+      const db = await openDb();
+      try {
+        const tag = "fault-session-" + run;
+        let interrupted = false;
+        let signalled = false;
+        try {
+          await db.transaction(async (tx) => {
+            await tx.query("SELECT set_config('application_name',$1,true)", [tag]);
+            const {
+              rows: [session],
+            } = await tx.query<{ pid: number }>("SELECT pg_backend_pid() pid");
+            await tx.query(
+              "INSERT INTO records(owner,kind,id,data) VALUES($1,'fault','disconnect','{}'::jsonb)",
+              [tag],
+            );
+            // End only this case's tagged, idle-in-transaction backend, never the instance.
+            const { rows } = await db.query<{ done: boolean }>(
+              `
+            SELECT pg_terminate_backend(pid) AS done FROM pg_stat_activity
+             WHERE pid=$1 AND application_name=$2 AND datname='mymuse_scale_b' AND usename=current_user
+               AND pid<>pg_backend_pid() AND state='idle in transaction'`,
+              [session.pid, tag],
+            );
+            signalled = rows.length === 1 && rows[0].done;
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            throw Error("abort disconnected transaction");
+          });
+        } catch {
+          interrupted = true;
+        }
+        const { rows } = await db.query("SELECT id FROM records WHERE owner=$1", [tag]);
+        const after = await db.transaction((tx) => tx.query<{ ok: number }>("SELECT 1 AS ok"));
+        return {
+          passed: interrupted && signalled && rows.length === 0 && after.rows[0].ok === 1,
+          interrupted,
+          signalled,
+          residual: rows.length,
+        };
+      } finally {
+        await db.close();
+      }
+    });
+
   const report = {
     environment: {
       node: process.version,
@@ -581,7 +701,15 @@ async function main() {
   };
   await mkdir(dirname(output), { recursive: true });
   await writeFile(output, JSON.stringify(report, null, 2), "utf8");
-  console.log(JSON.stringify({ output, passed: report.passed, passedCount: report.passedCount, total: report.total, elapsedMs: report.elapsedMs }));
+  console.log(
+    JSON.stringify({
+      output,
+      passed: report.passed,
+      passedCount: report.passedCount,
+      total: report.total,
+      elapsedMs: report.elapsedMs,
+    }),
+  );
   for (const item of results) {
     if (!item.passed) console.error(JSON.stringify({ failed: item.name, evidence: item.evidence }));
   }

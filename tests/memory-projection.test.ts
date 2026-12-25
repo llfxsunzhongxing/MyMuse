@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "../apps/server/src/db.ts";
 import { AppError } from "../apps/server/src/errors.ts";
-import { previewErase, erase } from "../apps/server/src/forget.ts";
+import { erase, previewErase } from "../apps/server/src/forget.ts";
 import {
   claimOutbox,
   completeOutbox,
@@ -15,6 +15,50 @@ import {
   validateGenerationSwitch,
 } from "../apps/server/src/memory-projection.ts";
 import { remember, snapshot } from "../apps/server/src/personal.ts";
+
+test("a usable replacement still invalidates pinned children, and contact changes block indirect plans", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "contact-graph";
+  let expected = 0;
+  async function add(key: string, value: string, options: Record<string, unknown> = {}) {
+    await remember(db, owner, { key, value, expected, ...options });
+    expected++;
+    const state = await snapshot(db, owner);
+    const projected = await db.query<{ fact_key: string; revision: number; usable: boolean }>(
+      "SELECT fact_key,revision,usable FROM memory_projection WHERE owner=$1 AND agent_id='default' ORDER BY revision",
+      [owner],
+    );
+    assert.deepEqual(
+      projected.rows,
+      state.facts
+        .map((f) => ({
+          fact_key: f.key,
+          revision: f.revision,
+          usable: f.status === "active" && !f.blocked?.length,
+        }))
+        .sort((a, b) => a.revision - b.revision),
+    );
+  }
+  await add("许可证", "有效");
+  await add("证明", "待打印", { depends: ["许可证"] });
+  await add("预约", "待办理", { depends: ["证明"] });
+  await add("许可证", "异地换证");
+  await add("通勤", "骑车");
+  await add("医嘱", "腿受伤了", { suspends: ["通勤"] });
+  await add("医嘱", "已恢复");
+  await add("收货地址", "松林路十二号东门");
+  await add("快递", "周六送去松林路十二号东门", { layer: "goal" });
+  await add("签收", "通知签收", { depends: ["快递"] });
+  await add("收货地址", "松林路十三号西门");
+  await add("邮箱", "muse-old@example.org");
+  await add("发件计划", "周日发资料", {
+    layer: "conclusion",
+    nextStep: "发送给 muse-old@example.org",
+  });
+  await add("邮箱", "muse-new@example.org");
+  await add("收货地址", "松林路十二号东门");
+});
 
 function seeded(seed: number) {
   let state = seed >>> 0;

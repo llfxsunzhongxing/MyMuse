@@ -119,7 +119,10 @@ test("quoted lookups distinguish similar entities, ambiguity and withdrawal", as
   await remember(db, owner, { key: "甲", value: phrase, expected: 1 });
   assert.deepEqual((await lookup()).related, ["甲"]);
   await remember(db, owner, { key: "丙", value: phrase + "已确认", expected: 2 });
-  assert.equal((await lookup()).literalStatus, "ambiguous");
+  const ambiguous = await lookup();
+  assert.equal(ambiguous.literalStatus, "ambiguous");
+  assert.deepEqual(ambiguous.related, []);
+  assert.deepEqual(new Set(ambiguous.uncertain), new Set(["甲", "丙"]));
   await remember(db, owner, { key: "甲", value: phrase, status: "retracted", expected: 3 });
   assert.deepEqual((await lookup()).related, ["丙"]);
   assert.equal(

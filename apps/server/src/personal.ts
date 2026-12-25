@@ -25,6 +25,10 @@ export const change = z
     value: z.string().trim().min(1).max(600),
     source: z.string().trim().min(1).max(200).default("用户确认"),
     evidence: z.string().max(3000).optional(),
+    businessId: z
+      .string()
+      .regex(/^[a-z]{2}-\d{4}-\d{5}$/i)
+      .optional(),
     layer: z.enum(["fact", "profile", "goal", "conclusion"]).default("fact"),
     status: z.enum(["active", "suspended", "disputed", "retracted", "done"]).default("active"),
     from: date.optional(),
@@ -278,7 +282,20 @@ export async function remember(
   completedFrom?: number,
 ) {
   const { agentId, expected, depends, ...input } = change.parse(raw);
-  const state = await snapshot(db, owner, agentId, input.from);
+  // Without dependencies or a suspension, only the revision and DB clock
+  // are needed. A competing append still loses on the unique revision.
+  const state =
+    depends.length || input.suspends?.length
+      ? await snapshot(db, owner, agentId, input.from)
+      : await db
+          .query<{ revision: number; at: string }>(
+            `
+      SELECT coalesce(max(revision),0) AS revision,
+        to_char(statement_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
+      FROM personal_events WHERE owner=$1 AND agent_id=$2`,
+            [owner, agentId],
+          )
+          .then(({ rows }) => ({ ...rows[0], facts: [] as Fact[] }));
   const conflict = () => new AppError("记忆已发生变化，请刷新后重新确认。", 409);
   if (state.revision !== expected) throw conflict();
   const from = input.from ?? state.at;

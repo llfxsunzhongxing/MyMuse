@@ -1,23 +1,64 @@
+import { clearTimeout, setTimeout } from "node:timers";
 import { z } from "zod";
 import { childSignal } from "./budget.ts";
 
 const terms = z.object({ terms: z.array(z.string().trim().min(1).max(16)).min(3).max(20) });
 // DeepSeek streams JSON inside SSE chunks. Only accept complete strings
 // from the leading terms array; never parse a cut-off fragment as a term.
+// A complete, comma-delimited prefix is safe to use for ranking only.
+// Never return a partially decoded token or turn an error frame into hints.
+function prefix(json: string) {
+  const match = /^\s*\{\s*"terms"\s*:\s*\[((?:\s*"[\p{L}\p{N} ]{2,16}"\s*,){4,16})/u.exec(json);
+  if (!match) return;
+  const complete = [
+    ...new Set(
+      (JSON.parse("[" + match[1].slice(0, -1) + "]") as string[])
+        .map((value) => value.trim())
+        .filter((value) => value.length >= 2),
+    ),
+  ];
+  return complete.length >= 4 ? complete : undefined;
+}
+
 async function streamed(response: Response, started: number, signal: AbortSignal) {
   const reader = response.body!.getReader();
   let buffer = "",
     json = "",
     received = 0;
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener("abort", cancel, { once: true });
   try {
     for (;;) {
-      const { value, done } = await reader.read();
       signal.throwIfAborted();
-      if (done) break;
-      received += value.byteLength;
-      if (received > 131072) throw Error("Large expansion");
-      buffer += decoder.decode(value, { stream: true });
+      const usable = prefix(json);
+      const remaining =
+        (usable && usable.length >= 8 ? 1050 : 1450) - (performance.now() - started);
+      if (usable && remaining <= 0) return { terms: usable };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const next = reader.read();
+      try {
+        // A provider can stall between frames. Waiting for one more read
+        // before checking elapsed time would discard a useful partial answer.
+        const part = usable
+          ? await Promise.race([
+              next,
+              new Promise<undefined>((resolve) => {
+                timer = setTimeout(() => resolve(undefined), Math.ceil(remaining));
+              }),
+            ])
+          : await next;
+        signal.throwIfAborted();
+        if (!part) return { terms: usable };
+        if (part.done) break;
+        received += part.value.byteLength;
+        if (received > 131072) throw Error("Large expansion");
+        buffer += decoder.decode(part.value, { stream: true });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       let end = buffer.indexOf("\n");
       while (end >= 0) {
         const line = buffer.slice(0, end).trim();
@@ -33,17 +74,12 @@ async function streamed(response: Response, started: number, signal: AbortSignal
         json += delta;
         if (json.length > 2048) throw Error("Large vocabulary");
         if (json.trimEnd().endsWith("}")) return JSON.parse(json);
-        if (performance.now() - started >= 1250) {
-          const match = json.match(
-            /^\s*\{\s*"terms"\s*:\s*\[((?:\s*"[\p{L}\p{N} ]{2,16}"\s*,){8,12})/u,
-          );
-          if (match) return { terms: JSON.parse("[" + match[1].slice(0, -1) + "]") };
-        }
       }
     }
     return JSON.parse(json);
   } finally {
-    void reader.cancel().catch(() => {});
+    signal.removeEventListener("abort", cancel);
+    cancel();
   }
 }
 export async function expandQuestion(text: string, send: typeof fetch = fetch) {
