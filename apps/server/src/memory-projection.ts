@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { addressKeys, addressPolicy, retiredMailboxPolicy } from "./address-policy.ts";
 import type { Store } from "./db.ts";
 import type { Fact } from "./personal.ts";
-import { indexTerms, pgLabel } from "./pg-bounded.ts";
+import { boundedMode, indexTerms, pgLabel } from "./pg-bounded.ts";
 
 export const CHUNK_VERSION = 1;
 export const MAX_CASCADE = 5000;
@@ -397,6 +397,73 @@ async function projectKeyBase(
   };
 }
 
+// This marker cannot collide with a user fact key. Large graphs are
+// invalidated in the writer's transaction with a set operation. Only a
+// leased replay can recertify a row. UNION terminates even on a bad cycle.
+const awaitingCheck = "#pending-recheck";
+class CascadeOverflow extends Error {}
+async function quarantineGraph(
+  tx: Store,
+  owner: string,
+  agent: string,
+  seeds: string[],
+  revision: number,
+) {
+  await tx.query(
+    `WITH RECURSIVE affected(key) AS (
+    SELECT unnest($3::text[])
+    UNION
+    SELECT d.downstream_key FROM memory_dependencies d JOIN affected a ON a.key=d.upstream_key
+      WHERE d.owner=$1 AND d.agent_id=$2
+  ), changed AS (
+    UPDATE memory_projection p SET usable=false,blocked_by=ARRAY[$5]::text[],projected_at=now()
+    WHERE owner=$1 AND agent_id=$2 AND
+      (fact_key IN (SELECT key FROM affected) OR
+        (layer IN ('goal','conclusion') AND EXISTS
+          (SELECT 1 FROM affected WHERE key=ANY($6::text[]) OR key ~ '(邮箱|邮件地址)$')))
+    RETURNING fact_key,revision
+  )
+  INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key)
+    SELECT $1,$2,$4,fact_key,'recheck',$7||fact_key FROM changed
+    ORDER BY (fact_key=ANY($6::text[]) OR fact_key ~ '(邮箱|邮件地址)$') DESC,revision`,
+    [owner, agent, seeds, revision, awaitingCheck, addressKeys, "repair:" + randomUUID() + ":"],
+  );
+}
+
+// Use the current projection, never an event's historic version. The
+// projection lock serializes repair with a replacement of this key.
+async function recheckRow(tx: Store, event: OutboxEvent) {
+  const { owner, agent_id: agent, fact_key: key } = event;
+  const {
+    rows: [row],
+  } = await tx.query<ProjectionRow>(
+    "SELECT * FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND fact_key=$3 FOR UPDATE",
+    [owner, agent, key],
+  );
+  if (!row) return;
+  const retired = await loadRetiredPolicy(tx, owner, agent, await dbNow(tx));
+  const state = await computeBlocked(tx, owner, agent, row, retired, new Map());
+  await updateBlocked(tx, row, state);
+  if (row.usable === state.usable && row.stale === state.stale) return;
+  // A concurrent worker may have evaluated a child before its parent.
+  // Revisit already-processed children only after an actual state change.
+  const contact = addressKeys.includes(key) || /(邮箱|邮件地址)$/.test(key);
+  await tx.query(
+    `INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key)
+    SELECT p.owner,p.agent_id,$4,p.fact_key,'recheck',$5||p.fact_key
+    FROM memory_projection p WHERE p.owner=$1 AND p.agent_id=$2 AND p.fact_key<>$3
+      AND (p.fact_key IN (SELECT downstream_key FROM memory_dependencies
+             WHERE owner=$1 AND agent_id=$2 AND upstream_key=$3
+               AND (relation='suspends' OR upstream_revision=$7))
+           OR ($6::boolean AND p.layer IN ('goal','conclusion')))
+      AND NOT EXISTS(SELECT 1 FROM memory_outbox o
+           WHERE o.owner=$1 AND o.agent_id=$2 AND o.fact_key=p.fact_key
+             AND o.operation='recheck' AND o.processed_at IS NULL AND o.lease_token IS NULL)
+    ON CONFLICT(owner,agent_id,dedupe_key) DO NOTHING`,
+    [owner, agent, key, event.revision, "follow:" + event.event_id + ":", contact, row.revision],
+  );
+}
+
 async function cascadeBlocked(
   tx: Store,
   owner: string,
@@ -409,14 +476,14 @@ async function cascadeBlocked(
   const changed = new Map<string, KeyChange>();
   let visits = 0;
   while (queue.length) {
-    if (++visits > MAX_CASCADE * 4) throw new Error("Projection cascade limit exceeded");
+    if (queue.length > MAX_CASCADE || ++visits > MAX_CASCADE * 4) throw new CascadeOverflow();
     const key = queue.shift() as string;
     let row = cache.get(key);
     if (row === undefined) {
       row = await getProjection(tx, owner, agentId, key);
       cache.set(key, row);
     }
-    if (!row) continue;
+    if (!row || row.blocked_by.includes(awaitingCheck)) continue;
     const state = await computeBlocked(tx, owner, agentId, row, retired, cache);
     if (
       row.stale === state.stale &&
@@ -532,47 +599,53 @@ async function refreshKeys(
   const seeds = [
     ...new Set([...primary, ...oldTargets, ...children.rows.map((r) => r.downstream_key)]),
   ];
-  // Address/mailbox usability must be known before computing retired predicates.
-  const preliminary = await cascadeBlocked(tx, owner, agentId, seeds, () => false);
-  for (const [key, change] of preliminary) {
-    if (!changes.has(key)) changes.set(key, change);
-  }
-  const retired = await loadRetiredPolicy(tx, owner, agentId, at);
-  // A text-only reference can go stale even when it has no dependency edge.
-  // Stream the relevant layers only for an actual contact change.
-  if (
-    [...seeds, ...preliminary.keys()].some(
-      (key) => addressKeys.includes(key) || /(邮箱|邮件地址)$/.test(key),
-    )
-  ) {
-    let cursor = "";
-    for (;;) {
-      const page = await tx.query<{
-        fact_key: string;
-        stale: boolean;
-        value: string;
-        step: string | null;
-      }>(
-        `
+  try {
+    // Address/mailbox usability must be known before computing retired predicates.
+    const preliminary = await cascadeBlocked(tx, owner, agentId, seeds, () => false);
+    for (const [key, change] of preliminary) {
+      if (!changes.has(key)) changes.set(key, change);
+    }
+    const retired = await loadRetiredPolicy(tx, owner, agentId, at);
+    // A text-only reference can go stale even when it has no dependency edge.
+    // Stream the relevant layers only for an actual contact change.
+    if (
+      [...seeds, ...preliminary.keys()].some(
+        (key) => addressKeys.includes(key) || /(邮箱|邮件地址)$/.test(key),
+      )
+    ) {
+      let cursor = "";
+      for (;;) {
+        const page = await tx.query<{
+          fact_key: string;
+          stale: boolean;
+          value: string;
+          step: string | null;
+        }>(
+          `
         SELECT p.fact_key,p.stale,e.data->>'value' AS value,e.data->>'nextStep' AS step
         FROM memory_projection p JOIN personal_events e USING(owner,agent_id,fact_key,revision)
         WHERE p.owner=$1 AND p.agent_id=$2 AND p.fact_key>$3 AND p.layer IN ('goal','conclusion')
         ORDER BY p.fact_key LIMIT 512`,
-        [owner, agentId, cursor],
-      );
-      for (const row of page.rows) {
-        if (row.stale !== (retired(row.value) || retired(row.step ?? ""))) seeds.push(row.fact_key);
-        cursor = row.fact_key;
+          [owner, agentId, cursor],
+        );
+        for (const row of page.rows) {
+          if (row.stale !== (retired(row.value) || retired(row.step ?? "")))
+            seeds.push(row.fact_key);
+          cursor = row.fact_key;
+        }
+        if (page.rows.length < 512) break;
       }
-      if (page.rows.length < 512) break;
     }
-  }
-  const final = await cascadeBlocked(tx, owner, agentId, seeds, retired);
-  for (const [key, change] of final) {
-    changes.set(key, {
-      ...change,
-      previous: changes.get(key)?.previous ?? change.previous,
-    });
+    const final = await cascadeBlocked(tx, owner, agentId, seeds, retired);
+    for (const [key, change] of final) {
+      changes.set(key, {
+        ...change,
+        previous: changes.get(key)?.previous ?? change.previous,
+      });
+    }
+  } catch (error) {
+    if (!(error instanceof CascadeOverflow)) throw error;
+    await quarantineGraph(tx, owner, agentId, seeds, revision);
   }
   for (const [key, change] of changes) {
     if (change.deleted) {
@@ -629,6 +702,20 @@ async function refreshKeys(
     });
   }
   return changes;
+}
+
+// Called inside the erasure transaction after removing all generations,
+// projections and queue entries of the selected keys. Old suspension edges
+// are still available for recomputing the surviving targets. A removed key
+// must never be reintroduced as an outbox tombstone.
+export async function refreshErasedKeys(
+  tx: Store,
+  owner: string,
+  agentId: string,
+  keys: string[],
+  revision: number,
+) {
+  await refreshKeys(tx, owner, agentId, keys, await dbNow(tx), revision, { emitPrimary: false });
 }
 
 export async function applyFactWrite(
@@ -1142,6 +1229,7 @@ async function handleOutboxEvent(
       emitPrimary: false,
     });
   }
+  if (event.operation === "recheck") await recheckRow(db, event);
   const row = await getProjection(db, event.owner, event.agent_id, event.fact_key);
   if (!row) {
     await db.query("DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=$3", [
@@ -1151,6 +1239,7 @@ async function handleOutboxEvent(
     ]);
     return { chunks: 0, reused: 0 };
   }
+  if (row.blocked_by.includes(awaitingCheck)) return { chunks: 0, reused: 0 };
   if (!row.usable || row.status !== "active") {
     await db.query("DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=$3", [
       event.owner,
@@ -1247,8 +1336,21 @@ export async function processOutbox(
           [event.event_id, event.lease_token],
         );
         if (!lease.rows.length) throw Error("Expired lease");
-        await handleOutboxEvent(tx, options?.embeddingUrl, event, options);
-        const ack = await completeOutbox(tx, event, options);
+        let selected = options;
+        if (options?.embeddingUrl && boundedMode()) {
+          const { servingGeneration } = await import("./pg-generation.ts");
+          const generation = await servingGeneration(
+            tx,
+            owner,
+            agentId,
+            options.modelFingerprint ?? modelFingerprint(),
+          );
+          if (options.generation !== undefined && options.generation !== generation)
+            throw Error("Consumer generation is no longer active");
+          selected = { ...options, generation };
+        }
+        await handleOutboxEvent(tx, options?.embeddingUrl, event, selected);
+        const ack = await completeOutbox(tx, event, selected);
         if (!ack.completed) throw Error("Lost lease");
         return ack;
       });
@@ -1313,28 +1415,41 @@ export async function enqueueGenerationRebuild(
     [owner, agentId],
   );
   const revision = Number(maxRows[0].revision);
-  const { rows: usable } = await db.query<{ fact_key: string }>(
-    "SELECT fact_key FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable ORDER BY fact_key",
-    [owner, agentId],
-  );
-  let enqueued = 0;
-  for (const row of usable) {
-    const inserted = await db.query<{ event_id: string }>(
-      `INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key)
- VALUES($1,$2,$3,$4,'generation',$5)
- ON CONFLICT(owner,agent_id,dedupe_key) DO NOTHING
- RETURNING event_id`,
+  let cursor = 0,
+    facts = 0,
+    enqueued = 0;
+  // Page by the stable per-scope revision, never by a name which can be
+  // erased. Concurrent corrections already have their own ordered event.
+  for (;;) {
+    const {
+      rows: [page],
+    } = await db.query<{ last: number; facts: number; enqueued: number }>(
+      `
+      WITH page AS MATERIALIZED (
+        SELECT fact_key,revision FROM memory_projection
+        WHERE owner=$1 AND agent_id=$2 AND usable AND revision>$3 AND revision<=$4
+        ORDER BY revision LIMIT 256
+      ), added AS (
+        INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key)
+        SELECT $1,$2,$4,fact_key,'generation',$5 || fact_key FROM page
+        ON CONFLICT(owner,agent_id,dedupe_key) DO NOTHING RETURNING event_id
+      )
+      SELECT coalesce(max(revision),$3)::int AS last,count(*)::int AS facts,
+        (SELECT count(*)::int FROM added) AS enqueued FROM page`,
       [
         owner,
         agentId,
+        cursor,
         revision,
-        row.fact_key,
-        `generation:${fingerprint}:${chunkVersion}:${generation}:${revision}:${row.fact_key}`,
+        `generation:${fingerprint}:${chunkVersion}:${generation}:${revision}:`,
       ],
     );
-    if (inserted.rows.length) enqueued++;
+    facts += page.facts;
+    enqueued += page.enqueued;
+    cursor = page.last;
+    if (page.facts < 256) break;
   }
-  return { revision, facts: usable.length, enqueued, modelFingerprint: fingerprint, generation };
+  return { revision, facts, enqueued, modelFingerprint: fingerprint, generation };
 }
 
 // A generation may only be switched into the read path after its watermark has
@@ -1359,48 +1474,77 @@ export async function validateGenerationSwitch(
     "SELECT count(*) AS count FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL AND NOT (operation IN ('scheduled','boundary') AND attempts=0 AND next_attempt_at>now())",
     [owner, agentId],
   );
-  const { rows: expectedRows } = await db.query<{
-    fact_key: string;
-    data: FactData | null;
-    hashes: string[] | null;
-  }>(
-    `SELECT p.fact_key,e.data,(
+  let cursor = 0,
+    expectedFacts = 0,
+    missingCount = 0;
+  const missing: string[] = [];
+  while (cursor < revision) {
+    const { rows: expectedRows } = await db.query<{
+      revision: number;
+      fact_key: string;
+      data: FactData | null;
+      hashes: string[] | null;
+    }>(
+      `SELECT p.fact_key,p.revision,e.data,(
     SELECT array_agg(c.chunk_no::text||':'||c.content_hash ORDER BY c.chunk_no) FROM memory_chunks c
     WHERE c.owner=p.owner AND c.agent_id=p.agent_id AND c.fact_key=p.fact_key
      AND c.revision=p.revision AND c.model_fingerprint=$3 AND c.generation=$4
    ) AS hashes FROM memory_projection p LEFT JOIN personal_events e
-    ON e.owner=p.owner AND e.agent_id=p.agent_id AND e.revision=p.revision
-    WHERE p.owner=$1 AND p.agent_id=$2 AND p.usable ORDER BY p.fact_key`,
-    [owner, agentId, fingerprint, generation],
+    ON e.owner=p.owner AND e.agent_id=p.agent_id AND e.revision=p.revision AND e.fact_key=p.fact_key
+    WHERE p.owner=$1 AND p.agent_id=$2 AND p.usable AND p.revision>$5 AND p.revision<=$6
+    ORDER BY p.revision LIMIT 256`,
+      [owner, agentId, fingerprint, generation, cursor, revision],
+    );
+    expectedFacts += expectedRows.length;
+    for (const { fact_key, data, hashes, revision: id } of expectedRows) {
+      cursor = id;
+      if (data && hashes) {
+        const fields = { ...data, key: fact_key };
+        const expected = chunkText(chunkVersion === 2 ? pgLabel(fields) : retrievalText(fields));
+        if (
+          expected.length === hashes.length &&
+          expected.every((text, i) => i + ":" + contentHash(text) === hashes[i])
+        )
+          continue;
+      }
+      missingCount++;
+      if (missing.length < 64) missing.push(fact_key);
+    }
+    if (expectedRows.length < 256) break;
+  }
+  const {
+    rows: [end],
+  } = await db.query<{ current: number; busy: boolean }>(
+    `
+    SELECT coalesce(max(revision),0) AS current,
+      EXISTS(SELECT 1 FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL
+        AND NOT(operation IN ('scheduled','boundary') AND attempts=0 AND next_attempt_at>statement_timestamp()))
+        OR EXISTS(SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND next_boundary<=statement_timestamp()) AS busy
+    FROM personal_events WHERE owner=$1 AND agent_id=$2`,
+    [owner, agentId],
   );
-  const missing = expectedRows
-    .filter(({ fact_key, data, hashes }) => {
-      if (!data || !hashes) return true;
-      const expected = chunkText(retrievalText({ ...data, key: fact_key }));
-      return (
-        expected.length !== hashes.length ||
-        expected.some((text, i) => i + ":" + contentHash(text) !== hashes[i])
-      );
-    })
-    .map((row) => row.fact_key);
+  const changed = end.current !== revision || end.busy;
   const pendingOutbox = Number(pendingRows[0].count);
   const consumedThrough = state?.consumed_through_revision ?? null;
   return {
     ok:
+      !changed &&
       Boolean(state) &&
       consumedThrough !== null &&
       consumedThrough >= revision &&
       pendingOutbox === 0 &&
-      missing.length === 0,
+      missingCount === 0,
     modelFingerprint: fingerprint,
     chunkVersion,
     generation,
     revision,
     consumedThrough,
     pendingOutbox,
-    expectedFacts: expectedRows.length,
-    chunkedFacts: expectedRows.length - missing.length,
+    expectedFacts,
+    chunkedFacts: expectedFacts - missingCount,
     missing,
+    missingCount,
+    changed,
   };
 }
 

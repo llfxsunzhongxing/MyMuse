@@ -21,6 +21,28 @@ test("metadata constraints separate entity numbers from dates, amounts, and inci
   assert.deepEqual(directTerms("ＡＢ-２０２５-００００９"), ["=ab-2025-00009"]);
 });
 
+test("repeated consolidation keeps the named source ahead of its derivatives", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const key = "北城门店";
+  await remember(db, "me", { expected: 0, key, value: "临时改为上午营业" });
+  for (let i = 1; i <= 12; i++)
+    await remember(db, "me", {
+      expected: i,
+      key: "分析." + i,
+      value: "北城门店的最新安排是上午营业，仍需核实",
+      layer: "conclusion",
+      depends: [key],
+    });
+  const answer = await suggest(db, "me", { text: "北城门店的最新安排是什么？" });
+  assert.equal(answer.related[0], key);
+  const explicit = await suggest(db, "me", {
+    text: "查找「北城门店的最新安排是上午营业，仍需核实」对应记录。",
+  });
+  assert.equal(explicit.literalStatus, "ambiguous");
+  await remember(db, "me", { expected: 13, key, status: "retracted", value: "已撤回" });
+  assert.equal((await suggest(db, "me", { text: "北城门店的最新安排是什么？" })).related.length, 0);
+});
 test("quoted fields in questions do not propose writes", async (t) => {
   const db = await createStore();
   t.after(() => db.close());
@@ -83,6 +105,13 @@ test("bounded candidates recheck source, owner, scope, dependencies, retirement 
   assert.deepEqual(await candidates("ST-2023-56780"), []);
   assert.deepEqual(await candidates("请查询编号 ST-2023-56789 对应的记录。"), ["仓库:明珠"]);
   assert.deepEqual(await candidates("联系人9981在公司的活动"), []);
+  await add("代号一", "银杏报到", { from: "2025-04-07T00:00:00Z" });
+  assert.deepEqual(await candidates("2025-04-07 当天关于银杏的记录？"), ["代号一"]);
+  await add("集合", "银杏报到", { depends: ["代号一"] });
+  assert.deepEqual(await candidates("银杏依赖谁？"), ["集合", "代号一"]);
+  await db.query("INSERT INTO memory_bootstrap_state(version) VALUES(1)");
+  assert.deepEqual(await candidates("查询 明珠 的记录，编号 ST-2023-56789。"), []);
+  await db.query("UPDATE memory_bootstrap_state SET complete=true");
   await add("跟进", "联系供货商", { depends: ["仓库:明珠"] });
   assert.deepEqual(await candidates("跟进依赖谁？"), ["跟进", "仓库:明珠"]);
   await remember(db, "a", {

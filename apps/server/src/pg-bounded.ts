@@ -55,6 +55,16 @@ export async function installFields(db: Store) {
 export async function installCoverage(db: Store) {
   await installFields(db);
   await db.query(`
+    CREATE TABLE IF NOT EXISTS memory_live_generation(
+      owner text NOT NULL, agent_id text NOT NULL, model_fingerprint text NOT NULL,
+      generation bigint NOT NULL CHECK(generation>=1), PRIMARY KEY(owner,agent_id,model_fingerprint));
+    CREATE TABLE IF NOT EXISTS memory_online_build(
+      owner text NOT NULL, agent_id text NOT NULL, model_fingerprint text NOT NULL,
+      target bigint NOT NULL CHECK(target>=1), source bigint NOT NULL CHECK(source>=1),
+      initial_revision integer NOT NULL, cursor_revision integer NOT NULL DEFAULT 0,
+      scanned boolean NOT NULL DEFAULT false, PRIMARY KEY(owner,agent_id,model_fingerprint),
+      CHECK(target<>source));
+    CREATE INDEX IF NOT EXISTS memory_titles_by_day ON memory_projection(owner,agent_id,valid_from) INCLUDE(fact_key,revision) WHERE usable;
     CREATE INDEX IF NOT EXISTS memory_upstream_by_revision ON memory_dependencies(owner,agent_id,downstream_revision) WHERE relation='depends';
     CREATE INDEX IF NOT EXISTS memory_dependents ON memory_dependencies(owner,agent_id,upstream_key);
     CREATE INDEX IF NOT EXISTS memory_projection_revision ON memory_projection(owner,agent_id,revision);
@@ -74,12 +84,14 @@ export async function installCoverage(db: Store) {
         UPDATE memory_projection SET vector_model=NULL WHERE vector_model IS NOT NULL;
         RETURN NULL;
       END IF;
-      IF TG_OP <> 'INSERT' AND OLD.generation=1 THEN
+      IF TG_OP <> 'INSERT' AND OLD.generation=coalesce((SELECT generation FROM memory_live_generation
+        WHERE owner=OLD.owner AND agent_id=OLD.agent_id AND model_fingerprint=OLD.model_fingerprint FOR SHARE),1) THEN
         UPDATE memory_projection SET vector_model=NULL
         WHERE owner=OLD.owner AND agent_id=OLD.agent_id AND fact_key=OLD.fact_key
           AND vector_revision=OLD.revision AND vector_model=OLD.model_fingerprint;
       END IF;
-      IF TG_OP <> 'DELETE' AND NEW.generation=1 THEN
+      IF TG_OP <> 'DELETE' AND NEW.generation=coalesce((SELECT generation FROM memory_live_generation
+        WHERE owner=NEW.owner AND agent_id=NEW.agent_id AND model_fingerprint=NEW.model_fingerprint FOR SHARE),1) THEN
         UPDATE memory_projection SET vector_model=NULL
         WHERE owner=NEW.owner AND agent_id=NEW.agent_id AND fact_key=NEW.fact_key
           AND vector_revision=NEW.revision AND vector_model=NEW.model_fingerprint;
@@ -100,13 +112,17 @@ export async function boundedCoverage(db: Store, owner: string, agent: string, m
     `
     SELECT EXISTS (SELECT 1 FROM memory_outbox WHERE owner=$1 AND agent_id=$2
       AND processed_at IS NULL AND (attempts>0 OR next_attempt_at<=statement_timestamp())) AS pending,
-      EXISTS (SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable AND
-        (vector_model IS NULL OR search_terms IS NULL OR vector_revision IS DISTINCT FROM revision))
+      coalesce((SELECT true FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable AND
+        (vector_model IS NULL OR search_terms IS NULL OR vector_revision IS DISTINCT FROM revision)
+        ORDER BY fact_key LIMIT 1),false)
       OR EXISTS (SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable AND vector_model<$3)
       OR EXISTS (SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable AND vector_model>$3) AS missing,
-      EXISTS (SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND next_boundary<=statement_timestamp())
+      EXISTS (SELECT 1 FROM memory_bootstrap_state WHERE version=1 AND NOT complete)
+      OR EXISTS (SELECT 1 FROM memory_projection_tail JOIN personal_events USING(owner,agent_id,revision)
+         WHERE owner=$1 AND agent_id=$2 AND valid_time @> statement_timestamp())
+      OR EXISTS (SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND next_boundary<=statement_timestamp())
       OR EXISTS (SELECT 1 FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL
-        AND operation IN ('scheduled','boundary') AND (attempts>0 OR next_attempt_at<=statement_timestamp())) AS boundary`,
+        AND operation IN ('scheduled','boundary','recheck') AND (attempts>0 OR next_attempt_at<=statement_timestamp())) AS boundary`,
     [owner, agent, model],
   );
   return {

@@ -5,7 +5,7 @@ import { loadRetiredPolicy } from "./memory-projection.ts";
 import { literalLookup, tokens } from "./memory-rank.ts";
 import type { Fact } from "./personal.ts";
 import { directTerms, valueTerm } from "./pg-bounded.ts";
-import { pgSearch } from "./pg-memory.ts";
+import { exactKeyCoverage, pgSearch } from "./pg-memory.ts";
 
 type Window = {
   revision: number;
@@ -29,9 +29,12 @@ async function readWindow(db: Store, owner: string, agentId: string) {
         AND upper(valid_time) IS NOT NULL AND upper(valid_time)>statement_timestamp())
     )::text AS boundary,
     EXISTS(SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable) AS visible,
-    EXISTS(SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND next_boundary<=statement_timestamp())
+    EXISTS(SELECT 1 FROM memory_bootstrap_state WHERE version=1 AND NOT complete)
+      OR EXISTS(SELECT 1 FROM memory_projection_tail JOIN personal_events USING(owner,agent_id,revision)
+         WHERE owner=$1 AND agent_id=$2 AND valid_time @> statement_timestamp())
+      OR EXISTS(SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND next_boundary<=statement_timestamp())
       OR EXISTS(SELECT 1 FROM memory_outbox WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL
-        AND operation IN ('scheduled','boundary') AND (attempts>0 OR next_attempt_at<=statement_timestamp())) AS due
+        AND operation IN ('scheduled','boundary','recheck') AND (attempts>0 OR next_attempt_at<=statement_timestamp())) AS due
   `,
     [owner, agentId],
   );
@@ -101,17 +104,28 @@ export async function boundedCandidates(
   expand: () => Promise<string>,
 ) {
   const w = await readWindow(db, owner, agentId);
-  const query = w.visible && !w.due ? await expand() : text;
   const { ids: identifiers, topic, dependencies, numbered, day } = queryConstraints(text);
+  const keyOnly = identifiers.length > 0 || !w.visible || w.due;
   const spans = identifiers.length && !literalLookup(text) ? [] : searchSpans(text);
-  const found = url ? await pgSearch(db, url, owner, agentId, query).catch(() => null) : null;
+  const query = keyOnly ? text : await expand();
+  // For a complete business ID the old path already discarded every vector
+  // candidate. Keep authorization and freshness checks, avoid a useless scan.
+  const [found, retired] = await Promise.all([
+    url
+      ? (keyOnly
+          ? exactKeyCoverage(db, owner, agentId)
+          : pgSearch(db, url, owner, agentId, query)
+        ).catch(() => null)
+      : null,
+    loadRetiredPolicy(db, owner, agentId, w.instant),
+  ]);
   const due = w.due || Boolean(found && "boundary" in found && found.boundary);
   const state = {
     revision: w.revision,
     instant: w.instant,
     boundary: w.boundary ?? undefined,
     facts: [] as Fact[],
-    isRetired: await loadRetiredPolicy(db, owner, agentId, w.instant),
+    isRetired: retired,
   };
   const priority = new Map<number, number>();
   if (due || !w.visible)
@@ -139,7 +153,7 @@ export async function boundedCandidates(
     select("fact_key=$4", 1),
     select("search_terms @> $5::text[]", 96),
     select(
-      "(vector_model IS NULL OR search_terms IS NULL OR vector_revision IS DISTINCT FROM revision)",
+      "(vector_model IS NULL OR search_terms IS NULL OR vector_revision IS DISTINCT FROM revision) ORDER BY fact_key",
       128,
     ),
     "SELECT unnest($6::integer[]) AS revision",
@@ -170,7 +184,35 @@ export async function boundedCandidates(
       if (parts.length) filter.push("p.search_terms @> " + bind(parts) + "::text[]");
     }
     const root = "SELECT p.revision FROM memory_projection p WHERE " + filter.join(" AND ");
-    if (dependencies && !identifiers.length) {
+    // The title is part of the business key. Prefer exact matches there
+    // before searching the much larger body-term index. Retain a body
+    // fallback for records whose topic is only mentioned in the document.
+    if (topic && !numbered && !identifiers.length && (day || dependencies)) {
+      const a = bind(topic);
+      const scoped = filter.filter((f) => !f.startsWith("p.search_terms"));
+      const exactTitle =
+        dependencies && !day
+          ? "SELECT d.downstream_revision AS revision FROM memory_dependencies d WHERE d.owner=$1 AND d.agent_id=$2 AND d.relation='depends' AND position(lower(" +
+            a +
+            ") in lower(d.downstream_key))>0 LIMIT 64"
+          : "SELECT p.revision FROM memory_projection p WHERE " +
+            scoped.join(" AND ") +
+            " AND position(lower(" +
+            a +
+            ") in lower(p.fact_key))>0 LIMIT 96";
+      const fallback = dependencies
+        ? "SELECT p.revision FROM memory_dependencies d JOIN memory_projection p ON p.owner=d.owner AND p.agent_id=d.agent_id AND p.fact_key=d.downstream_key AND p.revision=d.downstream_revision WHERE d.relation='depends' AND " +
+          filter.join(" AND ") +
+          " LIMIT 64"
+        : root + " LIMIT 96";
+      pools.push(
+        "(WITH titles AS MATERIALIZED (" +
+          exactTitle +
+          ") SELECT revision FROM titles UNION ALL SELECT f.revision FROM (" +
+          fallback +
+          ") f WHERE NOT EXISTS(SELECT 1 FROM titles))",
+      );
+    } else if (dependencies && !identifiers.length) {
       pools.push(`(SELECT p.revision FROM memory_dependencies d
        JOIN memory_projection p ON p.owner=d.owner AND p.agent_id=d.agent_id AND p.fact_key=d.downstream_key AND p.revision=d.downstream_revision
        WHERE d.relation='depends' AND ${filter.join(" AND ")} LIMIT 64)`);

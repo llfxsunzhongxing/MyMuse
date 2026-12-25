@@ -374,6 +374,16 @@ async function attemptSuggest(
   const nextAddress = fact?.value;
   const visible = labels.get(state) ?? visibleRows(state);
   if (live) labels.set(state, visible);
+  // A summary can quote the source verbatim. A matching entity on an
+  // observed fact is stronger than dozens of near-identical derived rows.
+  // Don't change the candidate order for observations, explicit summary
+  // requests, quotes or dependency walks.
+  const preferSource =
+    !fact &&
+    !semantic &&
+    !readLiteral &&
+    !matches.active &&
+    !/推测|推断|结论|摘要|归纳|总结|依赖|上游|前提|前置|假设/u.test(text);
   const candidates = visible.map(({ fact: f, label }) => {
     const implicit =
       f.key !== fact?.key &&
@@ -389,9 +399,17 @@ async function attemptSuggest(
             ),
         ));
 
+    const namedSource =
+      preferSource &&
+      f.layer === "fact" &&
+      f.key.length >= 2 &&
+      f.key.length <= text.length &&
+      text.includes(f.key) &&
+      !/^[\da-z._:-]+$/iu.test(f.key);
     return {
       key: f.key,
       revision: f.revision,
+      namedSource,
       value: f.value,
       nextStep: f.nextStep,
       label,
@@ -400,7 +418,8 @@ async function attemptSuggest(
       // observation also triggers a broad conflict rule.
       score:
         (fact?.key === f.key ? 10 : text.length >= 8 && f.value === text ? 9 : implicit ? 5 : 0) +
-        (batch?.priority.get(f.revision) ?? 0),
+        (batch?.priority.get(f.revision) ?? 0) +
+        (namedSource ? 3 : 0),
     };
   });
   // Optional query vocabulary must never become an observation, instruction
@@ -523,7 +542,11 @@ async function attemptSuggest(
   if (concise.length) {
     const extra = concise.filter((row) => !top.includes(row));
     for (let i = top.length - 1; i >= 0 && extra.length; i--) {
-      if (!(text.length >= 8 && top[i].value === text) && !concise.includes(top[i]))
+      if (
+        !top[i].namedSource &&
+        !(text.length >= 8 && top[i].value === text) &&
+        !concise.includes(top[i])
+      )
         top[i] = extra.pop()!;
     }
   }
@@ -534,6 +557,9 @@ async function attemptSuggest(
       top[i] = previous[index];
     });
     channel("mymuse.vector.permutation").publish(permutation);
+  }
+  if (expand && top.some((c) => c.namedSource) && !top.some((c) => c.value === text)) {
+    top.sort((a, b) => Number(b.namedSource) - Number(a.namedSource));
   }
   mark("order");
   if (mode === "shadow") {

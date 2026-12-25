@@ -3,6 +3,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { Store } from "./db.ts";
 import { chunkText, type OutboxEvent, processOutbox } from "./memory-projection.ts";
+import {
+  backfillVectors,
+  drainPage,
+  fullLegacyScan,
+  incrementalLegacyScan,
+} from "./pg-bootstrap.ts";
 import { boundedCoverage, boundedMode, installCoverage, publicationModel } from "./pg-bounded.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
 
@@ -64,34 +70,20 @@ export async function preparePg(db: Store, url: string) {
   await db.query(
     "CREATE INDEX IF NOT EXISTS memory_due_scope ON memory_outbox(next_attempt_at,owner,agent_id) WHERE processed_at IS NULL",
   );
-  // Legacy event-only stores have no projection rows. Schedule refreshes
-  // for both current winners and future starts, preserving future timing.
-  await db.query(`WITH winners AS (
-    SELECT DISTINCT ON (owner,agent_id,fact_key) owner,agent_id,fact_key,revision
-    FROM personal_events WHERE valid_time @> statement_timestamp()
-    ORDER BY owner,agent_id,fact_key,revision DESC
-  ), repairs AS (
-    SELECT w.owner,w.agent_id,w.revision,w.fact_key,'boundary' AS op,now() AS due
-    FROM winners w LEFT JOIN memory_projection p USING(owner,agent_id,fact_key)
-    WHERE p.revision IS DISTINCT FROM w.revision
-    UNION ALL
-    SELECT e.owner,e.agent_id,e.revision,e.fact_key,'scheduled',lower(e.valid_time)
-    FROM personal_events e WHERE lower(e.valid_time)>statement_timestamp()
-      AND NOT EXISTS (SELECT 1 FROM memory_outbox o WHERE o.owner=e.owner AND o.agent_id=e.agent_id
-        AND o.fact_key=e.fact_key AND o.revision=e.revision AND o.operation='scheduled' AND o.processed_at IS NULL)
-  )
-  INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key,next_attempt_at)
-  SELECT owner,agent_id,revision,fact_key,op,'legacy:'||op||':'||revision,due FROM repairs
-  ON CONFLICT(owner,agent_id,dedupe_key) DO UPDATE SET processed_at=NULL,attempts=0,
-    next_attempt_at=excluded.next_attempt_at,last_error=NULL WHERE memory_outbox.processed_at IS NOT NULL`);
-  // Backfill projections predating this model without replaying future timers.
-  await db.query(
-    `INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key)
+  if (boundedMode()) {
+    await incrementalLegacyScan(db, process.env.MYMUSE_PG_FULL_AUDIT === "true");
+    await backfillVectors(db, model);
+  } else {
+    await fullLegacyScan(db);
+    // Backfill projections predating this model without replaying future timers.
+    await db.query(
+      `INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key)
    SELECT p.owner,p.agent_id,p.revision,p.fact_key,'generation','pg:'||$1||':'||p.revision
-   FROM memory_projection p WHERE p.usable AND ${boundedMode() ? "(p.vector_model IS DISTINCT FROM $1 OR p.vector_revision IS DISTINCT FROM p.revision OR p.search_terms IS NULL)" : "NOT " + completeRevision("$1")}
+   FROM memory_projection p WHERE p.usable AND NOT ${completeRevision("$1")}
    ON CONFLICT(owner,agent_id,dedupe_key) DO UPDATE SET processed_at=NULL,attempts=0,next_attempt_at=now(),last_error=NULL WHERE memory_outbox.processed_at IS NOT NULL`,
-    [model],
-  );
+      [model],
+    );
+  }
   activeModels.set(db, model);
   return model;
 }
@@ -153,7 +145,10 @@ export async function storeEmbeddings(
     verified.rows.some((r) => r.chunk_no < 0 || r.chunk_no >= texts.length)
   )
     throw Error("Incomplete vector publication");
-  if (boundedMode() && generation === 1) {
+  if (boundedMode()) {
+    const { servingGeneration } = await import("./pg-generation.ts");
+    if (generation !== (await servingGeneration(tx, event.owner, event.agent_id, model)))
+      throw Error("Cannot certify an inactive generation");
     if (!terms?.length) throw Error("Missing search terms");
     const publication = await tx.query(
       `UPDATE memory_projection SET vector_model=$4,vector_revision=$5,search_terms=$6::text[]
@@ -210,6 +205,8 @@ export async function pgSearch(
   });
 }
 export function boundedQuery(exact: boolean) {
+  const requested = Number(process.env.MYMUSE_PG_CANDIDATES ?? 128);
+  const depth = exact ? 256 : [64, 96, 128, 256].includes(requested) ? requested : 128;
   // Only scoped ids leave the ANN scan. Recheck the projection and validity
   // after the bounded scan. The +0 prevents an ANN plan in the exact control.
   // A distinct but value-preserving expression lets us compare both access
@@ -220,9 +217,9 @@ export function boundedQuery(exact: boolean) {
   return `WITH pool AS MATERIALIZED (
      SELECT c.fact_key,c.revision,${distance} AS distance
      FROM memory_chunks c
-     WHERE c.owner=$2 AND c.agent_id=$3 AND c.model_fingerprint=$4 AND c.generation=1
+     WHERE c.owner=$2 AND c.agent_id=$3 AND c.model_fingerprint=$4 AND c.generation=coalesce((SELECT generation FROM memory_live_generation WHERE owner=$2 AND agent_id=$3 AND model_fingerprint=$4),1)
        AND c.embedding IS NOT NULL
-     ORDER BY ${distance}${exact ? " + 0" : ""} LIMIT 256
+     ORDER BY ${distance}${exact ? " + 0" : ""} LIMIT ${depth}
    )
    SELECT pool.revision,1-min(pool.distance) as score
    FROM pool JOIN memory_projection p ON p.owner=$2 AND p.agent_id=$3
@@ -242,6 +239,11 @@ async function coverage(db: Store, owner: string, agent: string, model: string) 
   );
   return { pending: rows[0].pending, incomplete: rows[0].pending || rows[0].missing };
 }
+export async function exactKeyCoverage(db: Store, owner: string, agent: string) {
+  const model = activeModels.get(db);
+  if (!model || !boundedMode()) return null;
+  return { scores: new Map<number, number>(), ...(await boundedCoverage(db, owner, agent, model)) };
+}
 export async function readyForTask(db: Store, owner: string, agent: string) {
   const model = activeModels.get(db);
   if (!model) return false;
@@ -251,8 +253,18 @@ export async function startPgWorker(db: Store, url: string) {
   const modelFingerprint = await preparePg(db, url);
   const stop = new AbortController();
   const loop = (async () => {
+    let nextTailCheck = 0;
     while (!stop.signal.aborted) {
+      let busy = false;
       try {
+        if (boundedMode() && performance.now() >= nextTailCheck) {
+          const invalid = await db.query(
+            "SELECT version FROM memory_bootstrap_state WHERE version=1 AND NOT complete",
+          );
+          if (invalid.rows.length) await incrementalLegacyScan(db);
+          const n = await drainPage(db);
+          nextTailCheck = performance.now() + (n === 2048 ? 0 : 2000);
+        }
         const scopes = await db.query<{ owner: string; agent_id: string }>(
           `SELECT DISTINCT owner,agent_id FROM memory_outbox WHERE processed_at IS NULL AND next_attempt_at<=now() AND (lease_until IS NULL OR lease_until<now()) LIMIT 32`,
         );
@@ -265,11 +277,12 @@ export async function startPgWorker(db: Store, url: string) {
             embeddingUrl: url,
           });
           if (result.failed) console.warn("Memory indexing deferred");
+          else if (result.processed === 16) busy = true;
         }
       } catch {
         console.warn("Memory index worker unavailable");
       }
-      await delay(300, undefined, { signal: stop.signal }).catch(() => {});
+      await delay(busy ? 10 : 300, undefined, { signal: stop.signal }).catch(() => {});
     }
   })();
   return async () => {

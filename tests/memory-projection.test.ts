@@ -16,6 +16,98 @@ import {
 } from "../apps/server/src/memory-projection.ts";
 import { remember, snapshot } from "../apps/server/src/personal.ts";
 
+test("overlarge reverse fanout is quarantined atomically and resumes from durable rechecks", async (t) => {
+  const databaseUrl = process.env.MYMUSE_FANOUT_PG;
+  if (databaseUrl) {
+    const url = new URL(databaseUrl);
+    assert(
+      url.protocol === "postgresql:" &&
+        url.username === "mymuse_scale_b" &&
+        url.hostname === "127.0.0.1" &&
+        ["55489", "25489"].includes(url.port) &&
+        /^\/mymuse_fanout[0-9]{3,5}$/.test(url.pathname) &&
+        !url.search &&
+        !url.hash,
+    );
+  }
+  let db = await createStore(databaseUrl ? { databaseUrl } : {});
+  t.after(() => db.close());
+  const owner = "wide",
+    agent = "default";
+  await remember(db, owner, { key: "规则", value: "旧规则", expected: 0 });
+  await remember(db, "other", { key: "规则", value: "独立规则", expected: 0 });
+  await processOutbox(db, owner, agent);
+  // Bulk seed only the synthetic input, then take the ordinary application
+  // write, claim and consumer paths. Children bind revision 1 explicitly.
+  await db.query(`
+    INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
+    SELECT 'wide','default',i,'结论.'||i,tstzrange(now()-interval '1 day',NULL,'[)'),now()-interval '10 seconds'+i*interval '1 millisecond',
+      jsonb_build_object('key','结论.'||i,'revision',i,'layer','conclusion','status','active',
+       'value','旧条件','from',now()-interval '1 day','known',now()-interval '10 seconds'+i*interval '1 millisecond','source','mock','depends',jsonb_build_array(
+        jsonb_build_object('key','规则','revision',1))) FROM generate_series(2,5002) i`);
+  await db.query(`INSERT INTO memory_projection(owner,agent_id,fact_key,revision,status,layer,valid_from,known_at,source,usable,content_hash)
+    SELECT owner,agent_id,fact_key,revision,'active','conclusion',lower(valid_time),known_at,'mock',true,encode(sha256(convert_to(fact_key||' = 旧条件','UTF8')),'hex')
+    FROM personal_events WHERE owner='wide' AND revision>1`);
+  await db.query(`INSERT INTO memory_dependencies(owner,agent_id,relation,upstream_key,upstream_revision,downstream_key,downstream_revision)
+    SELECT owner,agent_id,'depends','规则',1,fact_key,revision FROM personal_events WHERE owner='wide' AND revision>1;
+  `);
+  await remember(db, owner, { key: "规则", value: "新规则", expected: 5002 });
+  const counts = async () =>
+    (
+      await db.query<{ visible: number; pending: number; other: number }>(`SELECT
+    count(*) FILTER(WHERE usable AND owner='wide')::int visible,
+    count(*) FILTER(WHERE blocked_by=ARRAY['#pending-recheck'])::int pending,
+    count(*) FILTER(WHERE usable AND owner='other')::int other FROM memory_projection`)
+    ).rows[0];
+  assert.deepEqual(await counts(), { visible: 0, pending: 5002, other: 1 });
+  const result = await processOutbox(db, owner, agent, { maxEvents: 3 });
+  assert.equal(result.failed, 0, result.lastError ?? "failure");
+  assert.deepEqual(await counts(), { visible: 0, pending: 4999, other: 1 });
+  // Revisions 2 through 5002 were seeded as an already committed snapshot.
+  // Revision 5003 must not pass the contiguous watermark until all repairs finish.
+  assert.equal((await indexState(db, owner, agent))?.consumed_through_revision, 5002);
+  assert.equal(
+    (
+      await db.query(
+        "SELECT 1 FROM memory_outbox WHERE owner='wide' AND revision=5003 AND operation='recheck' AND processed_at IS NULL",
+      )
+    ).rows.length,
+    4999,
+  );
+  const {
+    rows: [child],
+  } = await db.query<{ blocked_by: string[] }>(
+    "SELECT blocked_by FROM memory_projection WHERE owner='wide' AND revision=2",
+  );
+  assert.deepEqual(child.blocked_by, ["规则"]);
+  if (!databaseUrl) return;
+  await db.close();
+  db = await createStore({ databaseUrl });
+  const started = performance.now();
+  let processed = 0;
+  for (let page = 0; page < 24; page++) {
+    const tail = await processOutbox(db, owner, agent, { maxEvents: 256 });
+    assert.equal(tail.failed, 0, tail.lastError ?? "no failures expected");
+    processed += tail.processed;
+    if (tail.processed < 256) break;
+  }
+  const final = await counts();
+  assert.deepEqual(final, { visible: 1, pending: 0, other: 1 });
+  assert.equal((await indexState(db, owner, agent))?.consumed_through_revision, 5003);
+  const reconciled = await reconcileProjection(db, owner, agent);
+  assert(reconciled.ok, JSON.stringify(reconciled).slice(0, 480));
+  assert.equal((await processOutbox(db, owner, agent)).processed, 0);
+  t.diagnostic(
+    JSON.stringify({
+      processed,
+      final,
+      revision: 5003,
+      reconciled: reconciled.ok,
+      ms: Math.round(performance.now() - started),
+    }),
+  );
+});
+
 test("a usable replacement still invalidates pinned children, and contact changes block indirect plans", async (t) => {
   const db = await createStore();
   t.after(() => db.close());
@@ -256,8 +348,22 @@ test("physical forget clears chunks and rebuilds the projection", async (t) => {
     expected: 1,
   });
   await processOutbox(db, owner, agentId);
+  // Maintenance events can use the revision of a different initiating key.
+  await remember(db, owner, { key: "不相关", value: "保留", expected: 2 });
+  await db.query(
+    "INSERT INTO memory_outbox(owner,agent_id,revision,fact_key,operation,dedupe_key) VALUES($1,$2,3,'旧地址','generation','rebuild:旧地址')",
+    [owner, agentId],
+  );
   const plan = await previewErase(db, owner, agentId, "旧地址");
   await erase(db, owner, agentId, "旧地址", plan.version);
+  const queued = await db.query<{ fact_key: string }>(
+    "SELECT fact_key FROM memory_outbox WHERE owner=$1 AND agent_id=$2",
+    [owner, agentId],
+  );
+  assert.deepEqual(
+    queued.rows.map((r) => r.fact_key),
+    ["不相关"],
+  );
   const chunks = await db.query<{ fact_key: string }>(
     "SELECT fact_key FROM memory_chunks WHERE owner=$1 AND agent_id=$2",
     [owner, agentId],
@@ -270,6 +376,25 @@ test("physical forget clears chunks and rebuilds the projection", async (t) => {
   assert.equal(report.ok, true, JSON.stringify(report));
 });
 
+test("erasure releases surviving suspended keys without retaining an erased key in the queue", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  await remember(db, "owner", { key: "训练", value: "慢跑", expected: 0 });
+  await remember(db, "owner", { key: "限制", value: "暂停", expected: 1, suspends: ["训练"] });
+  const before = await previewErase(db, "owner", "default", "限制");
+  assert.deepEqual(before.targets, ["限制"]);
+  await erase(db, "owner", "default", "限制", before.version);
+  const after = await db.query<{ fact_key: string; usable: boolean }>(
+    "SELECT fact_key,usable FROM memory_projection WHERE owner='owner'",
+  );
+  assert.deepEqual(after.rows, [{ fact_key: "训练", usable: true }]);
+  assert.equal(
+    (await db.query("SELECT 1 FROM memory_outbox WHERE fact_key='限制'")).rows.length,
+    0,
+  );
+  const report = await reconcileProjection(db, "owner", "default");
+  assert.equal(report.ok, true, JSON.stringify(report));
+});
 test("model generations keep chunks isolated and require a validated switch", async (t) => {
   const db = await createStore();
   t.after(() => db.close());
