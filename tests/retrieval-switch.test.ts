@@ -338,3 +338,60 @@ test("missing business IDs and mailboxes do not return plausible neighbours", as
     assert(r.actionsPaused);
   }
 });
+test("refresh after ranking rejects retirement, same-version edits, changed scopes and missing evidence", async () => {
+  const old = row({ factKey: "meeting", text: "集合地点在北门", chunkId: "1" });
+  const neighbor = row({ factKey: "neighbor", text: "集合纪律", chunkId: "2" });
+  for (const replacement of [
+    [],
+    [{ ...old, usable: false }],
+    [{ ...old, revision: 2, status: "retracted" }],
+    [{ ...old, text: "东门" }],
+    [{ ...old, agentId: "other" }],
+    [{ ...old, owner: "u2" }],
+    [{ ...old, blockedBy: ["permit"] }],
+    [{ ...old, validUntil: now }],
+  ]) {
+    let searched = false;
+    const result = await retrieve({
+      owner: "u1",
+      agentId: "default",
+      now,
+      query: "集合地点在北门",
+      rows: [old, neighbor],
+      mode: "hybrid",
+      ann: {
+        async search() {
+          searched = true;
+          return [
+            { chunkId: "1", score: 1 },
+            { chunkId: "2", score: 0.8 },
+          ];
+        },
+      },
+      recheck: async (keys) => {
+        assert.ok(searched);
+        assert.ok(keys.includes("meeting"));
+        return [...replacement, neighbor];
+      },
+    });
+    assert.deepEqual(
+      result.results.map((r) => r.factKey),
+      ["neighbor"],
+    );
+    assert.ok(result.actionsPaused && result.incomplete);
+    assert.equal(result.staleDropped, 1);
+  }
+  await assert.rejects(
+    retrieve({
+      owner: "u1",
+      agentId: "default",
+      query: "集合地点在北门",
+      rows: [old],
+      mode: "lexical",
+      recheck: async () => {
+        throw new Error("refresh failed");
+      },
+    }),
+    /refresh failed/,
+  );
+});

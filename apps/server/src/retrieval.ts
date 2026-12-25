@@ -50,6 +50,9 @@ export type RetrievalRequest = {
   query: string;
   now?: string;
   rows: RetrievalRow[];
+  // Called after asynchronous ranking. Supply current, authorized versions
+  // (including tombstones) for the requested keys. A read failure propagates.
+  recheck?: (keys: readonly string[]) => Promise<RetrievalRow[]>;
   backlog?: number;
   mode?: RetrievalMode;
   merge?: MergeStrategy;
@@ -411,20 +414,38 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
 
   // Read-time verification against current scoped rows: revision, status,
   // dependency blocking and validity window all come from the database row.
+  const refreshed =
+    request.recheck && merged.length
+      ? await request.recheck([...new Set(merged.map((r) => r.factKey))])
+      : scoped;
   const checkedAt = request.now ? nowMs : Date.now();
-  const currentByFact = winners(scoped, checkedAt);
+  const verified =
+    refreshed === scoped
+      ? scoped
+      : refreshed.filter((r) => {
+          if (r.owner === request.owner && r.agentId === request.agentId) return true;
+          scopeViolations++;
+          return false;
+        });
+  const currentByFact = winners(verified, checkedAt);
+  const currentChunks =
+    verified === scoped ? indexed : new Map(verified.map((r) => [chunkKey(r), r]));
+  let changed = false;
   const requiresIdentifier =
     [...request.query.normalize("NFKC").matchAll(BUSINESS_ID)].length > 0 ||
     [...request.query.normalize("NFKC").matchAll(EMAIL)].length > 0;
   const results: RetrievalResult[] = [];
   for (const item of merged) {
     const current = currentByFact.get(item.factKey);
-    const evidence = item.chunkId ? indexed.get(item.chunkId) : current;
+    const evidence = item.chunkId ? currentChunks.get(item.chunkId) : current;
+    const original = item.chunkId ? indexed.get(item.chunkId) : latest.get(item.factKey);
     if (
       !current ||
       current.revision !== item.revision ||
       !isCurrent(current, checkedAt) ||
       !evidence ||
+      !original ||
+      original.text !== evidence.text ||
       !isCurrent(evidence, checkedAt) ||
       evidence.owner !== request.owner ||
       evidence.agentId !== request.agentId ||
@@ -432,6 +453,7 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
       evidence.revision !== item.revision
     ) {
       rejected.add(factKeyOf(item));
+      changed = true;
       continue;
     }
     if (requiresIdentifier && item.source !== "exact-key") continue;
@@ -445,7 +467,8 @@ export async function retrieve(request: RetrievalRequest): Promise<RetrievalResp
     });
     if (results.length >= limit) break;
   }
-  const actionsPaused = results.length === 0 || scopeViolations > 0;
+  if (changed) incomplete = true;
+  const actionsPaused = results.length === 0 || scopeViolations > 0 || changed;
   return {
     mode,
     effectiveMode,

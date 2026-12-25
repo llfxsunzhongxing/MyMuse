@@ -347,3 +347,58 @@ test("a task cancelled between claim and execution never reaches the provider", 
   const saved = await db.get<ActionProposal>("cancel-race", "actions", proposal.id);
   assert.equal(saved?.status, "awaiting_review");
 });
+test("a replay cannot expose another agent or task's approval, even on a concurrent insert", async () => {
+  const service = new ActionService(db, {
+    connected: async () => true,
+    execute: async () => {
+      throw new Error("unexpected dispatch");
+    },
+  });
+  const owner = "scope-race";
+  const propose = (agent: string, task: string) =>
+    service.propose(owner, email, "shared", task, undefined, agent);
+  const results = await Promise.allSettled([propose("default", "demo"), propose("work", "demo")]);
+  assert.equal(results.filter((x) => x.status === "fulfilled").length, 1);
+  const winner = results[0].status === "fulfilled" ? "default" : "work";
+  const other = winner === "work" ? "default" : "work";
+  assert.equal((await db.list(owner, "actions")).length, 1);
+  await assert.rejects(propose(other, "demo"), { status: 409 });
+  await assert.rejects(propose(winner, "other"), { status: 409 });
+  assert.equal((await propose(winner, "demo")).personal?.agentId, winner);
+  await db.put(owner, "tasks", {
+    id: "leased",
+    agentId: "work",
+    leaseId: "latest",
+    status: "running",
+    leaseUntil: new Date(Date.now() + 30000).toISOString(),
+  });
+  await assert.rejects(service.propose(owner, email, "another", "leased", "latest", "default"), {
+    status: 409,
+  });
+  assert.equal((await db.list(owner, "actions")).length, 1);
+});
+
+test("a final adapter guard observes cancellation after provider preparation", async () => {
+  const owner = "late-cancel";
+  const task = { id: "delivery", agentId: "default", status: "running" };
+  await db.put(owner, "tasks", task);
+  let writes = 0;
+  let reached = false;
+  const service = new ActionService(db, {
+    connected: async () => true,
+    execute: async (_owner, _input, _connection, _version, guard) => {
+      reached = true;
+      await db.put(owner, "tasks", { ...task, status: "cancelled" });
+      assert.ok(guard);
+      await guard();
+      writes++;
+      return "never";
+    },
+  });
+  const proposal = await service.propose(owner, email, "late", task.id);
+  const outcome = await service.decide(owner, proposal.id, proposal.hash, "approve");
+  assert.ok(reached);
+  assert.equal(outcome.status, "failed");
+  assert.match(outcome.error ?? "", /暂停或终止/);
+  assert.equal(writes, 0);
+});

@@ -12,8 +12,8 @@ import { scheduleStamp } from "./engine/goal-review.ts";
 import { AppError } from "./errors.ts";
 import { bindGoal, settleGoal } from "./goal-receipts.ts";
 import { backgroundFailure } from "./log.ts";
-import { pgEnabled, readyForTask } from "./pg-memory.ts";
 import { snapshot } from "./personal.ts";
+import { pgEnabled, readyForTask } from "./pg-memory.ts";
 import { checkSuspension } from "./suspension-policy.ts";
 
 interface Options {
@@ -59,9 +59,16 @@ export class ActionService {
       idempotencyKey === undefined
         ? randomUUID()
         : createHash("sha256").update(idempotencyKey).digest("hex");
+    // Keep the original id across handoffs. A different task or agent must
+    // neither receive the first proposal nor produce a second side effect.
+    const replay = (prior: ActionProposal) => {
+      if ((prior.personal?.agentId ?? "default") !== agentId || prior.taskId !== taskId)
+        throw new AppError("动作已关联其他任务或执行身份，请核对原审批。", 409);
+      return prior;
+    };
     if (idempotencyKey !== undefined) {
       const existing = await this.db.get<ActionProposal>(owner, "actions", id);
-      if (existing) return existing;
+      if (existing) return replay(existing);
     }
     const parsed = proposalSchema.parse(raw);
     if (goal && (agentId !== "default" || taskId || parsed.kind !== "email.send"))
@@ -135,13 +142,14 @@ export class ActionService {
             SELECT owner FROM records
             WHERE owner=$1 AND kind='tasks' AND id=$3
               AND data->>'status'='running' AND data->>'leaseId'=$4
+              AND coalesce(data->>'agentId','default')=$6
               AND (data->>'leaseUntil')::timestamptz > now()
             FOR UPDATE
           )
           INSERT INTO records(owner,kind,id,data)
           SELECT owner,'actions',$2,$5::jsonb FROM running
           ON CONFLICT DO NOTHING RETURNING data`,
-              [owner, id, taskId, leaseId, JSON.stringify(proposal)],
+              [owner, id, taskId, leaseId, JSON.stringify(proposal), agentId],
             )
           ).rows[0]?.data
         : idempotencyKey === undefined
@@ -150,7 +158,7 @@ export class ActionService {
     if (!saved) {
       const existing = await this.db.get<ActionProposal>(owner, "actions", id);
       if (!existing) throw new AppError("任务执行已变化，无法准备外部动作。", 409);
-      return existing;
+      return replay(existing);
     }
     await this.record(owner, saved, "等待你的审批");
     return saved;
@@ -241,12 +249,18 @@ export class ActionService {
       const input = proposalSchema.parse({ kind: claimed.kind, data: claimed.data });
       const beforeWrite = async () => {
         const assignment = claimed.taskId
-          ? await this.db.get<{ agentId?: string; goalId?: string; milestoneId?: string }>(
-              owner,
-              "tasks",
-              claimed.taskId,
-            )
+          ? await this.db.get<{
+              agentId?: string;
+              status: string;
+              goalId?: string;
+              milestoneId?: string;
+            }>(owner, "tasks", claimed.taskId)
           : null;
+        if (
+          claimed.taskId &&
+          (!assignment || !["running", "waiting_approval"].includes(assignment.status))
+        )
+          throw new AppError("任务已暂停或终止，原审批不能执行。", 409);
         const agentId = assignment?.agentId ?? "default";
         const current = await snapshot(this.db, owner, agentId);
         if (
