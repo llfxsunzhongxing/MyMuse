@@ -80,7 +80,7 @@ def main():
                 if not line:
                     break
                 record = json.loads(line)
-                require(record["source"] in ("合成语料 v1", "跨作用域诱饵"), "Synthetic only")
+                require(record["source"] in ("合成语料 v1", "合成语料 v4", "跨作用域诱饵"), "Synthetic only")
                 texts.extend(chunk_text(record["text"]))
                 offsets.append(len(texts))
             if not texts:

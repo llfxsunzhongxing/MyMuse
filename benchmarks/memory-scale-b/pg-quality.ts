@@ -21,6 +21,7 @@ const data = (
   {
     "10k": "10000-s20261219",
     "100k": "100000-s20261220",
+    "100kv4": "100000-s20261225",
     "300k": "300000-s20261219",
     "1m": "1000000-s20261221",
   } as Record<string, string>
@@ -31,7 +32,7 @@ const suite = (scoped ? "scoped" : "original") + (assisted ? "-assisted" : "");
 const file = join(
   directory,
   "corpus",
-  ...(size === "100k" || size === "1m" ? ["scale301"] : []),
+  ...(size === "100kv4" ? ["current542"] : size === "100k" || size === "1m" ? ["scale301"] : []),
   (assisted ? "followup-" : "") + (scoped ? "scoped-" : "") + "queries-capacity-" + data + ".jsonl",
 );
 const contents = await readFile(file, "utf8");
@@ -41,12 +42,15 @@ type Probe = {
   category: string;
   query: string;
   answerable: boolean;
-  allowedVersions: { key: string }[];
+  validAt: string;
+  requiredEvidence: string[];
+  allowedVersions: { key: string; id: string }[];
   mustExcludeVersions: { key: string }[];
 };
 type Ref = { ids: number[]; scores: number[]; vector: string };
 const sha = (x: string | Buffer) => createHash("sha256").update(x).digest("hex");
 const control = JSON.parse(await readFile(process.argv[2], "utf8")) as {
+  method: string;
   model: string;
   probes: string;
   assisted?: boolean;
@@ -77,6 +81,90 @@ const start = performance.now();
 const only = process.argv.includes("--ann-only");
 const owner = "local-user",
   scope = "default";
+// Independent of ANN ranking, revalidate the keys actually shown, including
+// ambiguous alternatives. The capacity corpus has a single version per
+// business key. rNNN is imported as scoped event revision NNN.
+type Evidence = { key: string; revision: number; value: string; businessId: string; from: string };
+const observed: { probe: Probe; related: string[]; exact: string[]; uncertain: string[] }[] = [];
+async function recheck() {
+  const names = [
+    ...new Set(
+      observed.flatMap(({ probe, related, exact, uncertain }) => [
+        ...related,
+        ...exact,
+        ...uncertain,
+        ...probe.allowedVersions.map((v) => v.key),
+      ]),
+    ),
+  ];
+  const visible = new Map<string, Evidence>();
+  for (let start = 0; start < names.length; start += 256) {
+    const rows = await db.query<{ data: Evidence }>(
+      `
+      SELECT e.data FROM memory_projection p JOIN personal_events e
+        ON e.owner=p.owner AND e.agent_id=p.agent_id AND e.fact_key=p.fact_key AND e.revision=p.revision
+      WHERE p.owner=$1 AND p.agent_id=$2 AND p.fact_key=ANY($3::text[]) AND p.usable AND NOT p.stale
+        AND p.status='active' AND p.valid_from<=statement_timestamp()
+        AND (p.valid_until IS NULL OR p.valid_until>statement_timestamp())
+        AND e.valid_time @> statement_timestamp() AND p.vector_revision=p.revision AND p.vector_model=$4
+        AND NOT EXISTS (SELECT 1 FROM personal_events newer WHERE newer.owner=e.owner
+          AND newer.agent_id=e.agent_id AND newer.fact_key=e.fact_key
+          AND newer.revision>e.revision AND newer.valid_time @> statement_timestamp())
+    `,
+      [owner, scope, names.slice(start, start + 256), control.model],
+    );
+    for (const { data } of rows.rows) visible.set(data.key, data);
+  }
+  assert.equal(names.length, visible.size, "retired, stale, missing or out-of-scope evidence");
+  let checked = 0,
+    wrongDay = 0,
+    dayCandidates = 0,
+    excludedAlternatives = 0,
+    complete = 0;
+  for (const { probe: q, related, exact, uncertain } of observed) {
+    const label = q.allowedVersions.map((v) => {
+      const r = visible.get(v.key);
+      assert(
+        r && /^r[0-9]+$/.test(v.id) && r.revision === Number(v.id.slice(1)),
+        "wrong labeled revision",
+      );
+      return r;
+    });
+    assert.equal(q.answerable, Boolean(label.length));
+    assert(
+      q.requiredEvidence.every((needle) =>
+        label.some((r) => r.value.includes(needle) || r.businessId === needle),
+      ),
+      "required evidence not found in its labeled source",
+    );
+    if (q.answerable && label.every((r) => related.includes(r.key))) complete++;
+    assert(
+      !exact.some((key) => q.mustExcludeVersions.some((v) => v.key === key)),
+      "forbidden reference answer",
+    );
+    for (const k of uncertain)
+      if (q.mustExcludeVersions.some((v) => v.key === k)) excludedAlternatives++;
+    for (const k of related) {
+      checked++;
+      if (q.category === "specified-date") {
+        dayCandidates++;
+        if (visible.get(k)?.from.slice(0, 10) !== q.validAt.slice(0, 10)) wrongDay++;
+      }
+    }
+  }
+  assert.equal(wrongDay, 0, "wrong valid date in result");
+  return {
+    checked,
+    labels: observed.length,
+    distinctKeys: names.length,
+    missingOrStale: 0,
+    dayCandidates,
+    wrongDay,
+    excludedAlternatives,
+    complete,
+  };
+}
+
 const summary = () => ({
   n: 0,
   common: 0,
@@ -92,6 +180,8 @@ const summary = () => ({
   ambiguous: 0,
   negative: 0,
   negativeSuggestions: 0,
+  abstainedPositive: 0,
+  shortDense: 0,
   forbidden: 0,
 });
 const groups: Record<string, ReturnType<typeof summary>> = {};
@@ -178,8 +268,19 @@ try {
     mode = "ann";
     const target = ref.ids.slice(0, 10);
     const common = captured.slice(0, 10).filter((id) => target.includes(id)).length;
+    assert.equal(new Set(captured).size, captured.length, "duplicate dense fact");
+    if (live && exact) {
+      assert(live.related.length <= 8 && exact.related.length <= 8);
+      observed.push({
+        probe: q,
+        related: live.related,
+        exact: exact.related,
+        uncertain: live.uncertain,
+      });
+    }
     groups[q.category] ??= summary();
     for (const bucket of [total, groups[q.category]]) {
+      if (captured.length < 10) bucket.shortDense++;
       bucket.common += common;
       bucket.denominator += target.length;
       bucket.n++;
@@ -191,6 +292,7 @@ try {
         if (!live.related.length) bucket.empty++;
         if (q.answerable) {
           bucket.answerable++;
+          if (!live.related.length) bucket.abstainedPositive++;
           if (q.allowedVersions.every((v) => live.related.includes(v.key)))
             bucket.completeEvidence++;
           if (q.allowedVersions.every((v) => exact.related.includes(v.key))) bucket.exactComplete++;
@@ -214,10 +316,16 @@ try {
       log({ count, common: total.common, elapsed: (performance.now() - start) / 1000 });
   }
   if (!only) assert.equal(controlSQL + directChecks, count);
+  const evidence = only ? undefined : await recheck();
+  if (evidence) assert.equal(evidence.complete, total.completeEvidence);
   log({
     size,
     n,
     stage: "end",
+    evidence,
+    method: control.method,
+    queryHash: control.probes,
+    model: control.model,
     directChecks,
     candidates: process.env.MYMUSE_PG_CANDIDATES ?? "128",
     suite,

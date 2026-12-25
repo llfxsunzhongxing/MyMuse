@@ -25,6 +25,8 @@ from app.vector_index import fingerprint
 TARGETS = {
     "10k": ("cap10k", "corpus-capacity-10000-s20261219.jsonl",
             "c5af4acbdbaa4f69eeb8b0f4e221ab9c1c00f8fc7e05979f4ce2d6205947b3c8"),
+    "100kv4": ("compact100kv4", "current542/corpus-capacity-100000-s20261225.jsonl",
+               "0c46f52a75ade3c709669284a763483b3eec5f0286ee65a9efe0359c8c193633"),
     "100k": ("cap100k-302", "scale301/corpus-capacity-100000-s20261220.jsonl",
              "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6"),
     "300k": ("cap300k-sorted", "corpus-capacity-300000-s20261219.jsonl",

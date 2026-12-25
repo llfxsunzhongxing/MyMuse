@@ -10,53 +10,18 @@ import time
 import numpy as np
 import psycopg
 
+from exact_facts import accumulate, normalize
 from app.rank import encode
 from pg_import import MODEL, TARGETS, digest, fingerprint, require
 
 PREFIX = "为这个句子生成表示以用于检索相关文章："
-K = 128
-
-
-def normalize(matrix):
-    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
-    require(np.all(np.isfinite(norms)) and np.all(np.abs(norms - 1) < .01), "Invalid norm")
-    return matrix / norms
-
-
-def nearest(scores, ids):
-    # A stable fact-level tie break even when many documents share a chunk.
-    if len(scores) > K:
-        cut = np.partition(scores, -K)[-K]
-        selected = np.flatnonzero(scores >= cut)
-    else:
-        selected = np.arange(len(scores))
-    ranked = np.lexsort((-ids[selected], -scores[selected]))[:K]
-    return selected[ranked]
-
-
-def accumulate(query, rows, best):
-    # Chunks of one authorized fact are contiguous in the primary-key scan.
-    revisions = np.asarray([row[0] for row in rows], dtype=np.int32)
-    matrix = np.frombuffer(b"".join(row[1][4:] for row in rows), dtype=">f2").reshape(len(rows), 512)
-    vectors = normalize(matrix.astype(np.float32))
-    offsets = np.r_[0, np.flatnonzero(np.diff(revisions)) + 1]
-    ids = revisions[offsets]
-    for start in range(0, len(query), 64):
-        block = query[start:start + 64] @ vectors.T
-        per_fact = np.maximum.reduceat(block, offsets, axis=1)
-        for i, scores in enumerate(per_fact, start):
-            old_ids, old_scores = best[i]
-            union = np.concatenate((ids, old_ids))
-            values = np.concatenate((scores, old_scores))
-            order = nearest(values, union)
-            best[i] = union[order], values[order]
-    return len(offsets)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
     parser.add_argument("--samples", type=int, default=1200)
+    parser.add_argument("--rows", type=int, default=8192, choices=[4096,8192,16384])
     parser.add_argument("--assisted",action="store_true")
     parser.add_argument("--scoped",action="store_true")
     parser.add_argument("--paired", type=Path, help="Compute the distinct follow-up suite in the same read-only snapshot")
@@ -68,7 +33,7 @@ def main():
     require(scale in TARGETS and os.environ["PGDATABASE"] == "mymuse_capacity"+scale and
             port in (25489, 55489) and not os.getenv("PGHOSTADDR") and not os.getenv("PGSERVICE"),
             "Invalid sandbox")
-    expected = {"10k":10000, "100k":100000, "300k":300000, "1m":1000000}[scale]
+    expected = {"10k":10000, "100k":100000, "100kv4":100000, "300k":300000, "1m":1000000}[scale]
     _, corpus, sha = TARGETS[scale]
     path = Path(os.getenv("MYMUSE_SCALE_ROOT", "D:/MyMuse-work/memory-scale-b")) / "corpus" / corpus.replace("corpus-", "queries-")
     if args.scoped:
@@ -99,9 +64,9 @@ def main():
     started = time.monotonic()
     unique = list(dict.fromkeys(queries))
     encoded = np.vstack([encode(str(MODEL), [PREFIX+text])[0] for text in unique])
-    vectors = normalize(encoded.astype(np.float16).astype(np.float32))
+    vectors = normalize(encoded.astype(np.float16).astype(np.float64))
     print(json.dumps({"queries":len(queries),"unique":len(unique),"encode":time.monotonic()-started}),flush=True)
-    best = [(np.empty(0,np.int32), np.empty(0,np.float32)) for _ in unique]
+    best = [(np.empty(0,np.int32), np.empty(0,np.float64)) for _ in unique]
     facts = chunks = 0
     with closing(psycopg.connect(host="127.0.0.1", user="mymuse_scale_b", dbname="mymuse_capacity"+scale,
                                   port=port, connect_timeout=5, autocommit=True)) as db, db.cursor() as cur:
@@ -127,7 +92,7 @@ def main():
                 copy.set_types(["int4","bytea"])
                 for revision, raw in copy.rows():
                     require(raw is not None and len(raw)==1028 and raw[:4]==b"\x02\x00\x00\x00","Invalid halfvec")
-                    if len(rows)>=8192 and rows[-1][0]!=revision:
+                    if len(rows)>=args.rows and rows[-1][0]!=revision:
                         facts+=accumulate(vectors,rows,best)
                         rows.clear()
                         print(json.dumps({"facts":facts,"chunks":chunks,"elapsed":round(time.monotonic()-started,2)}),flush=True)
@@ -144,8 +109,8 @@ def main():
         keys=list(dict.fromkeys(ordered))
         report={"scale":scale,"assisted":assisted,"scoped":args.scoped,"facts":facts,"chunks":chunks,
                 "samples":len(ordered),"unique":len(keys),"scoredTogether":len(unique),
-                "model":model,"corpus":sha,"probes":probe_hash,"pkStream":True,
-                "method":"halfvec-f32-cosine/fact-max/revision-desc","seconds":elapsed}
+                "model":model,"corpus":sha,"probes":probe_hash,"pkStream":True,"batchRows":args.rows,
+                "method":"halfvec-f64-cosine/round12/fact-max/revision-desc","seconds":elapsed}
         print(json.dumps(report),flush=True)
         report["results"]={digest(q):results[q] for q in keys}
         with destination.open("x",encoding="utf8") as stream:

@@ -9,7 +9,7 @@ assert(
     url.hostname === "127.0.0.1" &&
     url.username === "mymuse_scale_b" &&
     ["25489", "55489"].includes(url.port) &&
-    /^\/mymuse_capacity(10k|100k|300k|1m)$/.test(url.pathname) &&
+    /^\/mymuse_capacity(10k|100k|100kv4|300k|1m)$/.test(url.pathname) &&
     !url.search &&
     !url.hash,
 );

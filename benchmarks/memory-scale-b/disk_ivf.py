@@ -78,7 +78,7 @@ def build(index, corpus, model, out, nlist=256):
             for start, end in zip(offsets[:-1], offsets[1:]):
                 pos = stream.tell()
                 row = json.loads(stream.readline())
-                require(row["source"] in ("合成语料 v1", "跨作用域诱饵"), "Synthetic only")
+                require(row["source"] in ("合成语料 v1", "合成语料 v4", "跨作用域诱饵"), "Synthetic only")
                 if (row["owner"], row["agentId"]) != SCOPE:
                     excluded += 1
                     continue

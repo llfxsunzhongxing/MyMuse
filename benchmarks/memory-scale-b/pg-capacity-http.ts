@@ -20,13 +20,17 @@ assert.equal(boundedMode(), "on");
 assert.equal(process.env.MYMUSE_RETRIEVAL_BACKEND, "pgvector");
 const size = new URL(databaseUrl).pathname.replace("/mymuse_capacity", "");
 const count = (
-  { "10k": 10000, "100k": 100000, "300k": 300000, "1m": 1000000 } as Record<string, number>
+  { "10k": 10000, "100k": 100000, "100kv4": 100000, "300k": 300000, "1m": 1000000 } as Record<
+    string,
+    number
+  >
 )[size];
 const directory = process.env.MYMUSE_SCALE_ROOT ?? "D:/MyMuse-work/memory-scale-b";
 const data = (
   {
     "10k": "10000-s20261219",
     "100k": "100000-s20261220",
+    "100kv4": "100000-s20261225",
     "300k": "300000-s20261219",
     "1m": "1000000-s20261221",
   } as Record<string, string>
@@ -37,7 +41,7 @@ const suite = (scoped ? "scoped" : "original") + (assisted ? "-assisted" : "");
 const file = join(
   directory,
   "corpus",
-  ...(size === "100k" || size === "1m" ? ["scale301"] : []),
+  ...(size === "100kv4" ? ["current542"] : size === "100k" || size === "1m" ? ["scale301"] : []),
   (assisted ? "followup-" : "") + (scoped ? "scoped-" : "") + "queries-capacity-" + data + ".jsonl",
 );
 const contents = await readFile(file, "utf8");

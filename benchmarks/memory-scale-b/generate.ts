@@ -1,4 +1,4 @@
-import { mkdir, writeFile, open } from "node:fs/promises";
+import { mkdir, open, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { generateCorpus, manifestFor } from "./generator.ts";
 
@@ -12,7 +12,7 @@ const count = Number(argument("count", "100000"));
 const seed = Number(argument("seed", "20261219"));
 const mode = argument("mode", "capacity");
 if (mode !== "capacity" && mode !== "history") throw new Error("Unknown mode");
-const version = argument("version", "corpus-v3") as string;
+const version = argument("version", "corpus-v4") as string;
 const out = resolve(argument("out", "D:/MyMuse-work/memory-scale-b/corpus") as string);
 if (!Number.isSafeInteger(count) || count < 80 || count > 2000000)
   throw new Error("--count must be between 80 and 2000000");
@@ -42,9 +42,12 @@ try {
 } finally {
   await output.close();
 }
-await writeFile(queriesPath, queryText, {encoding:"utf8",flag:"wx"});
-await writeFile(statsPath, JSON.stringify(generated.stats, null, 2), {encoding:"utf8",flag:"wx"});
-await writeFile(manifestPath, JSON.stringify(manifest, null, 2), {encoding:"utf8",flag:"wx"});
+await writeFile(queriesPath, queryText, { encoding: "utf8", flag: "wx" });
+await writeFile(statsPath, JSON.stringify(generated.stats, null, 2), {
+  encoding: "utf8",
+  flag: "wx",
+});
+await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { encoding: "utf8", flag: "wx" });
 await writeFile(
   samplePath,
   JSON.stringify(
@@ -59,7 +62,7 @@ await writeFile(
     null,
     2,
   ),
-  {encoding:"utf8",flag:"wx"},
+  { encoding: "utf8", flag: "wx" },
 );
 console.log(
   JSON.stringify(
