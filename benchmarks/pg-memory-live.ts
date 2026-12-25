@@ -6,7 +6,9 @@ import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { freemem, tmpdir } from "node:os";
 import { join } from "node:path";
+import { getHeapStatistics } from "node:v8";
 import { serve } from "@hono/node-server";
+import { Timings } from "./memory-scale-b/timings.ts";
 
 const databaseUrl = process.env.MYMUSE_TEST_PG ?? "";
 const embedded = process.argv.includes("--embedded");
@@ -16,7 +18,9 @@ const agentCoreUrl = process.env.MYMUSE_BENCH_URL;
 if (!embedded)
   assert(
     pg.hostname === "127.0.0.1" &&
-      pg.pathname === "/mymuse_vector301" &&
+      /^\/mymuse_vector(?:301|[4-9][0-9]{2,3})$/.test(pg.pathname) &&
+      pg.protocol === "postgresql:" &&
+      pg.username === "mymuse_scale_b" &&
       ["55489", "25489"].includes(pg.port) &&
       !pg.search &&
       !pg.hash,
@@ -75,37 +79,70 @@ const stop = await startPgWorker(db, agentCoreUrl);
 let readsStarted = 0;
 let paused = 0;
 let degraded = 0;
-const latencies: number[] = [],
-  visible: number[] = [];
-async function ask() {
+const latencies = new Timings(),
+  visible = new Timings();
+const httpWindow = new Timings(),
+  visibleWindow = new Timings();
+const first = new Timings(),
+  last = new Timings();
+let firstUntil = -Infinity,
+  lastFrom = Infinity;
+const counters = { ok: 0, timeout: 0, serverError: 0, rateLimited: 0 };
+async function ask(measured = false) {
   readsStarted++;
   const start = performance.now();
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: query }),
-    signal: AbortSignal.timeout(12000),
-  });
-  assert.equal(res.status, 200);
-  const response = await res.json();
-  if (response.retrieval?.degraded) degraded++;
-  if (response.retrieval?.actionsPaused) paused++;
-  latencies.push(performance.now() - start);
-  return response;
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ text: query }),
+      signal: AbortSignal.timeout(12000),
+    });
+    // Only ordinary reads can tolerate an observed availability error. Never
+    // suppress a failed safety assertion, sentinel, write or verification.
+    if (res.status === 429 || res.status >= 500) {
+      counters[res.status === 429 ? "rateLimited" : "serverError"]++;
+      await res.arrayBuffer();
+      if (measured) return null;
+    }
+    assert.equal(res.status, 200);
+    const response = await res.json();
+    assert(response && Number.isSafeInteger(response.revision) && Array.isArray(response.related));
+    if (response.retrieval?.degraded) degraded++;
+    if (response.retrieval?.actionsPaused) paused++;
+    counters.ok++;
+    return response;
+  } catch (error) {
+    if ((error as Error).name !== "TimeoutError") throw error;
+    counters.timeout++;
+    if (!measured) throw error;
+    return null;
+  } finally {
+    const now = performance.now();
+    const elapsed = now - start;
+    latencies.push(elapsed);
+    httpWindow.push(elapsed);
+    if (now < firstUntil) first.push(elapsed);
+    if (now >= lastFrom) last.push(elapsed);
+  }
 }
+let observedRevision: number | undefined;
 async function change(value: string, status = "active") {
   await remember(db, owner, { key, expected: revision, value, status });
   revision++;
   const start = performance.now();
   while (performance.now() - start < 30000) {
     const result = await pgSearch(db, agentCoreUrl!, owner, "default", query);
-    if (!result.scores.has(revision - 1) || visible.length === 0) {
+    if (observedRevision === undefined || !result.scores.has(observedRevision)) {
       if (
         status === "retracted"
           ? !result.pending && !result.scores.has(revision)
           : result.scores.has(revision) && !result.incomplete
       ) {
-        visible.push(performance.now() - start);
+        observedRevision = revision;
+        const elapsed = performance.now() - start;
+        visible.push(elapsed);
+        visibleWindow.push(elapsed);
         return;
       }
     }
@@ -193,6 +230,15 @@ try {
   }
   assert.equal(simulatedWrites, 1);
   const seconds = Number(process.env.MYMUSE_SOAK_SECONDS ?? 0);
+  assert(Number.isInteger(seconds) && seconds >= 0 && seconds <= 86400);
+  // Do not mix setup, destructive repair drills or cold queries into the
+  // initial comparison window. Preserve separate evidence for startup.
+  const setup = { readsStarted, paused, degraded, observedChanges: visible.length };
+  readsStarted = 0;
+  paused = 0;
+  degraded = 0;
+  counters.ok = 0;
+  for (const h of [latencies, visible, httpWindow, visibleWindow]) h.clear();
   const started = performance.now();
   const wall = Date.now();
   let lastWall = wall;
@@ -202,23 +248,18 @@ try {
   let nextSentinel = started + 600000;
   let sentinels = 0;
   let burstRounds = 0;
-  const first: number[] = [],
-    last: { at: number; ms: number }[] = [];
-  let sampled = 0,
-    expired = 0,
-    backlogSince = 0,
+  let backlogSince = 0,
     longestBacklogMs = 0;
   const windowMs = Math.min(900000, (seconds * 1000) / 4);
-  const cut = (n: number) => Math.round(n * 100) / 100;
-  let lastReads = 0,
-    lastWrites = 0;
-  const pct = (values: number[]) =>
-    values.length
-      ? Math.round(values.sort((a, b) => a - b)[Math.ceil(0.95 * values.length) - 1])
-      : null;
+  firstUntil = started + windowMs;
+  lastFrom = started + seconds * 1000 - windowMs;
   console.log(
     JSON.stringify({
       startedAt: new Date(wall),
+      setup,
+      schema: 2,
+      metrics: "fixed-bins-v1",
+      revision: process.env.MYMUSE_BENCH_REVISION?.match(/^[a-f0-9]{40}$/)?.[0] ?? null,
       seconds,
       interval,
       bursts,
@@ -227,21 +268,17 @@ try {
   );
   for (let i = 0; seconds ? performance.now() - started < seconds * 1000 : i < 5; i++) {
     const batch = await Promise.all([
-      Promise.all(Array.from({ length: 4 }, ask)),
+      Promise.all(Array.from({ length: 4 }, () => ask(true))),
       change("橘猫手术已经预约星河动物医院，第" + i + "号诊室"),
     ]);
-    for (const res of batch[0]) assert(res.revision === revision || res.revision === revision - 1);
+    for (const res of batch[0])
+      if (res !== null) assert(res.revision === revision || res.revision === revision - 1);
+    if (
+      counters.timeout + counters.serverError + counters.rateLimited >=
+      Math.max(4, readsStarted * 0.01)
+    )
+      throw Error("Aborting excessive availability errors: " + JSON.stringify(counters));
     const now = performance.now();
-    for (; sampled < latencies.length; sampled++) {
-      const ms = latencies[sampled];
-      if (now - started < windowMs) first.push(ms);
-      last.push({ at: now, ms });
-    }
-    while (expired < last.length && last[expired].at < now - windowMs) expired++;
-    if (expired > 8192) {
-      last.splice(0, expired);
-      expired = 0;
-    }
     const gap = Date.now() - lastWall;
     lastWall += gap;
     maxGapMs = Math.max(maxGapMs, gap);
@@ -277,6 +314,7 @@ try {
           requests: latencies.length,
           at: new Date(),
           readsStarted,
+          counters,
           paused,
           degraded,
           sentinels,
@@ -284,20 +322,42 @@ try {
           maxGapMs,
           offlineMs,
           backlog: Number(pending.rows[0].n),
-          httpP95: pct(latencies.slice(lastReads)),
-          visibleP95: pct(visible.slice(lastWrites)),
+          httpP95: httpWindow.quantile(95),
+          visibleP95: visibleWindow.quantile(95),
+          heapTotalBytes: mem.heapTotal,
+          arrayBufferBytes: mem.arrayBuffers,
+          nativeContexts: getHeapStatistics().number_of_native_contexts,
+          activeResources: process.getActiveResourcesInfo().length,
           rss: mem.rss,
           heapBytes: mem.heapUsed,
           externalBytes: mem.external,
           osFreeBytes: freemem(),
           userCpuUs: process.cpuUsage().user,
-          visibleMax: Math.round(visible.reduce((a, b) => Math.max(a, b), 0)),
+          visibleMax: visible.max,
         }),
       );
-      lastReads = latencies.length;
-      lastWrites = visible.length;
+      visibleWindow.clear();
+      httpWindow.clear();
     }
   }
+  const measuredEnd = new Date();
+  const sampledSeconds = (performance.now() - started) / 1000;
+  const measuredReads = readsStarted;
+  const httpMs = latencies.summary();
+  const visibleMs = visible.summary();
+  const a = first.quantile(95);
+  const b = last.quantile(95);
+  firstUntil = -Infinity;
+  lastFrom = Infinity;
+  assert.equal(measuredReads, 4 * visibleMs.n + sentinels);
+  assert.equal(measuredReads, httpMs.n);
+  const sampleCounters = { ...counters };
+  const sampleDegraded = degraded;
+  const samplePaused = paused;
+  assert.equal(
+    measuredReads,
+    Object.values(sampleCounters).reduce((x, y) => x + y, 0),
+  );
   await change("取消", "retracted");
   const final = await ask();
   assert(!final.related.includes(key));
@@ -310,24 +370,14 @@ try {
     [owner, key],
   );
   assert.deepEqual(reconciliation.rows[0], { backlog: 0, orphan: 0, active: 0 });
-  const a = pct(first);
-  const b = pct(last.slice(expired).map((row) => row.ms));
-  const summary = (values: number[]) => {
-    values.sort((a, b) => a - b);
-    return {
-      n: values.length,
-      p95: Math.round(values[Math.ceil(values.length * 0.95) - 1]),
-      max: Math.round(values.at(-1)!),
-      p50: Math.round(values[Math.ceil(values.length * 0.5) - 1]),
-      p99: values.length >= 100 ? Math.round(values[Math.ceil(values.length * 0.99) - 1]) : null,
-    };
-  };
   console.log(
     JSON.stringify({
       embedded,
-      endedAt: new Date(),
+      endedAt: measuredEnd,
+      reconciledAt: new Date(),
       terminatedCleanly: true,
-      trend: { windowMs, firstP95: a, lastP95: b, ratio: a && b ? cut(b / a) : null },
+      counters: sampleCounters,
+      trend: { windowMs, firstP95: a, lastP95: b, ratio: a && b ? b / a : null },
       reconciliation: reconciliation.rows[0],
       longestBacklogMs,
       index: process.env.MYMUSE_PG_BOUNDED === "on" ? "bounded" : "classic",
@@ -335,13 +385,13 @@ try {
       offlineMs,
       sentinels,
       burstRounds,
-      readsStarted,
-      paused,
-      degraded,
-      wallSeconds: (Date.now() - wall) / 1000,
-      seconds: (performance.now() - started) / 1000,
-      httpMs: summary(latencies),
-      visibleMs: summary(visible),
+      readsStarted: measuredReads,
+      paused: samplePaused,
+      degraded: sampleDegraded,
+      wallSeconds: (measuredEnd.getTime() - wall) / 1000,
+      seconds: sampledSeconds,
+      httpMs,
+      visibleMs,
       legacyMigration: true,
       futureHidden: true,
       repairedTwice: true,
