@@ -84,6 +84,9 @@ export function queryConstraints(text: string) {
     input.match(
       /(?:^|[，,。])\s*([^。;,?！]{1,32}?)\s*(?:所依赖|依赖|的(?:前置条件|上游|依赖))/u,
     )?.[1] ??
+    input.match(
+      /(?:^|[，,。])\s*(?:请)?把\s*([^,。;?！]{1,32}?)\s*相关的(?:信息|记录|安排|资料)/u,
+    )?.[1] ??
     input.match(/(?:记过|记录过)\s*(.{1,28}?)的(?:安排|信息|记录)/u)?.[1]
   )?.trim();
   const topic =
@@ -192,7 +195,7 @@ export async function boundedCandidates(
       const scoped = filter.filter((f) => !f.startsWith("p.search_terms"));
       const exactTitle =
         dependencies && !day
-          ? "SELECT d.downstream_revision AS revision FROM memory_dependencies d WHERE d.owner=$1 AND d.agent_id=$2 AND d.relation='depends' AND position(lower(" +
+          ? "SELECT d.downstream_revision AS revision FROM memory_dependencies d JOIN memory_projection p ON p.owner=d.owner AND p.agent_id=d.agent_id AND p.fact_key=d.downstream_key AND p.revision=d.downstream_revision WHERE p.usable AND d.owner=$1 AND d.agent_id=$2 AND d.relation='depends' AND position(lower(" +
             a +
             ") in lower(d.downstream_key))>0 LIMIT 64"
           : "SELECT p.revision FROM memory_projection p WHERE " +

@@ -12,7 +12,7 @@ const count = Number(argument("count", "100000"));
 const seed = Number(argument("seed", "20261219"));
 const mode = argument("mode", "capacity");
 if (mode !== "capacity" && mode !== "history") throw new Error("Unknown mode");
-const version = argument("version", "corpus-v2") as string;
+const version = argument("version", "corpus-v3") as string;
 const out = resolve(argument("out", "D:/MyMuse-work/memory-scale-b/corpus") as string);
 if (!Number.isSafeInteger(count) || count < 80 || count > 2000000)
   throw new Error("--count must be between 80 and 2000000");
@@ -29,7 +29,7 @@ const statsPath = join(out, `stats-${suffix}.json`);
 const manifestPath = join(out, `manifest-${suffix}.json`);
 const samplePath = join(out, `sample-review-${suffix}.json`);
 const queryText = generated.queries.map((query) => JSON.stringify(query)).join("\n") + "\n";
-const output = await open(corpusPath, "w");
+const output = await open(corpusPath, "wx");
 try {
   for (let i = 0; i < generated.records.length; i += 1024) {
     await output.writeFile(
@@ -42,9 +42,9 @@ try {
 } finally {
   await output.close();
 }
-await writeFile(queriesPath, queryText, "utf8");
-await writeFile(statsPath, JSON.stringify(generated.stats, null, 2), "utf8");
-await writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+await writeFile(queriesPath, queryText, {encoding:"utf8",flag:"wx"});
+await writeFile(statsPath, JSON.stringify(generated.stats, null, 2), {encoding:"utf8",flag:"wx"});
+await writeFile(manifestPath, JSON.stringify(manifest, null, 2), {encoding:"utf8",flag:"wx"});
 await writeFile(
   samplePath,
   JSON.stringify(
@@ -59,7 +59,7 @@ await writeFile(
     null,
     2,
   ),
-  "utf8",
+  {encoding:"utf8",flag:"wx"},
 );
 console.log(
   JSON.stringify(

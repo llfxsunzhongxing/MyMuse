@@ -35,7 +35,7 @@ def nearest(scores, ids):
 
 
 def accumulate(query, rows, best):
-    # Each fact's chunks arrive consecutively, in revision order.
+    # Chunks of one authorized fact are contiguous in the primary-key scan.
     revisions = np.asarray([row[0] for row in rows], dtype=np.int32)
     matrix = np.frombuffer(b"".join(row[1][4:] for row in rows), dtype=">f2").reshape(len(rows), 512)
     vectors = normalize(matrix.astype(np.float32))
@@ -57,7 +57,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
     parser.add_argument("--samples", type=int, default=1200)
+    parser.add_argument("--assisted",action="store_true")
+    parser.add_argument("--scoped",action="store_true")
+    parser.add_argument("--paired", type=Path, help="Compute the distinct follow-up suite in the same read-only snapshot")
     args = parser.parse_args()
+    if args.paired and (args.assisted or args.paired.resolve() == args.output.resolve()):
+        parser.error("Paired scoring requires a separate destination and the primary suite")
     scale = os.environ["PGDATABASE"].removeprefix("mymuse_capacity")
     port = int(os.environ["PGPORT"])
     require(scale in TARGETS and os.environ["PGDATABASE"] == "mymuse_capacity"+scale and
@@ -66,10 +71,28 @@ def main():
     expected = {"10k":10000, "100k":100000, "300k":300000, "1m":1000000}[scale]
     _, corpus, sha = TARGETS[scale]
     path = Path(os.getenv("MYMUSE_SCALE_ROOT", "D:/MyMuse-work/memory-scale-b")) / "corpus" / corpus.replace("corpus-", "queries-")
-    spec = path.read_bytes()
-    queries = [json.loads(line)["query"] for line in spec.splitlines()[:args.samples]]
-    require(len(queries)==args.samples and 1<=len(queries)<=1200, "Sample mismatch")
-    require(not args.output.exists(), "Output already exists")
+    if args.scoped:
+        path = path.with_name("scoped-"+path.name)
+    suites=[]
+    queries=[]
+    main=None
+    for assisted, destination in [(args.assisted,args.output),(True,args.paired)]:
+        if destination is None:
+            continue
+        source = path.with_name("followup-"+path.name) if assisted else path
+        spec = source.read_bytes()
+        selected = [json.loads(line) for line in spec.splitlines()[:args.samples]]
+        require(all((r["owner"],r["agentId"]) == ("scale-user","default") for r in selected),
+                "Foreign scope in probe list, audit the corpus and use --scoped")
+        ordered = [record["query"] for record in selected]
+        require(len(ordered)==args.samples and 1<=len(ordered)<=1200, "Sample mismatch")
+        require(not destination.exists(), "Output already exists")
+        labels=[{k:v for k,v in r.items() if k!="query"} for r in selected]
+        if main is not None:
+            require(main==labels, "Changed labels in follow-up suite")
+        main=labels
+        suites.append((assisted,destination,hashlib.sha256(spec).hexdigest(),ordered))
+        queries.extend(ordered)
     model = digest("mymuse-pg/labels-v2:"+fingerprint(str(MODEL)).hex())
     # Match live quantization and tokenizer padding (one query per request).
     require(all(0<len(q)<=192 for q in queries), "Use multi-chunk scorer for longer probes")
@@ -86,6 +109,11 @@ def main():
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             cur.execute("SELECT count(*) FROM memory_projection WHERE owner='local-user' AND agent_id='default' AND usable AND vector_model=%s AND vector_revision=revision", (model,))
             require(cur.fetchone()[0]==expected, "Capacity data changed")
+            # A global sort of all embeddings previously spilled 1.49 GB to disk.
+            # Scope the planner changes to this independent read-only oracle.
+            for setting in ("enable_nestloop","enable_hashjoin","enable_seqscan","enable_sort","jit"):
+                cur.execute("SET LOCAL "+setting+"=off")
+            cur.execute("SET LOCAL temp_file_limit='64MB'")
             sql = """COPY (
                 SELECT c.revision,halfvec_send(c.embedding::halfvec(512))
                 FROM memory_chunks c JOIN memory_projection p USING(owner,agent_id,fact_key,revision)
@@ -93,7 +121,7 @@ def main():
                   AND c.model_fingerprint=%s AND p.vector_model=c.model_fingerprint AND p.vector_revision=c.revision
                   AND p.usable AND NOT p.stale AND p.status='active' AND p.valid_from<=statement_timestamp()
                   AND (p.valid_until IS NULL OR p.valid_until>statement_timestamp())
-                ORDER BY c.revision,c.chunk_no) TO STDOUT WITH (FORMAT BINARY)"""
+                ORDER BY c.fact_key,c.revision,c.chunk_no) TO STDOUT WITH (FORMAT BINARY)"""
             rows = []
             with cur.copy(sql,(model,)) as copy:
                 copy.set_types(["int4","bytea"])
@@ -108,15 +136,20 @@ def main():
             if rows:
                 facts+=accumulate(vectors,rows,best)
     require(facts==expected,"Incomplete scan")
-    report={"scale":scale,"facts":facts,"chunks":chunks,"samples":len(queries),"unique":len(unique),
-            "model":model,"corpus":sha,"probes":hashlib.sha256(spec).hexdigest(),
-            "method":"halfvec-f32-cosine/fact-max/revision-desc","seconds":time.monotonic()-started}
-    print(json.dumps(report),flush=True)
-    report["results"]={digest(q):{"ids":ids.tolist(),"scores":scores.tolist(),
-                                "vector":hashlib.sha256(v.astype("<f4").tobytes()).hexdigest()}
-                       for q,(ids,scores),v in zip(unique,best,encoded,strict=True)}
-    with args.output.open("x",encoding="utf8") as stream:
-        json.dump(report,stream,separators=(",",":"),allow_nan=False)
+    results={q:{"ids":ids.tolist(),"scores":scores.tolist(),
+                "vector":hashlib.sha256(v.astype("<f4").tobytes()).hexdigest()}
+             for q,(ids,scores),v in zip(unique,best,encoded,strict=True)}
+    elapsed=time.monotonic()-started
+    for assisted,destination,probe_hash,ordered in suites:
+        keys=list(dict.fromkeys(ordered))
+        report={"scale":scale,"assisted":assisted,"scoped":args.scoped,"facts":facts,"chunks":chunks,
+                "samples":len(ordered),"unique":len(keys),"scoredTogether":len(unique),
+                "model":model,"corpus":sha,"probes":probe_hash,"pkStream":True,
+                "method":"halfvec-f32-cosine/fact-max/revision-desc","seconds":elapsed}
+        print(json.dumps(report),flush=True)
+        report["results"]={digest(q):results[q] for q in keys}
+        with destination.open("x",encoding="utf8") as stream:
+            json.dump(report,stream,separators=(",",":"),allow_nan=False)
 
 
 if __name__=="__main__":

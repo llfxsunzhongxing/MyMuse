@@ -11,6 +11,10 @@ test("metadata constraints separate entity numbers from dates, amounts, and inci
     "=pr-2024-97551",
     "=foo@example.org",
   ]);
+  assert.equal(
+    queryConstraints("把酒店预订相关的信息找出来，尤其是编号 HO-2026-87435").topic,
+    "酒店预订",
+  );
   assert(queryConstraints("机构7777在下周的安排").numbered);
   assert.equal(queryConstraints("项目2025年预算1000元").numbered, undefined);
   assert.equal(queryConstraints("出行依赖公交").dependencies, false);

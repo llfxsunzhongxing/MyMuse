@@ -510,19 +510,35 @@ export function rankLocal<T extends { label: string; score: number }>(
   });
 }
 
-// Literal lookup is opt-in through quoted text and a retrieval verb. A
-// correction or policy change must still consider all conflicting facts.
+// A person can quote the original or supply a truncated opening and ask
+// about the rest. An observation or a command still needs the conflict path.
 export function literalLookup(query: string) {
   const quotes = [...query.matchAll(/「([^」]+)」|“([^”]+)”|"([^"]+)"/gu)];
-  if (quotes.length !== 1) return;
-  const intent = query.replace(quotes[0][0], "");
-  if (
-    !/查找|查询|找一下|找出|对应.{0,6}记录|原文|检索/u.test(intent) ||
-    /取消|变更|改成|改为|停用|失效|禁止|作废|不能|不可|不要|撤回|删除|修改|更新/u.test(intent)
-  )
-    return;
+  const change = /取消|变更|改成|改为|停用|失效|禁止|作废|不能|不可|不要|撤回|删除|修改|更新/u;
+  let needle: string;
+  let intent: string;
+  if (quotes.length === 1) {
+    intent = query.replace(quotes[0][0], "");
+    if (!/查找|查询|找一下|找出|对应.{0,6}记录|原文|检索/u.test(intent) || change.test(intent))
+      return;
+    needle = quotes[0][1] ?? quotes[0][2] ?? quotes[0][3];
+  } else {
+    const prefix =
+      /^(.{8,160}?)(?:…{1,3}|\.{3,6})\s*((?:这|那)(?:条|段|份)(?:记录|笔记|原文|内容|备忘录|文字)(?:的)?(?:最后|末尾|后面|后半段|结尾|下文|后续)(?:还|又)?(?:提到|写|说|讲|是|有)(?:了|的|的是)?(?:什么|哪些内容)[?？])$/u.exec(
+        query.trim(),
+      );
+    if (
+      !prefix ||
+      quotes.length ||
+      change.test(prefix[1]) ||
+      /^(?:请|帮我|替我|立即|立刻|现在)/u.test(prefix[1])
+    )
+      return;
+    needle = prefix[1];
+    intent = prefix[2];
+  }
   const normalize = (v: string) => v.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
-  const phrase = normalize(quotes[0][1] ?? quotes[0][2] ?? quotes[0][3]).trim();
+  const phrase = normalize(needle).trim();
   if (Array.from(phrase).length < 8) return;
   return Object.assign((text: string) => normalize(text).includes(phrase), { phrase, intent });
 }

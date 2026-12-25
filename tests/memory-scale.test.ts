@@ -118,13 +118,28 @@ test("quoted lookups distinguish similar entities, ambiguity and withdrawal", as
   assert.equal((await lookup()).literalStatus, "missing");
   await remember(db, owner, { key: "甲", value: phrase, expected: 1 });
   assert.deepEqual((await lookup()).related, ["甲"]);
+  const opening = () => suggest(db, owner, { text: phrase + "……这段记录最后提到什么？" });
+  assert.deepEqual((await opening()).related, ["甲"]);
+  assert.deepEqual(
+    (await suggest(db, owner, { text: phrase + "...那条笔记的后面写了什么?" })).related,
+    ["甲"],
+  );
+  for (const prefix of ["删除", "请取消", "更新", "不要"]) {
+    assert.equal(
+      (await suggest(db, owner, { text: prefix + phrase + "……这段记录最后提到什么？" }))
+        .literalStatus,
+      undefined,
+    );
+  }
   await remember(db, owner, { key: "丙", value: phrase + "已确认", expected: 2 });
+  assert.equal((await opening()).literalStatus, "ambiguous");
   const ambiguous = await lookup();
   assert.equal(ambiguous.literalStatus, "ambiguous");
   assert.deepEqual(ambiguous.related, []);
   assert.deepEqual(new Set(ambiguous.uncertain), new Set(["甲", "丙"]));
   await remember(db, owner, { key: "甲", value: phrase, status: "retracted", expected: 3 });
   assert.deepEqual((await lookup()).related, ["丙"]);
+  assert.deepEqual((await opening()).related, ["丙"]);
   assert.equal(
     (await suggest(db, owner, { text: "查找并取消「" + phrase + "」" })).literalStatus,
     undefined,

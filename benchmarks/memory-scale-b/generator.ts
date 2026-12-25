@@ -1151,9 +1151,7 @@ function computeStats(
   const samples = Object.fromEntries(
     DOMAINS.map((domain) => [
       domain,
-      main
-        .filter((record) => record.domain === domain)
-        .slice(0, 30)
+      rng.sample(main.filter((record) => record.domain === domain), Math.min(30,byDomain[domain] ?? 0))
         .map((record) => ({
           id: record.id,
           templateId: record.templateId,
@@ -1413,7 +1411,9 @@ function generateQueries(
 ) {
   const perCategory = Math.max(20, Math.min(150, Math.floor(total / 60)));
   const queries: QueryRecord[] = [];
-  const main = records.filter((record) => record.owner !== "bait-user" || record.agentId !== "bait-agent");
+  const main = records.filter((record) => mode === "capacity"
+    ? record.owner === "scale-user" && record.agentId === "default"
+    : record.owner !== "bait-user" || record.agentId !== "bait-agent");
   const grouped = new Map<string, CorpusRecord[]>();
   const byRevision = new Map<string, CorpusRecord>();
   for (const record of records) {
@@ -1439,10 +1439,15 @@ function generateQueries(
     topics.set(key, list);
   }
   const similarGroups = [...topics.values()].filter((group) => group.length >= 2);
-  const baits = records.filter((record) => record.owner === "bait-user" && record.agentId === "bait-agent");
-  const otherScopeRecords = main.filter(
-    (candidate) => candidate.owner !== "scale-user" || candidate.agentId !== "default",
-  );
+  // A negative is not well-defined if the caller can legitimately retrieve
+  // another record under the same number. Do not remove those records from
+  // the corpus. Only choose bait queries whose number is foreign.
+  const outsiders = records.filter(r => r.owner !== "scale-user" || r.agentId !== "default");
+  const foreignOnly = new Set(outsiders.map(r => r.businessId));
+  for (const r of records) {
+    if (r.owner === "scale-user" && r.agentId === "default") foreignOnly.delete(r.businessId);
+  }
+  const baits = outsiders.filter(r => foreignOnly.has(r.businessId));
   for (let i = 0; i < perCategory; i++) {
     const record = rng.pick(activeMain);
     queries.push(paraphraseQuery(record, i));
@@ -1468,15 +1473,15 @@ function generateQueries(
       queries.push(dependencyQuery(target, upstream, i));
     }
     queries.push(noAnswerQuery(rng, i));
-    if (mode === "capacity" && baits.length) {
-      const bait = baits[i % baits.length];
+    if (baits.length) {
+      const bait = mode === "capacity" ? baits[i % baits.length] : rng.pick(baits);
       queries.push(baitQuery(rng, bait, { owner: "scale-user", agentId: "default" }, i));
-    } else {
-      if (!otherScopeRecords.length) continue;
-      const bait = rng.pick(otherScopeRecords);
-      const authorized = { owner: "scale-user", agentId: "default" };
-      queries.push(baitQuery(rng, bait, authorized, i));
+    } else if (mode === "capacity") {
+      throw new Error("Cannot construct an unambiguous scope probe");
     }
+  }
+  if (mode === "capacity" && queries.some(q => q.owner !== "scale-user" || q.agentId !== "default")) {
+    throw new Error("Unscoped capacity probe");
   }
   return queries;
 }

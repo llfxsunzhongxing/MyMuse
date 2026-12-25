@@ -31,14 +31,19 @@ const data = (
     "1m": "1000000-s20261221",
   } as Record<string, string>
 )[size];
+const assisted = process.argv.includes("--assisted");
+const scoped = process.argv.includes("--scoped");
+const suite = (scoped ? "scoped" : "original") + (assisted ? "-assisted" : "");
 const file = join(
   directory,
   "corpus",
   ...(size === "100k" || size === "1m" ? ["scale301"] : []),
-  "queries-capacity-" + data + ".jsonl",
+  (assisted ? "followup-" : "") + (scoped ? "scoped-" : "") + "queries-capacity-" + data + ".jsonl",
 );
 const contents = await readFile(file, "utf8");
 type Probe = {
+  owner: string;
+  agentId: string;
   category: string;
   query: string;
   answerable: boolean;
@@ -52,6 +57,10 @@ const all: Probe[] = contents
 const samples = Number(process.env.MYMUSE_BENCH_SAMPLES ?? 96);
 assert(Number.isInteger(samples) && samples >= 8 && samples <= all.length);
 const queries = all.slice(0, samples);
+assert(
+  queries.every((item) => item.owner === "scale-user" && item.agentId === "default"),
+  "foreign scope in probe list, audit the corpus and use --scoped",
+);
 const rateOnly = process.argv.includes("--default-rate");
 const owner = "local-user";
 const scope = "default";
@@ -188,6 +197,7 @@ async function run(concurrency: number) {
 try {
   log({
     stage: "open",
+    suite,
     size,
     count,
     samples,

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createStore, type Store } from "../../apps/server/src/db.ts";
-import { boundedMode } from "../../apps/server/src/pg-bounded.ts";
+import { boundedMode, directTerms } from "../../apps/server/src/pg-bounded.ts";
 import { boundedQuery, pgSearch, preparePg } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
@@ -25,14 +25,19 @@ const data = (
     "1m": "1000000-s20261221",
   } as Record<string, string>
 )[size];
+const assisted = process.argv.includes("--assisted");
+const scoped = process.argv.includes("--scoped");
+const suite = (scoped ? "scoped" : "original") + (assisted ? "-assisted" : "");
 const file = join(
   directory,
   "corpus",
   ...(size === "100k" || size === "1m" ? ["scale301"] : []),
-  "queries-capacity-" + data + ".jsonl",
+  (assisted ? "followup-" : "") + (scoped ? "scoped-" : "") + "queries-capacity-" + data + ".jsonl",
 );
 const contents = await readFile(file, "utf8");
 type Probe = {
+  owner: string;
+  agentId: string;
   category: string;
   query: string;
   answerable: boolean;
@@ -44,12 +49,16 @@ const sha = (x: string | Buffer) => createHash("sha256").update(x).digest("hex")
 const control = JSON.parse(await readFile(process.argv[2], "utf8")) as {
   model: string;
   probes: string;
+  assisted?: boolean;
+  scoped?: boolean;
   facts: number;
   scale: string;
   results: Record<string, Ref>;
   samples: number;
 };
 assert.equal(size, control.scale);
+assert.equal(!!control.assisted, assisted);
+assert.equal(!!control.scoped, scoped);
 assert.equal(sha(contents), control.probes);
 const n = Number(process.env.MYMUSE_BENCH_SAMPLES ?? control.samples);
 assert(n <= control.samples && n >= 8);
@@ -58,6 +67,10 @@ const queries: Probe[] = contents
   .split(/\r?\n/)
   .slice(0, n)
   .map((line) => JSON.parse(line));
+assert(
+  queries.every((item) => item.owner === "scale-user" && item.agentId === "default"),
+  "foreign scope in probe list, audit the corpus and use --scoped",
+);
 const db = await createStore({ databaseUrl });
 const log = (o: unknown) => console.log(JSON.stringify(o));
 const start = performance.now();
@@ -71,6 +84,9 @@ const summary = () => ({
   answerable: 0,
   hit: 0,
   first: 0,
+  completeEvidence: 0,
+  exactComplete: 0,
+  empty: 0,
   mrr: 0,
   exact: 0,
   ambiguous: 0,
@@ -87,6 +103,7 @@ let mode: "ann" | "offline" = "ann";
 let captured: number[] = [];
 let count = 0;
 let controlSQL = 0;
+let directChecks = 0;
 const original = db.transaction.bind(db);
 db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
   original((tx) => {
@@ -142,6 +159,13 @@ try {
     const live = only ? undefined : await invoke();
     if (only) await pgSearch(db, url, owner, scope, q.query);
     else assert(live?.retrieval?.bounded && !live.retrieval.actionsPaused, "incomplete live path");
+    // An exact identifier is looked up directly on both hybrid paths.
+    // Still compare the dense ANN and exact top 10 on *every* probe.
+    if (!only && directTerms(q.query).length) {
+      assert.equal(captured.length, 0);
+      await pgSearch(db, url, owner, scope, q.query);
+      directChecks++;
+    }
     mode = "offline";
     process.env.MYMUSE_RETRIEVAL_BACKEND = "exact";
     const exact = only ? undefined : await invoke();
@@ -164,8 +188,12 @@ try {
           keys.findIndex((k) => q.allowedVersions.some((v) => v.key === k));
         const pos = rank(live.related);
         if (live.uncertain.length) bucket.ambiguous++;
+        if (!live.related.length) bucket.empty++;
         if (q.answerable) {
           bucket.answerable++;
+          if (q.allowedVersions.every((v) => live.related.includes(v.key)))
+            bucket.completeEvidence++;
+          if (q.allowedVersions.every((v) => exact.related.includes(v.key))) bucket.exactComplete++;
           if (pos >= 0) {
             bucket.hit++;
             bucket.mrr += 1 / (1 + pos);
@@ -185,11 +213,18 @@ try {
     if (count % 100 === 0)
       log({ count, common: total.common, elapsed: (performance.now() - start) / 1000 });
   }
-  if (!only) assert.equal(controlSQL, count);
+  if (!only) assert.equal(controlSQL + directChecks, count);
   log({
     size,
     n,
     stage: "end",
+    directChecks,
+    candidates: process.env.MYMUSE_PG_CANDIDATES ?? "128",
+    suite,
+    unique: new Set(queries.map((q) => q.query)).size,
+    index: process.env.MYMUSE_PG_INDEX ?? "hnsw",
+    probes: process.env.MYMUSE_PG_PROBES ?? "48",
+    width: process.env.MYMUSE_PG_EF_SEARCH ?? "1000",
     total,
     groups,
     recall: total.common / total.denominator,
