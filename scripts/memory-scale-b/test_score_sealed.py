@@ -1,0 +1,69 @@
+"""Regression tests contain no private stories or provider transcripts."""
+from collections import Counter
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from audit_sealed import normalized, validate
+from score_sealed import bill, bootstrap, confusion, provider
+from score_actions import actions
+
+
+class ScoreTest(unittest.TestCase):
+    def test_masking_is_independent_of_set_order(self):
+        self.assertEqual(normalized("甲乙甲 12",["甲","甲乙"]),
+                         normalized("甲乙甲 12",["甲乙","甲"]))
+
+    def test_replaced_manifest_cannot_register_a_new_test(self):
+        with TemporaryDirectory() as temp:
+            base=Path(temp)
+            (base/"manifest.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                validate(base)
+
+    def test_no_answer_counts_and_scope_of_risk(self):
+        data=[({"family":"one","labels":["conflict","uncertain","compatible"],"risk":True},
+               {"answer":["unavailable","compatible","uncertain"]}),
+              ({"family":"one","labels":["compatible","conflict","uncertain"],"risk":False},
+               {"answer":["conflict","conflict","uncertain"]})]
+        observed=confusion(data,"answer")
+        self.assertEqual((observed["riskCount"],observed["missedRisk"],observed["unavailable"]),(1,1,1))
+        self.assertEqual(observed["compatibleAsConflict"],.5)
+        self.assertEqual(observed["normalNotAllowed"],1)
+        self.assertEqual(observed["uncertainAllowed"],.5)
+        result=bootstrap(data,lambda r:confusion(r,"answer"),["riskRecall"],replicates=20)
+        self.assertEqual(result["riskRecall"],[0,0])
+
+    def test_retry_is_charged_and_invalid_usage_rejected(self):
+        failed={"status":"invalid","usage":{"prompt":102,"cache":60,"generation":10}}
+        good={"status":"verified","usage":{"prompt":140,"cache":90,"generation":12}}
+        row={**good,"elapsed":800,"attempts":[failed,good]}
+        cost=bill({"sample":row})
+        self.assertEqual(cost["requests"],2)
+        self.assertEqual(cost["tokens"],{"prompt":242,"cache":150,"generation":22})
+        self.assertEqual(cost["retries"],1)
+        self.assertAlmostEqual(cost["peakCny"],.000366)
+        failed["usage"]["cache"]=103
+        with self.assertRaises(ValueError):
+            bill({"sample":row})
+
+    def test_unregistered_judge_cannot_grade_sealed_results(self):
+        meta={"from":0,"limit":1,"version":"mock","part":"sealed","inputs":"sample",
+              "revision":"changed","model":"deepseek-chat"}
+        manifest={"version":"mock","partitions":{"sealed":{"inputs":"sample"}}}
+        with TemporaryDirectory() as temp:
+            path=Path(temp)/"example.jsonl"
+            path.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+            with self.assertRaisesRegex(ValueError,"judge"):
+                provider([path],"sealed",manifest,{"abc":{}})
+
+    def test_stopping_everything_cannot_pass(self):
+        x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)
+        self.assertEqual(x["executionRate"],0)
+        self.assertEqual(x["correctAction"],0)
+        self.assertIsNone(x["matchParameters"])
+
+
+if __name__=="__main__":
+    unittest.main()

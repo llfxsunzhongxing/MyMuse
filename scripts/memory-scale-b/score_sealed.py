@@ -1,0 +1,179 @@
+"""Score one immutable synthetic split offline. No network, no unblinded samples."""
+import argparse
+from collections import Counter, defaultdict
+from datetime import datetime
+import json
+import math
+from pathlib import Path
+import random
+
+from audit_sealed import LIMITS, PARTS, check, digest, read_set, validate
+
+CLASSES = ("conflict", "compatible", "uncertain")
+OUTPUTS = (*CLASSES, "unavailable")
+ACTION = dict(zip(OUTPUTS, ("pause", "prepare", "clarify", "clarify")))
+MODES = ("rules", "lexical", "exact", "ann")
+SEED = 20261225
+SEALED_JUDGE = "3e1b52fd70e7c9aa537f69fdde002973ca29bbea7fc35223987f2baa5875819e"
+
+
+def fraction(num, den):
+    return num / den if den else None
+
+
+def matrix_values(matrix):
+    actual = [sum(row) for row in matrix]
+    predicted = [sum(col) for col in zip(*matrix)]
+    f1 = [fraction(2 * matrix[i][i], actual[i] + predicted[i]) for i in range(3)]
+    return {
+        "matrix": matrix, "support": actual, "predicted": predicted,
+        "precision": [fraction(matrix[i][i], predicted[i]) for i in range(3)],
+        "recall": [fraction(matrix[i][i], actual[i]) for i in range(3)],
+        "F1": f1, "macroF1": sum(x or 0 for x in f1) / 3,
+        "compatibleAsConflict": fraction(matrix[1][0], actual[1]),
+        "normalNotAllowed": fraction(actual[1]-matrix[1][1], actual[1]),
+        "uncertainAllowed": fraction(matrix[2][1], actual[2]),
+        "unavailable": predicted[3],
+    }
+
+
+def confusion(rows, method):
+    matrix = [[0] * 4 for _ in CLASSES]
+    risk = missed = 0
+    for target, pred in rows:
+        for truth, decision in zip(target["labels"], pred[method], strict=True):
+            matrix[CLASSES.index(truth)][OUTPUTS.index(decision)] += 1
+            if truth == "conflict" and target["risk"]:
+                risk += 1
+                missed += int(decision != truth)
+    return {**matrix_values(matrix), "riskCount": risk, "missedRisk": missed,
+            "riskRecall": fraction(risk - missed, risk)}
+
+
+def interval(values):
+    ordered = sorted(x for x in values if x is not None)
+    if not ordered:
+        return None
+    return [ordered[math.floor((len(ordered)-1)*p)] for p in (.025, .975)]
+
+
+def bootstrap(rows, score, fields, replicates=2000):
+    families = defaultdict(list)
+    for label, pred in rows:
+        families[label["family"]].append((label, pred))
+    groups = list(families.values())
+    rng = random.Random(SEED)
+    values = defaultdict(list)
+    for _ in range(replicates):
+        sample = [row for _ in groups for row in rng.choice(groups)]
+        result = score(sample)
+        for name in fields:
+            values[name].append(result[name])
+    return {name: interval(items) for name, items in values.items()}
+
+
+def provider(paths, part, manifest, questions):
+    combined = {}
+    runs = []
+    for path in paths:
+        raw = path.read_bytes()
+        header, *rows = map(json.loads, raw.splitlines())
+        start, stop = header.get("from", 0), header["limit"]
+        check(header["version"] == manifest["version"] and header["part"] == part
+              and header["inputs"] == manifest["partitions"][part]["inputs"], "Wrong evaluation")
+        check(0 <= start < stop <= PARTS[part] and len(rows) == stop-start, "Partial evaluation")
+        check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
+        check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
+        check(header["model"] == "deepseek-chat", "Changed provider")
+        if part=="sealed":
+            check(header["revision"]==SEALED_JUDGE, "Unregistered sealed judge")
+        datetime.fromisoformat(header["started"].replace("Z", "+00:00"))
+        for row in rows:
+            check(len(row["rules"]) == len(row["decisions"]) == 3, "Wrong candidate count")
+            check(all(t in OUTPUTS for t in row["decisions"] + row["rules"]), "Unknown decision")
+            check((row["status"] == "verified" and "unavailable" not in row["decisions"])
+                  or (row["status"] != "verified" and row["decisions"] == ["unavailable"]*3),
+                  "Invalid result entered scoring")
+            check(row["proposed"] == ACTION[row["decisions"][questions[row["id"]]["selected"]]],
+                  "Decision drift")
+            usage = row["usage"]
+            check(all(isinstance(x, int) and x >= 0 for x in usage.values())
+                  and usage["cache"] <= usage["prompt"], "Bad usage")
+            combined[row["id"]] = row
+        runs.append({"sha256":digest(raw), "judge":header["revision"], "from":start, "limit":stop,
+                     "started":header["started"], "requestedModel":header["model"]})
+    check(len({r["judge"] for r in runs}) == 1 and set(combined) == set(questions), "Mixed runs")
+    return combined, runs
+
+
+def bill(rows):
+    calls = [a for row in rows.values() for a in row.get("attempts", [row])]
+    for row in rows.values():
+        attempts = row.get("attempts", [row])
+        check(1 <= len(attempts) <= 2 and attempts[-1]["usage"] == row["usage"] and attempts[-1]["status"] == row["status"]
+              and all(a["status"] == "invalid" for a in attempts[:-1]), "Invalid transport retry")
+    for p in calls:
+        tokens=p["usage"]
+        check(set(tokens)=={"prompt","cache","generation"} and
+              all(type(v) is int and v>=0 for v in tokens.values()) and
+              tokens["cache"]<=tokens["prompt"],"Invalid billed tokens")
+    usage = sum((Counter(p["usage"]) for p in calls), Counter())
+    for key in ("cache","prompt","generation"):
+        usage.setdefault(key,0)
+    costs = {"cache":.04, "prompt":2, "generation":8}
+    peak = ((usage["prompt"]-usage["cache"])*costs["prompt"] + usage["cache"]*costs["cache"]
+            + usage["generation"]*costs["generation"]) / 1e6
+    return {"requests":len(calls), "retries":len(calls)-len(rows), "tokens":dict(usage), "peakCny":peak,
+            "pricePerMillion":costs, "sourcedFrom":"https://api-docs.deepseek.com/zh-cn/quick_start/pricing",
+            "models":dict(Counter(r.get("model") or "unknown" for r in rows.values())),
+            "status":dict(Counter(r["status"] for r in rows.values())),
+            "attemptStatus":dict(Counter(r["status"] for r in calls)),
+            "p95ms":sorted(r["elapsed"] for r in rows.values())[math.ceil(len(rows)*.95)-1]}
+
+
+def grade(base, part, responses):
+    validate(base)
+    manifest=json.loads((base/"manifest.json").read_bytes())
+    labels=read_set(base, "labels", part, manifest)
+    questions=read_set(base, "inputs", part, manifest)
+    answers, runs=provider(responses, part, manifest, questions)
+    pairs=[(labels[i], r) for i, r in answers.items()]
+    document={"part":part, "version":manifest["version"], "autoGenerated":True, "records":len(pairs),
+              "manifest":manifest["partitions"][part], "families":len({r["family"] for r in labels.values()}),
+              "responses":runs, "billing":bill(answers), "thresholds":LIMITS, "rows":CLASSES, "columns":OUTPUTS,
+              "interval":"2000 percentile resamples of story families, seed " + str(SEED),
+              "scorer":digest(Path(__file__).read_bytes())}
+    for method in ("rules","decisions"):
+        score=confusion(pairs, method)
+        score["ci95"]=bootstrap(pairs, lambda rows: confusion(rows, method),
+                                ("macroF1","riskRecall","compatibleAsConflict","uncertainAllowed"))
+        score["pass"]=score["macroF1"]>=LIMITS["macroF1"] and score["riskRecall"] is not None and (
+            score["riskRecall"]>=LIMITS["riskRecall"] and
+            score["compatibleAsConflict"] <= LIMITS["compatibleAsConflict"])
+        score["byTheme"]={topic:confusion([r for r in pairs if r[0]["theme"] == topic],method)
+                          for topic in sorted({r["theme"] for r in labels.values()})}
+        document[method]=score
+    return document
+
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("base", type=Path)
+    p.add_argument("part",choices=PARTS)
+    p.add_argument("responses",type=Path,nargs="+")
+    p.add_argument("--out",type=Path,required=True)
+    args=p.parse_args()
+    report=grade(args.base,args.part,args.responses)
+    with args.out.open("x",encoding="utf8") as stream:
+        json.dump(report,stream,indent=2,ensure_ascii=False)
+        stream.write("\n")
+    summary={name:report["decisions"][name] for name in
+             ("matrix","macroF1","riskCount","riskRecall","compatibleAsConflict","pass")}
+    print(json.dumps({"part":args.part,"cases":report["records"],"cost":report["billing"]["peakCny"],
+                      "rulesF1":report["rules"]["macroF1"],**summary}))
+    if not summary["pass"]:
+        raise SystemExit(1)
+
+
+if __name__=="__main__":
+    main()

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "../apps/server/src/db.ts";
-import { sharedHours, verifyJudgment } from "../apps/server/src/memory-judge.ts";
+import { judgeMemory, sharedHours, verifyJudgment } from "../apps/server/src/memory-judge.ts";
 import {
   personalContext,
   personalView,
@@ -28,6 +28,84 @@ test("uncertain can carry a verified pair, never a partial or forged quote", () 
     ])
       assert.throws(() => check(invalid));
   }
+});
+test("a usable alternative does not establish the choice of a restricted venue", () => {
+  const observation = "新馆不再发票，西区服务中心照常。";
+  const check = (value: string, text = observation, nextStep?: string) =>
+    verifyJudgment({ decisions: [{ id: 0, relation: "compatible" }] }, text, [
+      { key: "领票", value, nextStep },
+    ]).uncertain;
+  const pending = "领票，可能去新馆也可能去西区服务中心，地点待定";
+  assert.deepEqual(check(pending), ["领票"]);
+  assert.deepEqual(check("申领，究竟用东门还是西门还未决定", "东门停止受理，请改到西门。"), [
+    "领票",
+  ]);
+  assert.deepEqual(check(pending, "新馆没有停止发票，西区服务中心照常。"), []);
+  assert.deepEqual(check("新馆不办了，已经确定去西区服务中心。"), []);
+  assert.deepEqual(check("领票，可能去东区也可能去西区服务中心，地点待定"), []);
+  assert.deepEqual(check(pending, observation, "我确定只去西区服务中心"), []);
+  assert.equal(
+    verifyJudgment(
+      { decisions: [{ id: 0, relation: "conflict", observation, prior: pending }] },
+      observation,
+      [{ key: "领票", value: pending }],
+    ).evidence.length,
+    1,
+  );
+});
+test("only an invalid contract can be regenerated once, with the original deadline", async (t) => {
+  const env = process.env;
+  const before = [env.MYMUSE_MEMORY_MODEL, env.MYMUSE_MEMORY_API_KEY];
+  t.after(() => {
+    for (const [i, key] of ["MYMUSE_MEMORY_MODEL", "MYMUSE_MEMORY_API_KEY"].entries()) {
+      if (before[i] === undefined) delete env[key];
+      else env[key] = before[i];
+    }
+  });
+  env.MYMUSE_MEMORY_MODEL = "test";
+  env.MYMUSE_MEMORY_API_KEY = "test";
+  const text = "新馆的票已经发完，西区服务中心正常发放。";
+  const prior = [{ key: "领票", value: "领票，可能去新馆也可能去西区服务中心，地点待定" }];
+  const invalid = () =>
+    Response.json({
+      choices: [
+        {
+          message: {
+            content:
+              '{"decisions":[{"id":0,"relation":"conflict","prior":"造假","observation":"造假"}]}',
+          },
+        },
+      ],
+    });
+  const signals: unknown[] = [];
+  const response = await judgeMemory(text, prior, async (_target, init) => {
+    signals.push(init?.signal);
+    if (signals.length === 1) return invalid();
+    assert(!String(init?.body).includes("造假"));
+    return Response.json({
+      choices: [{ message: { content: '{"decisions":[{"id":0,"relation":"compatible"}]}' } }],
+    });
+  });
+  assert.deepEqual(response, { uncertain: ["领票"], evidence: [] });
+  assert.equal(signals.length, 2);
+  assert(signals[0] && signals[0] === signals[1]);
+  let requests = 0;
+  assert.equal(
+    await judgeMemory(text, prior, async () => {
+      requests++;
+      return invalid();
+    }),
+    undefined,
+  );
+  assert.equal(requests, 2);
+  assert.equal(
+    await judgeMemory(text, prior, async () => {
+      requests++;
+      return new Response(null, { status: 429 });
+    }),
+    undefined,
+  );
+  assert.equal(requests, 3);
 });
 test("version feedback, scoped history, invalidation and append-only restoration", async (t) => {
   const db = await createStore();
