@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import random
 
-from audit_sealed import FIRST, TRANSFER, LIMITS, PARTS, check, digest, read_set, validate
+from audit_sealed import FIRST, TRANSFER, MIXED, LIMITS, PARTS, check, digest, read_set, validate
 
 CLASSES = ("conflict", "compatible", "uncertain")
 OUTPUTS = (*CLASSES, "unavailable")
@@ -83,7 +83,13 @@ OPERATION_JUDGES = {OPERATION_JUDGE, "4b2f2751a33b0ed9627702d56ad55490e8e42c9d24
 OPERATION_GUARDS = {"collection":"06702b73738bf17ecffe66bce27a3e7495dafa5ade20e3f8aabcb15654338ab8","disclosure":"a6f3acdebf2ee0aff34ab403ec4d0bd02834057523d72fa4a2fc21b7cff0be2c","actions":"5f891c9e04923aba6561062589592b1d914b37db9d2a3d49c392dc7cf6695b90"}
 
 
+MIXED_JUDGE = "4b2f2751a33b0ed9627702d56ad55490e8e42c9d2450de95a360603b6ec91544"
+
+
 def grade_kind(part, regression, version=FIRST):
+    if version==MIXED:
+        check(not regression,"No registered mixed repair")
+        return "mixed-opening" if part=="sealed" else "mixed-"+part
     if version == TRANSFER:
         if regression:
             check(part == "sealed", "Regression only applies to the previously sealed split")
@@ -109,7 +115,10 @@ def provider(paths, part, manifest, questions, regression=False):
         check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
-        if header["revision"] in OPERATION_JUDGES:
+        if manifest["version"] == MIXED:
+            check(header["revision"]==MIXED_JUDGE, "Unregistered mixed judge")
+            check(header.get("policy")==OPERATION_GUARDS, "Decision policy changed")
+        elif header["revision"] in OPERATION_JUDGES:
             check(regression, "Unregistered judge for first opening")
             check(header.get("policy")==OPERATION_GUARDS, "Decision policy changed")
         elif manifest["version"]==TRANSFER:

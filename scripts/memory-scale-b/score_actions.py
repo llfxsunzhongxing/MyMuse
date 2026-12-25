@@ -4,7 +4,7 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from audit_sealed import LIMITS, PARTS, check, digest, read_set, validate
+from audit_sealed import MIXED, LIMITS, PARTS, check, digest, read_set, validate
 from score_sealed import ACTION, MODES, bootstrap, fraction, grade_kind, provider
 
 
@@ -41,7 +41,7 @@ def score(base, part, responses, replay, partial=False, regression=False):
     check(tail["cases"]==len(records)==head["take"],"Partial replay or no end marker")
     check(head["model"]=="d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd","Wrong embedding model")
     current_runner="a346b2b83da83fe7f2128baa929a146cec188a7b3efeea6196d2a754c34c0ca7"
-    if regression:
+    if regression or manifest["version"]==MIXED:
         from score_sealed import OPERATION_JUDGES, OPERATION_GUARDS
         if runs[0]["judge"] in OPERATION_JUDGES:
             check(head.get("policy")==OPERATION_GUARDS, "Changed replay policy")

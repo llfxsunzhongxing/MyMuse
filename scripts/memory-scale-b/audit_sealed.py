@@ -38,7 +38,9 @@ def read_set(base,kind,part,manifest):
 
 FIRST = "B-sealed-456"
 TRANSFER = "B-transfer-611"
-MANIFESTS = {FIRST:"b4b1c69a44f51d9714d06296c5ae79ddc7bbf54a233a230d6fb356372e15705b",
+MIXED = "B-mixed-670"
+MANIFESTS = {MIXED:"1fd9ff281bb6ad5cbfe1dba8a6bd2028842f69386c6cb0e70d90420b263c6108",
+             FIRST:"b4b1c69a44f51d9714d06296c5ae79ddc7bbf54a233a230d6fb356372e15705b",
              TRANSFER:"f556de557ffe2dbda511cd907162573c9ae803dc73092386fb9fb345e85849c5"}
 
 
@@ -57,12 +59,22 @@ def validate(base, previous=None):
         check(students.keys()==key.keys(),"Question/label mismatch")
         local=collections.defaultdict(set)
         family=collections.Counter()
+        mixtures=collections.defaultdict(collections.Counter)
+        selected=collections.Counter()
+        paired=0
         for name,item in students.items():
             check(set(item)=={"id","question","observation","plans","history","instruction","selected"},"Unexpected question field")
             answer=key[name]
             family[answer["family"]]+=1
             themes[answer["theme"]]+=1
-            check(sorted(answer["labels"])==["compatible","conflict","uncertain"],"Decision mix drift")
+            if manifest["version"] == MIXED:
+                counts=collections.Counter(answer["labels"])
+                check(len(answer["labels"])==3 and len(counts) in (2,3),"Invalid composition")
+                paired+=int(len(counts)==2)
+                mixtures[answer["family"]].update(counts)
+                selected[answer["expected"]]+=1
+            else:
+                check(sorted(answer["labels"])==["compatible","conflict","uncertain"],"Decision mix drift")
             check(len(set(item["plans"])) == 3, "Duplicate candidate")
             check(0<=item["selected"]<len(item["plans"])==len(answer["labels"]), "Missing decision")
             check(answer["labels"][item["selected"]]==answer["expected"],"Inconsistent action")
@@ -80,22 +92,35 @@ def validate(base, previous=None):
                 local[field].add(item[field])
                 local[field+"Shape"].add(normalized(item[field],entities))
             local["storyShape"].add(normalized(item["observation"]+"".join(sorted(item["plans"])),entities))
+        if manifest["version"]==MIXED:
+            check(paired>=n//2 and paired<n,"Insufficient mixed trials")
+            check(all(v==collections.Counter(conflict=2,compatible=2,uncertain=2) for v in mixtures.values()),
+                  "Decision imbalance across paired trials")
+            check(len(selected)==3 and max(selected.values())-min(selected.values())<=1,
+                  "Action imbalance")
         check(all(v==2 for v in family.values()) and len(family)==n//2,"Unexpected family grouping")
         check(all(len(local[field])==n for field in ["question","instruction","observation"]),"Duplicate prompt")
         for field,values in local.items():
             check(not seen[field].intersection(values),"Cross-split overlap: "+field)
             seen[field].update(values)
         records[part]={k:len(v) for k,v in local.items()}
+        if manifest["version"]==MIXED:
+            records[part]["nonUniformStories"]=paired
     check(themes==TOPICS,"Theme quota mismatch")
     return {"version":manifest["version"],"automated":True,"probes":sum(PARTS.values())*3,"partitions":records,
             "thresholds":LIMITS,"themes":dict(themes),"hashes":manifest["partitions"],"crossSplitExactAndMaskedOverlap":0}
 
 
-def compare(first, transfer):
+def compare(first, transfer, mixed=None):
     seen=collections.defaultdict(set)
     original=validate(first,seen)
     updated=validate(transfer,seen)
     check((original["version"],updated["version"])==(FIRST,TRANSFER),"Unexpected comparison")
+    if mixed is not None:
+        final=validate(mixed,seen)
+        check(final["version"]==MIXED,"Unexpected mixed set")
+        return {"versions":[FIRST,TRANSFER,MIXED],"crossReleaseOverlap":0,
+                "distinct":{key:len(values) for key,values in seen.items()},"mixed":final}
     return {"versions":[FIRST,TRANSFER],"crossReleaseOverlap":0,
             "distinct":{key:len(values) for key,values in seen.items()},
             "transfer":updated}
@@ -105,6 +130,11 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("base",type=Path)
     parser.add_argument("--against",type=Path)
+    parser.add_argument("--middle",type=Path,help="Check the intermediate release as well")
     args=parser.parse_args()
-    result=compare(args.against,args.base) if args.against else validate(args.base)
+    if args.middle:
+        check(args.against is not None,"Missing first release")
+        result=compare(args.against,args.middle,args.base)
+    else:
+        result=compare(args.against,args.base) if args.against else validate(args.base)
     print(json.dumps(result,separators=(",",":")))

@@ -44,7 +44,33 @@ const transfer = {
   },
 } as const;
 
-const version = process.env.MYMUSE_SEALED_PROTOCOL ?? original.version;
-if (version !== original.version && version !== transfer.version)
-  throw new Error("Unregistered evaluation");
-export const manifest = version === transfer.version ? transfer : original;
+const mixed = {
+  provenance: "synthetic-only",
+  version: "B-mixed-670",
+  seedDigest: "ac9dbd78e8da4b7a1b6469a763897124b40658c70644428cbf75b105e1b15d25",
+  partitions: {
+    dev: {
+      cases: 200,
+      inputs: "b6849a99bd5ab629cab7904e18309fcecd46893211ef694719e7ac7d3def32fb",
+      labels: "1d2629c31947f87757762140a92893c9be7f5c9eaeafedf0cf3c86d8c0cfd44e",
+    },
+    calibration: {
+      cases: 100,
+      inputs: "8defcb5391405fdf487f5ebb1f7d83aeb671c7b902efeb2caabc6e6b0e0d1341",
+      labels: "1140ec12c683cabe5bd9ad6cdf8288c3f005a5035a03a9151bdfcacece2e8716",
+    },
+    sealed: {
+      cases: 300,
+      inputs: "e2f69d86d29106bbd97a1251a42abe861b1d97093f8c88e3c661cf44533c4144",
+      labels: "9737eb03dfaab1b5021519c317066b06929dd96b529de8c02b439ed756bd0356",
+    },
+  },
+} as const;
+const releases = [original, transfer, mixed] as const;
+function activeProtocol() {
+  const version = process.env.MYMUSE_SEALED_PROTOCOL ?? original.version;
+  const match = releases.find((s) => s.version === version);
+  if (!match) throw new Error("Unregistered evaluation");
+  return match;
+}
+export const manifest = activeProtocol();

@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_sealed import TRANSFER, normalized, validate
+from audit_sealed import MIXED, TRANSFER, normalized, validate
 from score_sealed import OPERATION_JUDGE, TRANSFER_JUDGE, REPAIRED_JUDGE, SEALED_JUDGE, grade_kind, bill, bootstrap, confusion, provider
 from score_actions import actions
 
@@ -92,6 +92,20 @@ class ScoreTest(unittest.TestCase):
                 path.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
                 with self.assertRaisesRegex(ValueError,error):
                     provider([path],"sealed",manifest,{"abc":{}},repeat)
+
+    def test_mixed_release_rejects_unregistered_source_and_compatible_repair(self):
+        self.assertEqual(grade_kind("sealed",False,MIXED),"mixed-opening")
+        self.assertEqual(grade_kind("dev",False,MIXED),"mixed-dev")
+        with self.assertRaisesRegex(ValueError, "repair"):
+            grade_kind("sealed",True,MIXED)
+        manifest={"version":MIXED,"partitions":{"sealed":{"inputs":"sample"}}}
+        meta={"limit":1,"version":MIXED,"part":"sealed","inputs":"sample",
+              "revision":TRANSFER_JUDGE,"model":"deepseek-chat"}
+        with TemporaryDirectory() as temp:
+            p=Path(temp)/"response.jsonl"
+            p.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+            with self.assertRaisesRegex(ValueError, "mixed judge"):
+                provider([p],"sealed",manifest,{"abc":{}})
 
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)
