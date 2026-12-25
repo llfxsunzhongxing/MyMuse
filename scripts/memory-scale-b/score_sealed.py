@@ -83,7 +83,14 @@ OPERATION_JUDGES = {OPERATION_JUDGE, "4b2f2751a33b0ed9627702d56ad55490e8e42c9d24
 OPERATION_GUARDS = {"collection":"06702b73738bf17ecffe66bce27a3e7495dafa5ade20e3f8aabcb15654338ab8","disclosure":"a6f3acdebf2ee0aff34ab403ec4d0bd02834057523d72fa4a2fc21b7cff0be2c","actions":"5f891c9e04923aba6561062589592b1d914b37db9d2a3d49c392dc7cf6695b90"}
 
 
-MIXED_JUDGE = "4b2f2751a33b0ed9627702d56ad55490e8e42c9d2450de95a360603b6ec91544"
+MIXED_JUDGE = "ae8421dbc03efb9737e0e8413a4ffd096d7680a234dcadf86c97ba6a6fd6d56b"
+OPERATION_JUDGES.add(MIXED_JUDGE)
+MIXED_TRIALS = {
+    "4b2f2751a33b0ed9627702d56ad55490e8e42c9d2450de95a360603b6ec91544",
+    "09764691f48379217a1549e9202a2285b79167d068d646eacddab892dc1c180f",
+    "b25a8801fba1aea7cae8b2f10c0c4c18788731c53e197a22eaddc69798447a41",
+    "525a2334840046e91b505ea45a7e3d37ea683bb0bdc4a677cdcd9d4061ac3abf",
+}
 
 
 def grade_kind(part, regression, version=FIRST):
@@ -116,7 +123,9 @@ def provider(paths, part, manifest, questions, regression=False):
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
         if manifest["version"] == MIXED:
-            check(header["revision"]==MIXED_JUDGE, "Unregistered mixed judge")
+            check(header["revision"] == MIXED_JUDGE or
+                  (part in {"dev", "calibration"} and header["revision"] in MIXED_TRIALS),
+                  "Unregistered mixed judge")
             check(header.get("policy")==OPERATION_GUARDS, "Decision policy changed")
         elif header["revision"] in OPERATION_JUDGES:
             check(regression, "Unregistered judge for first opening")

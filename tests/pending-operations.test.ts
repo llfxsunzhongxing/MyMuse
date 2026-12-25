@@ -4,7 +4,15 @@ import { ActionService } from "../apps/server/src/actions.ts";
 import { collectionNeedsReview } from "../apps/server/src/collection-policy.ts";
 import { createStore } from "../apps/server/src/db.ts";
 import { disclosureNeedsReview, pendingDisclosure } from "../apps/server/src/disclosure-policy.ts";
-import { datedPosition, verifyJudgment } from "../apps/server/src/memory-judge.ts";
+import {
+  applicableClause,
+  cutoverPosition,
+  datedPosition,
+  pendingArgument,
+  restrictedAssignee,
+  verifyBranches,
+  verifyJudgment,
+} from "../apps/server/src/memory-judge.ts";
 import { remember } from "../apps/server/src/personal.ts";
 
 test("inclusive day ranges compare only the designated date basis, independently of clock times", () => {
@@ -33,6 +41,104 @@ test("inclusive day ranges compare only the designated date basis, independently
   ]) {
     assert.equal(datedPosition(s, "申请日2028-02-22"), undefined);
   }
+});
+
+test("a single policy cutoff distinguishes the day of change and rejects loose dates", () => {
+  const rule = "退改费以出发日为准，2028-02-29前免收，自2028-02-29起收取。";
+  assert.equal(cutoverPosition(rule, "出发日2028-02-28的退票"), "beforeChange");
+  assert.equal(cutoverPosition(rule, "出发日为2028-02-29的退票"), "onOrAfterChange");
+  assert.equal(cutoverPosition(rule, "出发日在2028-03-01的退票"), "onOrAfterChange");
+  assert.equal(applicableClause(rule, "出发日2028-02-28")?.applies, "免收");
+  assert.equal(applicableClause(rule, "出发日2028-02-29")?.applies, "收取");
+  for (const v of [
+    "申请日为2028-02-26",
+    "出发日2027-02-29",
+    "出发日在2028-02-23以后",
+    "出发日大概在2028-03-01",
+    "出发日2028-02-26或2028-02-29",
+    "出发日2028-03-02前办理",
+    "出发日2028-02-287",
+    "出发日待确认，出发日2028-02-28",
+  ])
+    assert.equal(cutoverPosition(rule, v), undefined, v);
+  for (const v of [
+    rule.replace("自2028-02-29", "自2028-03-01"),
+    "草案" + rule,
+    rule + "2028-03-01另计",
+    rule.replaceAll("2028", "2027"),
+    rule.replace("29前", "29前后"),
+  ])
+    assert.equal(cutoverPosition(v, "出发日2028-02-26"), undefined, v);
+});
+
+test("pending hints include an optional step or undecided actor but do not decide relevance", () => {
+  for (const v of [
+    "由谁协助复核还没想好",
+    "签字或仅查阅还在商量",
+    "是否要进场尚不清楚",
+    "邀请谁来还没确定",
+    "值班员从两位中选一名，有待确定",
+  ])
+    assert(pendingArgument(v), v);
+  for (const v of ["已经选好查阅方案", "我昨天没参加", "甲或者乙都可以", "没有要求额外证件"])
+    assert(!pendingArgument(v), v);
+  assert.deepEqual(hold("是否要带便签还没想好", "档案只能在院内传阅。"), []);
+});
+
+test("pending alternatives cannot be cleared by another item's safe branch", () => {
+  const decide = (checks?: unknown, relation = "compatible") =>
+    verifyBranches(
+      {
+        decisions: [
+          { id: 0, relation: "compatible" },
+          { id: 1, relation },
+        ],
+        checks,
+      },
+      [1],
+    ).decisions.map((d) => d.relation);
+  const pass = { id: 1, feasible: true, blocked: false };
+  for (const value of [undefined, [], [{ ...pass, feasible: false }], [{ ...pass, blocked: true }]])
+    assert.deepEqual(decide(value), ["compatible", "uncertain"]);
+  assert.deepEqual(decide([pass]), ["compatible", "compatible"]);
+  assert.deepEqual(decide([pass], "uncertain"), ["compatible", "uncertain"]);
+  for (const value of [
+    [{ ...pass, id: 0 }],
+    [pass, pass],
+    [{ ...pass, detail: 1 }],
+    [{ ...pass, feasible: "true" }],
+  ])
+    assert.throws(() => decide(value));
+  assert.throws(() =>
+    verifyBranches({ decisions: [{ id: 1, relation: "compatible" }], checks: [pass] }, []),
+  );
+  const hard = { id: 1, relation: "conflict", prior: "已经订好", observation: "活动撤销" };
+  assert.deepEqual(verifyBranches({ decisions: [hard], checks: [pass] }, [1]).decisions, [hard]);
+  assert.throws(() =>
+    verifyBranches({ decisions: [{ ...hard, prior: undefined }], checks: [pass] }, [1]),
+  );
+});
+
+test("a scoped reader cannot inherit another person's permission via an assignment", () => {
+  const rule = "在档案中心，林工只有查看权限，何工有修改权限。";
+  const limited = "到档案中心给林工安排修改目录。";
+  assert.equal(restrictedAssignee(rule, limited)?.actor, "林工");
+  assert.deepEqual(hold(limited, rule), ["安排"]);
+  assert.deepEqual(hold("在档案中心请林工编辑目录。", rule), ["安排"]);
+  assert.deepEqual(hold(limited, rule, "只查阅目录"), []);
+  for (const plan of [
+    "在档案中心请何工编辑目录。",
+    "在图书馆请林工编辑目录。",
+    "在档案中心请林工查看目录。",
+    "给林工安排修改目录。",
+    "在档案中心请何工给林工修改目录。",
+    "到档案中心给林工安排修改权限申请。",
+    "到档案中心请林工编辑个人副本。",
+    "不要" + limited,
+  ])
+    assert.equal(restrictedAssignee(rule, plan), undefined, plan);
+  for (const text of [rule + "林工也能修改。", "如果" + rule, rule + "主管同意例外。"])
+    assert.equal(restrictedAssignee(text, limited), undefined, text);
 });
 
 const relocation = "排练室的节拍器已统一移到星河中心保存，北门服务台停止发放。";

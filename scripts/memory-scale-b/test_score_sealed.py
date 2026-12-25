@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from audit_sealed import MIXED, TRANSFER, normalized, validate
-from score_sealed import OPERATION_JUDGE, TRANSFER_JUDGE, REPAIRED_JUDGE, SEALED_JUDGE, grade_kind, bill, bootstrap, confusion, provider
+from score_sealed import MIXED_TRIALS, MIXED_JUDGE, OPERATION_JUDGE, TRANSFER_JUDGE, REPAIRED_JUDGE, SEALED_JUDGE, grade_kind, bill, bootstrap, confusion, provider
 from score_actions import actions
 
 
@@ -104,7 +104,14 @@ class ScoreTest(unittest.TestCase):
         with TemporaryDirectory() as temp:
             p=Path(temp)/"response.jsonl"
             p.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
-            with self.assertRaisesRegex(ValueError, "mixed judge"):
+            for version in [TRANSFER_JUDGE, *MIXED_TRIALS]:
+                meta["revision"]=version
+                p.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+                with self.assertRaisesRegex(ValueError,"mixed judge"):
+                    provider([p],"sealed",manifest,{"abc":{}})
+            meta["revision"]=MIXED_JUDGE
+            p.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+            with self.assertRaisesRegex(ValueError,"policy"):
                 provider([p],"sealed",manifest,{"abc":{}})
 
     def test_stopping_everything_cannot_pass(self):
