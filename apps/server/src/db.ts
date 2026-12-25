@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { backgroundFailure } from "./log.ts";
+import { schemaLock } from "./pg-schema.ts";
 
 interface Database {
   query: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>;
@@ -280,10 +281,11 @@ export async function createStore(
         ),
       );
   }
-  await database.query(
-    "CREATE TABLE IF NOT EXISTS records(owner text NOT NULL,kind text NOT NULL,id text NOT NULL,data jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner,kind,id))",
-  );
+  // PostgreSQL executes this one simple-query batch as a single implicit
+  // transaction. Lock before the first table, including on an empty database.
   await database.exec(`
+    ${options.databaseUrl ? schemaLock + ";" : ""}
+    CREATE TABLE IF NOT EXISTS records(owner text NOT NULL,kind text NOT NULL,id text NOT NULL,data jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner,kind,id));
     CREATE TABLE IF NOT EXISTS sync_events(
       seq bigserial PRIMARY KEY,
       owner text NOT NULL,

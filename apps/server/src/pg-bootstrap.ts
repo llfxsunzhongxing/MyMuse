@@ -1,4 +1,5 @@
 import type { Store } from "./db.ts";
+import { withSchemaLock } from "./pg-schema.ts";
 
 // The first migration scans old event-only stores. From then on a durable,
 // revision-only tail identifies legacy writes and dropped projection rows.
@@ -114,7 +115,7 @@ export async function drainPage(db: Store) {
 }
 
 export async function incrementalLegacyScan(db: Store, force = false) {
-  await install(db);
+  await withSchemaLock(db, install);
   const full = await db.transaction(async (tx) => {
     const {
       rows: [state],

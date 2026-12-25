@@ -7,6 +7,9 @@ import { planForScope } from "../../apps/server/src/pg-memory.ts";
 export async function provenance(db: Store, owner: string, scope: string, model: string) {
   const sha = createHash("sha256");
   for (const path of [
+    "db",
+    "pg-schema",
+    "pg-bootstrap",
     "pg-bounded",
     "pg-lookup",
     "pg-memory",

@@ -11,6 +11,7 @@ import {
   incrementalLegacyScan,
 } from "./pg-bootstrap.ts";
 import { boundedCoverage, boundedMode, installCoverage, publicationModel } from "./pg-bounded.ts";
+import { withSchemaLock } from "./pg-schema.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
 
 export function pgEnabled() {
@@ -52,26 +53,31 @@ function completeRevision(model: "$1" | "$3") {
 const activeModels = new WeakMap<Store, string>();
 export async function preparePg(db: Store, url: string) {
   const { model } = await encode(url, ["model"], false);
-  if (boundedMode()) {
-    await installCoverage(db);
-    const ivf = process.env.MYMUSE_PG_INDEX === "ivfflat";
-    await db.query(
-      ivf
-        ? "CREATE INDEX IF NOT EXISTS memory_bounded_ivf ON memory_chunks USING ivfflat ((subvector(embedding,1,512)::halfvec(512)) halfvec_cosine_ops) WITH(lists=256) WHERE embedding IS NOT NULL"
-        : "CREATE INDEX IF NOT EXISTS memory_bounded_hnsw ON memory_chunks USING hnsw ((embedding::halfvec(512)) halfvec_cosine_ops) WITH(m=16,ef_construction=128) WHERE embedding IS NOT NULL",
+  const bounded = boundedMode();
+  // Concurrent CREATE OR REPLACE can race on the same pg_proc tuple.
+  // Keep model I/O, legacy scans and backfill outside the migration transaction.
+  await withSchemaLock(db, async (tx) => {
+    if (bounded) {
+      await installCoverage(tx);
+      const ivf = process.env.MYMUSE_PG_INDEX === "ivfflat";
+      await tx.query(
+        ivf
+          ? "CREATE INDEX IF NOT EXISTS memory_bounded_ivf ON memory_chunks USING ivfflat ((subvector(embedding,1,512)::halfvec(512)) halfvec_cosine_ops) WITH(lists=256) WHERE embedding IS NOT NULL"
+          : "CREATE INDEX IF NOT EXISTS memory_bounded_hnsw ON memory_chunks USING hnsw ((embedding::halfvec(512)) halfvec_cosine_ops) WITH(m=16,ef_construction=128) WHERE embedding IS NOT NULL",
+      );
+    } else {
+      await tx.query(
+        "ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS embedding vector(512), ADD COLUMN IF NOT EXISTS expected_chunks integer",
+      );
+      await tx.query(
+        "CREATE INDEX IF NOT EXISTS memory_dense_hnsw ON memory_chunks USING hnsw(embedding vector_cosine_ops) WHERE embedding IS NOT NULL",
+      );
+    }
+    await tx.query(
+      "CREATE INDEX IF NOT EXISTS memory_due_scope ON memory_outbox(next_attempt_at,owner,agent_id) WHERE processed_at IS NULL",
     );
-  } else {
-    await db.query(
-      "ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS embedding vector(512), ADD COLUMN IF NOT EXISTS expected_chunks integer",
-    );
-    await db.query(
-      "CREATE INDEX IF NOT EXISTS memory_dense_hnsw ON memory_chunks USING hnsw(embedding vector_cosine_ops) WHERE embedding IS NOT NULL",
-    );
-  }
-  await db.query(
-    "CREATE INDEX IF NOT EXISTS memory_due_scope ON memory_outbox(next_attempt_at,owner,agent_id) WHERE processed_at IS NULL",
-  );
-  if (boundedMode()) {
+  });
+  if (bounded) {
     await incrementalLegacyScan(db, process.env.MYMUSE_PG_FULL_AUDIT === "true");
     await backfillVectors(db, model);
   } else {
