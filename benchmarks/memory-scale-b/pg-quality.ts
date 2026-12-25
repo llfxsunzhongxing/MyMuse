@@ -9,6 +9,7 @@ import { createStore, type Store } from "../../apps/server/src/db.ts";
 import { boundedMode, directTerms } from "../../apps/server/src/pg-bounded.ts";
 import { boundedQuery, pgSearch, preparePg } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
+import { provenance } from "./pg-provenance.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
 
 const url = process.env.MYMUSE_BENCH_URL!;
@@ -240,6 +241,7 @@ try {
     size,
     n,
     stage: "start",
+    build: await provenance(db, owner, scope, model),
     mode: only ? "ann" : "hybrid",
     model,
     sha: control.probes,

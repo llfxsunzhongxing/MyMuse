@@ -12,6 +12,7 @@ import { createStore } from "../../apps/server/src/db.ts";
 import { remember } from "../../apps/server/src/personal.ts";
 import { boundedMode } from "../../apps/server/src/pg-bounded.ts";
 import { boundedQuery, pgSearch, startPgWorker } from "../../apps/server/src/pg-memory.ts";
+import { provenance } from "./pg-provenance.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
 
 const agentCoreUrl = process.env.MYMUSE_BENCH_URL!;
@@ -222,7 +223,13 @@ try {
     [owner, scope],
   );
   assert.equal(inventory.facts, count, "capacity drift");
-  log({ stage: "ready", inventory, prepareMs, peak });
+  log({
+    stage: "ready",
+    inventory,
+    prepareMs,
+    peak,
+    build: await provenance(db, owner, scope, inventory.model),
+  });
   if (rateOnly) {
     const launch = Date.now();
     const statuses: Record<string, number> = {};
