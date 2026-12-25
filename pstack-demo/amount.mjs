@@ -8,8 +8,7 @@ export function amount(items) {
     if (!Number.isSafeInteger(cents) || cents < 0) continue;
     if (!Number.isSafeInteger(qty) || qty < 0) continue;
 
-    // Regression case: a quantity of zero must be preserved.
-    const next = total + cents * (qty || 1);
+    const next = total + cents * qty;
     if (Number.isSafeInteger(next)) total = next;
   }
   return total;
