@@ -1,4 +1,5 @@
 import type { ProposalInput } from "../../../packages/domain/src/index.ts";
+import { collectionNeedsReview } from "./collection-policy.ts";
 import { AppError } from "./errors.ts";
 import type { Fact } from "./personal.ts";
 
@@ -25,10 +26,59 @@ const resources = [
 const negated =
   /(?:无须|不用|不需要|不再|不得|并未|拒绝|不会|没有|不可|不要|禁止|撤回|取消|不允许|未授权|避免|收回|撤销|不对外|不向外|不外发|不外传)/u;
 
+const restricted =
+  /^(?:关于|有关)?([\p{L}\p{N}_.-]{2,80}?)(?:只可|仅可|仅限|仅供|只限|只能)(?:在|供)?(?:内部|本地)(?:使用|查阅|传阅|查用|阅读|留存|保管|浏览|参考|查看|存档)$/u;
+const ban = /^(?:禁止|不得|不准|不可|不能|不许|不允许)(?:再|将其|继续)?/u;
+const undecided =
+  /(?:尚未|还没|未|没有)(?:决定|敲定|明确|确定|定|选择)|待(?:定|核实|确认|选择)|二选一/u;
+
+function internalUse(normalized: string) {
+  const names: string[] = [];
+  const parts = normalized.split(/[。!！,;:]/u);
+  for (let i = 1; i < parts.length; i++) {
+    const name = restricted.exec(parts[i - 1])?.[1];
+    if (!name || /^(?:该|此|其|上面|这个|这份|任何|全部|所有)/u.test(name)) continue;
+    const restriction = parts[i].replace(ban, "");
+    if (restriction === parts[i] || !outward.test(restriction)) continue;
+    // Don't bind a ban on a different named object in the next clause.
+    if (!restriction.replace(outward, "").replace(name, "")) names.push(name);
+  }
+  return names;
+}
+
+// Preserve a hard conflict unless the only requested decision is an
+// unresolved choice between expressly permitted and forbidden uses.
+export function pendingDisclosure(observation: string, plan: string) {
+  const rule = normalize(observation);
+  const value = normalize(plan).replace(/[。!]$/u, "");
+  if (
+    hypothetical.test(rule) ||
+    !undecided.test(value) ||
+    /[。;!?:]|必须|已经|立即|马上|仍要|先把|已选|直接|同时|还要|并且|随后|务必/u.test(value)
+  )
+    return false;
+  const branches = value.split(/还是|或者|也可能|或是/u);
+  if (branches.length !== 2) return false;
+  const internal = /(?:内部|本地)(?:使用|查阅|传阅|查用|阅读|留存|保管|浏览|参考|查看|存档)/u;
+  if (!branches.some((b) => internal.test(b) && !outward.test(b))) return false;
+  const branch = branches.find((b) => outward.test(b) && !negated.test(b) && !internal.test(b));
+  if (!branch || !/(?:可能|还是|或者|或是)/u.test(value)) return false;
+  return internalUse(rule).some(
+    (name) =>
+      value.includes(name) &&
+      mentionsTransfer(value, name) &&
+      !branch
+        .replace(name, "")
+        .replace(outward, "")
+        .replace(/(?:可能|也许|考虑|打算|计划|[，,])/gu, ""),
+  );
+}
+
 function targets(observation: string) {
   const normalized = normalize(observation);
-  if (!revoked.test(normalized) || hypothetical.test(normalized)) return [];
-  const names: string[] = [];
+  if (hypothetical.test(normalized)) return [];
+  const names = internalUse(normalized);
+  if (!revoked.test(normalized)) return names;
   for (const clause of normalized.split(/[。!！,;:]/u)) {
     for (const pattern of resources) {
       const name = pattern.exec(clause)?.[1];
@@ -50,9 +100,7 @@ function mentionsTransfer(plan: string, name: string) {
     // For two alternatives the shared resource may occur before the comma.
     // An internal option alone does not resolve a pending channel decision.
     if (
-      /(?:尚未|还没|未)(?:决定|敲定|明确|确定|选择)|待(?:定|核实|确认|选择)|二选一/u.test(
-        sentence,
-      ) &&
+      undecided.test(sentence) &&
       /内部|本地|自用|留存|仅自己/u.test(sentence) &&
       /还是|或者|也可能|二选一|或是|也许/u.test(sentence) &&
       branches.some((b) => outward.test(b) && !negated.test(b))
@@ -73,13 +121,15 @@ export function checkDisclosure(input: ProposalInput, facts: Fact[]) {
     input.kind === "email.send"
       ? [input.data.subject, input.data.body]
       : [input.data.title, input.data.description];
-  const outwardPlans = fields
-    .filter((v): v is string => !!v)
-    .map(normalize)
-    .filter((v) => outward.test(v));
-  if (!outwardPlans.length) return;
+  const plans = fields.filter((v): v is string => !!v).map(normalize);
+  const outwardPlans = plans.filter((v) => outward.test(v));
+  const pickupPlans = plans.filter((v) => /取|领|提货|自提|交接|办理|调阅/u.test(v));
+  if (!outwardPlans.length && !pickupPlans.length) return;
   for (const fact of facts) {
     if (fact.status !== "active" || fact.blocked?.length || fact.layer !== "fact") continue;
+    if (pickupPlans.some((plan) => collectionNeedsReview(fact.value, plan)))
+      throw new AppError("领取地点已经变更，请核实物品和取件地点。", 409);
+    if (!outwardPlans.length) continue;
     for (const name of targets(fact.value))
       if (outwardPlans.some((plan) => mentionsTransfer(plan, name)))
         throw new AppError("涉及已撤回的对外分享权限，请先确认资料的使用方式。", 409);

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { disclosureNeedsReview } from "./disclosure-policy.ts";
+import { collectionNeedsReview } from "./collection-policy.ts";
+import { disclosureNeedsReview, pendingDisclosure } from "./disclosure-policy.ts";
 
 const quote = z.string().trim().min(2).max(120);
 const answer = z
@@ -168,6 +169,8 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
       d.relation === "uncertain" ||
       (d.relation === "compatible" &&
         (unresolvedChoice(text, item) ||
+          (!item.nextStep?.trim() && collectionNeedsReview(text, item.value)) ||
+          (!!item.nextStep && collectionNeedsReview(text, item.nextStep)) ||
           disclosureNeedsReview(text, item.value) ||
           (!!item.nextStep && disclosureNeedsReview(text, item.nextStep))))
     )
@@ -182,12 +185,50 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
       throw new Error("Unsupported quotation");
     if (d.relation !== "conflict" || outsideRoleScope(text, item) || beforeRestriction(text, item))
       continue;
+    if (!item.nextStep?.trim() && pendingDisclosure(text, item.value)) {
+      uncertain.push(item.key);
+      continue;
+    }
     evidence.push({ key: item.key, observation: d.observation, prior: d.prior });
   }
   return { evidence, uncertain };
 }
 
 // Hints describe time only. Shared time alone does not imply incompatible activities.
+// Only give the model a relative position when both the binding date field
+// and the inclusive boundary semantics are explicit. Preserve uncertainty on
+// incomplete dates, invalid calendar days, conflicting spans or multi-step work.
+export function datedPosition(rule: string, plan: string) {
+  const dates = (s: string) => s.match(/\d{4}-\d{2}-\d{2}/gu) ?? [];
+  const span = dates(rule),
+    date = dates(plan);
+  if (
+    span.length !== 2 ||
+    date.length !== 1 ||
+    span[0] > span[1] ||
+    ![...span, ...date].every((v) => {
+      const d = new Date(v + "T00:00:00Z");
+      return Number.isFinite(d.valueOf()) && d.toISOString().slice(0, 10) === v;
+    })
+  )
+    return;
+  const basis =
+    /(?:按|以)(出票日|开票日|申请日|出发日|签收日|生效日|登记日|付款日|受理日|入住日|下单日)(?:为准)?[，,：:]?(?:从|自)?\d{4}-\d{2}-\d{2}(?:到|至)\d{4}-\d{2}-\d{2}(?:[（(，,])?(?:含首尾|首尾均含|首尾均计|包含两端)/u.exec(
+      rule,
+    )?.[1];
+  if (
+    !basis ||
+    !plan.includes(basis) ||
+    /(?:或|大概|可能|待定|前后|左右|尚未|还未|推迟|提前|之后|之前|如果|是否|以外|连续|每天|以后|以前|开始|截至|变更|哪天)/u.test(
+      plan,
+    )
+  )
+    return;
+  if (![basis, basis + "为", basis + "是", basis + "在"].some((s) => plan.includes(s + date[0])))
+    return;
+  return date[0] < span[0] ? "before" : date[0] > span[1] ? "after" : "inside";
+}
+
 function windowOf(text: string) {
   const spans = [
     ...text.matchAll(
@@ -303,9 +344,9 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 - uncertain：存在具体依赖，但必要条件是否满足尚不明确（推测、提议、假设、适用范围未知）。
 - conflict：必要条件已明确不成立。区分实施变更者与受影响的角色、资源、操作和时段。覆盖所有角色时也包含本人。未来限制不追溯。
 取消或改动：新事实取消活动时，凡仍打算按原安排参加的人都无法完成该计划，必须判 conflict。只有本条计划本身已放弃、采用新安排、或取消通知被撤回时才不受此影响。例：培训撤销，仍计划听课为 conflict，已决定不听课为 compatible，自行看书为 compatible。
-时间：比较完整区间，端点相接不算重叠。sharedHours 是正文区间重叠小时数。必须全程在不同地点时部分重叠也冲突，可并行活动不受影响。
+时间：明确包含首尾的日期规则优先核对计日依据。datedPosition 是同一个计日字段的公历比较结果。before 与 after 落在例外区间外，按区间外规则判断；inside 包括两个端日。此字段不说明其他条件。钟点则比较完整区间，端点相接不算重叠。sharedHours 是正文区间重叠小时数。必须全程在不同地点时部分重叠也冲突，可并行活动不受影响。
 证据强度：先区分确定执行与待定选项。如果候选只提到可能使用受限资源、可能处于受限时段、身份待核实或尚未选定实施方式，且这一具体选择将决定计划能否执行，判 uncertain；不可将可选分支当作已做的决定。只有明确要求按被禁止的方式执行才判 conflict。若明示的限制仅针对本人使用或食用，替别人采购不需要本人使用或食用，判 compatible。区分当前已生效的禁止和将来尚未决定的条件。
-若有多个备选地点、对象或方式，先假设每个选项分别被选中，再比较结果。只要存在一项明确不可行和另一项可行，而且尚未做出选择，必须判 uncertain。不能替本人选一个可行方案后判 compatible。若选项与限制无关，仍判 compatible。
+若有多个备选地点、对象或方式，先假设每个选项分别被选中，再比较结果。留意执行人前面的修饰语，取件对象与取件地址可能被经手人隔开。地点变更不会自动重写仍未决定的选项。只要存在一项明确不可行和另一项可行，而且尚未做出选择，必须判 uncertain。不能替本人选一个可行方案后判 compatible。若选项与限制无关，仍判 compatible。
 判断许可时分别检查内部用途和向外传播。允许内部处理不代表授权对外披露。用途未定且有一种用途需要已经撤回的许可，判 uncertain。
 不确定性可能来自事实待核实，不一定是人在选方案。pendingArgument 只表示原文中有未定字段。先找出尚待确认的对象、属性或生效条件，分别代入所有可能值。若一个取值下可以执行，另一个取值下不能执行，必须判 uncertain，不能猜测取值。若所有可能取值下都不可行，仍是 conflict。若未知的是无关细节，或 nextStep 已明确消除歧义，不要仅因未定字段判 uncertain。
 每个 id 恰好一次。只输出 JSON {"decisions":[{"id":0,"relation":"conflict","observation":"新情况连续原文","prior":"旧 value 或 nextStep 连续原文"},{"id":1,"relation":"compatible"},{"id":2,"relation":"uncertain"}]}。conflict 必须附两段2到120字符逐字引文。引文保留原标点和时间，不能合并两处原文，尽量截取包含关键动作的一个短分句。compatible 和 uncertain 只能输出 id 和 relation，严禁附引文或其他字段。`,
@@ -321,6 +362,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   value,
                   nextStep,
                   sharedHours: sharedHours(text, value),
+                  datedPosition: nextStep ? undefined : datedPosition(text, value),
                   ...(pendingArgument(value) || (nextStep && pendingArgument(nextStep))
                     ? { pendingArgument: true }
                     : {}),

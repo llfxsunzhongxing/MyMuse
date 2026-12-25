@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from audit_sealed import TRANSFER, normalized, validate
-from score_sealed import REPAIRED_JUDGE, SEALED_JUDGE, grade_kind, bill, bootstrap, confusion, provider
+from score_sealed import OPERATION_JUDGE, TRANSFER_JUDGE, REPAIRED_JUDGE, SEALED_JUDGE, grade_kind, bill, bootstrap, confusion, provider
 from score_actions import actions
 
 
@@ -75,8 +75,9 @@ class ScoreTest(unittest.TestCase):
 
     def test_transfer_uses_its_own_protocol_and_rejects_old_judge(self):
         self.assertEqual(grade_kind("sealed",False,TRANSFER),"transfer-opening")
-        with self.assertRaisesRegex(ValueError,"separate opening"):
-            grade_kind("sealed",True,TRANSFER)
+        self.assertEqual(grade_kind("sealed",True,TRANSFER),"transfer-known-regression")
+        with self.assertRaisesRegex(ValueError,"previously sealed"):
+            grade_kind("calibration",True,TRANSFER)
         meta={"limit":1,"version":TRANSFER,"part":"sealed","inputs":"sample",
               "revision":SEALED_JUDGE,"model":"deepseek-chat"}
         manifest={"version":TRANSFER,"partitions":{"sealed":{"inputs":"sample"}}}
@@ -85,6 +86,12 @@ class ScoreTest(unittest.TestCase):
             path.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
             with self.assertRaisesRegex(ValueError,"judge"):
                 provider([path],"sealed",manifest,{"abc":{}})
+
+            for judge, repeat, error in [(TRANSFER_JUDGE,True,"judge"),(OPERATION_JUDGE,False,"judge"),(OPERATION_JUDGE,True,"policy")]:
+                meta.update(revision=judge)
+                path.write_text(json.dumps(meta)+'\n{"id":"abc"}\n')
+                with self.assertRaisesRegex(ValueError,error):
+                    provider([path],"sealed",manifest,{"abc":{}},repeat)
 
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)

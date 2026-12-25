@@ -78,9 +78,16 @@ REPAIRED_JUDGE = "ae193b014dbfdc29371d41cfd4808a92be225ad227a0ff7fc8047abb862bba
 TRANSFER_JUDGE = "c7c8d264cc83d333be01043667ea8a1c9186089fc7253ec21075dcf6377bedda"
 
 
+OPERATION_JUDGE = "0a9b0731c1a0ad550ede58f72253be21e2a951a5f2916c00499c35c92885a2d8"
+OPERATION_JUDGES = {OPERATION_JUDGE, "4b2f2751a33b0ed9627702d56ad55490e8e42c9d2450de95a360603b6ec91544"}
+OPERATION_GUARDS = {"collection":"06702b73738bf17ecffe66bce27a3e7495dafa5ade20e3f8aabcb15654338ab8","disclosure":"a6f3acdebf2ee0aff34ab403ec4d0bd02834057523d72fa4a2fc21b7cff0be2c","actions":"5f891c9e04923aba6561062589592b1d914b37db9d2a3d49c392dc7cf6695b90"}
+
+
 def grade_kind(part, regression, version=FIRST):
     if version == TRANSFER:
-        check(not regression, "Transfer release requires a separate opening")
+        if regression:
+            check(part == "sealed", "Regression only applies to the previously sealed split")
+            return "transfer-known-regression"
         return "transfer-opening" if part=="sealed" else "transfer-"+part
     if regression:
         check(part == "sealed", "Regression only applies to the previously sealed split")
@@ -102,7 +109,11 @@ def provider(paths, part, manifest, questions, regression=False):
         check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
-        if manifest["version"]==TRANSFER:
+        if header["revision"] in OPERATION_JUDGES:
+            check(regression, "Unregistered judge for first opening")
+            check(header.get("policy")==OPERATION_GUARDS, "Decision policy changed")
+        elif manifest["version"]==TRANSFER:
+            check(not regression, "Unregistered judge for transfer regression")
             allowed={TRANSFER_JUDGE}
             if part=="dev":
                 allowed.update({REPAIRED_JUDGE,"69fd849519e598e2bc3e7e182286c43f9ba655b88b597b5c1c87e65291678b00","81ca0d97c7c50725dc87fdd95adf3ec6b9550bcc23d5a81be452e36f4b3ff199","dbc6ae275ad63ea7a63bce3988b641492828f64a95d392841aea74d7b081a080"})
