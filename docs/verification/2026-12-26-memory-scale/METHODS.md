@@ -37,7 +37,7 @@ python -B -m unittest discover -s scripts/memory-scale-b -p 'test_*.py'
 
 [pg-dialogue.ts](../../../benchmarks/memory-scale-b/pg-dialogue.ts) 核对每次会话输出、另起进程后的补充、跨线程拒绝、序号选择及夹带动作。限定查阅模式不创建任务或动作，不生成审批凭据。日期按 UTC 生效日解释。最多显示五条候选，最多三次收窄。用户只选菜单中一行时，沿原问题约束按键和精确版本复核。修复前后各跑完整对话。两个版本必须使用同一套问题、可显示范围和负例，各项分母逐组对齐。签名绑定用户、Agent、线程、可见历史、数据库版本和期限。消息丢失、密钥更换、超时或版本变更时重新查阅。只列直接依赖，不计算完整报销余额或推断多跳审批。
 
-对话诊断另计。对 897 号百万档日志中唯一未解的原问，使用 a41502b 的同一服务器代码、同库和同一提问协议，在 [pg-dialogue.ts](../../../benchmarks/memory-scale-b/pg-dialogue.ts) 加 `--repeat-known 48`，新建 32 条线程。48 是原输入的从零开始的序号。去掉序号选择、越权和重启对照，不直接把题号或答案正文送入会话。若未解决，只统计最终仍在追问、状态需复查、依据不足或其他。复核时比对原日志的未解列表、版本与摘要。重复问同一题不能增加盲测样本数，原问分母与首次成绩不变。
+对话诊断另计。对 897 号百万档日志中唯一未解的原问，分别用 a41502b 与 a637d31 的服务器代码、同库和同一提问协议，在 [pg-dialogue.ts](../../../benchmarks/memory-scale-b/pg-dialogue.ts) 加 `--repeat-known 48`，新建 32 条线程。48 是原输入的从零开始的序号。去掉序号选择、越权和重启对照，不直接把题号或答案正文送入会话。若未解决，只统计最终仍在追问、状态需复查、依据不足或其他。复核时比对原日志的未解列表、版本与摘要。重复问同一题不能增加盲测样本数，原问分母与首次成绩不变。
 
 容量门槛沿用 [score_capacity.py](../../../scripts/memory-scale-b/score_capacity.py)。十万、百万的精确近邻 Recall@10 分别至少 97%、95%，混合 Hit@8 相比精确混合下降至多 1、2 个百分点。单并发 HTTP P95 分别至多 300、600 毫秒，八并发至多 1,200、2,000 毫秒，写入可见 P95 至多 2、5 秒。正式 HTTP 每档单并发和八并发各 144 次，写入各 25 次。相对精确混合的损失很小，也可能是两种方法同时漏掉同一题。必须额外查看原问命中、误建议和对话结局。热查询、首次请求、进程准备和写入可见是不同指标。
 
@@ -98,6 +98,8 @@ python -B scripts/memory-scale-b/run_matrix.py 877 --write-pair --rescore $logs 
 if ($LASTEXITCODE -ne 0) { throw '写入对照复核失败' }
 python -B scripts/memory-scale-b/run_clarification.py 100kv4 dialogue 896 --rescore $logs --out (Join-Path $logs 'dialogue-local-check.json')
 if ($LASTEXITCODE -ne 0) { throw '交互复核失败' }
+python -B scripts/memory-scale-b/run_clarification.py 1m dialogue 902 --repeat-known 48 --parent 897 --rescore $logs --out (Join-Path $logs 'one-item-check.json')
+if ($LASTEXITCODE -ne 0) { throw '已知题复核失败' }
 ```
 
 在另一次验收中可使用新编号和同一代隔离库，先运行 `--check` 校验身份。测试用的限定检索开关只在子进程内开启。出现撤回后仍采用、越权、重复写入或禁止写入时停止扩展，保留失败版本和账本，回到原有关闭或影子读取设置，重新验证后再决定是否切换。

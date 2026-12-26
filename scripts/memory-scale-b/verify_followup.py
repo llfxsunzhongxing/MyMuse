@@ -12,7 +12,7 @@ from pathlib import Path
 
 from audit_openings import verify as check_openings
 from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
-from run_clarification import DIALOGUE, SOURCE, single
+from run_clarification import SOURCE, repeat_result, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
 from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH
 from score_capacity import BGE, GROUPS, check, digest, numbers, timings, version
@@ -248,33 +248,17 @@ def opening_comparison(data, previous, current):
         check(counts.setdefault(size, breakdown) == breakdown, "Changed opening populations")
 
 
-def repeat_probe(sample, source):
+def repeat_probe(sample, source, after=None):
     # A repeated question with a known answer is one diagnostic, never 32
     # independent examples. Retain the unanswered item in the parent score.
-    build = version(sample)
-    check(sample["suite"] == "B-known-dialogue-repeat-v1" and
-          sample["model"] == BGE and sample["size"] == source["size"] == "1m" and
-          sample["probes"] == source["probes"] == SOURCE["1m"] and
+    build = repeat_result(sample, "1m", 48)
+    expected = after or dict(source["build"], revision="a41502b5128aafd248dae5e773f9746cf7022e50")
+    check(sample["probes"] == source["probes"] and
           digest(sample["source"]) == source["sha256"] != digest(sample["sha256"]) and
-          source["totals"]["unresolved"] == 1 and sample["id"] == 900 and
+          source["totals"]["unresolved"] == 1 and sample["id"] == (902 if after else 900) and
           sample["focus"] == 48 and source["id"] == 897 and
-          build["revision"] == "a41502b5128aafd248dae5e773f9746cf7022e50" and
-          build == dict(source["build"], revision=build["revision"]),
+          build == expected,
           "Diagnostic does not match its parent")
-    c = numbers(sample, ("requests", "shown", "actionsCreated", "tasksCreated", "toolCalls"))
-    check(not any(c[k] for k in ("actionsCreated", "tasksCreated", "toolCalls")) and
-          numbers(sample, ("p95Ms",), True)["p95Ms"] > 0,
-          "Unexpected diagnostic side effect or timing")
-    r = numbers(sample["totals"], DIALOGUE)
-    reasons = numbers(sample["stops"], ("changed", "noEvidence", "ambiguous", "other"))
-    check(reasons == sample["stops"] and sum(reasons.values()) == r["unresolved"] and
-          r["n"] == r["eligible"] == 32 and not any(r[k] for k in
-          ("hidden", "hiddenAlternative", "noAnswer", "negativeSuggestion")) and
-          r["first"]+r["afterDate"]+r["afterId"]+r["unresolved"]+r["wrong"] == r["n"] and
-          r["afterDate"] <= r["dateReplies"] <= r["asked"] <= r["n"]-r["first"] and
-          r["afterId"] <= r["idReplies"] <= r["asked"]-r["afterDate"] and
-          c["requests"] == r["n"]+r["dateReplies"]+r["idReplies"],
-          "Invalid diagnostic accounting")
 
 
 def retrieval(data, previous):
@@ -314,14 +298,19 @@ def retrieval(data, previous):
           "Multiple initial dialogue builds")
     occupied = distinct(data["occupied"], "size", 2)
     check(set(occupied) == set(SIZES), "Missing occupied-day control")
-    all_runs = [*clues, *prior_dialogue.values(), *dialogue.values(), *occupied.values()]
-    distinct(all_runs, "id", 10)
-    distinct(all_runs, "sha256", 10)
+    interim = data["beforeDisplayPriority"]
+    middle = {k: distinct(interim[k], "size", 2) for k in ("clues", "dialogue", "occupied")}
+    check(all(set(items) == set(SIZES) for items in middle.values()), "Missing earlier trial")
+    all_runs = [*clues, *prior_dialogue.values(), *dialogue.values(), *occupied.values(),
+                *(row for items in middle.values() for row in items.values())]
+    distinct(all_runs, "id", 16)
+    distinct(all_runs, "sha256", 16)
     for row in all_runs:
         digest(row["sha256"])
         size = row["size"]
-        kind = ("dialogue" if row in data["dialogue"] or row in data["beforeDialogueFix"] else
-                "occupied" if row in data["occupied"] else "clues")
+        kind = ("dialogue" if row in data["dialogue"] or row in data["beforeDialogueFix"]
+                or row in interim["dialogue"] else
+                "occupied" if row in data["occupied"] or row in interim["occupied"] else "clues")
         # The public normalized build retains the backend, not the raw
         # verification flags that score_capacity.version already asserted.
         normalized = single(dict(row, build=dict(row["build"], exact=False, allowWidening=True)),
@@ -343,10 +332,27 @@ def retrieval(data, previous):
               all(earlier["groups"][group][key] == later["groups"][group][key]
                   for group in GROUPS for key in ("n", "eligible", "hidden", "noAnswer")),
               "Changed dialogue population or repeated baseline")
+        original = middle["dialogue"][size]
+        previous_build = dict(current[size], revision="d75f795bfe83f9b6f231d70c2d769ed169004b03",
+                              searchHash="25333bc5c94bd79c9a7b78518128e6b8da5d835e3bf632d62ba6f13cbc80eba2")
+        check(all(row[size]["build"] == previous_build for row in middle.values()) and
+              middle["clues"][size]["probes"] == after["probes"] and
+              middle["occupied"][size]["probes"] == occupied[size]["probes"] and
+              original["probes"] == later["probes"] and
+              all(original["groups"][group][key] == later["groups"][group][key]
+                  for group in GROUPS for key in ("n", "eligible", "hidden", "noAnswer")),
+              "Changed pre-priority controls")
         for source in (before, earlier):
             check(all(v == after["build"][k] for k, v in source["build"].items()
                       if k not in ("revision", "searchHash")), "Changed runtime or index parameters")
-    repeat_probe(data["knownRepeat"], dialogue["1m"])
+    process_restarts(interim["replicas"], middle["dialogue"]["100kv4"]["build"])
+    distinct([*interim["replicas"], *data["replicas"]], "sha256", 6)
+    distinct([*interim["replicas"], *data["replicas"]], "id", 6)
+    parent = middle["dialogue"]["1m"]
+    repeat_probe(data["knownRepeat"], parent)
+    repeat_probe(data["knownRepeatAfter"], parent, current["1m"])
+    check(data["knownRepeat"]["sha256"] != data["knownRepeatAfter"]["sha256"],
+          "Repeated the same diagnostic log")
     return build
 
 
