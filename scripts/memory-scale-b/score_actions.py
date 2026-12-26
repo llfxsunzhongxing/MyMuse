@@ -17,11 +17,18 @@ FOLLOWUP_RANK = "6e819c122c7334c4ce4a760c8997ff84f09e28b0efdfa81fedd8ac28ced0b6b
 FOLLOWUP_SEARCH = "36836c3d8c8b97cca4e8ae1772d0dacc7f0068626c43c81fa832fcfa91715ad7"
 
 
+INTERVAL_INPUTS = "fecf7fcc48573f9c262b233a3bd5a99bd16e60b8e4b3c81947b567f89273e22d"
+
+
 def ranking_runner(version, head, regression=False):
     """Old reports remain gradeable, but cannot stand in for shift transfer."""
-    from score_sealed import REQUIREMENT_REPLAY
+    from score_sealed import REQUIREMENT_REPLAY, ROUTE_GUARDS
     if head.get("runner")==FOLLOWUP_REPLAY:
-        check(version==SIGNAL and regression and head.get("part")=="sealed" and
+        # Reuse of the signal set takes its sealed opening. In contrast the
+        # interval retest needs a new, complete decision run on the fixed policy.
+        interval = (version == INTERVAL and head.get("policy") == ROUTE_GUARDS and
+                    head.get("inputs") == INTERVAL_INPUTS and head.get("take") == 300)
+        check((version==SIGNAL or interval) and regression and head.get("part")=="sealed" and
               head.get("searchHash")==FOLLOWUP_SEARCH and head.get("retrieval")==FOLLOWUP_RANK,
               "Changed retrieval or attempt to reuse opened answers as fresh results")
         return FOLLOWUP_REPLAY
@@ -76,6 +83,11 @@ def score(base, part, responses, replay, partial=False, regression=False):
     from score_sealed import CROSS_REPAIRS, REQUIREMENT_GUARDS
     from score_sealed import REVIEWED_REPAIRS
     if manifest["version"] in (INTERVAL, SIGNAL):
+        if manifest["version"] == INTERVAL and head.get("runner") == FOLLOWUP_REPLAY:
+            from score_sealed import ROUTE_JUDGE
+            check(regression and len(runs) == 1 and runs[0]["judge"] == ROUTE_JUDGE
+                  and runs[0]["from"] == 0 and runs[0]["limit"] == 300,
+                  "Expected one full corrected interval run")
         check(head.get("policy")==REVIEWED_REPAIRS[runs[0]["judge"]],"Changed replay policy")
         current_runner=ranking_runner(manifest["version"],head,regression)
     elif runs[0]["judge"] in REVIEWED_REPAIRS:

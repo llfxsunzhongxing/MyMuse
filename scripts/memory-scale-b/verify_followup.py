@@ -430,7 +430,7 @@ def semantic(data, previous, build):
           releases["distinct"]["ids"] == 4200 and releases["distinct"]["families"] == 2100 and
           releases["distinct"]["entities"] == 8400, "Missing cross-release audit")
     scores, refs = decision_table(data, 2)
-    check(data["firstOpening"] == [826, 840] and set(scores) == {826, 827, 828, 829, 840}
+    check(data["firstOpening"] == [826, 840] and set(scores) == {826, 827, 828, 829, 840, 916}
           and set(refs) == {INTERVAL, SIGNAL}, "Missing opening or repair")
     for n, row in scores.items():
         check(row["kind"] == grade_kind("sealed", n not in data["firstOpening"],
@@ -448,21 +448,26 @@ def semantic(data, previous, build):
         baseline = row["rules"]
         check(all(v == baseline[k] for k,v in matrix_values(baseline["matrix"]).items()) and
               baseline["support"] == [300, 300, 300], "Incorrect local baseline")
+    recheck = scores[916]
+    check(recheck["version"] == INTERVAL and recheck["revision"] == build and
+          recheck["responses"][0]["judge"] == scores[840]["responses"][0]["judge"] and
+          recheck["responses"][0]["sha256"] != scores[829]["responses"][0]["sha256"],
+          "Last interval run must cover the current policy and fresh responses")
     guard_experiment(data["guardControl"], scores, data["usage"])
     action_trials(data, scores)
-    actions = distinct(data["actions"], "id", 6)
+    actions = distinct(data["actions"], "id", 7)
     check({i:t["scoreId"] for i,t in actions.items()} ==
-          {830:826, 831:827, 832:828, 833:829, 840:840, 846:840}, "Wrong response replay")
+          {830:826, 831:827, 832:828, 833:829, 840:840, 846:840, 917:916}, "Wrong response replay")
     for n, action in actions.items():
         score = scores[action["scoreId"]]
         check(action["kind"] == grade_kind("sealed", n not in (830,840), score["version"]) and
-              action["revision"] == (build if n == 846 else score["revision"]) and
+              action["revision"] == (build if n in (846, 917) else score["revision"]) and
               action["run"]["corpus"] == 600 and action["run"]["comparisonIndex"] is True and
               action["source"]["model"] == BGE, "Incomplete replay source")
         digest(action["digest"])
         digest(action["scorer"])
         digest(action["source"]["runner"])
-        if n == 846:
+        if n in (846, 917):
             check(action["source"]["searchHash"] == FOLLOWUP_SEARCH and
                   action["source"]["runner"] == FOLLOWUP_REPLAY and
                   action["source"]["retrieval"] == FOLLOWUP_RANK, "Changed follow-up ranking")

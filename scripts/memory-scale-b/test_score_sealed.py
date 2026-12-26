@@ -202,6 +202,23 @@ class ScoreTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ranking_runner(version,row,reg)
 
+    def test_interval_rerun_requires_the_full_fixed_policy_and_a_known_split(self):
+        from audit_sealed import INTERVAL, SHIFT
+        from score_actions import (ranking_runner, FOLLOWUP_REPLAY, FOLLOWUP_RANK, FOLLOWUP_SEARCH,
+                                   INTERVAL_INPUTS)
+        from score_sealed import ROUTE_GUARDS
+        header = dict(runner=FOLLOWUP_REPLAY, retrieval=FOLLOWUP_RANK, searchHash=FOLLOWUP_SEARCH,
+                      policy=ROUTE_GUARDS, inputs=INTERVAL_INPUTS, take=300, part="sealed")
+        self.assertEqual(ranking_runner(INTERVAL, header, True), FOLLOWUP_REPLAY)
+        for edit in (dict(policy={}), dict(inputs="different"), dict(take=50),
+                     dict(part="dev"), dict(searchHash="earlier")):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                ranking_runner(INTERVAL, {**header, **edit}, True)
+        with self.assertRaises(ValueError):
+            ranking_runner(INTERVAL, header)
+        with self.assertRaises(ValueError):
+            ranking_runner(SHIFT, header, True)
+
     def test_interval_opens_on_a_frozen_prior_repair_only(self):
         from audit_sealed import INTERVAL
         from score_actions import ranking_runner
