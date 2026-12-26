@@ -15,7 +15,7 @@ from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
 from run_clarification import SOURCE, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
 from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH
-from score_capacity import BGE, GROUPS, check, digest, numbers
+from score_capacity import BGE, GROUPS, check, digest, numbers, timings, version
 from score_library import RUNNER
 from score_matrix import CATEGORIES, LEVELS, SCENARIOS
 from score_sealed import grade_kind, matrix_values
@@ -185,6 +185,40 @@ def upper_bound(summary, expected):
     return bound
 
 
+def process_restarts(pairs, build):
+    """Two synchronized readers per attempt, with a prepared service and index."""
+    distinct(pairs, "id", 3)
+    distinct(pairs, "sha256", 3)
+    flags = {"errors", "degraded", "paused", "outstanding", "stale", "crossScope"}
+    previous = None
+    for row in pairs:
+        digest(row["sha256"])
+        clients = row["clients"]
+        check(row["stage"] == "joined" and row["scale"] == "100kv4" and
+              row["replicas"] == len(clients) == 2 and row["writes"] == 0 and
+              row["totalConcurrency"] == [2, 8] and row["requests"] == 594 and
+              0 <= row["skewMs"] == abs(clients[0]["boot"] - clients[1]["boot"]) < 1000 and
+              row["nodePeakKiB"] == sorted(c["peakKiB"] for c in clients) and
+              len(row["wallToFirstMs"]) == 2, "Incomplete paired cold test")
+        start = row["parentStartedMs"]
+        check(previous is None or previous <= start, "Overlapping restart tests")
+        previous = start + row["wallMs"]
+        check(row["wallToFirstMs"] == sorted(c["completedMs"] - start for c in clients),
+              "Wrong cold process duration")
+        for c in clients:
+            numbers(c, ("boot", "completedMs", "peakKiB"))
+            ms = numbers(c, ("prepareMs","appMs","coldMs"), True)
+            check(c["queryHash"] == SOURCE["100kv4"] and version(c) == build and
+                  c["requests"] == 297 and set(c["counters"]) == flags and
+                  not any(numbers(c["counters"], flags).values()), "Unsafe or mismatched replica")
+            check(min(ms.values()) > 0 and c["peakKiB"] > 0 and
+                  start < c["boot"] <= c["completedMs"] < previous and
+                  c["completedMs"] - c["boot"] + 5 >= c["coldMs"] and
+                  c["boot"] - start + 5 >= max(c["prepareMs"],c["appMs"]) and
+                  timings(c["perProcess1"])["n"] == timings(c["perProcess4"])["n"] == 144,
+                  "Missing or inconsistent replica samples")
+
+
 def opening_comparison(data, previous, current):
     # Retain the entire pre-patch measurement, including a non-passing HTTP
     # trial. A later success must not replace a different build's result.
@@ -240,6 +274,7 @@ def retrieval(data, previous):
         pairs.add((size, row["httpRun"]))
     check(set(current) == set(SIZES) and len(pairs) == len(trials), "Missing HTTP scale")
     opening_comparison(data, previous, current)
+    process_restarts(data["replicas"], current["100kv4"])
     clues = data["clues"]
     dialogue = distinct(data["dialogue"], "size", 2)
     check(len(clues) == 4 and set(dialogue) == set(SIZES), "Missing paired test")
