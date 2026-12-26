@@ -204,6 +204,74 @@
       "connectorCalls": 0,
       "id": 895,
       "sha256": "b0f2610a4e74b90f9a39c4063700dcd82b72bdc040274e8281ac33257f6574b2"
+    },
+    {
+      "kind": "synthetic-receipts-v1",
+      "storage": "isolated-postgres",
+      "source": "84ab89d78abce9fbea6eda2470aea216b7ff04f8a98456f078fb2d25287f3b41",
+      "receiptCode": "21c24798bfafdf2c3610e5cc116b4db38c6420702d7ff7a2383371ac045252e7",
+      "build": "02973844cccd6cb20e66b294953ebadab3d957ce",
+      "groups": [
+        {
+          "pools": 1,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 32,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 418.56
+        },
+        {
+          "pools": 1,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 128,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 1563.99
+        },
+        {
+          "pools": 2,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 31,
+          "conflicts": 1,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 358.61
+        },
+        {
+          "pools": 2,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 120,
+          "conflicts": 8,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 1145.14
+        }
+      ],
+      "connectorCalls": 0,
+      "id": 905,
+      "sha256": "86d6588ebd9b400c61f63ded4a79ddf4b79a3eebc19cdd03539b871f85b858bf"
     }
   ]
 }
