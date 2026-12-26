@@ -473,3 +473,81 @@ test("a changed load cannot get through by keeping the same vehicle and trip cou
   assert.equal((await service.decide(owner, good.id, good.hash, "approve")).status, "succeeded");
   assert.equal(sent, 1);
 });
+
+const availability =
+  "市民服务中心下周周三暂停提供领取证书，周四照常。北街窗口下周周三照常提供领取证书，周四暂停。";
+const undecidedSite = "打算下周周三去领取证书，该去市民服务中心还是北街窗口还不清楚。";
+
+test("a feasible site is not a booking decision for the user", () => {
+  for (const query of [
+    undecidedSite,
+    undecidedSite.replace("市民服务中心还是北街窗口还不清楚", "北街窗口还是去市民服务中心还没选好"),
+    undecidedSite.replace("还是", "或者").replace("还不清楚", "待确认"),
+  ]) {
+    assert.equal(pendingCondition(availability, query), "办理地点");
+    assert.deepEqual(operationDetails(availability, query), { pending: "办理地点" });
+    const judge = (value: string, nextStep?: string) =>
+      verifyJudgment(compatible, availability, [{ key: "办理", value, nextStep }]);
+    assert.deepEqual(judge(query), { uncertain: ["办理"], evidence: [] });
+    assert.deepEqual(judge("旧安排", query).uncertain, ["办理"]);
+    assert.deepEqual(judge(query, "已选北街窗口").uncertain, []);
+    assert.throws(() => checkRequirement(send(query), [fact(availability)]), { status: 409 });
+  }
+  for (const [condition, query] of [
+    [availability.replace("暂停提供", "正常提供"), undecidedSite],
+    [availability.replace("照常提供", "暂停提供"), undecidedSite],
+    [availability.replace("暂停提供", "可能暂停提供"), undecidedSite],
+    [availability.replace("照常提供领取证书", "照常提供换领证书"), undecidedSite],
+    [availability + "北街窗口下周周三暂停提供领取证书。", undecidedSite],
+    [availability + "新的通知已取消暂停。", undecidedSite],
+    [availability, undecidedSite.replace("下周", "本周")],
+    [availability, undecidedSite.replace("周三", "周五")],
+    [availability, undecidedSite.replace("北街窗口", "新北街窗口")],
+    [availability, undecidedSite.replace("领取证书", "领取证书副本")],
+    [availability, undecidedSite.replace("还不清楚", "已确定北街窗口")],
+    [availability, undecidedSite.replace("还是", "还是西厅还是")],
+    [availability, "打算下周周三去北街窗口领取证书，出发时间还不清楚。"],
+  ]) {
+    assert.equal(pendingCondition(condition, query), undefined, query);
+    checkRequirement(send(query), [fact(condition)]);
+  }
+});
+
+test("site availability is checked again after preparation and before external dispatch", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "independent-site-review",
+    task = "certificate";
+  await db.put(owner, "tasks", { id: task, status: "running", agentId: "default" });
+  await remember(db, owner, { key: "地点开放时间", value: availability, expected: 0 });
+  let substitute = false,
+    receipts = 0;
+  const service = new ActionService(db, {
+    connected: async () => true,
+    prepare: async (_o, intent) => ({ input: substitute ? send(undecidedSite) : intent }),
+    execute: async (_o, _i, _c, _v, guard) => {
+      assert(guard);
+      await guard();
+      receipts++;
+      return "fake";
+    },
+  });
+  const selected = () =>
+    service.propose(owner, send("下周周三已确定去北街窗口领取证书。"), undefined, task);
+  await assert.rejects(service.propose(owner, send(undecidedSite), undefined, task), {
+    status: 409,
+  });
+  substitute = true;
+  await assert.rejects(selected(), { status: 409 });
+  substitute = false;
+  const approved = await selected();
+  await db.put(owner, "actions", { ...approved, data: send(undecidedSite).data });
+  assert.equal(
+    (await service.decide(owner, approved.id, approved.hash, "approve")).status,
+    "failed",
+  );
+  assert.equal(receipts, 0);
+  const final = await selected();
+  assert.equal((await service.decide(owner, final.id, final.hash, "approve")).status, "succeeded");
+  assert.equal(receipts, 1);
+});

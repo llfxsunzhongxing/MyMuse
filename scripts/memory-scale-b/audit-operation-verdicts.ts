@@ -6,19 +6,27 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { verifyJudgment } from "../../apps/server/src/memory-judge.ts";
-import { correctedVisit, tripComparison } from "../../apps/server/src/requirement-policy.ts";
+import {
+  correctedVisit,
+  pendingCondition,
+  tripComparison,
+} from "../../apps/server/src/requirement-policy.ts";
 import { manifest } from "./sealed-manifest.ts";
 
 type Story = { id: string; plans: string[]; observation: string };
 type Outcome = "conflict" | "compatible" | "uncertain";
 type Label = { id: string; labels: Outcome[] };
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
-type Decision = "obsolete" | "exceeds" | "within";
+type Decision = "obsolete" | "exceeds" | "within" | "choice";
 function measure(s: Story) {
   assert.equal(s.plans.length, 3);
   return s.plans.map((value) => {
     const visit = correctedVisit(s.observation, value);
-    const kind: Decision | undefined = visit ? "obsolete" : tripComparison(s.observation, value);
+    const kind: Decision | undefined = visit
+      ? "obsolete"
+      : pendingCondition(s.observation, value) === "办理地点"
+        ? "choice"
+        : tripComparison(s.observation, value);
     if (!kind) return undefined;
     const plan = [{ key: "current", value }];
     const decision =
@@ -26,8 +34,8 @@ function measure(s: Story) {
         ? { id: 0, relation: "conflict", observation: s.observation, prior: value }
         : { id: 0, relation: visit ? "uncertain" : "compatible" };
     const result = verifyJudgment({ decisions: [decision] }, s.observation, plan);
-    assert.equal(result.uncertain.length, 0);
-    assert.equal(result.evidence.length, kind === "within" ? 0 : 1);
+    assert.deepEqual(result.uncertain, kind === "choice" ? ["current"] : []);
+    assert.equal(result.evidence.length, kind === "within" || kind === "choice" ? 0 : 1);
     if (result.evidence.length) {
       const e = result.evidence[0];
       assert.equal(e.key, "current");
@@ -59,7 +67,12 @@ assert.equal(labels.size, 300);
 assert.equal(new Set(stories.map((r) => r.id)).size, 300);
 
 const categories = () => ({ conflict: 0, compatible: 0, uncertain: 0 });
-const table = { obsolete: categories(), exceeds: categories(), within: categories() };
+const table = {
+  obsolete: categories(),
+  exceeds: categories(),
+  within: categories(),
+  choice: categories(),
+};
 for (const [i, story] of stories.entries()) {
   const expected = labels.get(story.id);
   assert(expected?.length === 3);
@@ -86,7 +99,11 @@ function compare() {
       if (verdict[j] === gold) continue;
       differences++;
       const kind = measured[i][j];
-      if (kind && (kind === "within" ? "compatible" : "conflict") === gold) covered++;
+      if (
+        kind &&
+        (kind === "within" ? "compatible" : kind === "choice" ? "uncertain" : "conflict") === gold
+      )
+        covered++;
     }
   }
   return { source: sha(raw), differences, covered };

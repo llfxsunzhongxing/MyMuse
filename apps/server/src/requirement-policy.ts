@@ -552,11 +552,57 @@ export function routeChoice(rule: string, plan: string) {
   }
 }
 
+// A usable branch is not a selected branch. Hold only when both named
+// sites state opposite availability for the same service and calendar day.
+// Do not carry a restriction over to another service, week or selected site.
+function mixedServiceSites(source: string, request: string, detail: string) {
+  if (
+    !/(?:停办|暂停|不提供)/u.test(source) ||
+    /(?:拟|据说|可能|不再|并非|撤销|恢复|取消|改为|另有|除外|改回|曾经|旧通知|作废|有误)/u.test(
+      source,
+    )
+  )
+    return false;
+  const visit =
+    /^(?:我|我们)?(?:计划|准备|打算|想要|想|要|拟)?((?:(?:这|本|下)周|本|下|这)?(?:周|星期)[一二三四五六日天]|今天|明天|后天)(?:去|前往|到)([\p{L}\p{N}·-]{2,32})$/u.exec(
+      request,
+    );
+  const choice =
+    /^(?:该|要|应该|究竟|到底)?(?:前往|去|到)([\p{L}\p{N}·-]{2,32}?)(?:还是|或者)(?:前往|去|到)?([\p{L}\p{N}·-]{2,32}?)(?:还|尚|暂时)?(?:不(?:清楚|确定|知道|明确)|(?:未|没(?:有)?)(?:确定|决定|选定|定|确认|选好)|待(?:定|确认|决定|选择)|在(?:讨论|商量))$/u.exec(
+      detail,
+    );
+  if (!visit || !choice || choice[1] === choice[2] || detail.split(/还是|或者/u).length !== 2)
+    return false;
+  const [, day, work] = visit;
+  const clauses = source.split(/[,;。!\n]/u);
+  function status(site: string) {
+    const matches = clauses.filter(
+      (c) => c.startsWith(site + day) || c.startsWith("只有" + site + day),
+    );
+    if (matches.length !== 1) return;
+    const line = matches[0].replace(/^只有/u, "");
+    const value = line.slice((site + day).length);
+    if (["停办", "完全停办", "暂停", "暂停提供", "不提供"].some((m) => value === m + work))
+      return "closed";
+    if (
+      ["照常提供", "正常提供", "照常办理", "可以", "仍可", "正常开放"].some(
+        (m) => value === m + work,
+      )
+    )
+      return "open";
+  }
+  const left = status(choice[1]),
+    right = status(choice[2]);
+  return !!(left && right && left !== right);
+}
+
 export function pendingCondition(rule: string, plan: string) {
   if (
     rule.length > 600 ||
     plan.length > 600 ||
-    (!pendingValue.test(plan) && !plan.includes("也可能")) ||
+    (!pendingValue.test(plan) &&
+      !plan.includes("也可能") &&
+      !/(?:还是|或者).{2,38}不(?:清楚|确定|知道|明确)/u.test(plan)) ||
     /如果|或许|听说|假设|尚未确定|取消限制|不再限制|已撤销|撤回通知|只是预告|恢复原|重新开放|例外|仍可任选|[?？]/u.test(
       rule,
     ) ||
@@ -588,6 +634,9 @@ export function pendingCondition(rule: string, plan: string) {
   }
   if (clauses.length !== 2 || !clauses.every(Boolean)) return;
   const [request, detail] = clauses;
+  if (/(?:还是|或者)/u.test(detail) && mixedServiceSites(source, request, detail))
+    return "办理地点";
+  if (!pendingValue.test(plan) && !plan.includes("也可能")) return;
   const open = pendingValue.test(detail);
   if (open && compareTrips(source, request, detail) === "pending") return "运输趟数";
   if (open && /地点|地址|目的地|位置|去哪里|去哪|到哪|还是|或者|前往/u.test(detail)) {

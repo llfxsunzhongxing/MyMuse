@@ -411,13 +411,16 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
         continue;
       }
     }
+    // A choice can still be open when one site is available. Apply every
+    // binding-field check to the same, most recent proposed step.
+    const activePlan = item.nextStep?.trim() || item.value;
     if (
       d.relation === "uncertain" ||
       (d.relation === "compatible" &&
         (unresolvedChoice(text, item) ||
-          !!pendingCondition(text, item.nextStep?.trim() || item.value) ||
-          documentAssignment(text, item.nextStep?.trim() || item.value)?.mismatch ||
-          routeChoice(text, item.nextStep?.trim() || item.value)?.obsolete ||
+          !!pendingCondition(text, activePlan) ||
+          documentAssignment(text, activePlan)?.mismatch ||
+          routeChoice(text, activePlan)?.obsolete ||
           (!item.nextStep?.trim() && !!unresolvedRequirement(text, item.value)) ||
           (!!item.nextStep && !!unresolvedRequirement(text, item.nextStep)) ||
           (!item.nextStep?.trim() && !!depletedSupply(text, item.value)) ||
