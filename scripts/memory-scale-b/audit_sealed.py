@@ -42,8 +42,10 @@ MIXED = "B-mixed-670"
 CROSS = "B-cross-700"
 SHIFT = "B-shift-742"
 INTERVAL = "B-interval-826"
-BALANCED = (MIXED,CROSS,SHIFT,INTERVAL)
-MANIFESTS = {INTERVAL:"aed9a221bb92563dac71eb732990b694e00abc83b79cfd6a6d67e7fbfcd1ce54",
+SIGNAL = "B-signal-840"
+BALANCED = (MIXED,CROSS,SHIFT,INTERVAL,SIGNAL)
+MANIFESTS = {SIGNAL:"ece55dd0b5ef184f4ce75ce9635fb97a38622d15f61a9f16df70d120d0d911bf",
+             INTERVAL:"aed9a221bb92563dac71eb732990b694e00abc83b79cfd6a6d67e7fbfcd1ce54",
              SHIFT:"7db40cbc1d8e575b8e1eed2a1c3baca6e14640b4dc915eb129d565bbbe4d8a8d",
              CROSS:"d3a448bcea09470b7fd57864c6bb2011cbe7355c010d029fbcee69596da7ddfc",
              MIXED:"1fd9ff281bb6ad5cbfe1dba8a6bd2028842f69386c6cb0e70d90420b263c6108",
@@ -118,10 +120,10 @@ def validate(base, previous=None):
             "thresholds":LIMITS,"themes":dict(themes),"hashes":manifest["partitions"],"crossSplitExactAndMaskedOverlap":0}
 
 
-def compare(first, transfer, mixed=None, cross=None, shift=None, interval=None):
-    sources = [first,transfer,mixed,cross,shift,interval]
-    expected = [FIRST,TRANSFER,MIXED,CROSS,SHIFT,INTERVAL]
-    names = ["original","transfer","mixed","cross","shift","interval"]
+def compare(first, transfer, mixed=None, cross=None, shift=None, interval=None, signal=None):
+    sources = [first,transfer,mixed,cross,shift,interval,signal]
+    expected = [FIRST,TRANSFER,MIXED,CROSS,SHIFT,INTERVAL,SIGNAL]
+    names = ["original","transfer","mixed","cross","shift","interval","signal"]
     seen=collections.defaultdict(set)
     last=max(i for i,v in enumerate(sources) if v is not None)
     for i in range(last+1):
@@ -140,8 +142,11 @@ if __name__=="__main__":
     parser.add_argument("--mixed",type=Path,help="Third set when validating a fourth set")
     parser.add_argument("--cross",type=Path,help="Fourth set when checking the shift release")
     parser.add_argument("--shift",type=Path,help="Fifth set when checking interval transfer")
+    parser.add_argument("--interval",type=Path,help="Sixth set when checking signal transfer")
     args=parser.parse_args()
-    if args.shift:
+    if args.interval:
+        result=compare(args.against,args.middle,args.mixed,args.cross,args.shift,args.interval,args.base)
+    elif args.shift:
         result=compare(args.against,args.middle,args.mixed,args.cross,args.shift,args.base)
     elif args.cross:
         result=compare(args.against,args.middle,args.mixed,args.cross,args.base)

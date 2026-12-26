@@ -223,6 +223,21 @@ class ScoreTest(unittest.TestCase):
                 provider([p],"sealed",manifest,{"abc":{"selected":1}})
             self.assertEqual(provider([p],"sealed",manifest,{"abc":{"selected":1}},True)[0]["abc"],row)
 
+    def test_signal_opening_never_accepts_an_older_policy(self):
+        from audit_sealed import SIGNAL
+        from score_sealed import ROUTE_JUDGE, TRIP_JUDGE, ROUTE_GUARDS, REQUIREMENT_PROVIDER
+        self.assertEqual(grade_kind("sealed",False,SIGNAL),"signal-opening")
+        expected={"version":SIGNAL,"partitions":{"sealed":{"inputs":"test"}}}
+        header={"version":SIGNAL,"part":"sealed","inputs":"test","limit":1,
+                "model":"deepseek-chat","revision":ROUTE_JUDGE,"provider":REQUIREMENT_PROVIDER,
+                "policy":ROUTE_GUARDS}
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"sample.jsonl"
+            for change,reg in [({"revision":TRIP_JUDGE},False),({"policy":{}},False),({},True)]:
+                path.write_text(json.dumps({**header,**change})+'\n{"id":"a"}\n')
+                with self.assertRaisesRegex(ValueError,"signal judge|policy changed"):
+                    provider([path],"sealed",expected,{"a":{}},reg)
+
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)
         self.assertEqual(x["executionRate"],0)

@@ -132,7 +132,29 @@ const interval = {
     },
   },
 } as const;
-const releases = [original, transfer, mixed, cross, shift, interval] as const;
+const signal = {
+  provenance: "synthetic-only",
+  version: "B-signal-840",
+  seedDigest: "bbe765c4ad172cd61ea9f5f58e9882f807d723eed3814fc3505a42459acb4f23",
+  partitions: {
+    dev: {
+      cases: 200,
+      inputs: "d7a6aa18b2f6931919a962d757fe11ad4bf1d6ca0e92b1023bde6f9ff206e00a",
+      labels: "f420530d66ab2d7c38dc74d5495eed8495c364346ea91cec79c3a44d0a055956",
+    },
+    calibration: {
+      cases: 100,
+      inputs: "c92c91587383a9a07e847343caba1882cf910dd75d250fb695593eb8661cc6b1",
+      labels: "46850409a2fb0e30dfa0c1bafb72d581cbaaf570309df6ad56bae4dd34ab6bfb",
+    },
+    sealed: {
+      cases: 300,
+      inputs: "68e7733f403a622ee8137c9d838d030ddfc58882b4c11d0610649e724c1bad44",
+      labels: "f90a4507b5f0dce1999498c56fff751a8098dbaddf2236d1d854bb6b7ae34c89",
+    },
+  },
+} as const;
+const releases = [original, transfer, mixed, cross, shift, interval, signal] as const;
 function activeProtocol() {
   const version = process.env.MYMUSE_SEALED_PROTOCOL ?? original.version;
   const match = releases.find((s) => s.version === version);

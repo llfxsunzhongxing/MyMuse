@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import random
 
-from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, LIMITS, PARTS, check, digest, read_set, validate
+from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL, LIMITS, PARTS, check, digest, read_set, validate
 
 CLASSES = ("conflict", "compatible", "uncertain")
 OUTPUTS = (*CLASSES, "unavailable")
@@ -140,11 +140,12 @@ REVIEWED_REPAIRS = {
 
 
 def grade_kind(part, regression, version=FIRST):
-    if version == INTERVAL:
+    if version in (INTERVAL,SIGNAL):
+        name = "interval" if version == INTERVAL else "signal"
         if regression:
             check(part=="sealed","Regression requires the sealed split")
-            return "interval-known-regression"
-        return "interval-opening" if part=="sealed" else "interval-"+part
+            return name+"-known-regression"
+        return name+"-opening" if part=="sealed" else name+"-"+part
     if version == SHIFT:
         if regression:
             check(part=="sealed","Regression requires the sealed split")
@@ -181,7 +182,11 @@ def provider(paths, part, manifest, questions, regression=False):
         check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
-        if manifest["version"] == INTERVAL:
+        if manifest["version"] == SIGNAL:
+            check(not regression and header["revision"] == ROUTE_JUDGE, "Unregistered signal judge")
+            check(header.get("policy") == ROUTE_GUARDS, "Decision policy changed")
+            check(header.get("provider") == REQUIREMENT_PROVIDER, "Changed provider source")
+        elif manifest["version"] == INTERVAL:
             # The previous repair is the frozen baseline on a new set only.
             # It remains a known regression for all older releases.
             expected = {CONDITION_JUDGE, ASSIGNMENT_JUDGE, TRIP_JUDGE, ROUTE_JUDGE} if regression else {INVENTORY_JUDGE}
