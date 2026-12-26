@@ -37,6 +37,10 @@ const repeatFlag = process.argv.indexOf("--repeat-known");
 const diagnostic = repeatFlag !== -1;
 const focus = diagnostic ? Number(process.argv[repeatFlag + 1]) : -1;
 const repetitions = 32;
+// This separate regression panel can never produce the full-suite tag.
+const focused = process.argv.includes("--entity-panel");
+if (focused) assert(!diagnostic && !resumed && size === "1m");
+const quota = (category: string) => (focused && category !== "similar-entity" ? 25 : 150);
 if (diagnostic) assert(!resumed && Number.isSafeInteger(focus) && focus >= 0 && focus < 1200);
 const tmp = await realpath(tmpdir());
 const dataDir = resumed
@@ -192,14 +196,24 @@ async function run() {
         ordinalChecks = 0,
         restart: Again | undefined;
       const stops = { changed: 0, noEvidence: 0, ambiguous: 0, other: 0 };
-      const count = diagnostic ? repetitions : probes.length;
+      // Choose by original file order and category only, never by outcome.
+      const selected: number[] = [];
+      const taken = new Map<string, number>();
+      for (const [index, q] of probes.entries()) {
+        const prior = taken.get(q.category) ?? 0;
+        if (focused && prior >= quota(q.category)) continue;
+        selected.push(index);
+        taken.set(q.category, prior + 1);
+      }
+      assert.equal(selected.length, focused ? 325 : 1200);
+      const count = diagnostic ? repetitions : selected.length;
       for (let step = 0; step < count; step++) {
-        const i = diagnostic ? focus : step;
+        const i = diagnostic ? focus : selected[step];
         const q = probes[i];
         assert(q.owner === "scale-user" && q.agentId === scope);
-        if (!diagnostic && i > 0 && i % 100 === 0)
+        if (!diagnostic && step > 0 && step % 100 === 0)
           console.log(
-            JSON.stringify({ stage: "progress", completed: i, requests: timings.length }),
+            JSON.stringify({ stage: "progress", completed: step, requests: timings.length }),
           );
         groups[q.category] ??= sample();
         const bucket = groups[q.category];
@@ -329,8 +343,8 @@ async function run() {
         assert(f && display(f) && f.revision === revision);
       }
       assert.deepEqual(await counts(), before);
-      for (const g of Object.values(groups)) {
-        assert.equal(g.n, diagnostic ? repetitions : 150);
+      for (const [category, g] of Object.entries(groups)) {
+        assert.equal(g.n, diagnostic ? repetitions : quota(category));
         assert.equal(g.eligible + g.hidden + g.noAnswer, g.n);
         assert.equal(g.first + g.afterDate + g.afterId + g.unresolved + g.wrong, g.eligible);
       }
@@ -368,7 +382,8 @@ async function run() {
       return {
         restart,
         result: {
-          suite: "B-dialogue-20261226-v2",
+          suite: focused ? "B-entity-panel-20261226-v1" : "B-dialogue-20261226-v2",
+          ...(focused ? { selection: sha(selected.join(",")) } : {}),
           size,
           build,
           model,

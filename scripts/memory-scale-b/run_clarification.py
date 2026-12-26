@@ -15,7 +15,10 @@ from run_capacity import BENCH, DATA, MODEL, PRESETS, REPO, capture, make_env, r
 from score_capacity import BGE, GROUPS, check, digest, log, numbers, version
 
 SUITES={"clues": "B-clues-20261226-v1", "dialogue":"B-dialogue-20261226-v2",
-        "occupied":"B-clues-occupied-20261226-v1"}
+        "occupied":"B-clues-occupied-20261226-v1", "entity":"B-entity-panel-20261226-v1"}
+# Ordinals of every same-entity probe and the first 25 of each other category
+# in the fixed million-row question file. No response or grade enters selection.
+ENTITY_SELECTION="7596d49d07dacd57322cee6e9c2cbf91ff9e345f6c59d59937372ad99513e1ed"
 SOURCE={"100kv4":"efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
         "1m":"a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460"}
 CLUES=("n","first","hit8","abstained","unrelated","clarification")
@@ -58,6 +61,13 @@ def single(result, kind, size):
                 check(r["first"]==r["hit8"]==0 and r["abstained"]+r["unrelated"]>=expected,
                       "Lost negative")
         return {**common,"sample":150,"groups":rows}
+    panel = kind == "entity"
+    if panel:
+        check(size == "1m" and result.get("selection") == ENTITY_SELECTION,
+              "Wrong entity panel or ordering")
+        common["selection"] = ENTITY_SELECTION
+    else:
+        check("selection" not in result, "Subset is not a full dialogue")
     safety=numbers(result,("restarted","rejected","ordinalChecks","shown","toolCalls","actionsCreated","tasksCreated"))
     check(set(grouped)==set(GROUPS) and probes==SOURCE[size] and safety["restarted"]==1 and
           safety["rejected"]==24 and safety["ordinalChecks"]==12 and safety["shown"]>0 and
@@ -65,14 +75,15 @@ def single(result, kind, size):
           "Incomplete dialogue or side effect")
     rows={key:numbers(grouped[key],DIALOGUE) for key in GROUPS}
     for key,r in rows.items():
-        n=150 if key in ("no-answer","cross-scope-bait") else 0
-        check(r["n"]==150 and r["noAnswer"]==n and r["negativeSuggestion"]<=n and
-              r["eligible"]+r["hidden"]==150-n and r["hiddenAlternative"]<=r["hidden"] and
+        count = 25 if panel and key != "similar-entity" else 150
+        n = count if key in ("no-answer", "cross-scope-bait") else 0
+        check(r["n"]==count and r["noAnswer"]==n and r["negativeSuggestion"]<=n and
+              r["eligible"]+r["hidden"]==count-n and r["hiddenAlternative"]<=r["hidden"] and
               r["first"]+r["afterDate"]+r["afterId"]+r["wrong"]+r["unresolved"]==r["eligible"] and
               r["afterDate"]<=r["dateReplies"]<=r["asked"]<=r["eligible"]-r["first"] and
               r["afterId"]<=r["idReplies"]<=r["asked"]-r["afterDate"], "Inconsistent dialogue")
     totals={field:sum(r[field] for r in rows.values()) for field in DIALOGUE}
-    check(totals["dateReplies"]>0 and totals["idReplies"]>0 and totals["noAnswer"]==300 and
+    check(totals["dateReplies"]>0 and totals["idReplies"]>0 and totals["noAnswer"]==(50 if panel else 300) and
           totals["n"]+totals["dateReplies"]+totals["idReplies"]+safety["rejected"]+safety["ordinalChecks"]==common["requests"],
           "Turn accounting")
     return {**common,**safety,"groups":rows,"totals":totals}
@@ -82,8 +93,9 @@ def grade(path, kind, size):
     lines,sha=log(path)
     check(lines and all(r.get("stage")=="progress" for r in lines[:-1]),"Missing or duplicated result")
     result=single(lines[-1],kind,size)
-    if kind=="dialogue":
-        check([r["completed"] for r in lines[:-1]]==list(range(100,1200,100)), "Incomplete progress")
+    if kind in ("dialogue", "entity"):
+        check([r["completed"] for r in lines[:-1]]==list(range(100, result["totals"]["n"], 100)),
+              "Incomplete progress")
         final=lines[-1]
         if "stops" in final:
             steps = numbers(final["stops"], ("changed", "noEvidence", "ambiguous", "other"))
@@ -160,6 +172,8 @@ def main():
                    help="Repeat an unresolved or incorrect question in 32 fresh threads")
     p.add_argument("--parent", type=run_number, help="Earlier complete dialogue run ID")
     a=p.parse_args()
+    if a.suite == "entity" and a.size != "1m":
+        p.error("The entity panel is only defined for the million-row library")
     diagnostic = a.repeat_known is not None
     if diagnostic != (a.parent is not None) or (diagnostic and
             (a.suite != "dialogue" or not 0 <= a.repeat_known < 1200 or a.parent == a.number)):
@@ -185,8 +199,10 @@ def main():
         if a.check:
             print(a.size,a.suite,"preflight OK")
             return
-        bench = "dialogue" if a.suite=="dialogue" else "clues"
+        bench = "dialogue" if a.suite in ("dialogue", "entity") else "clues"
         flags = ["--occupied"] if a.suite=="occupied" else []
+        if a.suite == "entity":
+            flags = ["--entity-panel"]
         if diagnostic:
             flags = ["--repeat-known", str(a.repeat_known)]
         subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",raw,

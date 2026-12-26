@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from run_clarification import BGE, DIALOGUE, GROUPS, SOURCE, SUITES, grade, single
+from run_clarification import BGE, ENTITY_SELECTION, DIALOGUE, GROUPS, SOURCE, SUITES, grade, single
 
 
 class ScoreClarification(unittest.TestCase):
@@ -67,3 +67,41 @@ class ScoreClarification(unittest.TestCase):
             single(hard,"occupied","100kv4")
         rows["wrongDate"]["unrelated"]=0
         with self.assertRaises(ValueError):single(point,"clues","100kv4")
+
+    def test_entity_diagnostic_cannot_replace_a_full_dialogue(self):
+        panel = copy.deepcopy(self.good)
+        panel.update(suite=SUITES["entity"], selection=ENTITY_SELECTION,
+                     size="1m", probes=SOURCE["1m"])
+        panel["build"]["probes"] = 48
+        for name, bucket in panel["groups"].items():
+            if name == "similar-entity":
+                continue
+            bucket.update(n=25)
+            if bucket["noAnswer"]:
+                bucket["noAnswer"] = 25
+            else:
+                bucket.update(eligible=20, first=10, hidden=5, asked=10, dateReplies=6,
+                              afterDate=6, idReplies=4, afterId=4)
+        panel["requests"] = 325 + 36 + 80 + 5 * 10
+        result = single(panel, "entity", "1m")
+        self.assertEqual(result["totals"]["n"], 325)
+        self.assertEqual(result["totals"]["noAnswer"], 50)
+        with self.assertRaises(ValueError):
+            single(panel, "dialogue", "1m")
+        with self.assertRaises(ValueError):
+            single(dict(panel, selection="0"*64), "entity", "1m")
+        with self.assertRaises(ValueError):
+            single(dict(panel, suite=SUITES["dialogue"]), "dialogue", "1m")
+        with self.assertRaises(ValueError):
+            single(dict(panel, requests=panel["requests"] - 1), "entity", "1m")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "panel.log"
+            rows = [dict(stage="progress", completed=i) for i in (100, 200, 300)] + [panel]
+            path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf8")
+            self.assertEqual(grade(path, "entity", "1m")["selection"], ENTITY_SELECTION)
+            path.write_text("".join(json.dumps(r) + "\n" for r in rows[1:]), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "Incomplete progress"):
+                grade(path, "entity", "1m")
+        panel["groups"]["similar-entity"]["n"] = 25
+        with self.assertRaises(ValueError):
+            single(panel, "entity", "1m")
