@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createStore } from "../../apps/server/src/db.ts";
 import { processOutbox } from "../../apps/server/src/memory-projection.ts";
 import { remember, snapshot, usable } from "../../apps/server/src/personal.ts";
+import { drainPage } from "../../apps/server/src/pg-bootstrap.ts";
 import { preparePg, readyForTask } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
 import { retrievalDigest } from "../../benchmarks/memory-scale-b/pg-provenance.ts";
@@ -67,6 +68,12 @@ try {
       await remember(db, owner, { expected: revision++, key, value, status });
     }
   }
+  // The production worker drains unprojected source revisions before
+  // indexing. A revision scheduled a millisecond ahead may already be
+  // superseded by the time its scheduled event runs. Keep readiness strict.
+  // This isolated library contains only 1,200 events, less than one page.
+  const tail = await drainPage(db);
+  assert(tail >= 0 && tail <= revision && revision < 2048);
   const batch = await processOutbox(db, owner, "default", {
     modelFingerprint: model,
     chunkVersion: 2,
@@ -105,6 +112,8 @@ try {
     facts: facts.length,
     cases: stories.length,
     revision,
+    tail,
+    processed: batch.processed,
   };
   await writeFile(output, JSON.stringify({ ...info, results }) + "\n", { flag: "wx" });
   console.log(JSON.stringify(info));

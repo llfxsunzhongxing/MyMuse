@@ -10,6 +10,11 @@ from score_capacity import BGE, digest as identity
 RUNNER="c4daa926e8f57817d786f175696efe1c1195b446a0bb44ca473599c9d5910f64"
 
 
+DRAIN_RUNNER="c81cc7b4314b7a2bdcd1a5053409f409d6e5ae895b6280971cf5c38cb5fb90ea"
+PREFIX_SEARCH="06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9"
+PREFIX_LOOKUP="4a8e57eb2d373eaaaaf27053ac101b84b8a0bf2fd2e8b7d449622296c726ea80"
+
+
 def fact_hash(fact):
     return digest((fact["key"]+"\n"+fact["value"]).encode("utf8"))
 
@@ -51,15 +56,25 @@ def score(base, raw):
           "Unexpected library or probes")
     source=row["source"]
     check(set(source)=={"suggest","lookup","runner","searchHash"} and
-          source["suggest"]==FOLLOWUP_RANK and source["searchHash"]==REVISED_SEARCH and
-          source["runner"]==RUNNER,"Unknown retrieval implementation")
+          source["suggest"]==FOLLOWUP_RANK,"Unknown retrieval implementation")
+    measurement={}
+    if source["runner"] == DRAIN_RUNNER:
+        check(source["searchHash"]==PREFIX_SEARCH and source["lookup"]==PREFIX_LOOKUP,
+              "Changed post-drain retrieval")
+        check(type(row["tail"]) is int and 0 <= row["tail"] <= 1200 and
+              type(row["processed"]) is int and 0 < row["processed"] <= 5000,
+              "Invalid index preparation counts")
+        measurement={"tail":row["tail"], "processed":row["processed"]}
+    else:
+        check(source["runner"]==RUNNER and source["searchHash"]==REVISED_SEARCH and
+              "tail" not in row and "processed" not in row,"Unknown original runner")
     identity(source["lookup"])
     build=identity(row["build"],40)
     result=recount(inputs,labels,row["results"])
     check(row["cases"]==result["cases"]==300 and row["facts"]==result["facts"]==600 and
           row["revision"]==sum(len(q["history"]) for q in inputs.values())==1200,
           "Incomplete snapshot")
-    return {**result,"model":BGE,"kind":"known-retrieval","build":build,"version":row["version"],
+    return {**result,**measurement,"model":BGE,"kind":"known-retrieval","build":build,"version":row["version"],
             "source":source,"inputs":row["inputs"],"sha256":digest(data)}
 
 
