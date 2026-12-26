@@ -265,6 +265,34 @@ def semantic(data, previous, build):
     return billing(data["usage"], scores)
 
 
+def receipts(data, candidate):
+    runs = data["runs"]
+    check(len(runs) >= 2 and runs[-1]["build"] == candidate, "Missing receipt comparison")
+    distinct(runs, "id", len(runs))
+    distinct(runs, "sha256", len(runs))
+    distinct(runs, "build", len(runs))
+    check(runs[0]["receiptCode"] != runs[-1]["receiptCode"], "Unchanged settlement code")
+    for run in runs:
+        digest(run["sha256"])
+        digest(run["receiptCode"])
+        digest(run["build"], 40)
+        check(run["kind"] == "synthetic-receipts-v1" and run["storage"] == "isolated-postgres"
+              and run["connectorCalls"] == 0 and digest(run["source"]) == runs[0]["source"],
+              "Different workload or real connector")
+        check([(r["pools"], r["size"]) for r in run["groups"]] ==
+              [(1,8), (1,32), (2,8), (2,32)], "Missing receipt burst")
+        for r in run["groups"]:
+            numbers(r, ("initial", "goals", "requests", "conflicts", "backpressure",
+                        "duplicates", "staleInputsRejected", "completedAfterRepair"))
+            numbers(r, ("p95Ms",), True)
+            check(r["waves"] == r["staleInputsRejected"] == 4 and r["p95Ms"] > 0 and
+                  r["goals"] == r["waves"] * r["size"] == r["completedAfterRepair"] and
+                  r["requests"] * 4 == r["goals"] * 5 and r["duplicates"] == 0 and
+                  r["initial"] <= r["goals"] and
+                  r["goals"] - r["initial"] <= r["conflicts"] + r["backpressure"] <=
+                  r["requests"] - r["initial"], "Receipt denominator or duplicate completion")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -276,6 +304,7 @@ def main():
     matrix(load)
     build = retrieval(rank, read(prior, "capacity.json"))
     usage = semantic(history, read(prior, "semantic.json"), build)
+    receipts(read_current(folder, "receipts.json"), build)
     print(json.dumps(dict(aggregatesConsistent=True, cells=len(load["matrix"]["cells"]),
                           capacityFailures=[t["httpRun"] for t in rank["trials"] if not t["passed"]],
                           failedReplays=[a["id"] for a in history["actions"] if not a["pass"]],
