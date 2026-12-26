@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from score_restart import summarize_phase
-from verify_followup import billing, read_current, upper_bound, resources
+from verify_followup import billing, drain_breakdown, read_current, upper_bound, resources
 
 
 class SummaryTests(unittest.TestCase):
@@ -46,6 +46,20 @@ class SummaryTests(unittest.TestCase):
         rows[-1]["bill"]["tokens"]["cache"] = 12
         with self.assertRaisesRegex(ValueError, "Billing"):
             billing(rows, scores)
+
+    def test_queue_drain_is_per_scope_and_excludes_task_cas(self):
+        times = dict(count=100, meanMs=45.1, p50Ms=20, p95Ms=50, p99Ms=90, maxMs=2200)
+        cell = dict(scenario="hotspot", writes=180, taskAttempts=40, taskAccepted=36,
+                    factsAccepted=120, scopeDrainDelay=times)
+        drain_breakdown(cell)
+        drain_breakdown(dict(cell, scopeDrainDelay=dict(times, count=99, p99Ms=None)))
+        for patch in (dict(taskAttempts=35), dict(taskAttempts=61), dict(scenario="dailyMixed")):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                drain_breakdown(dict(cell, **patch))
+        for changes in (dict(count=0), dict(count=121), dict(count=99), dict(p99Ms=0),
+                        dict(p99Ms=None), dict(p95Ms=12), dict(meanMs=2201)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                drain_breakdown(dict(cell, scopeDrainDelay=dict(times, **changes)))
 
     def test_rates_and_lock_samples_have_measured_denominators(self):
         cell = dict(requests=30011, factsAccepted=380, taskAccepted=20, throughputPerSecond=100.03,

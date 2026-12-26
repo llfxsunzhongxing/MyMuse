@@ -83,6 +83,27 @@ def resources(cell):
           bool(db["samplesWithWait"]) == bool(db["maxConcurrentLockWaiters"]), "Storage accounting")
 
 
+def drain_breakdown(cell):
+    """A drain covers a busy scope, possibly many writes, never a task CAS."""
+    numbers(cell, ("writes", "taskAttempts", "taskAccepted", "factsAccepted"))
+    tasks = cell["taskAttempts"]
+    facts = cell["factsAccepted"]
+    check(cell["taskAccepted"] <= tasks <= cell["writes"] - facts and
+          (cell["taskAccepted"] > 0 if cell["scenario"] == "hotspot" else tasks == 0),
+          "Incorrect split between task and fact writes")
+    times = cell["scopeDrainDelay"]
+    n = numbers(times, ("count",))["count"]
+    check(0 < n <= facts, "Drain interval cannot outnumber accepted facts")
+    q = numbers(times, ("meanMs", "p50Ms", "p95Ms", "maxMs"), True)
+    check(q["meanMs"] <= q["maxMs"] and q["p50Ms"] <= q["p95Ms"] <= q["maxMs"],
+          "Invalid scope drain percentiles")
+    if n < 100:
+        check(times["p99Ms"] is None, "Unexpected small-sample drain P99")
+    else:
+        p99 = numbers(times, ("p99Ms",), True)["p99Ms"]
+        check(q["p95Ms"] <= p99 <= q["maxMs"], "Invalid scope drain P99")
+
+
 def matrix(data):
     run = data["matrix"]
     cfg = dict(CONFIG, scenarios=list(SCENARIOS), concurrencyLevels=list(LEVELS))
@@ -114,6 +135,7 @@ def matrix(data):
               cell["reads"] > 0 and cell["writes"] > 0 and cell["deadlocks"] == 0 and
               cell["reconciled"] == (4 if pair[0] == "multiTenant" else 1), "Request accounting")
         resources(cell)
+        drain_breakdown(cell)
         check(cell["statuses"]["conflict409"] <= cell["retries409"] <= cell["writes"] and
               cell["pausedReads"] <= cell["reads"] and cell["lateReads"] <= cell["reads"] and
               cell["lateWrites"] <= cell["writes"], "Unaccounted retry or delay")
