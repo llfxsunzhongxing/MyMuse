@@ -54,10 +54,16 @@ def check_cell(report, scene, clients):
         need(end.utcoffset() is not None and start <= end, "Invalid finish")
         audit_level(scene, clients, t, duration, 0, CONFIG["sampleIntervalMs"], name == "levels")
         points = [r["atMs"] for r in t["resources"]["history"]]
-        need(points and all(number(ms) for ms in points) and points[0] > 0 and
-             points[-1] <= t["sampledMs"] + 10 and
-             all(0 < right-left <= 30000 for left, right in zip([0]+points, points)) and
-             t["sampledMs"]-points[-1] <= 30000, "Resource sampling gap")
+        # load_harness stops admitting work, records sampledMs, drains the
+        # outbox, then cancels the resource timer. A tick during the drain
+        # must neither fail a complete window nor fill a missing sample.
+        need(points and all(number(ms) for ms in points) and
+             points[-1] <= (end - start).total_seconds() * 1000 + 10 and
+             all(0 < right-left <= 30000 for left, right in zip([0]+points, points)),
+             "Resource sampling gap or sample outside process interval")
+        active = [ms for ms in points if ms <= t["sampledMs"]]
+        need(len(active) >= duration // CONFIG["sampleIntervalMs"] - 1 and
+             t["sampledMs"] - active[-1] <= 30000, "Missing samples during measured work")
     first = datetime.fromisoformat(data["warmups"][0]["startedAt"])
     need(number(report["elapsedMs"]) and report["elapsedMs"] + 10 >= (end-first).total_seconds()*1000,
          "Invalid child elapsed time")

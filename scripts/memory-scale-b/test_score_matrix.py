@@ -102,6 +102,26 @@ class ChildReports(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Wrong cell"):
             combine(self.parts[::-1])
 
+    def test_drain_tick_is_outside_latency_window_and_cannot_replace_work_samples(self):
+        r = child(0)
+        t = r["results"]["readHeavy"]["levels"][0]
+        t["finishedAt"] = (datetime.fromisoformat(t["finishedAt"]) +
+                           timedelta(milliseconds=218)).isoformat()
+        r["elapsedMs"] += 218
+        t["sampledMs"] += 12
+        history = t["resources"]["history"]
+        history[-1]["atMs"] += 37
+        report = combine([json.dumps(r).encode(), *self.parts[1:]])
+        self.assertEqual(report["cells"][0]["sampledMs"], 300012)
+        history[-1]["atMs"] += 500
+        with self.assertRaisesRegex(ValueError, "outside process"):
+            combine([json.dumps(r).encode(), *self.parts[1:]])
+        history[-1]["atMs"] = 300037
+        history.pop(10)
+        t["resources"]["samples"] -= 1
+        with self.assertRaisesRegex(ValueError, "during measured work"):
+            combine([json.dumps(r).encode(), *self.parts[1:]])
+
     def test_rejects_mixed_or_tampered_cells(self):
         for reason in ("revision","run","host","sampling","overlap","duration","speed","setup","warmup"):
             r=child(1)
