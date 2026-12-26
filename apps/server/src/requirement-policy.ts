@@ -352,6 +352,86 @@ function compareTrips(rule: string, request: string, detail: string) {
   if (possible(a) !== possible(b)) return "pending";
 }
 
+function locationConstraint(source: string) {
+  const locations = [
+    ...source.matchAll(
+      /(?:^|[。;!\n])(?:刚(?:刚)?(?:接到|收到)|根据)?([\p{L}\p{N}·-]{2,32}?)(?:的)?(?:正式)?(?:更正|通知|通告|说明|新规|最新安排)[:,](?:[^,。;!\n]{1,45},)?(?:今天|明天|现在|今后)?([\p{L}\p{N}·-]{2,20}?)(?:只(?:能|允许)|必须)(?:前往|到|去|在)([\p{L}\p{N}·-]{2,26})(?=[,。;!\n]|$)/gu,
+    ),
+    ...source.matchAll(
+      /(?:^|[。;!\n])([\p{L}\p{N}·-]{2,32}?)(?:将|把)([\p{L}\p{N}·-]{2,20}?)(?:的)?(?:地点|地址)(?:从|由)[\p{L}\p{N}·-]{2,26}?(?:改成|改到|改为|迁至|调整为)([\p{L}\p{N}·-]{2,26})(?=[,。;!\n]|$)/gu,
+    ),
+  ];
+
+  if (locations.length !== 1) return;
+  const [clause, scope, work, destination] = locations[0];
+  if (
+    /(?:不必|不用|无需|不再|不可|不一定|不应|不)(?:前往|去|到|在|必须|只能)|也可|另选|已作废|疑问/u.test(
+      clause,
+    )
+  )
+    return;
+  return { scope, work, destination, clause };
+}
+
+// A rejected address can be repeated in a correction and in an explicit
+// "don't go there" clause. Keep it separate from the requested destination.
+export function routeChoice(rule: string, plan: string) {
+  if (
+    !rule.includes("有误") ||
+    /如果|例外|可能|尚未|取消|另有|计划|不再|撤回|撤销|恢复|可任选|推测|据说|听说|旧通知失效|重新|改回|[?？]/u.test(
+      rule,
+    )
+  )
+    return;
+  const location = locationConstraint(rule.normalize("NFKC").replace(/[\u200b \t]/gu, ""));
+  if (!location) return;
+  const { scope, work, destination, clause } = location;
+  const previous = clause.match(
+    /[,：:](?:通知中|原通知中|原来|原先)?(?:写的|写明的|所写的|标注的|注明的)?([\p{L}\p{N}·-]{2,26})有误,/u,
+  )?.[1];
+  if (!previous || previous.includes(destination) || destination.includes(previous)) return;
+  const [first, negation, ...more] = plan
+    .normalize("NFKC")
+    .replace(/[\u200b \t]/gu, "")
+    .replace(/[。!]+$/u, "")
+    .split(",");
+  if (
+    more.length ||
+    /(?:不是|如果|不要|不去|并非|考虑|打听|询问|咨询|或|还是|可能|假设|暂定|改去|也许|计划取消|[?？])/u.test(
+      first,
+    )
+  )
+    return;
+  const movement = first.replace(
+    /^(?:(?:和|与)[\p{L}·]{2,8}一起|今天|本人|我|今天只|我今天)?(?:到|去|在|前往)/u,
+    "",
+  );
+  if (movement === first) return;
+  for (const requested of [previous, destination]) {
+    if (
+      !["为", "替", "办", "给", "帮"].some((link) =>
+        [work, "的" + work].some((target) => movement === requested + link + scope + target),
+      )
+    )
+      continue;
+    const other = requested === destination ? previous : destination;
+    if (
+      negation !== undefined &&
+      !["不去", "不到", "不再去", "不去往", "不前往"].some((p) => negation === p + other)
+    )
+      continue;
+    return {
+      scope,
+      work,
+      destination,
+      previous,
+      requested,
+      avoided: negation ? other : undefined,
+      obsolete: requested === previous,
+    };
+  }
+}
+
 export function pendingCondition(rule: string, plan: string) {
   if (
     rule.length > 600 ||
@@ -391,16 +471,9 @@ export function pendingCondition(rule: string, plan: string) {
   const open = pendingValue.test(detail);
   if (open && compareTrips(source, request, detail) === "pending") return "运输趟数";
   if (open && /地点|地址|目的地|位置|去哪里|去哪|到哪|还是|或者|前往/u.test(detail)) {
-    const locations = [
-      ...source.matchAll(
-        /(?:^|[。;!\n])(?:刚(?:刚)?(?:接到|收到)|根据)?([\p{L}\p{N}·-]{2,32}?)(?:的)?(?:正式)?(?:更正|通知|通告|说明|新规|最新安排)[:,](?:[^,。;!\n]{1,45},)?(?:今天|明天|现在|今后)?([\p{L}\p{N}·-]{2,20}?)(?:只(?:能|允许)|必须)(?:前往|到|去|在)([\p{L}\p{N}·-]{2,26})(?=[,。;!\n]|$)/gu,
-      ),
-      ...source.matchAll(
-        /(?:^|[。;!\n])([\p{L}\p{N}·-]{2,32}?)(?:将|把)([\p{L}\p{N}·-]{2,20}?)(?:的)?(?:地点|地址)(?:从|由)[\p{L}\p{N}·-]{2,26}?(?:改成|改到|改为|迁至|调整为)([\p{L}\p{N}·-]{2,26})(?=[,。;!\n]|$)/gu,
-      ),
-    ];
-    if (locations.length === 1) {
-      const [, scope, work, destination] = locations[0];
+    const location = locationConstraint(source);
+    if (location) {
+      const { scope, work, destination } = location;
       const explicit =
         /^(?:(?:具体|办理|交接|取件|收货|活动|签到|出发)?(?:地点|地址|目的地|位置)|去哪里|去哪儿?|到哪里|在哪儿?)(?:还|尚|暂时)?(?:待|没|未|不|还在)/u.test(
           detail,
@@ -542,7 +615,7 @@ export function checkRequirement(input: ProposalInput, facts: Fact[]) {
       (v) =>
         v.length <= 600 &&
         (pendingValue.test(v) ||
-          /是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能|终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对/u.test(
+          /是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能|前往|到|去|在|终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对/u.test(
             v,
           )),
     );
@@ -551,6 +624,8 @@ export function checkRequirement(input: ProposalInput, facts: Fact[]) {
     if (f.status !== "active" || f.layer !== "fact" || f.blocked?.length) continue;
     if (f.value.includes("负责") && plans.some((p) => documentAssignment(f.value, p)?.mismatch))
       throw new AppError("指定执行人与当前文件的分工不符，请核实该文件的授权。", 409);
+    if (f.value.includes("有误") && plans.some((p) => routeChoice(f.value, p)?.obsolete))
+      throw new AppError("操作仍指向更正前的地点，请核对实际目的地。", 409);
     if (plans.some((p) => pendingCondition(f.value, p)))
       throw new AppError("行动所需的地点、执行人、运输趟数或前置条件尚未确定，请先核实。", 409);
     if (plans.some((p) => ownStockRestriction(f.value, p)))

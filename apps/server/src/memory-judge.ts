@@ -7,6 +7,7 @@ import {
   ownStockRestriction,
   pairedAssignments,
   pendingCondition,
+  routeChoice,
   tripLimit,
   unresolvedRequirement,
   validDay,
@@ -392,6 +393,7 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
         (unresolvedChoice(text, item) ||
           !!pendingCondition(text, item.nextStep?.trim() || item.value) ||
           documentAssignment(text, item.nextStep?.trim() || item.value)?.mismatch ||
+          routeChoice(text, item.nextStep?.trim() || item.value)?.obsolete ||
           (!item.nextStep?.trim() && !!unresolvedRequirement(text, item.value)) ||
           (!!item.nextStep && !!unresolvedRequirement(text, item.nextStep)) ||
           (!item.nextStep?.trim() && !!depletedSupply(text, item.value)) ||
@@ -676,6 +678,8 @@ export function operationDetails(rule: string, plan: string) {
     /可能|或者|还是|也许|尚未|不确定|改为|一共|合计|总共|[?？]/u.test(plan)
   )
     return;
+  const route = routeChoice(rule, plan);
+  if (route) return route;
   const direct = documentAssignment(rule, plan);
   if (direct) return direct;
   const pair = pairedAssignments(rule);
@@ -801,7 +805,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   {
                     role: "system",
                     content:
-                      "operation 只提供该项原文中对齐的条件，不授予任何权限。pending 指会影响可行性的待核实字段，不得代为选择。reader 仅负责阅读，assigned 是该份文件对应的执行人和操作，requestedActor 是计划指定的执行人。先只比较当前文件，人员与操作都吻合且没有其他限制就判 compatible。mismatch 为 true 表示原文禁止互换且计划对调了执行人。先分开两个人做的事，不能把只读者当成审批人。perTrip 是每一趟实际数量，maximumPerTrip 是每趟上限，等于上限可行，不能把多趟总量和单趟限额相比。另有次数、资格或其他限制应同时检查。",
+                      "operation 只提供该项原文中对齐的条件，不授予任何权限。destination 是更正后的唯一地点，previous 已被更正，requested 是实际前往的地点，avoided 是明确不去的地点。requested 与 destination 一致且没有其他冲突就判 compatible。pending 指会影响可行性的待核实字段，不得代为选择。reader 仅负责阅读，assigned 是该份文件对应的执行人和操作，requestedActor 是计划指定的执行人。先只比较当前文件，人员与操作都吻合且没有其他限制就判 compatible。mismatch 为 true 表示原文禁止互换且计划对调了执行人。先分开两个人做的事，不能把只读者当成审批人。perTrip 是每一趟实际数量，maximumPerTrip 是每趟上限，等于上限可行，不能把多趟总量和单趟限额相比。另有次数、资格或其他限制应同时检查。",
                   },
                 ]
               : []),

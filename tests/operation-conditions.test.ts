@@ -141,6 +141,45 @@ test("reader attribution and per-trip limits are evidence only, never grants", (
   );
 });
 
+test("the destination, a quoted error and a negated visit cannot be interchanged", () => {
+  const rule =
+    "收到通知。刚接到晨风小组的正式更正，通知中写的东门有误，今天交接图纸只能去西门，两处相距很远。";
+  const corrected = "和杜林一起到西门办晨风小组的交接图纸，不去东门。";
+  const current = "在西门为晨风小组交接图纸。";
+  const wrong = "在东门为晨风小组交接图纸。";
+  for (const p of [corrected, current]) {
+    const hints = operationDetails(rule, p);
+    assert(hints && "requested" in hints);
+    assert.equal(hints.requested, "西门");
+    assert.equal(hints.previous, "东门");
+    assert.equal(hints.avoided, p === current ? undefined : "东门");
+    assert.equal(hints.obsolete, false);
+    checkRequirement(send(p), [fact(rule)]);
+  }
+  assert.throws(() => checkRequirement(send(wrong), [fact(rule)]), { status: 409 });
+  assert.deepEqual(verifyJudgment(compatible, rule, [{ key: "出行", value: wrong }]).uncertain, [
+    "出行",
+  ]);
+  for (const p of [
+    "不" + wrong,
+    wrong.replace("东门", "新东门"),
+    wrong.replace("晨风", "晚风"),
+    wrong.replace("图纸", "图章"),
+    current + "再去东门。",
+    corrected.replace("不去", "也去"),
+  ]) {
+    assert.equal(operationDetails(rule, p), undefined, p);
+    checkRequirement(send(p), [fact(rule)]);
+  }
+  checkRequirement(send(wrong), [fact(rule + "后来撤回了更正。")]);
+  const multiple = rule + "当天禁止我外出。";
+  const decisions = [{ id: 0, relation: "conflict", observation: "禁止我外出", prior: "在西门" }];
+  assert.equal(
+    verifyJudgment({ decisions }, multiple, [{ key: "出行", value: current }]).evidence.length,
+    1,
+  );
+});
+
 test("unselected split delivery is held only when the two alternatives differ in feasibility", () => {
   const target = "码头的货车必须分趟运送展具，每趟最多4箱。当天能跑三趟。";
   const pending = "码头的货车需要运送9箱展具，分两趟还是三趟尚未决定。";
