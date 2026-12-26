@@ -10,13 +10,14 @@ import json
 from math import isclose, isfinite
 from pathlib import Path
 
+from audit_fragments import verify as verify_body
 from audit_openings import verify as check_openings, verify_changes
 from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
 from run_clarification import SOURCE, repeat_result, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
 from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH, REVISED_SEARCH
 from score_capacity import BGE, GROUPS, check, digest, numbers, timings, version
-from score_library import RUNNER
+from score_library import DRAIN_RUNNER, PREFIX_LOOKUP, PREFIX_SEARCH, RUNNER
 from score_matrix import CATEGORIES, LEVELS, SCENARIOS
 from score_sealed import (LOAD_JUDGE, ROUTE_JUDGE, SITE_JUDGE, REVISED_JUDGE,
                           SITE_CALIBRATION, fraction, grade_kind, matrix_values)
@@ -29,6 +30,8 @@ DISPLAY_BUILD = "a637d31311b78e499e7257dae3d0e11a27a878af"
 TRIP_BUILD = "7ed53bdde3735caa449dd1dd350b496103427724"
 SITE_BUILD = "3d3d821335cb1ca9a6b7dd307bf6d5ab01abf5ed"
 CANDIDATE = "02973844cccd6cb20e66b294953ebadab3d957ce"
+LIBRARY_BUILD = "67c8f257267e82e8fcebc797b8db17f2c6cdcc01"
+LITERAL_BUILD = "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8"
 OPERATION_AUDIT = "ebf86ef4c3081df95e19ba97988372d7fb25d3b05ca9e2a1d90e0146a41e940a"
 
 
@@ -399,6 +402,44 @@ def retrieval(data, previous):
     return build
 
 
+def literal_followup(data, rank, prior):
+    """The numeric-edge patch does not overwrite the original performance sample."""
+    check(data["candidate"] == LITERAL_BUILD and data["baseline"] == rank["candidate"] == CANDIDATE,
+          "Unknown follow-up build")
+    base = distinct(rank["trials"], "size", 2)
+    before = distinct(rank["beforeIndexFix"], "size", 2)
+    tests = distinct(data["trials"], "size", 2)
+    chats = distinct(data["dialogue"], "size", 2)
+    earlier_chats = distinct(rank["dialogue"], "size", 2)
+    panels = distinct(rank["openings"], "id", 4)
+    check(set(tests) == set(data["bodies"]) == set(chats) == set(SIZES),
+          "Expected both follow-up sizes")
+    capacity_trials({"trials": rank["trials"] + data["trials"], "datasets": prior["datasets"]})
+    sources = [d for row in (*base.values(), *tests.values()) for d in row["sourceDigests"]]
+    sources += [r["sha256"] for r in [*chats.values(), *earlier_chats.values()]]
+    check(len(sources) == len(set(sources)) == 16, "Reused measurement")
+    for i, size in enumerate(SIZES):
+        row, old_row = tests[size], base[size]
+        start = 941 + 3*i
+        check(row["qualityRuns"] == [start, start+1] and row["httpRun"] == start+2 and
+              row["build"] == dict(old_row["build"], revision=LITERAL_BUILD, searchHash=PREFIX_SEARCH),
+              "Changed candidate or index configuration")
+        for side in ("plain", "assisted"):
+            check(row[side]["queryHash"] == old_row[side]["queryHash"], "Changed questions")
+        verify_body(data["bodies"][size], panels[old_row["qualityRuns"][0]],
+                    [before[size], old_row, row])
+        trial, previous = chats[size], earlier_chats[size]
+        digest(trial["sha256"])
+        normalized = single(dict(trial, build=dict(trial["build"], exact=False, allowWidening=True)),
+                            "dialogue", size)
+        check(trial["id"] == 947+i and trial["build"] == row["build"] and
+              trial["probes"] == previous["probes"] and
+              normalized == {k:v for k,v in trial.items() if k not in ("id", "sha256")} and
+              all(trial["groups"][group][key] == previous["groups"][group][key]
+                  for group in GROUPS for key in ("n", "eligible", "hidden", "noAnswer")),
+              "Changed follow-up dialogue")
+
+
 def billing(items, scores):
     seen = set()
     totals = dict(requests=0, retries=0, prompt=0, cache=0, generation=0)
@@ -623,21 +664,26 @@ def semantic(data, previous, build):
               "Provider revision and guard code do not match")
     guard_experiment(data["guardControl"], scores, data["usage"])
     action_trials(data, scores)
-    actions = distinct(data["actions"], "id", 9)
+    actions = distinct(data["actions"], "id", 11)
+    distinct(data["actions"], "digest", 11)
     check({i:t["scoreId"] for i,t in actions.items()} ==
-          {830:826, 831:827, 832:828, 833:829, 840:840, 846:840, 917:916, 933:932, 935:934}, "Wrong response replay")
+          {830:826, 831:827, 832:828, 833:829, 840:840, 846:840, 917:916, 933:932, 935:934,
+           957:932, 958:934}, "Wrong response replay")
     for n, action in actions.items():
         check_behavior(action)
         score = scores[action["scoreId"]]
+        source_build = (LITERAL_BUILD if n in (957, 958) else
+                        DISPLAY_BUILD if n in (846, 917) else score["revision"])
         check(action["kind"] == grade_kind("sealed", n not in (830,840), score["version"]) and
-              action["revision"] == (DISPLAY_BUILD if n in (846, 917) else score["revision"]) and
+              action["revision"] == source_build and
               action["run"]["corpus"] == 600 and action["run"]["comparisonIndex"] is True and
               action["source"]["model"] == BGE, "Incomplete replay source")
         digest(action["digest"])
         digest(action["scorer"])
         digest(action["source"]["runner"])
-        if n in (846, 917, 933, 935):
-            expected = REVISED_SEARCH if n in (933, 935) else FOLLOWUP_SEARCH
+        if n in (846, 917, 933, 935, 957, 958):
+            expected = (PREFIX_SEARCH if n in (957, 958) else
+                        REVISED_SEARCH if n in (933, 935) else FOLLOWUP_SEARCH)
             check(action["source"]["searchHash"] == expected and
                   action["source"]["runner"] == FOLLOWUP_REPLAY and
                   action["source"]["retrieval"] == FOLLOWUP_RANK, "Changed follow-up ranking")
@@ -650,26 +696,59 @@ def semantic(data, previous, build):
     refs.update({row["version"]:row["manifest"] for row in previous["decisions"]
                  if row["id"] in previous["firstOpening"]})
     operation_checks(data["operationChecks"], refs, scores)
+    check_libraries(data, refs)
+    return billing(data["usage"], {**scores, **check_calibration(data)})
+
+
+def check_libraries(data, refs):
+    prior = data["libraryPreparation"]["prior"]
+    failure = data["libraryPreparation"]["failure"]
     rows = data["library"]
-    check(set(distinct(rows, "version", 7)) == set(VERSIONS), "Library coverage")
-    distinct(rows, "sha256", 7)
-    for item in rows:
-        check(item["kind"] == "known-retrieval" and item["build"] == build and
-              item["model"] == BGE and item["inputs"] == refs[item["version"]]["inputs"] and
+    check([r["id"] for r in prior] == [860, 861] and
+          [r["version"] for r in prior] == list(VERSIONS[:2]), "Incomplete initial libraries")
+    check([r["id"] for r in rows] == list(range(950, 957)) and
+          [r["version"] for r in rows] == list(VERSIONS), "Missing rerun")
+    check(failure["build"] == CANDIDATE and failure["id"] == 862 and
+          failure["version"] == VERSIONS[2] and failure["queries"] == 0,
+          "Failed setup cannot count towards retrieval")
+    digest(failure["sha256"])
+    case = failure["tailProbe"]
+    check(case["count"] == 1 and case["offset_ms"] == 1 and case["revision"] == 497 and
+          case["eligible"] is True and case["rolledBack"] is True and
+          case["before"] == dict(pending=False, boundary=True, incomplete=True) and
+          case["after"] == dict(pending=False, boundary=False, incomplete=False),
+          "Wrong tail repair")
+    distinct([*rows, *prior, failure], "sha256", 10)
+    for item in [*prior, *rows]:
+        source = item["source"]
+        if item["id"] >= 950:
+            check(item["build"] == LIBRARY_BUILD and source["runner"] == DRAIN_RUNNER and
+                  source["searchHash"] == PREFIX_SEARCH and source["lookup"] == PREFIX_LOOKUP and
+                  numbers(item, ["tail"])["tail"] <= 1200 and
+                  0 < numbers(item, ["processed"])["processed"] <= 5000,
+                  "Wrong post-drain library")
+        else:
+            check(item["build"] == CANDIDATE and source["runner"] == RUNNER and
+                  source["searchHash"] == REVISED_SEARCH and "tail" not in item
+                  and "processed" not in item, "Original library changed")
+        check(item["kind"] == "known-retrieval" and item["model"] == BGE and
+              item["inputs"] == refs[item["version"]]["inputs"] and
               item["facts"] == 600 and item["cases"] == 300 and item["staleOrUnknown"] == 0 and
               0 <= item["first"] <= item["hit"] <= 300 and
               item["first"] <= item["mrr"] * 300 + 1e-9 <= item["hit"] + 1e-8 and
-              item["source"]["suggest"] == FOLLOWUP_RANK and item["source"]["runner"] == RUNNER
-              and item["source"]["searchHash"] == REVISED_SEARCH, "Wrong library source or score")
-        digest(item["source"]["lookup"])
+              source["suggest"] == FOLLOWUP_RANK, "Wrong library source or score")
+        digest(source["lookup"])
         digest(item["sha256"])
-    return billing(data["usage"], {**scores, **check_calibration(data)})
 
 
 def receipts(data, candidate):
     runs = data["runs"]
-    check([r["id"] for r in runs] == [873, 874, 895, 905] and
-          runs[-1]["build"] == candidate, "Missing receipt comparison")
+    check([r["id"] for r in runs] == [873, 874, 895, 905, 959] and
+          runs[-2]["build"] == candidate and
+          runs[-1]["build"] == "7c5f8d205a48877a247d06d7fc896399e6b458cd" and
+          runs[-1]["queueCode"] == "c32894ece9e82d4044ecdf8c996606f0d79e51c7979cc5a3e923cbbbdc8e7b75" and
+          runs[-2]["receiptCode"] == runs[-1]["receiptCode"],
+          "Changed receipt comparison or queue implementation")
     distinct(runs, "id", len(runs))
     distinct(runs, "sha256", len(runs))
     distinct(runs, "build", len(runs))
@@ -797,23 +876,27 @@ def main():
     rank = read_current(folder, "retrieval.json")
     history = read_current(folder, "semantic.json")
     combined_storage(load)
-    build = retrieval(rank, read(prior, "capacity.json"))
+    capacity = read(prior, "capacity.json")
+    build = retrieval(rank, capacity)
+    latest = read_current(folder, "literal-check.json")
+    literal_followup(latest, rank, capacity)
     usage = semantic(history, read(prior, "semantic.json"), build)
     receipts(read_current(folder, "receipts.json"), build)
     expanded = pages(read_current(folder, "pages.json"), build)
     check(load["matrix"]["revision"] == build, "Different storage revision")
     print(json.dumps(dict(aggregatesConsistent=True, liveExpansion=expanded, cells=len(load["matrix"]["cells"]),
-                          capacityFailures=[t["httpRun"] for t in rank["trials"] if not t["passed"]],
+                          capacityFailures=[t["httpRun"] for t in latest["trials"] if not t["passed"]],
+                          baselineFailures=[t["httpRun"] for t in rank["trials"] if not t["passed"]],
                           earlierCapacityFailures=[t["httpRun"] for t in rank["beforeIndexFix"]
                                                    if not t["passed"]],
                           dialogueMistakes={t["size"]:sum(t["totals"][k] for k in
                                              ("wrong", "hiddenAlternative", "negativeSuggestion"))
-                                             for t in rank["dialogue"]},
+                                             for t in latest["dialogue"]},
                           dialogueUnresolved={t["size"]:t["totals"]["unresolved"]
-                                              for t in rank["dialogue"]},
+                                              for t in latest["dialogue"]},
                           failedReplays=[a["id"] for a in history["actions"] if not a["pass"]],
                           currentReplayFailures=[a["id"] for a in history["actions"]
-                                                 if a["revision"] == build and not a["pass"]],
+                                                 if a["revision"] == LITERAL_BUILD and not a["pass"]],
                           openingScores={r["id"]:r["rowMatches"] for r in history["decisions"]
                                          if r["id"] in history["firstOpening"]},
                           retestScores={r["id"]:r["rowMatches"] for r in history["decisions"]
