@@ -12,6 +12,7 @@ from pathlib import Path
 
 from audit_fragments import verify as verify_body
 from audit_openings import verify as check_openings, verify_changes
+from audit_rank_changes import verify as verify_rank_changes
 from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
 from run_clarification import SOURCE, repeat_result, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
@@ -412,7 +413,7 @@ def literal_followup(data, rank, prior):
     chats = distinct(data["dialogue"], "size", 2)
     earlier_chats = distinct(rank["dialogue"], "size", 2)
     panels = distinct(rank["openings"], "id", 4)
-    check(set(tests) == set(data["bodies"]) == set(chats) == set(SIZES),
+    check(set(tests) == set(data["bodies"]) == set(data["rankChanges"]) == set(chats) == set(SIZES),
           "Expected both follow-up sizes")
     capacity_trials({"trials": rank["trials"] + data["trials"], "datasets": prior["datasets"]})
     sources = [d for row in (*base.values(), *tests.values()) for d in row["sourceDigests"]]
@@ -424,10 +425,14 @@ def literal_followup(data, rank, prior):
         check(row["qualityRuns"] == [start, start+1] and row["httpRun"] == start+2 and
               row["build"] == dict(old_row["build"], revision=LITERAL_BUILD, searchHash=PREFIX_SEARCH),
               "Changed candidate or index configuration")
-        for side in ("plain", "assisted"):
-            check(row[side]["queryHash"] == old_row[side]["queryHash"], "Changed questions")
         verify_body(data["bodies"][size], panels[old_row["qualityRuns"][0]],
                     [before[size], old_row, row])
+        paired = data["rankChanges"][size]
+        check(set(paired) == {"plain", "assisted"}, "Missing rank comparison")
+        for j, side in enumerate(("plain", "assisted")):
+            verify_rank_changes(paired[side], old_row[side], row[side],
+                                [r["sourceDigests"][j] for r in (old_row, row)],
+                                data["bodies"][size] if side == "plain" else None)
         trial, previous = chats[size], earlier_chats[size]
         digest(trial["sha256"])
         normalized = single(dict(trial, build=dict(trial["build"], exact=False, allowWidening=True)),
