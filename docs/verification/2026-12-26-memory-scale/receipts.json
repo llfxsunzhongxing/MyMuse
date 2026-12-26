@@ -1,0 +1,141 @@
+{
+  "format": "mymuse.followup.v1",
+  "runs": [
+    {
+      "kind": "synthetic-receipts-v1",
+      "storage": "isolated-postgres",
+      "source": "84ab89d78abce9fbea6eda2470aea216b7ff04f8a98456f078fb2d25287f3b41",
+      "receiptCode": "e6f186180e64652a4b26b02e0f1aadf5a31cf9b644bfa1c78b1847066a9d230c",
+      "build": "b2b89b12cc4a526bea33f2a4278d9e0e7b03a181",
+      "groups": [
+        {
+          "pools": 1,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 4,
+          "conflicts": 36,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 74.02
+        },
+        {
+          "pools": 1,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 4,
+          "conflicts": 156,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 120.38
+        },
+        {
+          "pools": 2,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 4,
+          "conflicts": 36,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 55.15
+        },
+        {
+          "pools": 2,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 4,
+          "conflicts": 156,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 125.09
+        }
+      ],
+      "connectorCalls": 0,
+      "id": 873,
+      "sha256": "480d474baf7a46b182c2534c5cb3ab1bf0b5f2f1bf001e7aebc0d37ea35a4ca3"
+    },
+    {
+      "kind": "synthetic-receipts-v1",
+      "storage": "isolated-postgres",
+      "source": "84ab89d78abce9fbea6eda2470aea216b7ff04f8a98456f078fb2d25287f3b41",
+      "receiptCode": "21c24798bfafdf2c3610e5cc116b4db38c6420702d7ff7a2383371ac045252e7",
+      "build": "85516189480b296ff2e114c5519534f21145e144",
+      "groups": [
+        {
+          "pools": 1,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 32,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 336.45
+        },
+        {
+          "pools": 1,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 128,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 1425.13
+        },
+        {
+          "pools": 2,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 32,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 318.55
+        },
+        {
+          "pools": 2,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 120,
+          "conflicts": 12,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 1460.02
+        }
+      ],
+      "connectorCalls": 0,
+      "id": 874,
+      "sha256": "b14ab5922f9073bd1b9e5c2c4037dcb9c678da4fef5e37a69b6aee734983f2b8"
+    }
+  ]
+}

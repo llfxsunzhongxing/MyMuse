@@ -43,7 +43,7 @@ python -B -m unittest discover -s scripts/memory-scale-b -p 'test_*.py'
 
 所有终态请求均进分母，区分成功、明确的版本冲突、超时、服务错误和降级。内部重试不是新用户请求。并发写的最终结果按最高接受版本对账。多租户另测派发、作用域变更拒绝和重试，其他场景的派发指标留空。长文本按首段、中段、尾段、边界和重复内容分别统计。这项测试没有实际 BGE 或完整 HTTP 链路。各格相加不属于连续长稳。本轮不要求 8 小时或 24 小时窗口。
 
-[run_matrix.py](../../../scripts/memory-scale-b/run_matrix.py) 可从原始 30 份报告重算。复跑只可续用同版本、同环境、无损的完整前缀，残留中断文件应保留并换新编号。
+[run_matrix.py](../../../scripts/memory-scale-b/run_matrix.py) 可从原始 30 份报告重算。使用模拟 ANN 时，子进程给审批探针指定词法取证。直接从真实服务继承 pgvector 配置会在压测启动前被拒绝，避免把未启动的真实索引误作已验证。复跑只可续用同版本、同环境、无损的完整前缀，残留中断文件应保留并换新编号。
 
 ### 补测后台写入
 
@@ -70,8 +70,10 @@ python -B -m unittest discover -s scripts/memory-scale-b -p 'test_*.py'
 ```powershell
 $logs = $env:MYMUSE_REVIEW_LOGS
 if (-not $logs -or -not (Test-Path -LiteralPath $logs -PathType Container)) { throw '请指定原始日志目录' }
-python -B scripts/memory-scale-b/run_matrix.py 820 --rescore $logs --out (Join-Path $logs 'matrix-local-check.json')
+python -B scripts/memory-scale-b/run_matrix.py 876 --rescore $logs --out (Join-Path $logs 'matrix-local-check.json')
 if ($LASTEXITCODE -ne 0) { throw '矩阵复核失败' }
+python -B scripts/memory-scale-b/run_matrix.py 877 --write-pair --rescore $logs --out (Join-Path $logs 'pair-local-check.json')
+if ($LASTEXITCODE -ne 0) { throw '写入对照复核失败' }
 python -B scripts/memory-scale-b/run_clarification.py 100kv4 dialogue 856 --rescore $logs --out (Join-Path $logs 'dialogue-local-check.json')
 if ($LASTEXITCODE -ne 0) { throw '交互复核失败' }
 ```
