@@ -558,11 +558,32 @@ function stillChanging(phrase: string) {
         /((?:备注|规定|规则|说明|条款|须知|政策)\s*[：:,，]\s*)(?:变更|取消|修改|更新)(?=(?:需(?:要)?|须|必须)[^。；;，,！？!?\n]{0,16}(?:审批|评审|核实|审核|确认|签字|登记|同意)(?:[。；;，,]|$))/gu,
         "$1",
       )
+      // A recorded handoff can describe the new value and the responsible
+      // party without a past-tense marker. Require another clause of detail.
+      // No bare "change to", imperative subject or second change qualifies.
+      .replace(
+        /^([^。；;，,！？!?\n]{1,42}?)(?:改成|改为)(?=[^。；;，,！？!?\n]{1,48}[，,；;]\s*由[^。；;，,！？!?\n]{2,40}[，,；;]\s*[^。；;，,！？!?\n]{2,})/u,
+        (part, subject: string) =>
+          /把|请|将|要|需|应当|希望|麻烦|能否|帮|准备|打算|计划|拟/u.test(subject) ||
+          /(?:^|[，,；;。])\s*(?:发给|联系|发送|通知|转发|新增|提醒|拨打|转账|付款|下单|提交|安排|执行|转给|再|并|去|让|请|将|把)/u.test(
+            phrase,
+          )
+            ? part
+            : subject,
+      )
       .replace(/的(?:变更|更新|修改)(?=记录|需求|说明|日期|时间|历史|日志|版本|次数)/gu, "")
       .replace(
         /(?:通知|确认|公告|宣布|得知|获悉)[^。！？!?\n；;]{1,80}?[,，](?:改成|改为)/gu,
         (part) => part.slice(0, -2),
       )
+  );
+}
+
+// Recognize the question even when the opening cannot safely be read as
+// a quotation. In that case a read-only UI must not show a loose guess.
+export function clippedQuestion(query: string) {
+  return /^(.{8,160}?)(?:…{1,3}|\.{3,6})\s*((?:这|那)(?:条|段|份)(?:记录|笔记|原文|内容|备忘录|文字)(?:的)?(?:最后|末尾|后面|后半段|结尾|下文|后续)(?:还|又)?(?:提到|写|说|讲|是|有)(?:了|的|的是)?(?:什么|哪些内容)[?？])/u.exec(
+    query.trim(),
   );
 }
 
@@ -577,12 +598,10 @@ function parseLiteral(query: string, readOnly: boolean) {
       return;
     needle = quotes[0][1] ?? quotes[0][2] ?? quotes[0][3];
   } else {
-    const prefix =
-      /^(.{8,160}?)(?:…{1,3}|\.{3,6})\s*((?:这|那)(?:条|段|份)(?:记录|笔记|原文|内容|备忘录|文字)(?:的)?(?:最后|末尾|后面|后半段|结尾|下文|后续)(?:还|又)?(?:提到|写|说|讲|是|有)(?:了|的|的是)?(?:什么|哪些内容)[?？])$/u.exec(
-        query.trim(),
-      );
+    const prefix = clippedQuestion(query);
     if (
       !prefix ||
+      prefix[0] !== query.trim() ||
       quotes.length ||
       change.test(readOnly ? stillChanging(prefix[1]) : prefix[1]) ||
       /^(?:请|帮我|替我|立即|立刻|现在)/u.test(prefix[1])

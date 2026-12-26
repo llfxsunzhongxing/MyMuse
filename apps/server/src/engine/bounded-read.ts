@@ -1,7 +1,7 @@
 // A scoped fallback for interactive reads at the full snapshot limit. This
 // view intentionally has no action stamp, histories, computed totals or tools.
 import type { Store } from "../db.ts";
-import { rankLocal, readFragment } from "../memory-rank.ts";
+import { clippedQuestion, rankLocal, readFragment } from "../memory-rank.ts";
 import { type Fact, snapshotLimit, usable } from "../personal.ts";
 import { boundedMode } from "../pg-bounded.ts";
 import { boundedCandidates, memoryReadCurrent } from "../pg-lookup.ts";
@@ -77,11 +77,10 @@ export async function boundedReadReply(
     return note + "\n" + show(fact);
   }
 
-  if (
-    /额度|余额|合计|总计|结转|跨月汇总|总共|一共|还剩|共计/u.test(
-      readFragment(text)?.intent ?? text,
-    )
-  )
+  const fragment = readFragment(text);
+  if (!fragment && clippedQuestion(text))
+    return note + "这段话可能包含操作要求。若只想查阅，请用「」标明原文并单独提问。";
+  if (/额度|余额|合计|总计|结转|跨月汇总|总共|一共|还剩|共计/u.test(fragment?.intent ?? text))
     return note + "局部记录不足以计算完整台账。";
   const batch = await boundedCandidates(
     db,

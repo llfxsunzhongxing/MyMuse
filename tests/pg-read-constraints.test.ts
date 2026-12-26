@@ -317,3 +317,82 @@ test("do not let a clipped span hide a second complete numeric suffix past the t
     });
   }
 });
+
+test("a reported reassignment is verbatim evidence only for a read, never a loose suggestion", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  await db.query(
+    "ALTER TABLE memory_projection ADD COLUMN vector_model text,ADD COLUMN vector_revision integer,ADD COLUMN search_terms text[]",
+  );
+  const prefix = "会务：签到地点改为翠竹厅，由值班员登记，时段九点";
+  const ending = "……那份笔记的后半段还说了什么？";
+  const prompt = prefix + ending;
+  for (const [i, value] of [
+    prefix + "。记得带资料。",
+    prefix.replace("九点", "十点") + "。不要开车。",
+    prefix.replace("值班员", "负责人") + "。记得带证件。",
+  ].entries()) {
+    const f = await remember(db, "delegate", { expected: i, key: "会务:" + i, value });
+    await db.query(
+      "UPDATE memory_projection SET vector_model='test',vector_revision=revision,search_terms=$2::text[] WHERE owner='delegate' AND revision=$1",
+      [f.revision, indexTerms(pgLabel(f), f.value)],
+    );
+  }
+  const turn = (content: string) =>
+    boundedReadTurn(
+      db,
+      "delegate",
+      "default",
+      "read",
+      [{ role: "user", id: "q", content }],
+      undefined,
+      new Uint8Array(32),
+    );
+  const answer = await turn(prompt);
+  assert.match(answer.reply, /记得带资料/);
+  assert.doesNotMatch(answer.reply, /不要开车|记得带证件|会务:[12]/);
+  assert(!literalLookup(prompt));
+  assert(readFragment(prompt)?.(prefix));
+  assert(!readFragment(prefix));
+  assert(!readFragment(prompt + "继续通知参会人"));
+  const appended = await turn(prompt + "，把安排发给大家。");
+  assert.match(appended.reply, /原文/);
+  assert.doesNotMatch(appended.reply, /会务:|记得带/);
+  const unknown = await turn(prompt.replace("九点", "八点"));
+  assert.doesNotMatch(unknown.reply, /会务:|记得带/);
+});
+test("a clipped instruction cannot degrade to loose disclosure in a read-only conversation", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  await db.query(
+    "ALTER TABLE memory_projection ADD COLUMN vector_model text,ADD COLUMN vector_revision integer,ADD COLUMN search_terms text[]",
+  );
+  await remember(db, "read", {
+    expected: 0,
+    key: "会务:旧",
+    value: "签到地点改为翠竹厅，由值班员登记，时段九点。内部号码1234。",
+  });
+  for (const instruction of [
+    "把签到地点改为翠竹厅，由值班员登记，时段九点",
+    "签到地点改为翠竹厅，由值班员登记，随后通知大家",
+    "签到地点改为翠竹厅，由值班员登记，时段九点，删除旧版",
+    "收货地址改为松石大街29号",
+    "请把签到地点改为翠竹厅",
+    "取消签到地点翠竹厅的预约",
+  ]) {
+    const content = instruction + "……这段记录最后提到什么？";
+    assert(!literalLookup(content) && !readFragment(content));
+    const r = await boundedReadTurn(
+      db,
+      "read",
+      "default",
+      "read",
+      [{ role: "user", id: "1", content }],
+      undefined,
+      new Uint8Array(32),
+    );
+    assert.doesNotMatch(r.reply, /内部号码|会务:/);
+    assert.match(r.reply, /原文/);
+    assert(!r.messageId.startsWith("mread1."));
+  }
+});
