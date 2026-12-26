@@ -24,6 +24,8 @@ export async function memoryReadCurrent(
   agentId: string,
   state: { revision: number; instant?: string; boundary?: string },
 ) {
+  // Callers holding a snapshot without a validity window cannot certify it.
+  if (!state.instant) return false;
   const { rows } = await db.query<{ ok: boolean }>(
     `SELECT
  coalesce(max(revision),0)=$3 AND statement_timestamp()>=$4::timestamptz

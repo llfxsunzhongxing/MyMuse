@@ -1,5 +1,5 @@
 import "../config.ts";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { AbstractAgent } from "@ag-ui/client";
 import { type BaseEvent, EventType, type RunAgentInput } from "@ag-ui/core";
 import { defineTool } from "@copilotkit/runtime/v2";
@@ -29,7 +29,6 @@ import { boundedMode } from "../pg-bounded.ts";
 import { pgEnabled } from "../pg-memory.ts";
 import { searchDescription, searchInputSchema, searchInstructions } from "../search.ts";
 import { agentSpiffeId } from "../service-client.ts";
-import { boundedReadReply } from "./bounded-read.ts";
 import {
   assembleRunContext,
   historyDescription,
@@ -39,6 +38,7 @@ import {
   recentConversation,
 } from "./context.ts";
 import { classifyExternalText, requireAutonomousEgress } from "./external-content.ts";
+import { boundedReadTurn, followsRead } from "./read-dialogue.ts";
 import type { AgentService } from "./service.ts";
 import { tanstackAgent } from "./tanstack-agent.ts";
 
@@ -76,11 +76,18 @@ export class ConversationAgent extends AbstractAgent {
     private readonly service: AgentService,
     private readonly owner: string,
     private readonly jevAdapter: JevAdapter | undefined = createJevAdapter(config),
+    private readonly readKey: Uint8Array = randomBytes(32),
   ) {
     super({ agentId: "default" });
   }
   clone(): ConversationAgent {
-    return new ConversationAgent(this.config, this.service, this.owner, this.jevAdapter);
+    return new ConversationAgent(
+      this.config,
+      this.service,
+      this.owner,
+      this.jevAdapter,
+      this.readKey,
+    );
   }
   run(input: RunAgentInput): Observable<BaseEvent> {
     return new Observable((subscriber) => {
@@ -89,14 +96,14 @@ export class ConversationAgent extends AbstractAgent {
       void this.serverContext(input)
         .then((prepared) => {
           if (cancelled) return;
-          if (typeof prepared === "string") {
+          if ("reply" in prepared) {
             // Never give a partial memory view to a tool-capable model, a
             // client tool or the automatic task/choice continuation logic.
-            const messageId = randomUUID();
+            const { messageId, reply } = prepared;
             const ids = { threadId: input.threadId, runId: input.runId };
             subscriber.next({ type: EventType.RUN_STARTED, ...ids });
             subscriber.next({ type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" });
-            subscriber.next({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: prepared });
+            subscriber.next({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: reply });
             subscriber.next({ type: EventType.TEXT_MESSAGE_END, messageId });
             subscriber.next({ type: EventType.RUN_FINISHED, ...ids });
             subscriber.complete();
@@ -129,14 +136,19 @@ export class ConversationAgent extends AbstractAgent {
         if (!(e instanceof SnapshotLimitError) || !pgEnabled() || boundedMode() !== "on") throw e;
         return undefined;
       });
-    if (!scope)
-      return boundedReadReply(
+    // Never route a clarification to a tool-capable model if the scoped
+    // projection has shrunk since the assistant asked its question.
+    if (!scope || followsRead(recent, true)) {
+      return boundedReadTurn(
         this.service.db,
         this.owner,
         "default",
-        latest,
+        input.threadId,
+        recent,
         this.config.agentCoreUrl,
+        this.readKey,
       );
+    }
     const context = await assembleRunContext({
       query: typeof latest === "string" ? latest : undefined,
       sidecarUrl: this.config.agentCoreUrl,

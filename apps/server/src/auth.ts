@@ -12,6 +12,11 @@ export class Auth {
     private readonly config: Config,
     private readonly signingKey: string,
   ) {}
+  // Independent key for read-only clarification receipts across replicas
+  // that share the session signing key. It cannot sign a login or document.
+  memoryReadKey() {
+    return createHmac("sha256", this.signingKey).update("mymuse:read-clarification:v1").digest();
+  }
   private async consumeUsbCode(code?: string) {
     if (
       !this.config.accessKey ||

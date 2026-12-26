@@ -36,6 +36,7 @@ export function makeRuntime(config: Config, service: AgentService, auth: Auth) {
             service,
             await auth.owner(request.headers.get("authorization") ?? undefined),
             sharedJevAdapter(),
+            auth.memoryReadKey(),
           )
         : config.agentBackend === "agui"
           ? new HttpAgent({
@@ -47,6 +48,7 @@ export function makeRuntime(config: Config, service: AgentService, auth: Auth) {
               service,
               await auth.owner(request.headers.get("authorization") ?? undefined),
               sharedJevAdapter(),
+              auth.memoryReadKey(),
             ),
   });
   const runtime = new CopilotRuntime({

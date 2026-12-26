@@ -4,8 +4,9 @@ import type { Store } from "../db.ts";
 import { literalLookup, rankLocal } from "../memory-rank.ts";
 import { type Fact, snapshotLimit, usable } from "../personal.ts";
 import { boundedMode } from "../pg-bounded.ts";
-import { boundedCandidates, memoryReadCurrent, queryConstraints } from "../pg-lookup.ts";
+import { boundedCandidates, memoryReadCurrent } from "../pg-lookup.ts";
 import { pgEnabled } from "../pg-memory.ts";
+import type { ReadFilters } from "../read-constraints.ts";
 
 export async function needsBoundedRead(db: Store, owner: string, agentId: string) {
   if (!pgEnabled() || boundedMode() !== "on") return false;
@@ -32,7 +33,8 @@ function show(f: Fact) {
   return f.key + "（版本 " + f.revision + "）\n" + f.value;
 }
 
-const note = "当前仅能查阅记忆，未执行任何操作。";
+export const readNote = "当前仅能查阅记忆，未执行任何操作。";
+const note = readNote;
 const clarify = "请补充具体编号、记录名称或日期后再查询。";
 const stale = "可用记忆刚刚变化，请重新查询。";
 export async function boundedReadReply(
@@ -41,6 +43,14 @@ export async function boundedReadReply(
   agentId: string,
   raw: unknown,
   url?: string,
+  context?: {
+    filters: ReadFilters;
+    expected?: number;
+    offer?: (
+      reply: string,
+      state: { revision: number; instant: string; boundary?: string },
+    ) => void;
+  },
 ) {
   if (typeof raw !== "string" || !raw.trim() || raw.length > 800)
     return note + "请用不超过 800 字的文字查询。";
@@ -53,7 +63,9 @@ export async function boundedReadReply(
     if (!match || !Number.isSafeInteger(Number(match[2])))
       return note + "请只复制一行候选记录，保留名称和版本号。";
     const [, key, revision] = match;
-    const { state } = await boundedCandidates(db, owner, agentId, key, undefined, async () => key);
+    const { state } = await boundedCandidates(db, owner, agentId, key, undefined, async () => key, {
+      key,
+    });
     const fact = state.facts.find((f) => f.key === key && f.revision === Number(revision));
     if (
       !fact ||
@@ -64,24 +76,45 @@ export async function boundedReadReply(
     return note + "\n" + show(fact);
   }
 
-  if (/额度|余额|合计|总计|结转|跨月汇总|总共|一共|还剩|共计/u.test(text))
+  if (
+    /额度|余额|合计|总计|结转|跨月汇总|总共|一共|还剩|共计/u.test(
+      literalLookup(text)?.intent ?? text,
+    )
+  )
     return note + "局部记录不足以计算完整台账。";
-  const batch = await boundedCandidates(db, owner, agentId, text, url, async () => text);
+  const batch = await boundedCandidates(
+    db,
+    owner,
+    agentId,
+    text,
+    url,
+    async () => text,
+    context?.filters,
+  );
   const { state, found } = batch;
-  const { ids, topic, day, numbered, dependencies } = queryConstraints(text);
-  const literal = literalLookup(text);
-  const rows = state.facts
+  if (context?.expected !== undefined && context.expected !== state.revision) return note + stale;
+  const { ids, topic, day, numbered, dependencies, literals, key, issue } = batch.constraints;
+  if (issue === "scope")
+    return note + "只能查阅当前用户和当前助手的记录，无法核实所要求的隐私范围。";
+  if (issue === "date") return note + "请提供一个有效的生效日期。";
+  if (issue === "conflict") return note + "补充的条件与前面的查询冲突，请重新描述。";
+  const visible = new Map(
+    state.facts.filter((f) => canDisplay(f, state.isRetired)).map((f) => [f.revision, f]),
+  );
+  // A dependency query has one selectable row per root. Require the full
+  // direct evidence group, including exact versions and display permission.
+  const rows = [...visible.values()]
     .filter(
       (f) =>
-        canDisplay(f, state.isRetired) &&
-        (!topic || dependencies || batch.priority.has(f.revision)),
+        !dependencies ||
+        (batch.roots.has(f.revision) &&
+          f.depends.every((d) => visible.get(d.revision)?.key === d.key)),
     )
     .map((f) => ({
       fact: f,
       label: [f.key, f.value, f.businessId].filter(Boolean).join(" "),
       score: batch.priority.get(f.revision) ?? 0,
-    }))
-    .filter((r) => !literal || literal(r.label));
+    }));
   rankLocal(text, rows);
   for (const item of rows) {
     const score = found?.scores.get(item.fact.revision);
@@ -92,18 +125,43 @@ export async function boundedReadReply(
   const warning = !found || found.incomplete ? "检索结果可能不完整。" : "";
   const prefix = note + warning;
   if (!rows.length) return prefix + "没有足够的当前依据。" + clarify;
-  if (dependencies) return prefix + "局部记录不足以核实完整依赖关系。";
-  const idMatch = ids.length > 0 || topic || day || numbered || literal;
+  const idMatch =
+    ids.length > 0 || topic || day || numbered || literals.length || key || dependencies;
   if (batch.ambiguous || (idMatch && rows.length > 1)) {
-    return (
+    const hints = [
+      !batch.constraints.businessId && "补充编号",
+      !day && "补充日期 YYYY-MM-DD",
+      !key && "补充名称（完整记录名）",
+      !context?.filters.quote && "补充原文「至少八个字」",
+    ].filter(Boolean);
+    const more =
+      context?.offer && hints.length
+        ? "也可以单独回复" + hints.join("、") + "。"
+        : "也可以带上更多线索重新查询。";
+    const response =
       prefix +
       "有多条记录可能匹配，暂不选定。" +
-      "请复制下方一行继续查阅，或补充编号、日期等线索。" +
+      (dependencies ? "下方可单独查阅当前记录。" : "请复制下方一行继续查阅。") +
+      more +
       "\n" +
       rows
         .slice(0, 5)
         .map((c) => "查看记录「" + c.fact.key + "」版本 " + c.fact.revision)
-        .join("\n")
+        .join("\n");
+    if (hints.length) context?.offer?.(response, state);
+    return response;
+  }
+  if (dependencies) {
+    const root = rows[0].fact;
+    const evidence = root.depends.map((d) => show(visible.get(d.revision)!));
+    if (evidence.length > 8 || evidence.join("\n").length > 5200)
+      return prefix + "直接依据较多，请指定一条上游记录进行查阅。";
+    return (
+      prefix +
+      "以下仅列出已核对的直接依据。\n当前记录\n" +
+      show(root) +
+      "\n直接依据\n" +
+      evidence.join("\n")
     );
   }
   const matches = rows.filter((r) => idMatch || r.score > 0).slice(0, 3);
