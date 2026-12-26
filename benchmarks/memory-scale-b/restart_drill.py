@@ -1,4 +1,4 @@
-"""Offline restart and contention drill. Only loopback, synthetic data and temporary keys."""
+"""Loopback restart drill with synthetic data and optional, explicit live expansion."""
 import argparse
 import json
 import os
@@ -85,13 +85,18 @@ def main():
             server = start_server()
             cut = client("cut", "--cut-publication").wait(timeout=150)
             assert cut == 71
+            [marker] = [r["cut"] for r in rows("cut") if "cut" in r]
+            confirmed = marker["acknowledged"]
+            assert marker["threshold"] == 128 and 128 <= confirmed < 136
             server.kill()
             server.wait(timeout=10)
             server = start_server()
             resumed = client("resume").wait(timeout=150)
             assert resumed == 0
             resume = next(r for r in rows("resume") if r.get("name") == "initial")
-            assert resume["vector"] == 1 and 0 < resume["pages"] <= 384
+            assert resume["vector"] == 1 and 0 < resume["pages"] <= 512 - confirmed
+            # One more eight-page batch may already have reached storage.
+            assert 512 - confirmed - resume["pages"] <= 8
             # Reopen the entire disk snapshot concurrently with empty service RAM.
             server.kill()
             server.wait(timeout=10)

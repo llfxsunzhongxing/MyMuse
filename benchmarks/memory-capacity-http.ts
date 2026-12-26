@@ -4,13 +4,13 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
-import { createReadStream } from "node:fs";
+import { createReadStream, writeSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, request } from "node:http";
-import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { serve } from "@hono/node-server";
 
 const semantic = process.argv.includes("--semantic");
@@ -56,6 +56,14 @@ if (live)
       process.env.MYMUSE_MEMORY_API_KEY &&
       process.env.MYMUSE_MEMORY_MODEL,
   );
+// Count transport attempts independently from hints actually accepted.
+// No URL path, request content, identifier or auth header goes into the log.
+let providerAttempts = 0;
+if (live)
+  channel("undici:request:create").subscribe((data) => {
+    const { request } = data as { request?: { origin?: string } };
+    if (request?.origin === "https://api.deepseek.com") providerAttempts++;
+  });
 const hintsAt = process.argv.indexOf("--hints");
 const hints: Record<string, string[]> =
   hintsAt > 0 ? JSON.parse(await readFile(process.argv[hintsAt + 1], "utf8")) : {};
@@ -133,7 +141,8 @@ let pages = 0,
   bytes = 0;
 let timings: Record<string, number[]> = {};
 function record(stage: string, ms: number) {
-  (timings[stage] ??= []).push(ms);
+  timings[stage] ??= [];
+  timings[stage].push(ms);
 }
 channel("mymuse.memory.stage").subscribe((m) => {
   const { stage, ms } = m as { stage: string; ms: number };
@@ -164,6 +173,9 @@ channel("mymuse.vector.pages").subscribe((m: unknown) => {
   record(r.pages ? "publishHttp" : "lookupHttp", (m as { elapsedMs: number }).elapsedMs);
   pages += r.pages;
   if (process.argv.includes("--cut-publication") && pages >= 128) {
+    // stdout may be a pipe. Persist the counter before the intentional exit.
+    // A second in-flight batch can already be durable without a response.
+    writeSync(1, JSON.stringify({ cut: { threshold: 128, acknowledged: pages } }) + "\n");
     process.exit(71);
   }
   encoded += r.encoded;
@@ -276,6 +288,7 @@ try {
   const url = "http://127.0.0.1:" + address.port + "/api/personal/suggest";
   async function run(name: string, n: number, concurrency: number, offset = 0) {
     timings = {};
+    const previousAttempts = providerAttempts;
     pages = encoded = bytes = 0;
     const durations: number[] = [];
     const ranks: number[] = [];
@@ -382,7 +395,9 @@ try {
             }
           : {}),
         used,
-        ...(live ? { missingExpansion } : {}),
+        ...(live
+          ? { missingExpansion, providerAttempts: providerAttempts - previousAttempts }
+          : {}),
         vector,
         p50: quant(0.5),
         p95: quant(0.95),
