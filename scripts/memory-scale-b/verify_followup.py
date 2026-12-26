@@ -12,7 +12,7 @@ from pathlib import Path
 
 from audit_openings import verify as check_openings
 from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
-from run_clarification import SOURCE, single
+from run_clarification import DIALOGUE, SOURCE, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
 from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH
 from score_capacity import BGE, GROUPS, check, digest, numbers, timings, version
@@ -248,6 +248,35 @@ def opening_comparison(data, previous, current):
         check(counts.setdefault(size, breakdown) == breakdown, "Changed opening populations")
 
 
+def repeat_probe(sample, source):
+    # A repeated question with a known answer is one diagnostic, never 32
+    # independent examples. Retain the unanswered item in the parent score.
+    build = version(sample)
+    check(sample["suite"] == "B-known-dialogue-repeat-v1" and
+          sample["model"] == BGE and sample["size"] == source["size"] == "1m" and
+          sample["probes"] == source["probes"] == SOURCE["1m"] and
+          digest(sample["source"]) == source["sha256"] != digest(sample["sha256"]) and
+          source["totals"]["unresolved"] == 1 and sample["id"] == 900 and
+          sample["focus"] == 48 and source["id"] == 897 and
+          build["revision"] == "a41502b5128aafd248dae5e773f9746cf7022e50" and
+          build == dict(source["build"], revision=build["revision"]),
+          "Diagnostic does not match its parent")
+    c = numbers(sample, ("requests", "shown", "actionsCreated", "tasksCreated", "toolCalls"))
+    check(not any(c[k] for k in ("actionsCreated", "tasksCreated", "toolCalls")) and
+          numbers(sample, ("p95Ms",), True)["p95Ms"] > 0,
+          "Unexpected diagnostic side effect or timing")
+    r = numbers(sample["totals"], DIALOGUE)
+    reasons = numbers(sample["stops"], ("changed", "noEvidence", "ambiguous", "other"))
+    check(reasons == sample["stops"] and sum(reasons.values()) == r["unresolved"] and
+          r["n"] == r["eligible"] == 32 and not any(r[k] for k in
+          ("hidden", "hiddenAlternative", "noAnswer", "negativeSuggestion")) and
+          r["first"]+r["afterDate"]+r["afterId"]+r["unresolved"]+r["wrong"] == r["n"] and
+          r["afterDate"] <= r["dateReplies"] <= r["asked"] <= r["n"]-r["first"] and
+          r["afterId"] <= r["idReplies"] <= r["asked"]-r["afterDate"] and
+          c["requests"] == r["n"]+r["dateReplies"]+r["idReplies"],
+          "Invalid diagnostic accounting")
+
+
 def retrieval(data, previous):
     # The cold-start and HTTP times must come from the same ranking code as
     # both quality runs. The paired clue comparison has a separate baseline.
@@ -317,6 +346,7 @@ def retrieval(data, previous):
         for source in (before, earlier):
             check(all(v == after["build"][k] for k, v in source["build"].items()
                       if k not in ("revision", "searchHash")), "Changed runtime or index parameters")
+    repeat_probe(data["knownRepeat"], dialogue["1m"])
     return build
 
 
@@ -578,6 +608,8 @@ def main():
                           dialogueMistakes={t["size"]:sum(t["totals"][k] for k in
                                              ("wrong", "hiddenAlternative", "negativeSuggestion"))
                                              for t in rank["dialogue"]},
+                          dialogueUnresolved={t["size"]:t["totals"]["unresolved"]
+                                              for t in rank["dialogue"]},
                           failedReplays=[a["id"] for a in history["actions"] if not a["pass"]],
                           usage=usage)))
 

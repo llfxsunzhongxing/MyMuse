@@ -136,6 +136,74 @@
       "connectorCalls": 0,
       "id": 874,
       "sha256": "b14ab5922f9073bd1b9e5c2c4037dcb9c678da4fef5e37a69b6aee734983f2b8"
+    },
+    {
+      "kind": "synthetic-receipts-v1",
+      "storage": "isolated-postgres",
+      "source": "84ab89d78abce9fbea6eda2470aea216b7ff04f8a98456f078fb2d25287f3b41",
+      "receiptCode": "21c24798bfafdf2c3610e5cc116b4db38c6420702d7ff7a2383371ac045252e7",
+      "build": "d75f795bfe83f9b6f231d70c2d769ed169004b03",
+      "groups": [
+        {
+          "pools": 1,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 32,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 330.19
+        },
+        {
+          "pools": 1,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 128,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 1473.66
+        },
+        {
+          "pools": 2,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 28,
+          "conflicts": 4,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 487.8
+        },
+        {
+          "pools": 2,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 124,
+          "conflicts": 6,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 1242.13
+        }
+      ],
+      "connectorCalls": 0,
+      "id": 895,
+      "sha256": "b0f2610a4e74b90f9a39c4063700dcd82b72bdc040274e8281ac33257f6574b2"
     }
   ]
 }
