@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from audit_sealed import check, digest, read_set, validate
-from score_actions import FOLLOWUP_RANK, SITE_SEARCH
+from score_actions import FOLLOWUP_RANK, REVISED_SEARCH
 from score_capacity import BGE, digest as identity
 
 RUNNER="c4daa926e8f57817d786f175696efe1c1195b446a0bb44ca473599c9d5910f64"
@@ -51,7 +51,7 @@ def score(base, raw):
           "Unexpected library or probes")
     source=row["source"]
     check(set(source)=={"suggest","lookup","runner","searchHash"} and
-          source["suggest"]==FOLLOWUP_RANK and source["searchHash"]==SITE_SEARCH and
+          source["suggest"]==FOLLOWUP_RANK and source["searchHash"]==REVISED_SEARCH and
           source["runner"]==RUNNER,"Unknown retrieval implementation")
     identity(source["lookup"])
     build=identity(row["build"],40)

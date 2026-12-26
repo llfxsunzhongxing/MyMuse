@@ -131,6 +131,8 @@ LOAD_JUDGE = "e2f87b5b0babdb5ce8614b7a0dfe0f762727edbe186fb63be85e7432fa321283"
 LOAD_GUARDS = {**ROUTE_GUARDS,"requirement":"090989976fa40375c0d8c3b9614dc1a41ec7ce723b15b45ae97d99be0d7700ba"}
 SITE_JUDGE = "dda0ed6d52790ef448b535d7fb00ef4768c0f545d02ee58c4044b4a2ad14e98b"
 SITE_GUARDS = {**LOAD_GUARDS, "requirement": "c09e755c68fd4fe5e855decf841281f4889955486cf27f502a0b5319bf86e18e"}
+REVISED_JUDGE = "06b1b9c0458c68e3f5d0acbb0e87c2c76d9b733f5322989f7d6080fd1885acda"
+REVISED_GUARDS = {**SITE_GUARDS, "requirement": "a88750ecdc27fa075821ff8b143dcbe7053a8d0d083c40329cd3d844f72c7d66"}
 # Reserved transfer checks on the complete calibration partitions. Neither
 # the opening nor a sealed repair run can be scored through this branch.
 SITE_CALIBRATION = {
@@ -143,6 +145,7 @@ SITE_CALIBRATION = {
 }
 REVIEWED_REPAIRS = {
     SITE_JUDGE: SITE_GUARDS,
+    REVISED_JUDGE: REVISED_GUARDS,
     LOAD_JUDGE: LOAD_GUARDS,
     ROUTE_JUDGE: ROUTE_GUARDS,
     TRIP_JUDGE: TRIP_GUARDS,
@@ -199,22 +202,23 @@ def provider(paths, part, manifest, questions, regression=False):
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
         if (part == "calibration" and manifest["version"] in SITE_CALIBRATION
-                and header["revision"] == SITE_JUDGE):
+                and header["revision"] in (SITE_JUDGE, REVISED_JUDGE)):
             expected = SITE_CALIBRATION[manifest["version"]]
             check(not regression and start == 0 and stop == expected["cases"]
                   and manifest["partitions"][part] == expected, "Invalid calibration partition")
-            check(header.get("policy") == SITE_GUARDS and header.get("provider") == REQUIREMENT_PROVIDER,
+            check(header.get("policy") == REVIEWED_REPAIRS[header["revision"]]
+                  and header.get("provider") == REQUIREMENT_PROVIDER,
                   "Changed calibration policy or provider")
         elif manifest["version"] == SIGNAL:
             expected_judge = header["revision"]
-            registered = {LOAD_JUDGE, SITE_JUDGE} if regression else {ROUTE_JUDGE}
+            registered = {LOAD_JUDGE, SITE_JUDGE, REVISED_JUDGE} if regression else {ROUTE_JUDGE}
             check(expected_judge in registered, "Unregistered signal judge")
             check(header.get("policy") == REVIEWED_REPAIRS[expected_judge], "Decision policy changed")
             check(header.get("provider") == REQUIREMENT_PROVIDER, "Changed provider source")
         elif manifest["version"] == INTERVAL:
             # The previous repair is the frozen baseline on a new set only.
             # It remains a known regression for all older releases.
-            expected = {CONDITION_JUDGE, ASSIGNMENT_JUDGE, TRIP_JUDGE, ROUTE_JUDGE, LOAD_JUDGE, SITE_JUDGE} if regression else {INVENTORY_JUDGE}
+            expected = {CONDITION_JUDGE, ASSIGNMENT_JUDGE, TRIP_JUDGE, ROUTE_JUDGE, LOAD_JUDGE, SITE_JUDGE, REVISED_JUDGE} if regression else {INVENTORY_JUDGE}
             check(header["revision"] in expected, "Unregistered interval judge")
             check(header.get("policy") == REVIEWED_REPAIRS[header["revision"]], "Decision policy changed")
             check(header.get("provider") == REQUIREMENT_PROVIDER, "Changed provider source")
@@ -316,6 +320,9 @@ def grade(base, part, responses, regression=False):
               "responses":runs, "billing":bill(answers), "thresholds":LIMITS, "rows":CLASSES, "columns":OUTPUTS,
               "interval":"2000 percentile resamples of story families, seed " + str(SEED),
               "scorer":digest(Path(__file__).read_bytes())}
+    if part == "calibration" and any(r["judge"] == REVISED_JUDGE for r in runs):
+        check(len(runs) == 1 and len(pairs) == 100, "Incomplete calibration repeat")
+        document["kind"] += "-known-regression"
     for method in ("rules","decisions"):
         score=confusion(pairs, method)
         score["ci95"]=bootstrap(pairs, lambda rows: confusion(rows, method),

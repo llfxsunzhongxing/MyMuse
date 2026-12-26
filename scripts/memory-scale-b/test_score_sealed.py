@@ -302,6 +302,22 @@ class ScoreTest(unittest.TestCase):
                 with self.subTest(release=release, edit=edit), self.assertRaises(ValueError):
                     ranking_runner(release, {**h, **edit}, True)
 
+    def test_updated_rights_require_its_own_replay_code_and_a_full_known_split(self):
+        from audit_sealed import INTERVAL, SIGNAL
+        from score_actions import (ranking_runner, FOLLOWUP_REPLAY, FOLLOWUP_RANK, FOLLOWUP_SEARCH,
+                                   INTERVAL_INPUTS, SIGNAL_INPUTS, SITE_SEARCH, REVISED_SEARCH)
+        from score_sealed import REVISED_GUARDS, SITE_GUARDS
+        for release, digest in ((INTERVAL, INTERVAL_INPUTS), (SIGNAL, SIGNAL_INPUTS)):
+            h = dict(runner=FOLLOWUP_REPLAY, retrieval=FOLLOWUP_RANK,
+                     searchHash=REVISED_SEARCH, policy=REVISED_GUARDS, inputs=digest, take=300, part="sealed")
+            self.assertEqual(ranking_runner(release,h,True), FOLLOWUP_REPLAY)
+            with self.assertRaises(ValueError):
+                ranking_runner(release,h,False)
+            for edit in (dict(policy=SITE_GUARDS), dict(searchHash=SITE_SEARCH),
+                         dict(searchHash=FOLLOWUP_SEARCH), dict(take=299), dict(inputs="mismatch")):
+                with self.subTest(release=release, edit=edit), self.assertRaises(ValueError):
+                    ranking_runner(release, {**h, **edit}, True)
+
     def test_calibration_is_neither_the_opening_nor_a_selectable_subset(self):
         from audit_sealed import INTERVAL, SIGNAL
         from score_sealed import SITE_CALIBRATION, SITE_JUDGE, SITE_GUARDS, REQUIREMENT_PROVIDER
