@@ -80,6 +80,10 @@ const db = await createStore({ databaseUrl });
 const log = (o: unknown) => console.log(JSON.stringify(o));
 const start = performance.now();
 const only = process.argv.includes("--ann-only");
+// Only an explicit offline ranking diagnostic may replay a cancelled ANN read.
+// A distinct mode and cancellation ledger keep it out of capacity acceptance.
+const diagnostic = process.argv.includes("--rank-diagnostic");
+if (diagnostic) assert(!only && !assisted && scoped && size === "1m" && n === 1200);
 const owner = "local-user",
   scope = "default";
 // Independent of ANN ranking, revalidate the keys actually shown, including
@@ -197,6 +201,8 @@ let count = 0;
 let controlSQL = 0;
 let directChecks = 0;
 let widened = 0;
+let cancelled = false;
+const retries = { live: 0, control: 0 };
 const inspect = { missed: [] as number[], wrongFirst: [] as number[], absent: [] as number[] };
 const original = db.transaction.bind(db);
 db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
@@ -219,7 +225,18 @@ db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
         await native("SET LOCAL work_mem='48MB'");
         await native("SET LOCAL max_parallel_workers_per_gather=0");
       }
-      const actual = await native<R>(sql, params);
+      const actual = await native<R>(sql, params).catch((error: unknown) => {
+        if (
+          diagnostic &&
+          sql !== exactSQL &&
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "57014" &&
+          error.message.includes("statement timeout")
+        )
+          cancelled = true;
+        throw error;
+      });
       if (sql === widerSQL && sql !== annSQL) widened++;
       if (sql === annSQL || sql === widerSQL)
         captured = (actual.rows as { revision: number }[]).map((r) => r.revision);
@@ -242,7 +259,7 @@ try {
     n,
     stage: "start",
     build: await provenance(db, owner, scope, model),
-    mode: only ? "ann" : "hybrid",
+    mode: diagnostic ? "hybrid-diagnostic" : only ? "ann" : "hybrid",
     model,
     sha: control.probes,
     at: new Date(),
@@ -261,14 +278,32 @@ try {
     }
     captured = [];
     const invoke = () => suggest(db, owner, { text: q.query }, url);
-    const live = only ? undefined : await invoke();
+    cancelled = false;
+    let live = only ? undefined : await invoke();
+    if (cancelled && live?.retrieval?.actionsPaused) {
+      log({ stage: "timeout", path: "live", count });
+      retries.live++;
+      captured = [];
+      cancelled = false;
+      live = await invoke();
+    }
     if (only) await pgSearch(db, url, owner, scope, q.query);
     else assert(live?.retrieval?.bounded && !live.retrieval.actionsPaused, "incomplete live path");
     // An exact identifier is looked up directly on both hybrid paths.
     // Still compare the dense ANN and exact top 10 on *every* probe.
     if (!only && directTerms(q.query).length) {
       assert.equal(captured.length, 0);
-      await pgSearch(db, url, owner, scope, q.query);
+      cancelled = false;
+      try {
+        await pgSearch(db, url, owner, scope, q.query);
+      } catch (error) {
+        if (!cancelled) throw error;
+        log({ stage: "timeout", path: "control", count });
+        retries.control++;
+        captured = [];
+        cancelled = false;
+        await pgSearch(db, url, owner, scope, q.query);
+      }
       directChecks++;
     }
     mode = "offline";
@@ -344,6 +379,7 @@ try {
     size,
     n,
     stage: "end",
+    ...(diagnostic ? { retries } : {}),
     evidence,
     method: control.method,
     queryHash: control.probes,
