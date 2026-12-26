@@ -1,0 +1,127 @@
+"""Live, isolated tests or private-log rescoring for P4 clarification.
+
+Use one fresh ID per suite. A replayed question is not a new blind test.
+No URL override, no scheduler, no reading user messages or production data.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from run_capacity import BENCH, DATA, MODEL, PRESETS, REPO, capture, make_env, run_number, verify_source
+from score_capacity import BGE, GROUPS, check, digest, log, numbers, version
+
+SUITES={"clues": "B-clues-20261226-v1", "dialogue":"B-dialogue-20261226-v1"}
+SOURCE={"100kv4":"efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
+        "1m":"a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460"}
+CLUES=("n","first","hit8","abstained","unrelated","clarification")
+DIALOGUE=("n","eligible","first","asked","dateReplies","afterDate","idReplies","afterId",
+          "unresolved","wrong","hidden","hiddenAlternative","noAnswer","negativeSuggestion")
+
+
+def single(result, kind, size):
+    check(size in SOURCE and result["size"]==size and result["suite"]==SUITES[kind]
+          and result["model"]==BGE, "Wrong model, scope or protocol")
+    build=version(result)
+    check(build["probes"]==PRESETS[size][1] and build["candidates"]==128 and build["wakeOnCommit"],
+          "Wrong serving plan")
+    probes=digest(result["probes"])
+    elapsed=numbers(result,("p95Ms",),True)["p95Ms"]
+    check(elapsed>0, "No timing data")
+    common={"build":build, "probes":probes, "p95Ms":elapsed, "size":size,
+            "suite":SUITES[kind],"model":BGE,**numbers(result,("requests",))}
+    grouped=result["groups"]
+    if kind=="clues":
+        names=("iso","chinese","trailing","wrongDate")
+        check(set(grouped)==set(names) and common["requests"]==300 and result["sample"]==150,
+              "Expected 150 pairs")
+        rows={key:numbers(grouped[key],CLUES) for key in names}
+        for key,r in rows.items():
+            expected=150 if key=="wrongDate" else 50
+            check(r["n"]==expected and r["first"]<=r["hit8"]<=expected and
+                  max(r["clarification"],r["unrelated"],r["abstained"])<=expected, "Clue totals")
+            if key!="wrongDate":
+                check(r["hit8"]+r["unrelated"]+r["abstained"]==expected, "Lost positive")
+            else:
+                check(r["first"]==r["hit8"]==0 and r["abstained"]+r["unrelated"]>=expected,
+                      "Lost negative")
+        return {**common,"sample":150,"groups":rows}
+    safety=numbers(result,("restarted","rejected","shown","toolCalls","actionsCreated","tasksCreated"))
+    check(set(grouped)==set(GROUPS) and probes==SOURCE[size] and safety["restarted"]==1 and
+          safety["rejected"]==24 and safety["shown"]>0 and
+          not any(safety[k] for k in ("toolCalls","actionsCreated","tasksCreated")),
+          "Incomplete dialogue or side effect")
+    rows={key:numbers(grouped[key],DIALOGUE) for key in GROUPS}
+    for key,r in rows.items():
+        n=150 if key in ("no-answer","cross-scope-bait") else 0
+        check(r["n"]==150 and r["noAnswer"]==n and r["negativeSuggestion"]<=n and
+              r["eligible"]+r["hidden"]==150-n and r["hiddenAlternative"]<=r["hidden"] and
+              r["first"]+r["afterDate"]+r["afterId"]+r["wrong"]+r["unresolved"]==r["eligible"] and
+              r["afterDate"]<=r["dateReplies"]<=r["asked"]<=r["eligible"]-r["first"] and
+              r["afterId"]<=r["idReplies"]<=r["asked"]-r["afterDate"], "Inconsistent dialogue")
+    totals={field:sum(r[field] for r in rows.values()) for field in DIALOGUE}
+    check(totals["dateReplies"]>0 and totals["idReplies"]>0 and totals["noAnswer"]==300 and
+          totals["n"]+totals["dateReplies"]+totals["idReplies"]+safety["rejected"]==common["requests"],
+          "Turn accounting")
+    return {**common,**safety,"groups":rows,"totals":totals}
+
+
+def grade(path, kind, size):
+    lines,sha=log(path)
+    check(lines and all(r.get("stage")=="progress" for r in lines[:-1]),"Missing or duplicated result")
+    result=single(lines[-1],kind,size)
+    if kind=="dialogue":
+        check([r["completed"] for r in lines[:-1]]==list(range(100,1200,100)), "Incomplete progress")
+        final=lines[-1]
+        indexes=final["wrong"]+final["missed"]
+        check(len(final["wrong"])==result["totals"]["wrong"] and
+              len(final["missed"])==result["totals"]["unresolved"] and
+              all(type(i) is int and 0<=i<1200 for i in indexes)
+              and len(set(indexes))==len(indexes), "Invalid error list")
+    return {**result,"sha256":sha}
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("size",choices=SOURCE)
+    p.add_argument("suite",choices=SUITES)
+    p.add_argument("number",type=run_number)
+    p.add_argument("--rescore",type=Path,help="Directory of private logs, no services launched")
+    p.add_argument("--out",type=Path,help="New output file for offline rescore")
+    p.add_argument("--check",action="store_true")
+    a=p.parse_args()
+    if bool(a.rescore)!=bool(a.out) or (a.rescore and a.check):
+        p.error("Use --rescore with --out, separately from --check")
+    folder=a.rescore or DATA/"reports"
+    raw=folder/f"{a.suite}{a.number}.log"
+    public=a.out or raw.with_suffix(".json")
+    check(not public.exists(), "Output exists")
+    if not a.rescore:
+        check(os.name=="nt" and shutil.disk_usage(DATA).free>=16*2**30 and not raw.exists(),
+              "Windows fixture, free space or ID unavailable")
+        check(all((MODEL/k).is_file() for k in ("model_quantized.onnx","tokenizer.json")), "Missing BGE")
+        rev=digest(capture("git","rev-parse","HEAD"),40)
+        verify_source(rev)
+        check(not capture("git","status","--porcelain","--","scripts/memory-scale-b/run_clarification.py"),
+              "Changed protocol")
+        env=make_env(DATA,MODEL,a.number,rev,a.size,PRESETS[a.size][1],True)
+        if a.check:
+            print(a.size,a.suite,"preflight OK")
+            return
+        subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",raw,
+                        BENCH/("pg-"+a.suite+".ts")],cwd=REPO,env=env,check=True)
+        verify_source(rev)
+    report=grade(raw,a.suite,a.size)
+    if not a.rescore:
+        check(report["build"]["revision"]==rev, "Revision drift")
+    with public.open("x",encoding="utf8") as f:
+        json.dump(report,f,indent=2,allow_nan=False)
+        f.write("\n")
+    print(json.dumps(report.get("totals",report["groups"])))
+
+
+if __name__=="__main__":
+    main()
