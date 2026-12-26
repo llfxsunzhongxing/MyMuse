@@ -188,6 +188,33 @@ class ScoreTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ranking_runner(SHIFT,legacy)
 
+    def test_interval_opens_on_a_frozen_prior_repair_only(self):
+        from audit_sealed import INTERVAL
+        from score_actions import ranking_runner
+        from score_sealed import INVENTORY_JUDGE, STOCK_GUARDS, REQUIREMENT_REPLAY, REQUIREMENT_PROVIDER
+        self.assertEqual(grade_kind("sealed",False,INTERVAL),"interval-opening")
+        self.assertEqual(grade_kind("sealed",True,INTERVAL),"interval-known-regression")
+        with self.assertRaises(ValueError):
+            grade_kind("dev",True,INTERVAL)
+        with self.assertRaises(ValueError):
+            ranking_runner(INTERVAL,{"runner": REQUIREMENT_REPLAY})
+        header={"version":INTERVAL,"limit":1,"part":"sealed","inputs":"sample","revision":INVENTORY_JUDGE,
+                "policy":STOCK_GUARDS,"provider":REQUIREMENT_PROVIDER,"model":"deepseek-chat",
+                "started":"2026-12-26T03:00:00Z"}
+        row={"id":"abc","status":"verified","decisions":["compatible","conflict","uncertain"],
+             "rules":["compatible"]*3,"proposed":"pause","usage":{"prompt":1,"cache":0,"generation":1}}
+        manifest={"version":INTERVAL,"partitions":{"sealed":{"inputs":"sample"}}}
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"answers.jsonl"
+            for changes in ({},{"revision":"unknown"},{"policy":{}},{"provider":"other"}):
+                p.write_text(json.dumps({**header,**changes})+"\n"+json.dumps(row)+"\n")
+                grade=lambda: provider([p],"sealed",manifest,{"abc":{"selected":1}})
+                if changes:
+                    with self.assertRaises(ValueError):
+                        grade()
+                else:
+                    self.assertEqual(grade()[0]["abc"],row)
+
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)
         self.assertEqual(x["executionRate"],0)

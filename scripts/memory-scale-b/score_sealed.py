@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import random
 
-from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, LIMITS, PARTS, check, digest, read_set, validate
+from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, LIMITS, PARTS, check, digest, read_set, validate
 
 CLASSES = ("conflict", "compatible", "uncertain")
 OUTPUTS = (*CLASSES, "unavailable")
@@ -128,6 +128,11 @@ REVIEWED_REPAIRS = {
 
 
 def grade_kind(part, regression, version=FIRST):
+    if version == INTERVAL:
+        if regression:
+            check(part=="sealed","Regression requires the sealed split")
+            return "interval-known-regression"
+        return "interval-opening" if part=="sealed" else "interval-"+part
     if version == SHIFT:
         if regression:
             check(part=="sealed","Regression requires the sealed split")
@@ -164,7 +169,13 @@ def provider(paths, part, manifest, questions, regression=False):
         check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
-        if header["revision"] in REVIEWED_REPAIRS:
+        if manifest["version"] == INTERVAL:
+            # The previous repair is the frozen baseline on a new set only.
+            # It remains a known regression for all older releases.
+            check(header["revision"] == INVENTORY_JUDGE, "Unregistered interval judge")
+            check(header.get("policy") == STOCK_GUARDS, "Decision policy changed")
+            check(header.get("provider") == REQUIREMENT_PROVIDER, "Changed provider source")
+        elif header["revision"] in REVIEWED_REPAIRS:
             check(regression and part=="sealed", "New guards require a previously opened split")
             check(header.get("policy")==REVIEWED_REPAIRS[header["revision"]], "Decision policy changed")
             check(header.get("provider")==REQUIREMENT_PROVIDER, "Changed provider source")

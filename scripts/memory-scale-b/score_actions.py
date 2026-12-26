@@ -4,7 +4,7 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from audit_sealed import MIXED, SHIFT, LIMITS, PARTS, check, digest, read_set, validate
+from audit_sealed import MIXED, SHIFT, INTERVAL, LIMITS, PARTS, check, digest, read_set, validate
 from score_sealed import ACTION, MODES, bootstrap, fraction, grade_kind, provider
 
 
@@ -15,7 +15,7 @@ SOURCE_RANK = "1b6363f3fa1d42cb4e50d9101dab2078aaddf5fdc6d5237f18de0ac3c8491d85"
 def ranking_runner(version, head):
     """Old reports remain gradeable, but cannot stand in for shift transfer."""
     from score_sealed import REQUIREMENT_REPLAY
-    if version != SHIFT and head.get("runner") == REQUIREMENT_REPLAY:
+    if version not in (SHIFT, INTERVAL) and head.get("runner") == REQUIREMENT_REPLAY:
         check("retrieval" not in head, "Legacy replay cannot declare a ranking version")
         return REQUIREMENT_REPLAY
     check(head.get("retrieval") == SOURCE_RANK, "Unregistered ranking implementation")
@@ -59,7 +59,10 @@ def score(base, part, responses, replay, partial=False, regression=False):
     from score_sealed import PRESENCE_REGRESSIONS, PRESENCE_GUARDS, PRESENCE_REPLAY, CROSS_TRIALS
     from score_sealed import CROSS_REPAIRS, REQUIREMENT_GUARDS
     from score_sealed import REVIEWED_REPAIRS
-    if runs[0]["judge"] in REVIEWED_REPAIRS:
+    if manifest["version"] == INTERVAL:
+        check(head.get("policy")==REVIEWED_REPAIRS[runs[0]["judge"]],"Changed replay policy")
+        current_runner=ranking_runner(INTERVAL,head)
+    elif runs[0]["judge"] in REVIEWED_REPAIRS:
         check(regression and head.get("policy")==REVIEWED_REPAIRS[runs[0]["judge"]],"Changed replay policy")
         check(head.get("retrieval")==SOURCE_RANK, "Unregistered ranking implementation")
         current_runner=RANK_REPLAY

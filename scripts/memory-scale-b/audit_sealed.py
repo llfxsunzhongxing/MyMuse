@@ -41,7 +41,10 @@ TRANSFER = "B-transfer-611"
 MIXED = "B-mixed-670"
 CROSS = "B-cross-700"
 SHIFT = "B-shift-742"
-MANIFESTS = {SHIFT:"7db40cbc1d8e575b8e1eed2a1c3baca6e14640b4dc915eb129d565bbbe4d8a8d",
+INTERVAL = "B-interval-826"
+BALANCED = (MIXED,CROSS,SHIFT,INTERVAL)
+MANIFESTS = {INTERVAL:"aed9a221bb92563dac71eb732990b694e00abc83b79cfd6a6d67e7fbfcd1ce54",
+             SHIFT:"7db40cbc1d8e575b8e1eed2a1c3baca6e14640b4dc915eb129d565bbbe4d8a8d",
              CROSS:"d3a448bcea09470b7fd57864c6bb2011cbe7355c010d029fbcee69596da7ddfc",
              MIXED:"1fd9ff281bb6ad5cbfe1dba8a6bd2028842f69386c6cb0e70d90420b263c6108",
              FIRST:"b4b1c69a44f51d9714d06296c5ae79ddc7bbf54a233a230d6fb356372e15705b",
@@ -71,7 +74,7 @@ def validate(base, previous=None):
             answer=key[name]
             family[answer["family"]]+=1
             themes[answer["theme"]]+=1
-            if manifest["version"] in (MIXED,CROSS,SHIFT):
+            if manifest["version"] in BALANCED:
                 counts=collections.Counter(answer["labels"])
                 check(len(answer["labels"])==3 and len(counts) in (2,3),"Invalid composition")
                 paired+=int(len(counts)==2)
@@ -96,7 +99,7 @@ def validate(base, previous=None):
                 local[field].add(item[field])
                 local[field+"Shape"].add(normalized(item[field],entities))
             local["storyShape"].add(normalized(item["observation"]+"".join(sorted(item["plans"])),entities))
-        if manifest["version"] in (MIXED,CROSS,SHIFT):
+        if manifest["version"] in BALANCED:
             check(paired>=n//2 and paired<n,"Insufficient mixed trials")
             check(all(v==collections.Counter(conflict=2,compatible=2,uncertain=2) for v in mixtures.values()),
                   "Decision imbalance across paired trials")
@@ -108,17 +111,17 @@ def validate(base, previous=None):
             check(not seen[field].intersection(values),"Cross-split overlap: "+field)
             seen[field].update(values)
         records[part]={k:len(v) for k,v in local.items()}
-        if manifest["version"] in (MIXED,CROSS,SHIFT):
+        if manifest["version"] in BALANCED:
             records[part]["nonUniformStories"]=paired
     check(themes==TOPICS,"Theme quota mismatch")
     return {"version":manifest["version"],"automated":True,"probes":sum(PARTS.values())*3,"partitions":records,
             "thresholds":LIMITS,"themes":dict(themes),"hashes":manifest["partitions"],"crossSplitExactAndMaskedOverlap":0}
 
 
-def compare(first, transfer, mixed=None, cross=None, shift=None):
-    sources = [first,transfer,mixed,cross,shift]
-    expected = [FIRST,TRANSFER,MIXED,CROSS,SHIFT]
-    names = ["original","transfer","mixed","cross","shift"]
+def compare(first, transfer, mixed=None, cross=None, shift=None, interval=None):
+    sources = [first,transfer,mixed,cross,shift,interval]
+    expected = [FIRST,TRANSFER,MIXED,CROSS,SHIFT,INTERVAL]
+    names = ["original","transfer","mixed","cross","shift","interval"]
     seen=collections.defaultdict(set)
     last=max(i for i,v in enumerate(sources) if v is not None)
     for i in range(last+1):
@@ -136,8 +139,11 @@ if __name__=="__main__":
     parser.add_argument("--middle",type=Path,help="Check the intermediate release as well")
     parser.add_argument("--mixed",type=Path,help="Third set when validating a fourth set")
     parser.add_argument("--cross",type=Path,help="Fourth set when checking the shift release")
+    parser.add_argument("--shift",type=Path,help="Fifth set when checking interval transfer")
     args=parser.parse_args()
-    if args.cross:
+    if args.shift:
+        result=compare(args.against,args.middle,args.mixed,args.cross,args.shift,args.base)
+    elif args.cross:
         result=compare(args.against,args.middle,args.mixed,args.cross,args.base)
     elif args.mixed:
         check(args.middle is not None and args.against is not None, "Supply all earlier sets")
