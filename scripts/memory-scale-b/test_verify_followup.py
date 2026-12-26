@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from verify_followup import billing, read_current, upper_bound
+from verify_followup import billing, read_current, upper_bound, resources
 
 
 class SummaryTests(unittest.TestCase):
@@ -45,3 +45,19 @@ class SummaryTests(unittest.TestCase):
         rows[-1]["bill"]["tokens"]["cache"] = 12
         with self.assertRaisesRegex(ValueError, "Billing"):
             billing(rows, scores)
+
+    def test_rates_and_lock_samples_have_measured_denominators(self):
+        cell = dict(requests=30011, factsAccepted=380, taskAccepted=20, throughputPerSecond=100.03,
+                    measurement=dict(samples=29, drainTicks=1, sampledMs=300020),
+                    usage=dict(rssMiB=dict(min=76, max=123, last=112),
+                               heapUsedMiB=dict(max=44, last=30)),
+                    storage=dict(lockSamples=30, samplesWithWait=2, maxConcurrentLockWaiters=1,
+                                 bytesDelta=-4096, hitRate=.95, hits=950, reads=50,
+                                 inserts=130, updates=690, deletes=180, tuplesPerAcceptedWrite=2.5))
+        resources(cell)
+        for k, x in (("lockSamples", 31), ("maxConcurrentLockWaiters", 0), ("hitRate", .98),
+                     ("tuplesPerAcceptedWrite", 2.3)):
+            with self.subTest(k=k), self.assertRaisesRegex(ValueError, "Storage"):
+                resources(dict(cell, storage=dict(cell["storage"], **{k:x})))
+        with self.assertRaisesRegex(ValueError, "rate"):
+            resources(dict(cell, throughputPerSecond=100.04))

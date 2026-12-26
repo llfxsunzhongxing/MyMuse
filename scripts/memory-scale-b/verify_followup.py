@@ -48,6 +48,34 @@ def distinct(rows, name, count):
     return {row[name]: row for row in rows}
 
 
+def resources(cell):
+    part = cell["measurement"]
+    numbers(part, ("samples", "drainTicks", "sampledMs"))
+    check(part["sampledMs"] > 0, "Missing elapsed time")
+    # The producer rounds wall time to 1 ms and request rate to .01/s.
+    rate = numbers(cell, ("throughputPerSecond",), True)["throughputPerSecond"]
+    low = cell["requests"] * 1000 / (part["sampledMs"] + .5)
+    high = cell["requests"] * 1000 / (part["sampledMs"] - .5)
+    check(low - .005001 <= rate <= high + .005001, "Inconsistent request rate")
+    usage = cell["usage"]
+    rss = numbers(usage["rssMiB"], ("min", "max", "last"), True)
+    heap = numbers(usage["heapUsedMiB"], ("max", "last"), True)
+    check(0 < rss["min"] <= rss["last"] <= rss["max"] and
+          0 < heap["last"] <= heap["max"], "Invalid memory samples")
+    db = cell["storage"]
+    numbers(db, ("hits", "reads", "inserts", "updates", "deletes", "lockSamples",
+                 "samplesWithWait", "maxConcurrentLockWaiters"))
+    numbers(db, ("hitRate", "tuplesPerAcceptedWrite"), True)
+    attempts = cell["factsAccepted"] + cell["taskAccepted"]
+    check(type(db["bytesDelta"]) is int and attempts > 0 and db["hits"] + db["reads"] > 0 and
+          isclose(db["hitRate"], db["hits"] / (db["hits"] + db["reads"])) and
+          isclose(db["tuplesPerAcceptedWrite"],
+                  (db["inserts"] + db["updates"] + db["deletes"]) / attempts) and
+          0 < db["lockSamples"] <= part["samples"] + part["drainTicks"] and
+          db["samplesWithWait"] <= db["lockSamples"] and
+          bool(db["samplesWithWait"]) == bool(db["maxConcurrentLockWaiters"]), "Storage accounting")
+
+
 def matrix(data):
     run = data["matrix"]
     cfg = dict(CONFIG, scenarios=list(SCENARIOS), concurrencyLevels=list(LEVELS))
@@ -78,6 +106,10 @@ def matrix(data):
               cell["statuses"]["conflict409"] == cell["writes"] and
               cell["reads"] > 0 and cell["writes"] > 0 and cell["deadlocks"] == 0 and
               cell["reconciled"] == (4 if pair[0] == "multiTenant" else 1), "Request accounting")
+        resources(cell)
+        check(cell["statuses"]["conflict409"] <= cell["retries409"] <= cell["writes"] and
+              cell["pausedReads"] <= cell["reads"] and cell["lateReads"] <= cell["reads"] and
+              cell["lateWrites"] <= cell["writes"], "Unaccounted retry or delay")
         for name, span in (("warmup", cfg["warmupMs"]), ("measurement", cfg["perLevelMs"])):
             part = cell[name]
             start, end = [datetime.fromisoformat(part[k]) for k in ("startedAt", "finishedAt")]
@@ -92,8 +124,9 @@ def matrix(data):
             last = end
         for name, key in (("readLatency", "reads"), ("writeLatency", "writes")):
             latency = cell[name]
-            p = numbers(latency, ("p50Ms", "p95Ms", "maxMs"), True)
-            check(latency["count"] == cell[key] and p["p50Ms"] <= p["p95Ms"] <= p["maxMs"],
+            p = numbers(latency, ("p50Ms", "p95Ms", "p99Ms", "maxMs", "meanMs"), True)
+            check(latency["count"] == cell[key] and p["meanMs"] <= p["maxMs"] and
+                  p["p50Ms"] <= p["p95Ms"] <= p["p99Ms"] <= p["maxMs"],
                   "Latency denominator or order")
     check(gaps == run["betweenCellsMs"], "Wrong gaps")
     stability({"windows": [], "matrix": [run]})
@@ -329,6 +362,17 @@ def receipts(data, candidate):
                   r["requests"] - r["initial"], "Receipt denominator or duplicate completion")
 
 
+def combined_storage(data):
+    matrix(data)
+    pair = data["backgroundWrites"]
+    write_pair(pair)
+    main = data["matrix"]
+    check(main["revision"] == pair["revision"] and main["environment"] == pair["environment"] and
+          not ({c["sha256"] for c in pair["cells"]} & {s["sha256"] for s in main["sources"]}) and
+          datetime.fromisoformat(main["cells"][-1]["measurement"]["finishedAt"]) <=
+          datetime.fromisoformat(pair["cells"][0]["firstAt"]), "Mixed or overlapping write control")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -337,8 +381,7 @@ def main():
     load = read_current(folder, "matrix.json")
     rank = read_current(folder, "retrieval.json")
     history = read_current(folder, "semantic.json")
-    matrix(load)
-    write_pair(load["backgroundWrites"])
+    combined_storage(load)
     build = retrieval(rank, read(prior, "capacity.json"))
     usage = semantic(history, read(prior, "semantic.json"), build)
     receipts(read_current(folder, "receipts.json"), build)
