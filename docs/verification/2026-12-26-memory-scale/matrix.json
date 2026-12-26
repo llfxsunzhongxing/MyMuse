@@ -1,0 +1,3738 @@
+{
+  "format": "mymuse.followup.v1",
+  "continuousSecondsClaimed": 0,
+  "matrix": {
+    "kind": "matrix",
+    "mode": "independent-processes",
+    "external": "simulated",
+    "environment": {
+      "node": "v24.16.0",
+      "platform": "win32",
+      "cpus": 16,
+      "totalMemoryMiB": 16116,
+      "storage": "postgresql:isolated-pgvector"
+    },
+    "revision": "02973844cccd6cb20e66b294953ebadab3d957ce",
+    "config": {
+      "warmupMs": 120000,
+      "perLevelMs": 300000,
+      "sampleMs": 300000,
+      "sampleIntervalMs": 10000,
+      "consumerWorkers": 4,
+      "totalSeconds": 0,
+      "rateLimit": 0,
+      "annDelayMs": 1,
+      "scenarios": [
+        "readHeavy",
+        "dailyMixed",
+        "writeHeavy",
+        "hotspot",
+        "multiTenant",
+        "longText"
+      ],
+      "concurrencyLevels": [
+        1,
+        4,
+        8,
+        16,
+        32
+      ]
+    },
+    "ann": "mock",
+    "smoke": false,
+    "pass": true,
+    "verified": true,
+    "totals": {
+      "ok": 1044516,
+      "conflict409": 133984,
+      "timeout": 0,
+      "serverError": 0,
+      "degraded": 0,
+      "requests": 1178500,
+      "reads": 929095,
+      "writes": 249405,
+      "taskAccepted": 20633,
+      "factsAccepted": 94788,
+      "retries409": 166704,
+      "pausedReads": 54936,
+      "staleRejected": 56685,
+      "consumerErrors": 0,
+      "lateReads": 0,
+      "lateWrites": 0
+    },
+    "sources": [
+      {
+        "scenario": "readHeavy",
+        "concurrency": 1,
+        "preset": "smoke",
+        "sha256": "e37d738e436aca25e2744c045bbba1e8ed37a65876688fed668bad94b5dcd9e3"
+      },
+      {
+        "scenario": "readHeavy",
+        "concurrency": 4,
+        "preset": "smoke",
+        "sha256": "7e5743c0cbe7b59f70baff367b3f86a43ebe9c6bc7f822eba73d74c9c1296cb0"
+      },
+      {
+        "scenario": "readHeavy",
+        "concurrency": 8,
+        "preset": "smoke",
+        "sha256": "6c91b7e09101fa8011bcc48898d3a16092f6b596c6e76d229d4dc0254689d53c"
+      },
+      {
+        "scenario": "readHeavy",
+        "concurrency": 16,
+        "preset": "smoke",
+        "sha256": "8bc372f4f39639edb33ee3238e0d30ff1c40ff07d233161230bc8565c157c787"
+      },
+      {
+        "scenario": "readHeavy",
+        "concurrency": 32,
+        "preset": "smoke",
+        "sha256": "a7ba256fd0b1f4738d2008975c40838f7564430b14d551950d967d0f0420b8dd"
+      },
+      {
+        "scenario": "dailyMixed",
+        "concurrency": 1,
+        "preset": "smoke",
+        "sha256": "690fabe31e03008213f6ea4c9223a7070ecea7b1fa5c06546add30e7ea9bd9d7"
+      },
+      {
+        "scenario": "dailyMixed",
+        "concurrency": 4,
+        "preset": "smoke",
+        "sha256": "1b29fed76c9b35c75fd0d37f2b837e76d8afc14799296ff451cad137670ba364"
+      },
+      {
+        "scenario": "dailyMixed",
+        "concurrency": 8,
+        "preset": "smoke",
+        "sha256": "f8ea203a9a6b2318e5fe8154f61b378eee45217a3bfe87f41e5b89fca863ff6a"
+      },
+      {
+        "scenario": "dailyMixed",
+        "concurrency": 16,
+        "preset": "smoke",
+        "sha256": "aa9e506bfaec5303895e4cea5449af58e87677623daf4dd86db6780fbbeae89c"
+      },
+      {
+        "scenario": "dailyMixed",
+        "concurrency": 32,
+        "preset": "smoke",
+        "sha256": "468f5d0a40635c3e99ea11271466f33ad9e0f1e8d08e906b54bdc5fb94084c76"
+      },
+      {
+        "scenario": "writeHeavy",
+        "concurrency": 1,
+        "preset": "smoke",
+        "sha256": "c6d10f4c68a8a57836447bcefbf2a18eace81bfe1ee9b6f3fc3ad64720aedced"
+      },
+      {
+        "scenario": "writeHeavy",
+        "concurrency": 4,
+        "preset": "smoke",
+        "sha256": "5f31fe7e13c27058cb59c2a2f3908fd088eee95d0fa0e894a64f424fffe01007"
+      },
+      {
+        "scenario": "writeHeavy",
+        "concurrency": 8,
+        "preset": "smoke",
+        "sha256": "5176309b4e15f1f3b166d4e509664ccc4ceef88d6174a438c2fbb34daea447f1"
+      },
+      {
+        "scenario": "writeHeavy",
+        "concurrency": 16,
+        "preset": "smoke",
+        "sha256": "690f037cd15077e7e0e66a4147741cd29bdcc2dbdf6c8e4ddb30afabd185f641"
+      },
+      {
+        "scenario": "writeHeavy",
+        "concurrency": 32,
+        "preset": "smoke",
+        "sha256": "da334f2cd5a1ae0ffb98d70ce00aebaf537b92b5e80856fbd563a25f15635e4e"
+      },
+      {
+        "scenario": "hotspot",
+        "concurrency": 1,
+        "preset": "smoke",
+        "sha256": "b7ab9d9e70e268375723ea86a802b53643e873d4d2d55224355cb6c4dd3e27e4"
+      },
+      {
+        "scenario": "hotspot",
+        "concurrency": 4,
+        "preset": "smoke",
+        "sha256": "6f6198263aa1f9ef590c7a81afe85216ba61eb929a78d720a6b1353d4a6c7de6"
+      },
+      {
+        "scenario": "hotspot",
+        "concurrency": 8,
+        "preset": "smoke",
+        "sha256": "7a9119094474cb353f87b04be306b3e68b3a3aeecdefce1074f1c4e76724dd80"
+      },
+      {
+        "scenario": "hotspot",
+        "concurrency": 16,
+        "preset": "smoke",
+        "sha256": "5c4f69f78ff408c095ce60aa1732c974fce38915717ca830b0556932dbe00d0b"
+      },
+      {
+        "scenario": "hotspot",
+        "concurrency": 32,
+        "preset": "smoke",
+        "sha256": "684f1a7aa90e093146de97a01f0ddddd16372ae83132ecec4013ca62cbdb3b5a"
+      },
+      {
+        "scenario": "multiTenant",
+        "concurrency": 1,
+        "preset": "smoke",
+        "sha256": "3291b4e829021a30c67212c6aba34eb45d13c353dc88612c51a82b75229eb9f7"
+      },
+      {
+        "scenario": "multiTenant",
+        "concurrency": 4,
+        "preset": "smoke",
+        "sha256": "8e7b7c96a8180f6b56e664b70347f9c669d39b176812ba661a748c6cc4b20ff5"
+      },
+      {
+        "scenario": "multiTenant",
+        "concurrency": 8,
+        "preset": "smoke",
+        "sha256": "e38e0b1a12fb933789ef122f9ea539f9e7d7dc3caded88498b5d0dff56e69c13"
+      },
+      {
+        "scenario": "multiTenant",
+        "concurrency": 16,
+        "preset": "smoke",
+        "sha256": "8bff9ef11b6ad4f655b1026d9bac0647a7989061dc995566bd412fcab844b472"
+      },
+      {
+        "scenario": "multiTenant",
+        "concurrency": 32,
+        "preset": "smoke",
+        "sha256": "e184b666f71b2c0842e1355e67afd8752812395f5c0e944e5b7608f79c496743"
+      },
+      {
+        "scenario": "longText",
+        "concurrency": 1,
+        "preset": "smoke",
+        "sha256": "3e07e4a7b6c6fbb61da72e3065f3f0aeaa514acdd1a55daa66e2755bde48ce30"
+      },
+      {
+        "scenario": "longText",
+        "concurrency": 4,
+        "preset": "smoke",
+        "sha256": "e30d9112363acca26e855ddc2d23750566f51e8872d3e4ad88e597f9ba444bb4"
+      },
+      {
+        "scenario": "longText",
+        "concurrency": 8,
+        "preset": "smoke",
+        "sha256": "9b0b19c0fa86c1faed56d6e57cb83c41857be05576696908cd8c8abc7a6a8ab5"
+      },
+      {
+        "scenario": "longText",
+        "concurrency": 16,
+        "preset": "smoke",
+        "sha256": "3df20c6e063ac095329844525ff265aa3d13891224dc1557de4c68f69cdb4357"
+      },
+      {
+        "scenario": "longText",
+        "concurrency": 32,
+        "preset": "smoke",
+        "sha256": "ed2d29d9352a5eeb07abb7da478c72b02de0f05f8772f89d82c4ecd47d77267d"
+      }
+    ],
+    "betweenCellsMs": [
+      1976,
+      2957,
+      2747,
+      3185,
+      2777,
+      2898,
+      2915,
+      3184,
+      3015,
+      2738,
+      2182,
+      2611,
+      19812,
+      2410,
+      7507,
+      2393,
+      2514,
+      2622,
+      2778,
+      5340,
+      4968,
+      5613,
+      5536,
+      5515,
+      2975,
+      3016,
+      3000,
+      3097,
+      3013
+    ],
+    "id": 876,
+    "cells": [
+      {
+        "concurrency": 1,
+        "requests": 13962,
+        "statuses": {
+          "ok": 13962,
+          "conflict409": 0,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 13250,
+        "writes": 712,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 712,
+          "meanMs": 30.311,
+          "p50Ms": 25.207,
+          "p95Ms": 63.03,
+          "p99Ms": 98.051,
+          "maxMs": 115.548
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 712,
+        "retries409": 0,
+        "pausedReads": 0,
+        "staleRejected": 0,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 13250,
+          "meanMs": 19.694,
+          "p50Ms": 17.954,
+          "p95Ms": 34.608,
+          "p99Ms": 44.587,
+          "maxMs": 84.269
+        },
+        "writeLatency": {
+          "count": 712,
+          "meanMs": 54.682,
+          "p50Ms": 48.266,
+          "p95Ms": 110.56,
+          "p99Ms": 159.18,
+          "maxMs": 199.435
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 46.54,
+        "scenario": "readHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T07:56:16.226Z",
+          "finishedAt": "2026-12-26T07:58:16.313Z",
+          "sampledMs": 120025,
+          "maxGapMs": 10012,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T07:58:16.325Z",
+          "finishedAt": "2026-12-26T08:03:16.388Z",
+          "sampledMs": 300006,
+          "maxGapMs": 10008,
+          "samples": 29,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 101.1,
+            "max": 208.8,
+            "last": 125.6
+          },
+          "heapUsedMiB": {
+            "max": 56.1,
+            "last": 31.8
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 31245920,
+          "reads": 2617,
+          "inserts": 2119,
+          "updates": 2822,
+          "deletes": 0,
+          "hitRate": 0.9999162520792574,
+          "tuplesPerAcceptedWrite": 6.939606741573034,
+          "bytesDelta": 1662976,
+          "lockSamples": 29,
+          "samplesWithWait": 0,
+          "maxConcurrentLockWaiters": 0
+        }
+      },
+      {
+        "concurrency": 4,
+        "requests": 55879,
+        "statuses": {
+          "ok": 55675,
+          "conflict409": 204,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 53061,
+        "writes": 2818,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 2537,
+          "meanMs": 35.063,
+          "p50Ms": 27.698,
+          "p95Ms": 41.126,
+          "p99Ms": 283.384,
+          "maxMs": 1144.137
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 2614,
+        "retries409": 1049,
+        "pausedReads": 1063,
+        "staleRejected": 1063,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 53061,
+          "meanMs": 19.094,
+          "p50Ms": 18.625,
+          "p95Ms": 28.09,
+          "p99Ms": 34.065,
+          "maxMs": 120.981
+        },
+        "writeLatency": {
+          "count": 2818,
+          "meanMs": 66.171,
+          "p50Ms": 52.727,
+          "p95Ms": 114.635,
+          "p99Ms": 317.22,
+          "maxMs": 546.428
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 186.25,
+        "scenario": "readHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T08:03:18.364Z",
+          "finishedAt": "2026-12-26T08:05:18.486Z",
+          "sampledMs": 120011,
+          "maxGapMs": 10004,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T08:05:18.664Z",
+          "finishedAt": "2026-12-26T08:10:18.807Z",
+          "sampledMs": 300022,
+          "maxGapMs": 10004,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 114.9,
+            "max": 225.1,
+            "last": 130.3
+          },
+          "heapUsedMiB": {
+            "max": 74.4,
+            "last": 26.5
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 868735532,
+          "reads": 5989,
+          "inserts": 7860,
+          "updates": 10509,
+          "deletes": 21,
+          "hitRate": 0.9999931061197661,
+          "tuplesPerAcceptedWrite": 7.035195103289977,
+          "bytesDelta": 6823936,
+          "lockSamples": 30,
+          "samplesWithWait": 2,
+          "maxConcurrentLockWaiters": 2
+        }
+      },
+      {
+        "concurrency": 8,
+        "requests": 52965,
+        "statuses": {
+          "ok": 52555,
+          "conflict409": 410,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 50345,
+        "writes": 2620,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 2199,
+          "meanMs": 37.247,
+          "p50Ms": 31.304,
+          "p95Ms": 47.539,
+          "p99Ms": 61.925,
+          "maxMs": 9643.191
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 2210,
+        "retries409": 1207,
+        "pausedReads": 2089,
+        "staleRejected": 2089,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 50345,
+          "meanMs": 41.98,
+          "p50Ms": 37.465,
+          "p95Ms": 79.247,
+          "p99Ms": 106.175,
+          "maxMs": 642.736
+        },
+        "writeLatency": {
+          "count": 2620,
+          "meanMs": 109.447,
+          "p50Ms": 89.021,
+          "p95Ms": 171.151,
+          "p99Ms": 566.337,
+          "maxMs": 2435.672
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 176.49,
+        "scenario": "readHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T08:10:21.764Z",
+          "finishedAt": "2026-12-26T08:12:21.967Z",
+          "sampledMs": 120100,
+          "maxGapMs": 10003,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T08:12:22.109Z",
+          "finishedAt": "2026-12-26T08:17:22.478Z",
+          "sampledMs": 300096,
+          "maxGapMs": 10011,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 106.6,
+            "max": 226,
+            "last": 155.8
+          },
+          "heapUsedMiB": {
+            "max": 72.3,
+            "last": 39.4
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 346363475,
+          "reads": 6836,
+          "inserts": 6642,
+          "updates": 8840,
+          "deletes": 11,
+          "hitRate": 0.999980263897387,
+          "tuplesPerAcceptedWrite": 7.0104072398190045,
+          "bytesDelta": 5496832,
+          "lockSamples": 30,
+          "samplesWithWait": 3,
+          "maxConcurrentLockWaiters": 4
+        }
+      },
+      {
+        "concurrency": 16,
+        "requests": 49972,
+        "statuses": {
+          "ok": 49152,
+          "conflict409": 820,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 47521,
+        "writes": 2451,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 1630,
+          "meanMs": 38.141,
+          "p50Ms": 33.038,
+          "p95Ms": 66.765,
+          "p99Ms": 119.85,
+          "maxMs": 308.135
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 1631,
+        "retries409": 1505,
+        "pausedReads": 3454,
+        "staleRejected": 3454,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 47521,
+          "meanMs": 90.135,
+          "p50Ms": 86.664,
+          "p95Ms": 140.941,
+          "p99Ms": 189.266,
+          "maxMs": 429.986
+        },
+        "writeLatency": {
+          "count": 2451,
+          "meanMs": 210.964,
+          "p50Ms": 193.876,
+          "p95Ms": 367.738,
+          "p99Ms": 512.024,
+          "maxMs": 928.402
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 166.53,
+        "scenario": "readHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T08:17:25.225Z",
+          "finishedAt": "2026-12-26T08:19:25.499Z",
+          "sampledMs": 120113,
+          "maxGapMs": 10004,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T08:19:25.580Z",
+          "finishedAt": "2026-12-26T08:24:25.840Z",
+          "sampledMs": 300074,
+          "maxGapMs": 10009,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 261.5,
+            "max": 265.4,
+            "last": 264.8
+          },
+          "heapUsedMiB": {
+            "max": 107.8,
+            "last": 85.8
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 48804917,
+          "reads": 1862,
+          "inserts": 4925,
+          "updates": 6525,
+          "deletes": 27,
+          "hitRate": 0.9999618495619226,
+          "tuplesPerAcceptedWrite": 7.036787247087676,
+          "bytesDelta": 4202496,
+          "lockSamples": 30,
+          "samplesWithWait": 5,
+          "maxConcurrentLockWaiters": 2
+        }
+      },
+      {
+        "concurrency": 32,
+        "requests": 62766,
+        "statuses": {
+          "ok": 60914,
+          "conflict409": 1852,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 59584,
+        "writes": 3182,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 1330,
+          "meanMs": 33.982,
+          "p50Ms": 30.753,
+          "p95Ms": 53.656,
+          "p99Ms": 84.216,
+          "maxMs": 271.501
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 1330,
+        "retries409": 2341,
+        "pausedReads": 5689,
+        "staleRejected": 5689,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 59584,
+          "meanMs": 142.919,
+          "p50Ms": 140.484,
+          "p95Ms": 209.009,
+          "p99Ms": 254.756,
+          "maxMs": 680.014
+        },
+        "writeLatency": {
+          "count": 3182,
+          "meanMs": 341.349,
+          "p50Ms": 331.252,
+          "p95Ms": 528.457,
+          "p99Ms": 647.967,
+          "maxMs": 1245.469
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 209.12,
+        "scenario": "readHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T08:24:29.025Z",
+          "finishedAt": "2026-12-26T08:26:29.284Z",
+          "sampledMs": 120131,
+          "maxGapMs": 10005,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T08:26:29.389Z",
+          "finishedAt": "2026-12-26T08:31:29.695Z",
+          "sampledMs": 300140,
+          "maxGapMs": 10005,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 275.2,
+            "max": 281.7,
+            "last": 281.7
+          },
+          "heapUsedMiB": {
+            "max": 114.6,
+            "last": 36.2
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 50171614,
+          "reads": 3556,
+          "inserts": 4009,
+          "updates": 5330,
+          "deletes": 14,
+          "hitRate": 0.999929128291942,
+          "tuplesPerAcceptedWrite": 7.032330827067669,
+          "bytesDelta": 3293184,
+          "lockSamples": 30,
+          "samplesWithWait": 1,
+          "maxConcurrentLockWaiters": 2
+        }
+      },
+      {
+        "concurrency": 1,
+        "requests": 8648,
+        "statuses": {
+          "ok": 8648,
+          "conflict409": 0,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 6889,
+        "writes": 1759,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 1759,
+          "meanMs": 28.889,
+          "p50Ms": 27.878,
+          "p95Ms": 42.606,
+          "p99Ms": 53.308,
+          "maxMs": 83.209
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 1759,
+        "retries409": 0,
+        "pausedReads": 0,
+        "staleRejected": 0,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 6889,
+          "meanMs": 30.976,
+          "p50Ms": 30.616,
+          "p95Ms": 46.523,
+          "p99Ms": 56.025,
+          "maxMs": 104.092
+        },
+        "writeLatency": {
+          "count": 1759,
+          "meanMs": 49.196,
+          "p50Ms": 46.769,
+          "p95Ms": 68.909,
+          "p99Ms": 82,
+          "maxMs": 113.954
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 28.82,
+        "scenario": "dailyMixed",
+        "warmup": {
+          "startedAt": "2026-12-26T08:31:32.472Z",
+          "finishedAt": "2026-12-26T08:33:32.604Z",
+          "sampledMs": 120004,
+          "maxGapMs": 10003,
+          "samples": 11,
+          "drainTicks": 1
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T08:33:32.619Z",
+          "finishedAt": "2026-12-26T08:38:32.861Z",
+          "sampledMs": 300030,
+          "maxGapMs": 10014,
+          "samples": 29,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 95,
+            "max": 197.3,
+            "last": 142.9
+          },
+          "heapUsedMiB": {
+            "max": 63.8,
+            "last": 22.5
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 10126532,
+          "reads": 6561,
+          "inserts": 5290,
+          "updates": 7050,
+          "deletes": 0,
+          "hitRate": 0.9993525175383271,
+          "tuplesPerAcceptedWrite": 7.015349630471859,
+          "bytesDelta": 3719168,
+          "lockSamples": 29,
+          "samplesWithWait": 0,
+          "maxConcurrentLockWaiters": 0
+        }
+      },
+      {
+        "concurrency": 4,
+        "requests": 24485,
+        "statuses": {
+          "ok": 23452,
+          "conflict409": 1033,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 19565,
+        "writes": 4920,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 3882,
+          "meanMs": 29.893,
+          "p50Ms": 28.083,
+          "p95Ms": 42.579,
+          "p99Ms": 58.502,
+          "maxMs": 460.686
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 3887,
+        "retries409": 2725,
+        "pausedReads": 1237,
+        "staleRejected": 1237,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 19565,
+          "meanMs": 42.502,
+          "p50Ms": 41.147,
+          "p95Ms": 63.854,
+          "p99Ms": 78.489,
+          "maxMs": 137.425
+        },
+        "writeLatency": {
+          "count": 4920,
+          "meanMs": 74.872,
+          "p50Ms": 69.142,
+          "p95Ms": 120.245,
+          "p99Ms": 160.058,
+          "maxMs": 443.593
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 81.6,
+        "scenario": "dailyMixed",
+        "warmup": {
+          "startedAt": "2026-12-26T08:38:35.759Z",
+          "finishedAt": "2026-12-26T08:40:36.026Z",
+          "sampledMs": 120052,
+          "maxGapMs": 10002,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T08:40:36.071Z",
+          "finishedAt": "2026-12-26T08:45:36.571Z",
+          "sampledMs": 300069,
+          "maxGapMs": 10007,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 212.5,
+            "max": 215.3,
+            "last": 214
+          },
+          "heapUsedMiB": {
+            "max": 71.1,
+            "last": 22.1
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 40019267,
+          "reads": 6779,
+          "inserts": 11734,
+          "updates": 15565,
+          "deletes": 72,
+          "hitRate": 0.9998306352818362,
+          "tuplesPerAcceptedWrite": 7.041677386158992,
+          "bytesDelta": 10035200,
+          "lockSamples": 30,
+          "samplesWithWait": 7,
+          "maxConcurrentLockWaiters": 2
+        }
+      },
+      {
+        "concurrency": 8,
+        "requests": 49179,
+        "statuses": {
+          "ok": 43525,
+          "conflict409": 5654,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 39098,
+        "writes": 10081,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 4424,
+          "meanMs": 31.415,
+          "p50Ms": 29.404,
+          "p95Ms": 46.165,
+          "p99Ms": 60.244,
+          "maxMs": 204.927
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 4427,
+        "retries409": 7728,
+        "pausedReads": 2405,
+        "staleRejected": 2405,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 39098,
+          "meanMs": 36.504,
+          "p50Ms": 30.521,
+          "p95Ms": 94.204,
+          "p99Ms": 125.566,
+          "maxMs": 203.348
+        },
+        "writeLatency": {
+          "count": 10081,
+          "meanMs": 96.517,
+          "p50Ms": 89.742,
+          "p95Ms": 171.19,
+          "p99Ms": 239.514,
+          "maxMs": 436.123
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 163.88,
+        "scenario": "dailyMixed",
+        "warmup": {
+          "startedAt": "2026-12-26T08:45:39.486Z",
+          "finishedAt": "2026-12-26T08:47:39.684Z",
+          "sampledMs": 120081,
+          "maxGapMs": 10002,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T08:47:39.822Z",
+          "finishedAt": "2026-12-26T08:52:40.372Z",
+          "sampledMs": 300091,
+          "maxGapMs": 10006,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 221.8,
+            "max": 224.9,
+            "last": 223.7
+          },
+          "heapUsedMiB": {
+            "max": 73.5,
+            "last": 47.4
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 736997312,
+          "reads": 9929,
+          "inserts": 13399,
+          "updates": 17714,
+          "deletes": 107,
+          "hitRate": 0.9999865279478306,
+          "tuplesPerAcceptedWrite": 7.05217980573752,
+          "bytesDelta": 11337728,
+          "lockSamples": 30,
+          "samplesWithWait": 12,
+          "maxConcurrentLockWaiters": 3
+        }
+      },
+      {
+        "concurrency": 16,
+        "requests": 58970,
+        "statuses": {
+          "ok": 50302,
+          "conflict409": 8668,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 47136,
+        "writes": 11834,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 3163,
+          "meanMs": 30.899,
+          "p50Ms": 28.925,
+          "p95Ms": 45.229,
+          "p99Ms": 62.433,
+          "maxMs": 247.581
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 3166,
+        "retries409": 9460,
+        "pausedReads": 4021,
+        "staleRejected": 4021,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 47136,
+          "meanMs": 62.433,
+          "p50Ms": 59.95,
+          "p95Ms": 96.967,
+          "p99Ms": 121.275,
+          "maxMs": 1084.386
+        },
+        "writeLatency": {
+          "count": 11834,
+          "meanMs": 156.974,
+          "p50Ms": 148.641,
+          "p95Ms": 246.859,
+          "p99Ms": 317.832,
+          "maxMs": 1200.124
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 196.49,
+        "scenario": "dailyMixed",
+        "warmup": {
+          "startedAt": "2026-12-26T08:52:43.556Z",
+          "finishedAt": "2026-12-26T08:54:43.811Z",
+          "sampledMs": 120115,
+          "maxGapMs": 10004,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T08:54:43.944Z",
+          "finishedAt": "2026-12-26T08:59:44.246Z",
+          "sampledMs": 300120,
+          "maxGapMs": 10010,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 270.5,
+            "max": 277.8,
+            "last": 277.6
+          },
+          "heapUsedMiB": {
+            "max": 102.4,
+            "last": 102.4
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 1044745671,
+          "reads": 0,
+          "inserts": 9564,
+          "updates": 12684,
+          "deletes": 57,
+          "hitRate": 1,
+          "tuplesPerAcceptedWrite": 7.045167403663929,
+          "bytesDelta": 8077312,
+          "lockSamples": 30,
+          "samplesWithWait": 7,
+          "maxConcurrentLockWaiters": 4
+        }
+      },
+      {
+        "concurrency": 32,
+        "requests": 64017,
+        "statuses": {
+          "ok": 53298,
+          "conflict409": 10719,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 51429,
+        "writes": 12588,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 1869,
+          "meanMs": 35.65,
+          "p50Ms": 33.279,
+          "p95Ms": 53.409,
+          "p99Ms": 67.412,
+          "maxMs": 106.444
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 1869,
+        "retries409": 10876,
+        "pausedReads": 4256,
+        "staleRejected": 4256,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 51429,
+          "meanMs": 115.404,
+          "p50Ms": 111.736,
+          "p95Ms": 170,
+          "p99Ms": 205.389,
+          "maxMs": 468.639
+        },
+        "writeLatency": {
+          "count": 12588,
+          "meanMs": 291.287,
+          "p50Ms": 282.688,
+          "p95Ms": 437.596,
+          "p99Ms": 527.987,
+          "maxMs": 868.3
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 213.29,
+        "scenario": "dailyMixed",
+        "warmup": {
+          "startedAt": "2026-12-26T08:59:47.261Z",
+          "finishedAt": "2026-12-26T09:01:47.549Z",
+          "sampledMs": 120158,
+          "maxGapMs": 10001,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:01:47.656Z",
+          "finishedAt": "2026-12-26T09:06:47.948Z",
+          "sampledMs": 300134,
+          "maxGapMs": 10007,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 222.6,
+            "max": 227,
+            "last": 226.5
+          },
+          "heapUsedMiB": {
+            "max": 73.5,
+            "last": 57
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 756588462,
+          "reads": 8139,
+          "inserts": 5631,
+          "updates": 7484,
+          "deletes": 23,
+          "hitRate": 0.9999892426162248,
+          "tuplesPerAcceptedWrite": 7.029427501337613,
+          "bytesDelta": 4669440,
+          "lockSamples": 30,
+          "samplesWithWait": 3,
+          "maxConcurrentLockWaiters": 2
+        }
+      },
+      {
+        "concurrency": 1,
+        "requests": 7296,
+        "statuses": {
+          "ok": 7296,
+          "conflict409": 0,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 3676,
+        "writes": 3620,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 3617,
+          "meanMs": 29.074,
+          "p50Ms": 27.574,
+          "p95Ms": 46.179,
+          "p99Ms": 65.048,
+          "maxMs": 154.065
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 3620,
+        "retries409": 0,
+        "pausedReads": 0,
+        "staleRejected": 0,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 3676,
+          "meanMs": 31.454,
+          "p50Ms": 29.216,
+          "p95Ms": 55.571,
+          "p99Ms": 69.743,
+          "maxMs": 118.017
+        },
+        "writeLatency": {
+          "count": 3620,
+          "meanMs": 50.919,
+          "p50Ms": 47.379,
+          "p95Ms": 75.703,
+          "p99Ms": 103.086,
+          "maxMs": 197.37
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 24.32,
+        "scenario": "writeHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T09:06:50.686Z",
+          "finishedAt": "2026-12-26T09:08:50.865Z",
+          "sampledMs": 120028,
+          "maxGapMs": 10003,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:08:50.878Z",
+          "finishedAt": "2026-12-26T09:13:51.192Z",
+          "sampledMs": 300023,
+          "maxGapMs": 10015,
+          "samples": 29,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 101.3,
+            "max": 218.5,
+            "last": 125.2
+          },
+          "heapUsedMiB": {
+            "max": 73.4,
+            "last": 29.4
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 64497230,
+          "reads": 4681,
+          "inserts": 10874,
+          "updates": 14505,
+          "deletes": 0,
+          "hitRate": 0.9999274285067306,
+          "tuplesPerAcceptedWrite": 7.010773480662984,
+          "bytesDelta": 8380416,
+          "lockSamples": 29,
+          "samplesWithWait": 0,
+          "maxConcurrentLockWaiters": 0
+        }
+      },
+      {
+        "concurrency": 4,
+        "requests": 20779,
+        "statuses": {
+          "ok": 15624,
+          "conflict409": 5155,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 10453,
+        "writes": 10326,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 4931,
+          "meanMs": 38.014,
+          "p50Ms": 26.753,
+          "p95Ms": 54.647,
+          "p99Ms": 229.964,
+          "maxMs": 7150.076
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 5171,
+        "retries409": 7855,
+        "pausedReads": 206,
+        "staleRejected": 1571,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 10453,
+          "meanMs": 25.515,
+          "p50Ms": 24.083,
+          "p95Ms": 41.488,
+          "p99Ms": 63.655,
+          "maxMs": 355.816
+        },
+        "writeLatency": {
+          "count": 10326,
+          "meanMs": 90.387,
+          "p50Ms": 73.435,
+          "p95Ms": 173.522,
+          "p99Ms": 398.427,
+          "maxMs": 4706.888
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 69.25,
+        "scenario": "writeHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T09:13:53.374Z",
+          "finishedAt": "2026-12-26T09:15:58.018Z",
+          "sampledMs": 121531,
+          "maxGapMs": 10007,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:15:58.146Z",
+          "finishedAt": "2026-12-26T09:20:58.627Z",
+          "sampledMs": 300073,
+          "maxGapMs": 10010,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 160.7,
+            "max": 232.9,
+            "last": 232.9
+          },
+          "heapUsedMiB": {
+            "max": 64.4,
+            "last": 45.4
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 416002919,
+          "reads": 1545,
+          "inserts": 16125,
+          "updates": 20856,
+          "deletes": 638,
+          "hitRate": 0.9999962860975453,
+          "tuplesPerAcceptedWrite": 7.274995165345194,
+          "bytesDelta": 13467648,
+          "lockSamples": 30,
+          "samplesWithWait": 25,
+          "maxConcurrentLockWaiters": 4
+        }
+      },
+      {
+        "concurrency": 8,
+        "requests": 26050,
+        "statuses": {
+          "ok": 17003,
+          "conflict409": 9047,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 12952,
+        "writes": 13098,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 4002,
+          "meanMs": 34.951,
+          "p50Ms": 25.395,
+          "p95Ms": 39.903,
+          "p99Ms": 52.129,
+          "maxMs": 10389.86
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 4051,
+        "retries409": 10233,
+        "pausedReads": 856,
+        "staleRejected": 856,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 12952,
+          "meanMs": 58.409,
+          "p50Ms": 55.785,
+          "p95Ms": 95.409,
+          "p99Ms": 124.281,
+          "maxMs": 1206.759
+        },
+        "writeLatency": {
+          "count": 13098,
+          "meanMs": 125.485,
+          "p50Ms": 106.853,
+          "p95Ms": 184.761,
+          "p99Ms": 829.937,
+          "maxMs": 3056.991
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 86.81,
+        "scenario": "writeHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T09:21:01.238Z",
+          "finishedAt": "2026-12-26T09:23:01.424Z",
+          "sampledMs": 120057,
+          "maxGapMs": 10005,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:23:01.453Z",
+          "finishedAt": "2026-12-26T09:28:01.900Z",
+          "sampledMs": 300070,
+          "maxGapMs": 10008,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 206.7,
+            "max": 225.1,
+            "last": 206.7
+          },
+          "heapUsedMiB": {
+            "max": 71.9,
+            "last": 35.2
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 148342049,
+          "reads": 6160,
+          "inserts": 12368,
+          "updates": 16264,
+          "deletes": 179,
+          "hitRate": 0.9999584760743556,
+          "tuplesPerAcceptedWrite": 7.112071093557146,
+          "bytesDelta": 10444800,
+          "lockSamples": 30,
+          "samplesWithWait": 10,
+          "maxConcurrentLockWaiters": 4
+        }
+      },
+      {
+        "concurrency": 16,
+        "requests": 41968,
+        "statuses": {
+          "ok": 24479,
+          "conflict409": 17489,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 21017,
+        "writes": 20951,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 3362,
+          "meanMs": 49.49,
+          "p50Ms": 25.683,
+          "p95Ms": 37.716,
+          "p99Ms": 61.262,
+          "maxMs": 21077.543
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 3462,
+        "retries409": 17753,
+        "pausedReads": 1156,
+        "staleRejected": 1540,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 21017,
+          "meanMs": 59.346,
+          "p50Ms": 46.906,
+          "p95Ms": 76.139,
+          "p99Ms": 599.708,
+          "maxMs": 2611.354
+        },
+        "writeLatency": {
+          "count": 20951,
+          "meanMs": 169.598,
+          "p50Ms": 125.747,
+          "p95Ms": 197.478,
+          "p99Ms": 1833.188,
+          "maxMs": 4241.965
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 139.86,
+        "scenario": "writeHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T09:28:21.712Z",
+          "finishedAt": "2026-12-26T09:30:21.933Z",
+          "sampledMs": 120115,
+          "maxGapMs": 10005,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:30:21.984Z",
+          "finishedAt": "2026-12-26T09:35:22.229Z",
+          "sampledMs": 300076,
+          "maxGapMs": 10014,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 207.6,
+            "max": 261.6,
+            "last": 261.6
+          },
+          "heapUsedMiB": {
+            "max": 70.1,
+            "last": 24.5
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 553434633,
+          "reads": 5812,
+          "inserts": 10625,
+          "updates": 13871,
+          "deletes": 236,
+          "hitRate": 0.999989498418389,
+          "tuplesPerAcceptedWrite": 7.143847487001733,
+          "bytesDelta": 8421376,
+          "lockSamples": 30,
+          "samplesWithWait": 17,
+          "maxConcurrentLockWaiters": 5
+        }
+      },
+      {
+        "concurrency": 32,
+        "requests": 61500,
+        "statuses": {
+          "ok": 33588,
+          "conflict409": 27912,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 30987,
+        "writes": 30513,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 2558,
+          "meanMs": 36.915,
+          "p50Ms": 21.92,
+          "p95Ms": 39.491,
+          "p99Ms": 144.97,
+          "maxMs": 9282.194
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 2601,
+        "retries409": 27952,
+        "pausedReads": 1726,
+        "staleRejected": 1726,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 30987,
+          "meanMs": 84.966,
+          "p50Ms": 75.406,
+          "p95Ms": 123.885,
+          "p99Ms": 323.122,
+          "maxMs": 1500.023
+        },
+        "writeLatency": {
+          "count": 30513,
+          "meanMs": 228.427,
+          "p50Ms": 195.946,
+          "p95Ms": 346.917,
+          "p99Ms": 1120.415,
+          "maxMs": 3485.831
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 204.9,
+        "scenario": "writeHeavy",
+        "warmup": {
+          "startedAt": "2026-12-26T09:35:24.639Z",
+          "finishedAt": "2026-12-26T09:37:24.889Z",
+          "sampledMs": 120110,
+          "maxGapMs": 10010,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:37:24.946Z",
+          "finishedAt": "2026-12-26T09:42:25.221Z",
+          "sampledMs": 300139,
+          "maxGapMs": 10013,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 239.1,
+            "max": 267.2,
+            "last": 266.1
+          },
+          "heapUsedMiB": {
+            "max": 77.7,
+            "last": 77.7
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 873538915,
+          "reads": 4860,
+          "inserts": 7888,
+          "updates": 10424,
+          "deletes": 88,
+          "hitRate": 0.9999944364551164,
+          "tuplesPerAcceptedWrite": 7.074202229911572,
+          "bytesDelta": 6479872,
+          "lockSamples": 30,
+          "samplesWithWait": 12,
+          "maxConcurrentLockWaiters": 4
+        }
+      },
+      {
+        "concurrency": 1,
+        "requests": 10370,
+        "statuses": {
+          "ok": 10370,
+          "conflict409": 0,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 7225,
+        "writes": 3145,
+        "taskAttempts": 1597,
+        "scopeDrainDelay": {
+          "count": 1524,
+          "meanMs": 40.714,
+          "p50Ms": 26.887,
+          "p95Ms": 101.453,
+          "p99Ms": 234.163,
+          "maxMs": 2127.79
+        },
+        "taskAccepted": 1597,
+        "factsAccepted": 1548,
+        "retries409": 0,
+        "pausedReads": 0,
+        "staleRejected": 0,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 7225,
+          "meanMs": 26.037,
+          "p50Ms": 26.735,
+          "p95Ms": 42.884,
+          "p99Ms": 53.817,
+          "maxMs": 119.521
+        },
+        "writeLatency": {
+          "count": 3145,
+          "meanMs": 35.564,
+          "p50Ms": 34.686,
+          "p95Ms": 92.409,
+          "p99Ms": 202.719,
+          "maxMs": 1426.602
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 34.56,
+        "scenario": "hotspot",
+        "warmup": {
+          "startedAt": "2026-12-26T09:42:32.728Z",
+          "finishedAt": "2026-12-26T09:44:32.851Z",
+          "sampledMs": 120027,
+          "maxGapMs": 10012,
+          "samples": 11,
+          "drainTicks": 1
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:44:32.872Z",
+          "finishedAt": "2026-12-26T09:49:32.964Z",
+          "sampledMs": 300033,
+          "maxGapMs": 10012,
+          "samples": 29,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 113.8,
+            "max": 200.3,
+            "last": 200.1
+          },
+          "heapUsedMiB": {
+            "max": 45,
+            "last": 42.9
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 8258642,
+          "reads": 10879,
+          "inserts": 4630,
+          "updates": 7802,
+          "deletes": 0,
+          "hitRate": 0.9986844461728799,
+          "tuplesPerAcceptedWrite": 3.9529411764705884,
+          "bytesDelta": 2949120,
+          "lockSamples": 29,
+          "samplesWithWait": 0,
+          "maxConcurrentLockWaiters": 0
+        }
+      },
+      {
+        "concurrency": 4,
+        "requests": 28587,
+        "statuses": {
+          "ok": 27549,
+          "conflict409": 1038,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 19920,
+        "writes": 8667,
+        "taskAttempts": 4232,
+        "scopeDrainDelay": {
+          "count": 3400,
+          "meanMs": 39.573,
+          "p50Ms": 25.4,
+          "p95Ms": 36.655,
+          "p99Ms": 51.115,
+          "maxMs": 13987.082
+        },
+        "taskAccepted": 4190,
+        "factsAccepted": 3439,
+        "retries409": 2907,
+        "pausedReads": 827,
+        "staleRejected": 827,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 19920,
+          "meanMs": 32.58,
+          "p50Ms": 31.732,
+          "p95Ms": 46.226,
+          "p99Ms": 56.394,
+          "maxMs": 624.529
+        },
+        "writeLatency": {
+          "count": 8667,
+          "meanMs": 63.569,
+          "p50Ms": 47.029,
+          "p95Ms": 118.387,
+          "p99Ms": 889.86,
+          "maxMs": 4375.399
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 95.28,
+        "scenario": "hotspot",
+        "warmup": {
+          "startedAt": "2026-12-26T09:49:35.357Z",
+          "finishedAt": "2026-12-26T09:51:39.530Z",
+          "sampledMs": 120763,
+          "maxGapMs": 10006,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:51:39.596Z",
+          "finishedAt": "2026-12-26T09:56:39.741Z",
+          "sampledMs": 300043,
+          "maxGapMs": 10012,
+          "samples": 29,
+          "drainTicks": 1
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 105.8,
+            "max": 214.3,
+            "last": 121.9
+          },
+          "heapUsedMiB": {
+            "max": 70.2,
+            "last": 22.5
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 521337818,
+          "reads": 1416,
+          "inserts": 10377,
+          "updates": 17926,
+          "deletes": 80,
+          "hitRate": 0.9999972839182097,
+          "tuplesPerAcceptedWrite": 3.720408965788439,
+          "bytesDelta": 7274496,
+          "lockSamples": 30,
+          "samplesWithWait": 9,
+          "maxConcurrentLockWaiters": 2
+        }
+      },
+      {
+        "concurrency": 8,
+        "requests": 33362,
+        "statuses": {
+          "ok": 30536,
+          "conflict409": 2826,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 23396,
+        "writes": 9966,
+        "taskAttempts": 4864,
+        "scopeDrainDelay": {
+          "count": 2554,
+          "meanMs": 56.141,
+          "p50Ms": 27.789,
+          "p95Ms": 74.972,
+          "p99Ms": 553.762,
+          "maxMs": 11894.177
+        },
+        "taskAccepted": 4491,
+        "factsAccepted": 2649,
+        "retries409": 4958,
+        "pausedReads": 1913,
+        "staleRejected": 1913,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 23396,
+          "meanMs": 54.123,
+          "p50Ms": 47.324,
+          "p95Ms": 80.545,
+          "p99Ms": 253.073,
+          "maxMs": 1224.832
+        },
+        "writeLatency": {
+          "count": 9966,
+          "meanMs": 113.775,
+          "p50Ms": 71.459,
+          "p95Ms": 253.09,
+          "p99Ms": 1217.116,
+          "maxMs": 4203.958
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 111.18,
+        "scenario": "hotspot",
+        "warmup": {
+          "startedAt": "2026-12-26T09:56:42.255Z",
+          "finishedAt": "2026-12-26T09:58:42.405Z",
+          "sampledMs": 120056,
+          "maxGapMs": 10004,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T09:58:42.472Z",
+          "finishedAt": "2026-12-26T10:03:42.592Z",
+          "sampledMs": 300069,
+          "maxGapMs": 10013,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 208.5,
+            "max": 213,
+            "last": 212.4
+          },
+          "heapUsedMiB": {
+            "max": 69.8,
+            "last": 37.2
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 499965151,
+          "reads": 1384,
+          "inserts": 8004,
+          "updates": 15175,
+          "deletes": 75,
+          "hitRate": 0.9999972318147253,
+          "tuplesPerAcceptedWrite": 3.256862745098039,
+          "bytesDelta": 5701632,
+          "lockSamples": 30,
+          "samplesWithWait": 17,
+          "maxConcurrentLockWaiters": 4
+        }
+      },
+      {
+        "concurrency": 16,
+        "requests": 52658,
+        "statuses": {
+          "ok": 44934,
+          "conflict409": 7724,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 36823,
+        "writes": 15835,
+        "taskAttempts": 7932,
+        "scopeDrainDelay": {
+          "count": 2611,
+          "meanMs": 35.739,
+          "p50Ms": 26.579,
+          "p95Ms": 39.405,
+          "p99Ms": 55.446,
+          "maxMs": 6993.44
+        },
+        "taskAccepted": 5494,
+        "factsAccepted": 2617,
+        "retries409": 10359,
+        "pausedReads": 4113,
+        "staleRejected": 4113,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 36823,
+          "meanMs": 71.883,
+          "p50Ms": 66.083,
+          "p95Ms": 102.141,
+          "p99Ms": 131.61,
+          "maxMs": 2837.568
+        },
+        "writeLatency": {
+          "count": 15835,
+          "meanMs": 136.022,
+          "p50Ms": 107.814,
+          "p95Ms": 232.131,
+          "p99Ms": 309.587,
+          "maxMs": 9448.917
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 175.45,
+        "scenario": "hotspot",
+        "warmup": {
+          "startedAt": "2026-12-26T10:03:45.214Z",
+          "finishedAt": "2026-12-26T10:05:45.431Z",
+          "sampledMs": 120082,
+          "maxGapMs": 10017,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T10:05:45.504Z",
+          "finishedAt": "2026-12-26T10:10:45.712Z",
+          "sampledMs": 300127,
+          "maxGapMs": 10010,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 225.2,
+            "max": 238.4,
+            "last": 227
+          },
+          "heapUsedMiB": {
+            "max": 70.7,
+            "last": 37.4
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 565842389,
+          "reads": 4131,
+          "inserts": 7884,
+          "updates": 15961,
+          "deletes": 37,
+          "hitRate": 0.9999926994337617,
+          "tuplesPerAcceptedWrite": 2.9443964985821722,
+          "bytesDelta": 4898816,
+          "lockSamples": 30,
+          "samplesWithWait": 7,
+          "maxConcurrentLockWaiters": 4
+        }
+      },
+      {
+        "concurrency": 32,
+        "requests": 71197,
+        "statuses": {
+          "ok": 56743,
+          "conflict409": 14454,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 49813,
+        "writes": 21384,
+        "taskAttempts": 10737,
+        "scopeDrainDelay": {
+          "count": 2068,
+          "meanMs": 29.048,
+          "p50Ms": 24.001,
+          "p95Ms": 37.519,
+          "p99Ms": 53.721,
+          "maxMs": 3065.997
+        },
+        "taskAccepted": 4861,
+        "factsAccepted": 2069,
+        "retries409": 16886,
+        "pausedReads": 5429,
+        "staleRejected": 5429,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 49813,
+          "meanMs": 104.952,
+          "p50Ms": 99.887,
+          "p95Ms": 146.517,
+          "p99Ms": 175.565,
+          "maxMs": 4076.053
+        },
+        "writeLatency": {
+          "count": 21384,
+          "meanMs": 204.553,
+          "p50Ms": 186.839,
+          "p95Ms": 340.345,
+          "p99Ms": 416.76,
+          "maxMs": 10217.803
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 237.21,
+        "scenario": "hotspot",
+        "warmup": {
+          "startedAt": "2026-12-26T10:10:48.490Z",
+          "finishedAt": "2026-12-26T10:12:48.700Z",
+          "sampledMs": 120129,
+          "maxGapMs": 10015,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T10:12:48.788Z",
+          "finishedAt": "2026-12-26T10:17:49.004Z",
+          "sampledMs": 300147,
+          "maxGapMs": 10005,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 197.7,
+            "max": 270.9,
+            "last": 198.5
+          },
+          "heapUsedMiB": {
+            "max": 70.8,
+            "last": 29.6
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 61340780,
+          "reads": 3380,
+          "inserts": 6225,
+          "updates": 13136,
+          "deletes": 19,
+          "hitRate": 0.9999449010305137,
+          "tuplesPerAcceptedWrite": 2.7965367965367967,
+          "bytesDelta": 4374528,
+          "lockSamples": 30,
+          "samplesWithWait": 7,
+          "maxConcurrentLockWaiters": 4
+        }
+      },
+      {
+        "concurrency": 1,
+        "requests": 12028,
+        "statuses": {
+          "ok": 12028,
+          "conflict409": 0,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 9579,
+        "writes": 2449,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 2449,
+          "meanMs": 27.489,
+          "p50Ms": 24.883,
+          "p95Ms": 46.076,
+          "p99Ms": 60.621,
+          "maxMs": 103.308
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 2449,
+        "retries409": 0,
+        "pausedReads": 0,
+        "staleRejected": 0,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 9579,
+          "meanMs": 19.765,
+          "p50Ms": 16.516,
+          "p95Ms": 37.192,
+          "p99Ms": 45.853,
+          "maxMs": 108.784
+        },
+        "writeLatency": {
+          "count": 2449,
+          "meanMs": 45.128,
+          "p50Ms": 39.886,
+          "p95Ms": 78.405,
+          "p99Ms": 97.476,
+          "maxMs": 171.551
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": {
+          "dispatches": 4,
+          "scopeChangesRejected": 4,
+          "retries": 4,
+          "duplicates": 0
+        },
+        "throughputPerSecond": 40.09,
+        "scenario": "multiTenant",
+        "warmup": {
+          "startedAt": "2026-12-26T10:17:54.344Z",
+          "finishedAt": "2026-12-26T10:19:54.908Z",
+          "sampledMs": 120052,
+          "maxGapMs": 10011,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T10:19:54.922Z",
+          "finishedAt": "2026-12-26T10:24:55.437Z",
+          "sampledMs": 300000,
+          "maxGapMs": 10009,
+          "samples": 29,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": 0,
+          "scopedMismatch": 0
+        },
+        "reconciled": 4,
+        "usage": {
+          "rssMiB": {
+            "min": 124.4,
+            "max": 224.7,
+            "last": 166.8
+          },
+          "heapUsedMiB": {
+            "max": 69,
+            "last": 34.3
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 16126386,
+          "reads": 1320,
+          "inserts": 7366,
+          "updates": 9835,
+          "deletes": 0,
+          "hitRate": 0.9999181532699071,
+          "tuplesPerAcceptedWrite": 7.023683135973867,
+          "bytesDelta": 5554176,
+          "lockSamples": 29,
+          "samplesWithWait": 0,
+          "maxConcurrentLockWaiters": 0
+        }
+      },
+      {
+        "concurrency": 4,
+        "requests": 37198,
+        "statuses": {
+          "ok": 37020,
+          "conflict409": 178,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 29761,
+        "writes": 7437,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 7258,
+          "meanMs": 23.234,
+          "p50Ms": 20.748,
+          "p95Ms": 32.642,
+          "p99Ms": 49.707,
+          "maxMs": 1982.3
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 7259,
+        "retries409": 1470,
+        "pausedReads": 555,
+        "staleRejected": 555,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 29761,
+          "meanMs": 27.669,
+          "p50Ms": 25.594,
+          "p95Ms": 44.394,
+          "p99Ms": 65.443,
+          "maxMs": 320.193
+        },
+        "writeLatency": {
+          "count": 7437,
+          "meanMs": 50.605,
+          "p50Ms": 43.524,
+          "p95Ms": 82.729,
+          "p99Ms": 121.855,
+          "maxMs": 1653.399
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": {
+          "dispatches": 4,
+          "scopeChangesRejected": 4,
+          "retries": 4,
+          "duplicates": 0
+        },
+        "throughputPerSecond": 123.98,
+        "scenario": "multiTenant",
+        "warmup": {
+          "startedAt": "2026-12-26T10:25:00.405Z",
+          "finishedAt": "2026-12-26T10:27:01.185Z",
+          "sampledMs": 120046,
+          "maxGapMs": 10003,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T10:27:01.240Z",
+          "finishedAt": "2026-12-26T10:32:02.621Z",
+          "sampledMs": 300043,
+          "maxGapMs": 10002,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": 0,
+          "scopedMismatch": 0
+        },
+        "reconciled": 4,
+        "usage": {
+          "rssMiB": {
+            "min": 223.6,
+            "max": 229.2,
+            "last": 226.8
+          },
+          "heapUsedMiB": {
+            "max": 70.3,
+            "last": 19.7
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 483659619,
+          "reads": 9593,
+          "inserts": 21861,
+          "updates": 29082,
+          "deletes": 25,
+          "hitRate": 0.999980166196727,
+          "tuplesPerAcceptedWrite": 7.021352803416448,
+          "bytesDelta": 18890752,
+          "lockSamples": 30,
+          "samplesWithWait": 2,
+          "maxConcurrentLockWaiters": 1
+        }
+      },
+      {
+        "concurrency": 8,
+        "requests": 45374,
+        "statuses": {
+          "ok": 44300,
+          "conflict409": 1074,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 36349,
+        "writes": 9025,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 7949,
+          "meanMs": 35.45,
+          "p50Ms": 31.287,
+          "p95Ms": 59.742,
+          "p99Ms": 94.599,
+          "maxMs": 832.708
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 7951,
+        "retries409": 3614,
+        "pausedReads": 1261,
+        "staleRejected": 1261,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 36349,
+          "meanMs": 40.978,
+          "p50Ms": 38.814,
+          "p95Ms": 64.57,
+          "p99Ms": 83.174,
+          "maxMs": 498.258
+        },
+        "writeLatency": {
+          "count": 9025,
+          "meanMs": 100.875,
+          "p50Ms": 88.727,
+          "p95Ms": 167.499,
+          "p99Ms": 250.861,
+          "maxMs": 1194.09
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": {
+          "dispatches": 4,
+          "scopeChangesRejected": 4,
+          "retries": 4,
+          "duplicates": 0
+        },
+        "throughputPerSecond": 151.21,
+        "scenario": "multiTenant",
+        "warmup": {
+          "startedAt": "2026-12-26T10:32:08.234Z",
+          "finishedAt": "2026-12-26T10:34:09.016Z",
+          "sampledMs": 120097,
+          "maxGapMs": 10008,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T10:34:09.065Z",
+          "finishedAt": "2026-12-26T10:39:10.352Z",
+          "sampledMs": 300081,
+          "maxGapMs": 10004,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": 0,
+          "scopedMismatch": 0
+        },
+        "reconciled": 4,
+        "usage": {
+          "rssMiB": {
+            "min": 203.6,
+            "max": 213.5,
+            "last": 205.4
+          },
+          "heapUsedMiB": {
+            "max": 70.4,
+            "last": 31.7
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 287316543,
+          "reads": 8827,
+          "inserts": 23914,
+          "updates": 31785,
+          "deletes": 42,
+          "hitRate": 0.9999692787309383,
+          "tuplesPerAcceptedWrite": 7.010564708841655,
+          "bytesDelta": 21127168,
+          "lockSamples": 30,
+          "samplesWithWait": 3,
+          "maxConcurrentLockWaiters": 1
+        }
+      },
+      {
+        "concurrency": 16,
+        "requests": 47994,
+        "statuses": {
+          "ok": 45428,
+          "conflict409": 2566,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 38499,
+        "writes": 9495,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 6929,
+          "meanMs": 31.298,
+          "p50Ms": 29.578,
+          "p95Ms": 46.137,
+          "p99Ms": 61.532,
+          "maxMs": 123.016
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 6929,
+        "retries409": 5249,
+        "pausedReads": 2482,
+        "staleRejected": 2482,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 38499,
+          "meanMs": 80.551,
+          "p50Ms": 74.452,
+          "p95Ms": 125.133,
+          "p99Ms": 151.934,
+          "maxMs": 230.031
+        },
+        "writeLatency": {
+          "count": 9495,
+          "meanMs": 178.977,
+          "p50Ms": 167.86,
+          "p95Ms": 301.747,
+          "p99Ms": 356.992,
+          "maxMs": 590.435
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": {
+          "dispatches": 4,
+          "scopeChangesRejected": 4,
+          "retries": 4,
+          "duplicates": 0
+        },
+        "throughputPerSecond": 159.91,
+        "scenario": "multiTenant",
+        "warmup": {
+          "startedAt": "2026-12-26T10:39:15.888Z",
+          "finishedAt": "2026-12-26T10:41:16.603Z",
+          "sampledMs": 120039,
+          "maxGapMs": 10009,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T10:41:16.661Z",
+          "finishedAt": "2026-12-26T10:46:18.166Z",
+          "sampledMs": 300138,
+          "maxGapMs": 10006,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": 0,
+          "scopedMismatch": 0
+        },
+        "reconciled": 4,
+        "usage": {
+          "rssMiB": {
+            "min": 206.4,
+            "max": 210.2,
+            "last": 208.5
+          },
+          "heapUsedMiB": {
+            "max": 68,
+            "last": 45.8
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 198708211,
+          "reads": 12479,
+          "inserts": 20807,
+          "updates": 27672,
+          "deletes": 37,
+          "hitRate": 0.999937203317883,
+          "tuplesPerAcceptedWrite": 7.00187617260788,
+          "bytesDelta": 17858560,
+          "lockSamples": 30,
+          "samplesWithWait": 4,
+          "maxConcurrentLockWaiters": 2
+        }
+      },
+      {
+        "concurrency": 32,
+        "requests": 62349,
+        "statuses": {
+          "ok": 55778,
+          "conflict409": 6571,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 49753,
+        "writes": 12596,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 6024,
+          "meanMs": 29.591,
+          "p50Ms": 27.472,
+          "p95Ms": 42.728,
+          "p99Ms": 61.882,
+          "maxMs": 373.945
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 6025,
+        "retries409": 8765,
+        "pausedReads": 4114,
+        "staleRejected": 4114,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 49753,
+          "meanMs": 120.68,
+          "p50Ms": 114.789,
+          "p95Ms": 175.151,
+          "p99Ms": 214.551,
+          "maxMs": 601.688
+        },
+        "writeLatency": {
+          "count": 12596,
+          "meanMs": 285.62,
+          "p50Ms": 272.475,
+          "p95Ms": 456.131,
+          "p99Ms": 543.114,
+          "maxMs": 1112.158
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": {
+          "dispatches": 4,
+          "scopeChangesRejected": 4,
+          "retries": 4,
+          "duplicates": 0
+        },
+        "throughputPerSecond": 207.72,
+        "scenario": "multiTenant",
+        "warmup": {
+          "startedAt": "2026-12-26T10:46:23.681Z",
+          "finishedAt": "2026-12-26T10:48:24.369Z",
+          "sampledMs": 120134,
+          "maxGapMs": 10008,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T10:48:24.447Z",
+          "finishedAt": "2026-12-26T10:53:25.606Z",
+          "sampledMs": 300162,
+          "maxGapMs": 10004,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": 0,
+          "scopedMismatch": 0
+        },
+        "reconciled": 4,
+        "usage": {
+          "rssMiB": {
+            "min": 219.9,
+            "max": 235.3,
+            "last": 235.3
+          },
+          "heapUsedMiB": {
+            "max": 75.1,
+            "last": 31.6
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 317180016,
+          "reads": 1,
+          "inserts": 18132,
+          "updates": 24193,
+          "deletes": 24,
+          "hitRate": 0.9999999968472163,
+          "tuplesPerAcceptedWrite": 7.028879668049792,
+          "bytesDelta": 16031744,
+          "lockSamples": 30,
+          "samplesWithWait": 4,
+          "maxConcurrentLockWaiters": 1
+        }
+      },
+      {
+        "concurrency": 1,
+        "requests": 10108,
+        "statuses": {
+          "ok": 10108,
+          "conflict409": 0,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 9107,
+        "writes": 1001,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 1001,
+          "meanMs": 36.439,
+          "p50Ms": 34.404,
+          "p95Ms": 54.873,
+          "p99Ms": 75.956,
+          "maxMs": 166.065
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 1001,
+        "retries409": 0,
+        "pausedReads": 0,
+        "staleRejected": 0,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 9107,
+          "meanMs": 26.87,
+          "p50Ms": 29.324,
+          "p95Ms": 34.422,
+          "p99Ms": 45.762,
+          "maxMs": 174.458
+        },
+        "writeLatency": {
+          "count": 1001,
+          "meanMs": 55.082,
+          "p50Ms": 50.715,
+          "p95Ms": 78.668,
+          "p99Ms": 107.457,
+          "maxMs": 264.333
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 33.69,
+        "scenario": "longText",
+        "warmup": {
+          "startedAt": "2026-12-26T10:53:28.581Z",
+          "finishedAt": "2026-12-26T10:55:28.715Z",
+          "sampledMs": 120027,
+          "maxGapMs": 10007,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T10:55:28.733Z",
+          "finishedAt": "2026-12-26T11:00:28.900Z",
+          "sampledMs": 300023,
+          "maxGapMs": 10012,
+          "samples": 29,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 191,
+            "max": 200.8,
+            "last": 196.1
+          },
+          "heapUsedMiB": {
+            "max": 67.3,
+            "last": 43.3
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 4429733,
+          "reads": 1679,
+          "inserts": 2999,
+          "updates": 3997,
+          "deletes": 0,
+          "hitRate": 0.9996211139925604,
+          "tuplesPerAcceptedWrite": 6.989010989010989,
+          "bytesDelta": 2187264,
+          "lockSamples": 29,
+          "samplesWithWait": 0,
+          "maxConcurrentLockWaiters": 0
+        },
+        "positions": {
+          "head": {
+            "hits": 1998,
+            "n": 1998
+          },
+          "middle": {
+            "hits": 1990,
+            "n": 1990
+          },
+          "end": {
+            "hits": 2043,
+            "n": 2043
+          },
+          "boundary": {
+            "hits": 1501,
+            "n": 1501
+          },
+          "repeated": {
+            "hits": 1575,
+            "n": 1575
+          }
+        }
+      },
+      {
+        "concurrency": 4,
+        "requests": 28466,
+        "statuses": {
+          "ok": 28128,
+          "conflict409": 338,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 25539,
+        "writes": 2927,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 2589,
+          "meanMs": 39.256,
+          "p50Ms": 36.551,
+          "p95Ms": 58.984,
+          "p99Ms": 78.336,
+          "maxMs": 159.952
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 2589,
+        "retries409": 1333,
+        "pausedReads": 480,
+        "staleRejected": 480,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 25539,
+          "meanMs": 37.115,
+          "p50Ms": 35.849,
+          "p95Ms": 54.572,
+          "p99Ms": 68.351,
+          "maxMs": 190.738
+        },
+        "writeLatency": {
+          "count": 2927,
+          "meanMs": 86.036,
+          "p50Ms": 77.661,
+          "p95Ms": 138.027,
+          "p99Ms": 191.563,
+          "maxMs": 548.334
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 94.88,
+        "scenario": "longText",
+        "warmup": {
+          "startedAt": "2026-12-26T11:00:31.916Z",
+          "finishedAt": "2026-12-26T11:02:32.105Z",
+          "sampledMs": 120036,
+          "maxGapMs": 10009,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T11:02:32.162Z",
+          "finishedAt": "2026-12-26T11:07:32.403Z",
+          "sampledMs": 300031,
+          "maxGapMs": 10006,
+          "samples": 29,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 213.8,
+            "max": 223.9,
+            "last": 222.3
+          },
+          "heapUsedMiB": {
+            "max": 69.1,
+            "last": 36.3
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 27797852,
+          "reads": 3,
+          "inserts": 7798,
+          "updates": 10340,
+          "deletes": 33,
+          "hitRate": 0.9999998920780039,
+          "tuplesPerAcceptedWrite": 7.018539976825029,
+          "bytesDelta": 6578176,
+          "lockSamples": 29,
+          "samplesWithWait": 5,
+          "maxConcurrentLockWaiters": 2
+        },
+        "positions": {
+          "head": {
+            "hits": 5672,
+            "n": 5672
+          },
+          "middle": {
+            "hits": 5615,
+            "n": 5615
+          },
+          "end": {
+            "hits": 5747,
+            "n": 5747
+          },
+          "boundary": {
+            "hits": 4175,
+            "n": 4175
+          },
+          "repeated": {
+            "hits": 4330,
+            "n": 4330
+          }
+        }
+      },
+      {
+        "concurrency": 8,
+        "requests": 35831,
+        "statuses": {
+          "ok": 34618,
+          "conflict409": 1213,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 32258,
+        "writes": 3573,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 2360,
+          "meanMs": 49.297,
+          "p50Ms": 45.701,
+          "p95Ms": 75.321,
+          "p99Ms": 109.307,
+          "maxMs": 419.55
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 2360,
+        "retries409": 2335,
+        "pausedReads": 1041,
+        "staleRejected": 1041,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 32258,
+          "meanMs": 58.123,
+          "p50Ms": 55.433,
+          "p95Ms": 91.561,
+          "p99Ms": 125.452,
+          "maxMs": 328.242
+        },
+        "writeLatency": {
+          "count": 3573,
+          "meanMs": 146.878,
+          "p50Ms": 139.339,
+          "p95Ms": 240.446,
+          "p99Ms": 320.987,
+          "maxMs": 493.725
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 119.42,
+        "scenario": "longText",
+        "warmup": {
+          "startedAt": "2026-12-26T11:07:35.403Z",
+          "finishedAt": "2026-12-26T11:09:35.763Z",
+          "sampledMs": 120145,
+          "maxGapMs": 10004,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T11:09:35.842Z",
+          "finishedAt": "2026-12-26T11:14:36.232Z",
+          "sampledMs": 300047,
+          "maxGapMs": 10013,
+          "samples": 29,
+          "drainTicks": 1
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 215.3,
+            "max": 231.9,
+            "last": 230
+          },
+          "heapUsedMiB": {
+            "max": 68.1,
+            "last": 18.6
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 27838186,
+          "reads": 1647,
+          "inserts": 7115,
+          "updates": 9455,
+          "deletes": 35,
+          "hitRate": 0.9999408401623674,
+          "tuplesPerAcceptedWrite": 7.036016949152542,
+          "bytesDelta": 5644288,
+          "lockSamples": 30,
+          "samplesWithWait": 8,
+          "maxConcurrentLockWaiters": 2
+        },
+        "positions": {
+          "head": {
+            "hits": 7158,
+            "n": 7158
+          },
+          "middle": {
+            "hits": 7244,
+            "n": 7244
+          },
+          "end": {
+            "hits": 7177,
+            "n": 7177
+          },
+          "boundary": {
+            "hits": 5376,
+            "n": 5376
+          },
+          "repeated": {
+            "hits": 5303,
+            "n": 5303
+          }
+        }
+      },
+      {
+        "concurrency": 16,
+        "requests": 45726,
+        "statuses": {
+          "ok": 43093,
+          "conflict409": 2633,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 41132,
+        "writes": 4594,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 1961,
+          "meanMs": 45.715,
+          "p50Ms": 42.82,
+          "p95Ms": 71.051,
+          "p99Ms": 94.778,
+          "maxMs": 145.862
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 1961,
+        "retries409": 3433,
+        "pausedReads": 1855,
+        "staleRejected": 1855,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 41132,
+          "meanMs": 91.766,
+          "p50Ms": 89.262,
+          "p95Ms": 136.91,
+          "p99Ms": 168.02,
+          "maxMs": 254.76
+        },
+        "writeLatency": {
+          "count": 4594,
+          "meanMs": 223.419,
+          "p50Ms": 215.171,
+          "p95Ms": 347.062,
+          "p99Ms": 422.887,
+          "maxMs": 575.348
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 152.32,
+        "scenario": "longText",
+        "warmup": {
+          "startedAt": "2026-12-26T11:14:39.329Z",
+          "finishedAt": "2026-12-26T11:16:39.640Z",
+          "sampledMs": 120091,
+          "maxGapMs": 10007,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T11:16:39.730Z",
+          "finishedAt": "2026-12-26T11:21:40.149Z",
+          "sampledMs": 300194,
+          "maxGapMs": 10008,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 280.2,
+            "max": 288.3,
+            "last": 288.1
+          },
+          "heapUsedMiB": {
+            "max": 96,
+            "last": 40.7
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 32147432,
+          "reads": 0,
+          "inserts": 5910,
+          "updates": 7855,
+          "deletes": 25,
+          "hitRate": 1,
+          "tuplesPerAcceptedWrite": 7.03212646608873,
+          "bytesDelta": 4964352,
+          "lockSamples": 30,
+          "samplesWithWait": 4,
+          "maxConcurrentLockWaiters": 3
+        },
+        "positions": {
+          "head": {
+            "hits": 9116,
+            "n": 9116
+          },
+          "middle": {
+            "hits": 9121,
+            "n": 9121
+          },
+          "end": {
+            "hits": 9172,
+            "n": 9172
+          },
+          "boundary": {
+            "hits": 6946,
+            "n": 6946
+          },
+          "repeated": {
+            "hits": 6777,
+            "n": 6777
+          }
+        }
+      },
+      {
+        "concurrency": 32,
+        "requests": 58816,
+        "statuses": {
+          "ok": 54410,
+          "conflict409": 4406,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "reads": 52978,
+        "writes": 5838,
+        "taskAttempts": 0,
+        "scopeDrainDelay": {
+          "count": 1432,
+          "meanMs": 45.628,
+          "p50Ms": 42.468,
+          "p95Ms": 70.527,
+          "p99Ms": 99.899,
+          "maxMs": 206.137
+        },
+        "taskAccepted": 0,
+        "factsAccepted": 1432,
+        "retries409": 4711,
+        "pausedReads": 2708,
+        "staleRejected": 2708,
+        "consumerErrors": 0,
+        "lateReads": 0,
+        "lateWrites": 0,
+        "durationMs": 300000,
+        "readLatency": {
+          "count": 52978,
+          "meanMs": 142.58,
+          "p50Ms": 135.841,
+          "p95Ms": 204.922,
+          "p99Ms": 266.084,
+          "maxMs": 885.639
+        },
+        "writeLatency": {
+          "count": 5838,
+          "meanMs": 350.794,
+          "p50Ms": 341.002,
+          "p95Ms": 520.779,
+          "p99Ms": 659.954,
+          "maxMs": 1275.418
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "execution": null,
+        "throughputPerSecond": 195.94,
+        "scenario": "longText",
+        "warmup": {
+          "startedAt": "2026-12-26T11:21:43.162Z",
+          "finishedAt": "2026-12-26T11:23:43.461Z",
+          "sampledMs": 120151,
+          "maxGapMs": 10007,
+          "samples": 12,
+          "drainTicks": 0
+        },
+        "measurement": {
+          "startedAt": "2026-12-26T11:23:43.552Z",
+          "finishedAt": "2026-12-26T11:28:43.924Z",
+          "sampledMs": 300178,
+          "maxGapMs": 10005,
+          "samples": 30,
+          "drainTicks": 0
+        },
+        "assertions": {
+          "leaks": 0,
+          "staleAdopted": 0,
+          "lostUpdates": 0,
+          "duplicateExternalWrites": null,
+          "scopedMismatch": 0
+        },
+        "reconciled": 1,
+        "usage": {
+          "rssMiB": {
+            "min": 281.7,
+            "max": 295.9,
+            "last": 292.5
+          },
+          "heapUsedMiB": {
+            "max": 96,
+            "last": 43.6
+          }
+        },
+        "deadlocks": 0,
+        "storage": {
+          "hits": 31623633,
+          "reads": 0,
+          "inserts": 4310,
+          "updates": 5725,
+          "deletes": 15,
+          "hitRate": 1,
+          "tuplesPerAcceptedWrite": 7.018156424581005,
+          "bytesDelta": 3588096,
+          "lockSamples": 30,
+          "samplesWithWait": 1,
+          "maxConcurrentLockWaiters": 2
+        },
+        "positions": {
+          "head": {
+            "hits": 11928,
+            "n": 11928
+          },
+          "middle": {
+            "hits": 11688,
+            "n": 11688
+          },
+          "end": {
+            "hits": 11795,
+            "n": 11795
+          },
+          "boundary": {
+            "hits": 8754,
+            "n": 8754
+          },
+          "repeated": {
+            "hits": 8813,
+            "n": 8813
+          }
+        }
+      }
+    ]
+  },
+  "backgroundFailure": {
+    "id": 877,
+    "revision": "02973844cccd6cb20e66b294953ebadab3d957ce",
+    "sha256": "d1fd4ab1c9ca3d2861e6bfccbd3830a3e43bc7ce9180b7f062cc084c8fbb4835",
+    "log": "6ae232ad5d5fc42903b2e3d7bd16caf430b7d0fa778634516b407ce65a5f058d",
+    "completedSources": [
+      "9440bd7ffdefc11affee978f1434133b93c0e8a449ff46ab19590fecd84cec4c",
+      "2093e5d3b3b3be13aae236ff0f13807d605642fede46149a4157e67da8678310"
+    ],
+    "concurrency": 32,
+    "coordinated": true,
+    "requests": 9180,
+    "readP95Ms": 72.768,
+    "serverError": 1,
+    "completed": false,
+    "knownCause": false,
+    "startedAt": "2026-12-26T11:42:54.213328+00:00"
+  },
+  "backgroundWrites": {
+    "kind": "write-queue-comparison",
+    "revision": "02973844cccd6cb20e66b294953ebadab3d957ce",
+    "environment": {
+      "node": "v24.16.0",
+      "platform": "win32",
+      "cpus": 16,
+      "totalMemoryMiB": 16116,
+      "storage": "postgresql:isolated-pgvector"
+    },
+    "cells": [
+      {
+        "concurrency": 8,
+        "durationMs": 300000,
+        "sampledMs": 300624,
+        "startedAt": "2026-12-26T11:30:47.693Z",
+        "finishedAt": "2026-12-26T11:35:48.897Z",
+        "requests": 21385,
+        "reads": 10615,
+        "writes": 10770,
+        "factsAccepted": 3264,
+        "retries409": 8402,
+        "statuses": {
+          "ok": 13879,
+          "conflict409": 7506,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "writeLatency": {
+          "count": 10770,
+          "meanMs": 152.968,
+          "p50Ms": 137.355,
+          "p95Ms": 270.378,
+          "p99Ms": 501.313,
+          "maxMs": 1495.656
+        },
+        "readLatency": {
+          "count": 10615,
+          "meanMs": 71.055,
+          "p50Ms": 64.156,
+          "p95Ms": 122.773,
+          "p99Ms": 190.768,
+          "maxMs": 970.582
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "consumerErrors": 0,
+        "staleRejected": 698,
+        "coordinated": false,
+        "sha256": "9440bd7ffdefc11affee978f1434133b93c0e8a449ff46ab19590fecd84cec4c",
+        "warmupMs": 120110,
+        "firstAt": "2026-12-26T11:28:47.348Z",
+        "reconciled": true,
+        "acceptedPerSecond": 10.857416573527063,
+        "lostUpdates": 0
+      },
+      {
+        "concurrency": 8,
+        "durationMs": 300000,
+        "sampledMs": 300531,
+        "startedAt": "2026-12-26T11:37:52.297Z",
+        "finishedAt": "2026-12-26T11:42:53.285Z",
+        "requests": 9447,
+        "reads": 4678,
+        "writes": 4769,
+        "factsAccepted": 4769,
+        "retries409": 0,
+        "statuses": {
+          "ok": 9447,
+          "conflict409": 0,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "writeLatency": {
+          "count": 4769,
+          "meanMs": 455.808,
+          "p50Ms": 446.364,
+          "p95Ms": 613.532,
+          "p99Ms": 711.779,
+          "maxMs": 873.921
+        },
+        "readLatency": {
+          "count": 4678,
+          "meanMs": 48.788,
+          "p50Ms": 47.269,
+          "p95Ms": 74.176,
+          "p99Ms": 94.919,
+          "maxMs": 141.738
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "consumerErrors": 0,
+        "staleRejected": 384,
+        "coordinated": true,
+        "sha256": "2093e5d3b3b3be13aae236ff0f13807d605642fede46149a4157e67da8678310",
+        "warmupMs": 120323,
+        "firstAt": "2026-12-26T11:35:51.712Z",
+        "reconciled": true,
+        "acceptedPerSecond": 15.868579281338697,
+        "lostUpdates": 0
+      },
+      {
+        "concurrency": 32,
+        "durationMs": 300000,
+        "sampledMs": 301363,
+        "startedAt": "2026-12-26T13:16:14.824Z",
+        "finishedAt": "2026-12-26T13:21:16.427Z",
+        "requests": 14140,
+        "reads": 6975,
+        "writes": 7165,
+        "factsAccepted": 7165,
+        "retries409": 0,
+        "statuses": {
+          "ok": 14140,
+          "conflict409": 0,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "writeLatency": {
+          "count": 7165,
+          "meanMs": 1323.793,
+          "p50Ms": 1309.603,
+          "p95Ms": 1639.135,
+          "p99Ms": 1880.734,
+          "maxMs": 2271.572
+        },
+        "readLatency": {
+          "count": 6975,
+          "meanMs": 19.572,
+          "p50Ms": 18.351,
+          "p95Ms": 32.212,
+          "p99Ms": 49.058,
+          "maxMs": 113.3
+        },
+        "backlog": {
+          "max": 1,
+          "end": 0
+        },
+        "consumerErrors": 0,
+        "staleRejected": 137,
+        "coordinated": true,
+        "sha256": "64a4618a3d569de2ef920e55e43fbf04df08c31d58b32e97f81eddfabbaabb8d",
+        "warmupMs": 121151,
+        "firstAt": "2026-12-26T13:14:13.488Z",
+        "reconciled": true,
+        "acceptedPerSecond": 23.775314156017824,
+        "lostUpdates": 0
+      },
+      {
+        "concurrency": 32,
+        "durationMs": 300000,
+        "sampledMs": 300112,
+        "startedAt": "2026-12-26T13:23:18.720Z",
+        "finishedAt": "2026-12-26T13:28:18.992Z",
+        "requests": 87726,
+        "reads": 44084,
+        "writes": 43642,
+        "factsAccepted": 3711,
+        "retries409": 39990,
+        "statuses": {
+          "ok": 47795,
+          "conflict409": 39931,
+          "timeout": 0,
+          "serverError": 0,
+          "degraded": 0
+        },
+        "writeLatency": {
+          "count": 43642,
+          "meanMs": 159.19,
+          "p50Ms": 158.255,
+          "p95Ms": 214.779,
+          "p99Ms": 257.543,
+          "maxMs": 624.284
+        },
+        "readLatency": {
+          "count": 44084,
+          "meanMs": 60.216,
+          "p50Ms": 58.821,
+          "p95Ms": 84.941,
+          "p99Ms": 102.951,
+          "maxMs": 458.853
+        },
+        "backlog": {
+          "max": 0,
+          "end": 0
+        },
+        "consumerErrors": 0,
+        "staleRejected": 2504,
+        "coordinated": false,
+        "sha256": "9da6899bd60b7491f9dba20669a1005b79eadb40a0ec00b436a279039d598d74",
+        "warmupMs": 120086,
+        "firstAt": "2026-12-26T13:21:18.482Z",
+        "reconciled": true,
+        "acceptedPerSecond": 12.365383590126353,
+        "lostUpdates": 0
+      }
+    ],
+    "ann": "mock",
+    "external": "none",
+    "consumerWorkers": 4,
+    "id": 938,
+    "sourceRuns": [
+      877,
+      877,
+      938,
+      938
+    ]
+  }
+}
