@@ -142,6 +142,7 @@ export async function boundedCandidates(
   url: string | undefined,
   expand: () => Promise<string>,
   extra: ReadFilters = {},
+  audience: "retrieval" | "display" = "retrieval",
 ) {
   const w = await readWindow(db, owner, agentId);
   const constraints = readConstraints(text, extra);
@@ -342,6 +343,24 @@ export async function boundedCandidates(
       pools.push(`(SELECT p.revision FROM memory_dependencies d
        JOIN memory_projection p ON p.owner=d.owner AND p.agent_id=d.agent_id AND p.fact_key=d.downstream_key AND p.revision=d.downstream_revision
        WHERE d.relation='depends' AND ${filter.join(" AND ")} LIMIT 64)`);
+    } else if (
+      audience === "display" &&
+      topic &&
+      !numbered &&
+      !day &&
+      !dependencies &&
+      !identifiers.length &&
+      !literals.length
+    ) {
+      // Unordered LIMIT can spend every slot on goals or profiles and
+      // suppress an otherwise valid clarification. Give displayable layers
+      // priority before capping, retaining other layers as ambiguity evidence.
+      // This is a ranking hint only. Visibility and versions are rechecked.
+      pools.push(
+        "(" +
+          root +
+          " ORDER BY (p.layer='fact' AND p.fact_key NOT LIKE '交通发票:%') DESC, p.revision DESC LIMIT 96)",
+      );
     } else {
       pools.push("(" + root + " LIMIT 96)");
     }

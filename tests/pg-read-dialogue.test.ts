@@ -278,3 +278,39 @@ test("AG-UI preserves the receipt through clone, distinct runtimes and a return 
     assert.doesNotMatch(rejected.reply, /零钱|礼品|纸票|二维码/u);
   }
 });
+
+test("a topic shared by hidden layers still offers the visible records without exposing other rows", async (t) => {
+  const { db, add } = await seed();
+  t.after(() => db.close());
+  // Place the public pair outside both the newest and oldest raw topic windows.
+  const fill = async (offset: number) => {
+    for (let i = offset; i < offset + 100; i++)
+      await add(
+        "内部:登记" + i,
+        "巡展借用单由库管核销，内部细节" + i + "。",
+        "HT-2024-" + String(12000 + i),
+        "2024-02-01",
+        { layer: "profile" },
+      );
+  };
+  await fill(0);
+  await add("资料:东", "巡展东门取票。", "HT-2024-00007", "2024-02-17");
+  await add("资料:西", "巡展西门寄存。", "HT-2024-00008", "2024-02-18");
+  await fill(100);
+  const first = user("我之前记过巡展的安排，现在要核对什么？");
+  const key = randomBytes(32);
+  const turn = (messages: Message[]) =>
+    boundedReadTurn(db, "reader", "default", "exhibit", messages, undefined, key);
+  const candidates = await turn([first]);
+  assert.match(candidates.messageId, /^mread1\./u);
+  assert.match(candidates.reply, /补充日期/u);
+  assert.match(candidates.reply, /资料:东/u);
+  assert.match(candidates.reply, /资料:西/u);
+  assert.doesNotMatch(candidates.reply, /内部|库管|取票|寄存/u);
+  const selected = await turn([first, assistant(candidates), user("补充日期 2024-02-18")]);
+  assert.match(selected.reply, /巡展西门寄存/u);
+  assert.doesNotMatch(selected.reply, /东门|内部/u);
+  const hidden = await turn([user("查询关于库管的记录。")]);
+  assert.doesNotMatch(hidden.reply, /内部|库管|资料:|版本/u);
+  assert(!hidden.messageId.startsWith("mread1."));
+});

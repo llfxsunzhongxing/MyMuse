@@ -90,6 +90,7 @@ export async function boundedReadReply(
     url,
     async () => text,
     context?.filters,
+    "display",
   );
   const { state, found } = batch;
   if (context?.expected !== undefined && context.expected !== state.revision) return note + stale;
