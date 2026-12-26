@@ -493,6 +493,70 @@ def combined_storage(data):
           datetime.fromisoformat(pair["cells"][0]["firstAt"]), "Mixed or overlapping write control")
 
 
+def pages(data, candidate):
+    """Embedded PGlite restart and opt-in, synthetic-only expansion."""
+    check(data["kind"] == "embedded-restart-v1" and data["candidate"] == candidate and
+          data["snapshotPages"] == 512 and data["clientTimeoutExtended"] is False and
+          data["external"] == "bb722e126d7b57d93ffec8bf5a874e0470a5a7dd8e21cc1507cd68d030d7a092" and
+          data["contrast"] == "566286d9ff70cce38ff1e39a43dbccb38b6ebaf9e7d97a84246859358fca0ae2",
+          "Different embedded drill")
+    digest(data["revision"], 40)
+    for key in ("runner","client","vocabulary"):
+        digest(data[key])
+    rows = data["runs"]
+    check(set(rows) == {"cut","resume","pair0","pair1","contrast","external"},
+          "Missing page restart or ranking trial")
+    distinct(list(rows.values()), "sha256", len(rows))
+    for name, row in rows.items():
+        digest(row["sha256"])
+        numbers(row, ("loadMs",))
+        check(row["corpus"] == "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6"
+              and row["loadMs"] > 0 and row["live"] is (name in ("contrast", "external")),
+              "Unexpected live source")
+    cut, resume = rows["cut"], rows["resume"]
+    numbers(cut, ("threshold","acknowledged"))
+    missing = resume["initial"]["pages"]
+    check(cut["threshold"] == 128 and 128 <= cut["acknowledged"] < 136 and missing > 0 and
+          0 <= 512-cut["acknowledged"]-missing <= 8, "Contradictory resume count")
+    active = []
+    for name in ("resume","pair0","pair1","external","contrast"):
+        row = rows[name]
+        first = row["initial"]
+        recovery = row["recovery"]
+        if first["pages"]:
+            check(not name.startswith("pair") and recovery and recovery["status"] == "complete"
+                  and recovery["pages"] == first["pages"] and
+                  0 < recovery["elapsedMs"] <= first["elapsed"]+2, "Lost published pages")
+        else:
+            check(not first["encoded"] and recovery is None, "Unexpected re-encoding")
+        for phase in ("initial", "semantic"):
+            stats = row[phase]
+            n = 1 if phase == "initial" else (32 if row["live"] else 24)
+            numbers(stats, ("n","hit","used","vector","p50","p95","max","elapsed",
+                            "pages","encoded","nodePeakMB"))
+            check(stats["n"] == n and max(stats["hit"],stats["vector"],stats["used"]) <= n
+                  and stats["nodePeakMB"] > 0 and stats["p50"] <= stats["p95"] <= stats["max"]
+                  <= stats["elapsed"]+2, "Unexpected phase size or elapsed time")
+            if phase == "semantic":
+                numbers(stats, ("top1","distractorAhead","uncertainPair"))
+                check(stats["pages"] == stats["encoded"] == 0 and stats["top1"] <= stats["hit"]
+                      and stats["top1"] + stats["distractorAhead"] <= n
+                      and stats["uncertainPair"] <= n, "Ranking counts or warm page recovery")
+            if row["live"]:
+                numbers(stats, ("attempts","unavailable"))
+                waits = numbers(stats["expandWait"], ("n","p95","max","sum"))
+                check(stats["used"] <= stats["attempts"] <= n and
+                      stats["used"] + stats["unavailable"] == waits["n"] == n and
+                      waits["p95"] <= waits["max"] <= waits["sum"], "Missing live trial")
+                active.append(stats)
+            else:
+                check(stats["used"] == stats["vector"] == stats["hit"] == n and
+                      "attempts" not in stats, "Unexpected live request or cold failure")
+    return dict(attempts=sum(s["attempts"] for s in active),
+                missing=sum(s["unavailable"] for s in active),
+                misses=sum(s["n"]-s["hit"] for s in active if s["n"] > 1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -505,7 +569,9 @@ def main():
     build = retrieval(rank, read(prior, "capacity.json"))
     usage = semantic(history, read(prior, "semantic.json"), build)
     receipts(read_current(folder, "receipts.json"), build)
-    print(json.dumps(dict(aggregatesConsistent=True, cells=len(load["matrix"]["cells"]),
+    expanded = pages(read_current(folder, "pages.json"), build)
+    check(load["matrix"]["revision"] == build, "Different storage revision")
+    print(json.dumps(dict(aggregatesConsistent=True, liveExpansion=expanded, cells=len(load["matrix"]["cells"]),
                           capacityFailures=[t["httpRun"] for t in rank["trials"] if not t["passed"]],
                           earlierCapacityFailures=[t["httpRun"] for t in rank["beforeIndexFix"]
                                                    if not t["passed"]],

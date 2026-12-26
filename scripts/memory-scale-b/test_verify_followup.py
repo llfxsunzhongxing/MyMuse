@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from score_restart import summarize_phase
 from verify_followup import billing, read_current, upper_bound, resources
 
 
@@ -61,3 +62,20 @@ class SummaryTests(unittest.TestCase):
                 resources(dict(cell, storage=dict(cell["storage"], **{k:x})))
         with self.assertRaisesRegex(ValueError, "rate"):
             resources(dict(cell, throughputPerSecond=100.04))
+
+
+    def test_full_ranking_and_missing_expansions_use_different_counts(self):
+        trial = dict(name="semantic", n=3, concurrency=1, hit=2, used=2, vector=3,
+                     p50=75, p95=150, max=150, elapsed=270, pages=0, encoded=0, nodePeakMB=901,
+                     providerAttempts=3, missingExpansion=[0], top1=1, wrongFirst=2, clarify=[1],
+                     ranks=[1,3,0], distractors=[0,2,1],
+                     stages=dict(expand=dict(n=3, sum=60, p95=40, max=40)))
+        result = summarize_phase(trial, True)
+        self.assertEqual([result[k] for k in ("attempts","unavailable","distractorAhead",
+                                             "uncertainPair","top1")], [3,1,2,1,1])
+        for altered in (dict(ranks=[1,3,9]), dict(top1=2), dict(wrongFirst=1),
+                        dict(missingExpansion=[]), dict(clarify=[1,1])):
+            with self.subTest(change=altered), self.assertRaises(ValueError):
+                summarize_phase({**trial, **altered}, True)
+        with self.assertRaisesRegex(ValueError, "Provider"):
+            summarize_phase(trial, False)
