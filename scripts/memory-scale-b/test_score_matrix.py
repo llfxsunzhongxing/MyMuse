@@ -1,6 +1,11 @@
+from datetime import datetime, timedelta, timezone
+import json
 import unittest
+from uuid import UUID
 
-from score_matrix import audit_level
+from run_matrix import CONFIG, CELLS, combine
+
+from score_matrix import audit_level, POSITIONS
 
 
 def cell():
@@ -50,3 +55,68 @@ class MatrixTests(unittest.TestCase):
             t[key]=value
             with self.subTest(name=key),self.assertRaises(ValueError):
                 audit_level("hotspot",8,t,300000,10,30000,True)
+
+
+def child(index):
+    scenario, level = CELLS[index]
+    at = datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=index * 430)
+    scopes = 4 if scenario == "multiTenant" else 1
+    rows = dict(scopes=scopes, reconcileOk=True,
+                reconcile=[dict(ok=True, expected=5, actual=5)]*scopes)
+    for block, duration in (("warmups",120),("levels",300)):
+        t = cell()
+        t.update(concurrency=level, durationMs=duration*1000, sampledMs=duration*1000,
+                 startedAt=at.isoformat(), maxGapMs=10000, retries409=10, pausedReads=1,
+                 lateReads=0, lateWrites=0, staleRejected=0)
+        at += timedelta(seconds=duration)
+        t["finishedAt"] = at.isoformat()
+        t["resources"] = dict(samples=duration//10,
+                              history=[{"atMs":s*1000} for s in range(10,duration+1,10)])
+        if scenario == "multiTenant":
+            t["execution"] = dict(dispatches=4, scopeChangesRejected=4, retries=4, duplicates=0)
+            t["assertions"]["duplicateExternalWrites"] = 0
+        if scenario == "longText":
+            t["assertions"].update(longTextHits=5,longTextQueries=5,
+                                   byPosition={p:dict(hits=1,n=1) for p in POSITIONS})
+        rows[block] = [t]
+    return dict(results={scenario:rows}, revision="a"*40, runId=f"load-{UUID(int=index+1)}-",
+                plan="smoke",ann="mock",elapsedMs=420000,
+                environment={"storage":"postgresql:isolated-pgvector"},
+                config=dict(CONFIG,scenarios=[scenario], concurrencyLevels=[level]))
+
+
+class ChildReports(unittest.TestCase):
+    def setUp(self):
+        self.parts = [json.dumps(child(i)).encode() for i in range(len(CELLS))]
+
+    def test_separate_processes_retain_all_warmups_but_score_only_measurements(self):
+        report = combine(self.parts)
+        self.assertTrue(report["pass"])
+        self.assertEqual(len(report["warmups"]),30)
+        self.assertEqual(len(report["cells"]),30)
+        self.assertEqual(len({s["sha256"] for s in report["sources"]}),30)
+        self.assertEqual(report["totals"]["requests"],90000)
+        self.assertEqual(report["betweenCellsMs"],[10000]*29)
+        with self.assertRaisesRegex(ValueError,"Incomplete"):
+            combine(self.parts[:-1])
+        with self.assertRaisesRegex(ValueError,"Wrong cell"):
+            combine(self.parts[::-1])
+
+    def test_rejects_mixed_or_tampered_cells(self):
+        for reason in ("revision","run","host","sampling","overlap","duration","speed","setup","warmup"):
+            r=child(1)
+            block=r["results"]["readHeavy"]
+            if reason=="revision": r["revision"]="b"*40
+            if reason=="host": r["environment"]["node"]="alternate"
+            if reason=="run": r["runId"]=child(0)["runId"]
+            if reason=="sampling": block["levels"][0]["resources"]["history"][5]["atMs"]=10
+            if reason=="overlap":
+                for part in ("levels","warmups"):
+                    for attr in ("startedAt","finishedAt"):
+                        block[part][0][attr]=child(0)["results"]["readHeavy"][part][0][attr]
+            if reason=="duration": block["levels"][0]["sampledMs"]=299000
+            if reason=="speed": r["elapsedMs"]=400000
+            if reason=="setup": r["config"]["consumerWorkers"]=2
+            if reason=="warmup": block["warmups"][0]["assertions"]["leaks"]=1
+            with self.subTest(reason=reason),self.assertRaises(ValueError):
+                combine([self.parts[0],json.dumps(r).encode(),*self.parts[2:]])
