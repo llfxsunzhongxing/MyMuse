@@ -398,6 +398,45 @@ export function pairedAssignments(rule: string) {
   };
 }
 
+// A name elsewhere in a notice does not confer authority on a second
+// document. Bind a single direct instruction to the document's own clause.
+export function documentAssignment(rule: string, plan: string) {
+  if (
+    !rule.includes("负责") ||
+    /取消|另有|但可|可代|临时调整|已恢复|解除|例外|允许互换/u.test(rule)
+  )
+    return;
+  const pair = pairedAssignments(rule);
+  if (!pair) return;
+  const instruction = plan.trim().replace(/[。！!]$/u, "");
+  for (const role of pair.roles) {
+    const subject = pair.scope + "的" + role.document;
+    for (const { actor } of pair.roles) {
+      const direct = instruction.replace(/^(?:委托|请|让|指定|安排|交由|由)/u, "");
+      const tail = actor + role.action;
+      if (
+        (direct !== instruction &&
+          [
+            tail + subject,
+            actor + "独自" + role.action + subject,
+            actor + "负责" + role.action + subject,
+          ].includes(direct)) ||
+        ["交由", "交给", "由", "请"].some((v) => instruction === subject + v + tail)
+      ) {
+        const restricted = ["不能", "不得", "不可", "不许"].some((p) =>
+          ["互换", "交换", "调换", "替换"].some((v) => rule.includes(p + v)),
+        );
+        return {
+          subject,
+          assigned: role,
+          requestedActor: actor,
+          mismatch: restricted && actor !== role.actor,
+        };
+      }
+    }
+  }
+}
+
 export function checkRequirement(input: ProposalInput, facts: Fact[]) {
   if (input.kind === "calendar.delete") return;
   const fields =
@@ -417,11 +456,15 @@ export function checkRequirement(input: ProposalInput, facts: Fact[]) {
       (v) =>
         v.length <= 600 &&
         (pendingValue.test(v) ||
-          /是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能/u.test(v)),
+          /是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能|终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对/u.test(
+            v,
+          )),
     );
   if (!plans.length) return;
   for (const f of facts) {
     if (f.status !== "active" || f.layer !== "fact" || f.blocked?.length) continue;
+    if (f.value.includes("负责") && plans.some((p) => documentAssignment(f.value, p)?.mismatch))
+      throw new AppError("指定执行人与当前文件的分工不符，请核实该文件的授权。", 409);
     if (plans.some((p) => pendingCondition(f.value, p)))
       throw new AppError("行动所需的地点、执行人或前置条件尚未确定，请先核实。", 409);
     if (plans.some((p) => ownStockRestriction(f.value, p)))

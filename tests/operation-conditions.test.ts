@@ -141,6 +141,39 @@ test("reader attribution and per-trip limits are evidence only, never grants", (
   );
 });
 
+test("bind the assignee to this document, never its neighbor or a longer title", () => {
+  const valid = "委托安逸归档云鹿基金会的合同。";
+  const switched = "委托肖峰归档云鹿基金会的合同。";
+  const f = fact(split);
+  assert.deepEqual(operationDetails(split, valid), {
+    subject: "云鹿基金会的合同",
+    assigned: { actor: "安逸", action: "归档", document: "合同" },
+    requestedActor: "安逸",
+    mismatch: false,
+  });
+  assert.deepEqual(verifyJudgment(compatible, split, [{ key: "甲", value: switched }]).uncertain, [
+    "甲",
+  ]);
+  for (const p of [
+    switched,
+    "云鹿基金会的合同交由肖峰归档。",
+    "请安逸独自归档云鹿基金会的报表。",
+  ]) {
+    assert.throws(() => checkRequirement(send(p), [f]), { status: 409 });
+    checkRequirement(send(p), [{ ...f, value: split.replace("不得交换", "可调整") }]);
+    checkRequirement(send(p), [{ ...f, status: "retracted" }]);
+  }
+  for (const p of [
+    valid,
+    "委托肖峰归档云鹿基金会的报表。",
+    switched.replace("合同", "合同说明"),
+    "不" + switched,
+    "先咨询是否可以" + switched,
+    switched.replace("云鹿", "新云鹿"),
+  ])
+    checkRequirement(send(p), [f]);
+});
+
 test("a changed pending field is rechecked at proposal, preparation and dispatch", async (t) => {
   const db = await createStore();
   t.after(() => db.close());
