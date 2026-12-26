@@ -7,6 +7,7 @@ import { AppError } from "./errors.ts";
 const waiting = new WeakMap<Store, Map<string, Array<() => void>>>();
 const waitMs = 5_000;
 const maxWaiting = 63;
+const queueTimeout = () => new AppError("等待记忆写入超时，稍后重试。", 503);
 
 export async function coordinateMemoryWrite<T>(
   db: Store,
@@ -22,6 +23,7 @@ export async function coordinateMemoryWrite<T>(
   const key = JSON.stringify([owner, agentId]);
   const current = users.get(key);
   const queue = current ?? [];
+  const deadline = current ? performance.now() + waitMs : undefined;
   if (current) {
     if (queue.length >= maxWaiting) throw new AppError("后台记忆写入队列已满，稍后重试。", 503);
     await new Promise<void>((resolve, reject) => {
@@ -33,12 +35,15 @@ export async function coordinateMemoryWrite<T>(
         const i = queue.indexOf(admit);
         if (i < 0) return;
         queue.splice(i, 1);
-        reject(new AppError("等待记忆写入超时，稍后重试。", 503));
+        reject(queueTimeout());
       }, waitMs);
       queue.push(admit);
     });
   } else users.set(key, queue);
   try {
+    // A timer can run late while promise continuations keep the event loop busy.
+    // Recheck at admission, inside the release path, so the next waiter still runs.
+    if (deadline !== undefined && performance.now() >= deadline) throw queueTimeout();
     return await work();
   } finally {
     const next = queue.shift();

@@ -56,3 +56,25 @@ test("backpressure and timeout never execute an abandoned write", async (t) => {
   await Promise.all([first, next]);
   assert.equal(calls, 1);
 });
+
+test("a late timer cannot admit an expired write or strand the next writer", async (t) => {
+  // Block the timer phase, as when a busy event loop resumes after the deadline.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let now = 40;
+  t.mock.method(performance, "now", () => now);
+  const db = {} as Store;
+  const lock = gate();
+  const order: string[] = [];
+  const first = coordinateMemoryWrite(db, "scope", "worker", () => lock.wait);
+  const queued = (key: string) =>
+    coordinateMemoryWrite(db, "scope", "worker", async () => order.push(key));
+  const expired = assert.rejects(queued("late"), { status: 503, message: /超时/ });
+  now += 4990;
+  const valid = queued("valid");
+  now += 10;
+  lock.open();
+  await Promise.all([first, expired, valid]);
+  t.mock.timers.tick(10000);
+  await queued("fresh");
+  assert.deepEqual(order, ["valid", "fresh"]);
+});
