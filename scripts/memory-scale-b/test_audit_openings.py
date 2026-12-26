@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from audit_openings import openings, table
+from audit_openings import openings, table, StructuredClues
 
 
 class OpeningTests(unittest.TestCase):
@@ -45,3 +45,37 @@ class OpeningTests(unittest.TestCase):
             del facts[0]
             with self.assertRaisesRegex(ValueError,"missing target"):
                 run()
+
+    def test_id_ownership_utc_days_and_versioned_dependency_are_distinct(self):
+        target = dict(key="计划:采购:1", revision=1, id="a")
+        edge = dict(key="报价", revision=4)
+        cases = [
+            ("exact-id", "请查找编号 PR-2026-23147 对应的记录。"),
+            ("specified-date", "2026-03-08 当天关于采购的记录是什么？"),
+            ("dependency", "采购依赖的上游记录和当前结论分别是什么？"),
+        ]
+        rows = [dict(category=k, query=q, answerable=True,
+                     allowedVersions=[target, edge] if k=="dependency" else [target])
+                for k, q in cases]
+        day = datetime.fromisoformat("2026-03-09T02:00:00+08:00")
+        first = dict(id="a", factKey="计划:采购:1", revision=1, depends=[edge],
+                     businessId="PR-2026-23147")
+        clues = StructuredClues(rows)
+        clues.add(first, day)
+        for i in range(8):
+            clues.add(dict(first, id=str(i), factKey=f"计划:采购:{i+2}", depends=[],
+                           businessId="other", value="引用 PR-2026-23147"), day)
+        clues.add(dict(first, id="b", factKey="其他", depends=[]), day)
+        counts = clues.results()
+        self.assertEqual(counts, {0:2, 1:9, 2:1})
+        issues = dict(missed=[1], absent=[], wrongFirst=[0], zeroBased=True)
+        panel = table(rows, counts, issues, True)
+        self.assertEqual(panel["exact-id"]["twoToEight"]["later"], 1)
+        self.assertEqual(panel["specified-date"]["overEight"]["unrelated"], 1)
+        self.assertEqual(panel["dependency"]["one"]["first"], 1)
+        with self.assertRaisesRegex(ValueError,"mismatch"):
+            clues.add(first, day)
+        with self.assertRaisesRegex(ValueError,"version"):
+            StructuredClues(rows).add(dict(first, depends=[dict(edge,revision=3)]), day)
+        with self.assertRaisesRegex(ValueError,"Missing structured"):
+            StructuredClues(rows).results()

@@ -277,16 +277,21 @@ def retrieval(data, previous):
     process_restarts(data["replicas"], current["100kv4"])
     clues = data["clues"]
     dialogue = distinct(data["dialogue"], "size", 2)
-    check(len(clues) == 4 and set(dialogue) == set(SIZES), "Missing paired test")
+    prior_dialogue = distinct(data["beforeDialogueFix"], "size", 2)
+    check(len(clues) == 4 and set(dialogue) == set(prior_dialogue) == set(SIZES),
+          "Missing paired test")
+    check(len({r["build"]["revision"] for r in prior_dialogue.values()}) == 1 and
+          len({r["build"]["searchHash"] for r in prior_dialogue.values()}) == 1,
+          "Multiple initial dialogue builds")
     occupied = distinct(data["occupied"], "size", 2)
     check(set(occupied) == set(SIZES), "Missing occupied-day control")
-    all_runs = [*clues, *dialogue.values(), *occupied.values()]
-    distinct(all_runs, "id", 8)
-    distinct(all_runs, "sha256", 8)
+    all_runs = [*clues, *prior_dialogue.values(), *dialogue.values(), *occupied.values()]
+    distinct(all_runs, "id", 10)
+    distinct(all_runs, "sha256", 10)
     for row in all_runs:
         digest(row["sha256"])
         size = row["size"]
-        kind = ("dialogue" if row in data["dialogue"] else
+        kind = ("dialogue" if row in data["dialogue"] or row in data["beforeDialogueFix"] else
                 "occupied" if row in data["occupied"] else "clues")
         # The public normalized build retains the backend, not the raw
         # verification flags that score_capacity.version already asserted.
@@ -301,8 +306,17 @@ def retrieval(data, previous):
               and before["build"]["searchHash"] != FOLLOWUP_SEARCH and
               after["build"] == current[size] == dialogue[size]["build"] == occupied[size]["build"]
               and occupied[size]["probes"] != after["probes"], "Different comparison")
-        check(all(v == after["build"][k] for k, v in before["build"].items()
-                  if k not in ("revision", "searchHash")), "Changed runtime or index parameters")
+        earlier = prior_dialogue[size]
+        later = dialogue[size]
+        check(earlier["build"]["revision"] != build and
+              earlier["build"]["searchHash"] != FOLLOWUP_SEARCH and
+              earlier["probes"] == later["probes"] and
+              all(earlier["groups"][group][key] == later["groups"][group][key]
+                  for group in GROUPS for key in ("n", "eligible", "hidden", "noAnswer")),
+              "Changed dialogue population or repeated baseline")
+        for source in (before, earlier):
+            check(all(v == after["build"][k] for k, v in source["build"].items()
+                      if k not in ("revision", "searchHash")), "Changed runtime or index parameters")
     return build
 
 
@@ -454,6 +468,9 @@ def main():
                           capacityFailures=[t["httpRun"] for t in rank["trials"] if not t["passed"]],
                           earlierCapacityFailures=[t["httpRun"] for t in rank["beforeIndexFix"]
                                                    if not t["passed"]],
+                          dialogueMistakes={t["size"]:sum(t["totals"][k] for k in
+                                             ("wrong", "hiddenAlternative", "negativeSuggestion"))
+                                             for t in rank["dialogue"]},
                           failedReplays=[a["id"] for a in history["actions"] if not a["pass"]],
                           usage=usage)))
 

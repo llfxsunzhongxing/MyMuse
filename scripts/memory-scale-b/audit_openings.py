@@ -1,4 +1,4 @@
-"""Explain apparent hits on ambiguous synthetic quotes without publishing text.
+"""Explain apparent hits on ambiguous synthetic quotes and structured clues.
 
 The capacity fixtures have one active version per fact. Count ONLY scoped facts
 whose *values start* with the supplied quotation. A second such fact proves that
@@ -7,7 +7,7 @@ additional matches in the middle of a document. Never modify the live scores.
 """
 import argparse
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -26,6 +26,66 @@ def normalize(s):
     return " ".join(unicodedata.normalize("NFKC", s).lower().split())
 
 
+
+STRUCTURED = ("exact-id", "specified-date", "dependency")
+STRUCTURED_BINS = ("one", "twoToEight", "overEight")
+
+
+def clue_key(q):
+    if q["category"] == "exact-id":
+        match = re.fullmatch(r"请查找编号 ([A-Z]{2}-\d{4}-\d{5}) 对应的记录。", q["query"])
+    elif q["category"] == "specified-date":
+        match = re.fullmatch(r"(\d{4}-\d{2}-\d{2}) 当天关于(.+)的记录是什么？", q["query"])
+    else:
+        match = re.fullmatch(r"(.+)依赖的上游记录和当前结论分别是什么？", q["query"])
+    check(match is not None, "Unexpected structured question")
+    return (q["category"], *match.groups())
+
+
+class StructuredClues:
+    """Count explicit matches across all layers, without treating cited IDs as assigned IDs.
+
+    For dates and dependencies use only complete components of the fact key.
+    Looser body searches can yield more matches. Verify each expected root and
+    edge against this single snapshot, regardless of its position in the results.
+    """
+
+    def __init__(self, rows):
+        self.wanted = {i: clue_key(q) for i, q in enumerate(rows) if q["category"] in STRUCTURED}
+        self.counts = dict.fromkeys(self.wanted.values(), 0)
+        self.targets = defaultdict(list)
+        self.matched = set()
+        for i in self.wanted:
+            q = rows[i]
+            roots = q["allowedVersions"]
+            check(len(roots) == (2 if q["category"] == "dependency" else 1),
+                  "Wrong structured targets")
+            self.targets[roots[0]["id"]].append((i, roots))
+
+    def add(self, row, start):
+        day = start.astimezone(timezone.utc).date().isoformat()
+        keys = {("exact-id", row["businessId"])}
+        for name in row["factKey"].split(":"):
+            keys.add(("specified-date", day, name))
+            if row["depends"]:
+                keys.add(("dependency", name))
+        for key in keys:
+            if key in self.counts:
+                self.counts[key] += 1
+        for i, roots in self.targets.get(row["id"], ()):
+            check(i not in self.matched and row["factKey"] == roots[0]["key"]
+                  and row["revision"] == roots[0]["revision"] and self.wanted[i] in keys,
+                  "Structured target mismatch")
+            if len(roots) == 2:
+                check(any(edge["key"] == roots[1]["key"] and edge["revision"] == roots[1]["revision"]
+                          for edge in row["depends"]), "Wrong dependency version")
+            self.matched.add(i)
+
+    def results(self):
+        check(len(self.matched) == len(self.wanted), "Missing structured target")
+        return {i: self.counts[key] for i, key in self.wanted.items()}
+
+
 def parse_quote(row):
     if row["category"] == "long-tail":
         match = re.fullmatch(r"(.{8,160}?)……这段记录最后提到什么？", row["query"])
@@ -36,7 +96,7 @@ def parse_quote(row):
     return normalize(match[1]), normalize(match[2])
 
 
-def openings(corpus, rows, total, at):
+def openings(corpus, rows, total, at, clues=None):
     scope = {(r["owner"], r["agentId"]) for r in rows}
     check(len(scope) == 1, "Mixed scopes")
     anchors = defaultdict(list)
@@ -57,9 +117,12 @@ def openings(corpus, rows, total, at):
             if (row["owner"], row["agentId"]) not in scope:
                 continue
             size += 1
+            start = datetime.fromisoformat(row["validFrom"])
             check(row["revision"] == 1 and row["status"] == "active"
-                  and row["validUntil"] is None and datetime.fromisoformat(row["validFrom"]) <= at
+                  and row["validUntil"] is None and start <= at
                   and datetime.fromisoformat(row["knownAt"]) <= at, "Not a current fixture")
+            if clues is not None:
+                clues.add(row, start)
             head = normalize(row["value"][:32])[:4]
             if head not in anchors:
                 continue
@@ -77,7 +140,7 @@ def openings(corpus, rows, total, at):
     return seen, h.hexdigest()
 
 
-def table(rows, seen, issues):
+def table(rows, seen, issues, structured=False):
     check(issues["zeroBased"] is True, "Expected zero-based issues")
     indexes = []
     for field in ("wrongFirst", "missed", "absent"):
@@ -87,11 +150,14 @@ def table(rows, seen, issues):
         indexes.append(set(ids))
     later, missed, absent = indexes
     check(not (later & missed) and absent <= missed, "Contradictory issues")
-    groups = {k:{b:dict.fromkeys(OUTCOMES, 0) for b in BINS} for k in CATEGORIES}
+    labels, bins = (STRUCTURED, STRUCTURED_BINS) if structured else (CATEGORIES, BINS)
+    groups = {k:{b:dict.fromkeys(OUTCOMES, 0) for b in bins} for k in labels}
     for i, count in seen.items():
         key = "abstained" if i in absent else "unrelated" if i in missed else (
               "later" if i in later else "first")
-        groups[rows[i]["category"]][BINS[int(count > 1)]][key] += 1
+        check(count > 0, "Missing target")
+        slot = 2 if structured and count > 8 else int(count > 1)
+        groups[rows[i]["category"]][bins[slot]][key] += 1
     return groups
 
 
@@ -101,12 +167,14 @@ def verify(panel, run, source):
           and panel["log"] == run["sourceDigests"][0] and
           panel["id"] == run["qualityRuns"][0] and set(panel["groups"]) == set(CATEGORIES),
           "Wrong opening source")
+    check(set(panel["structured"]) == set(STRUCTURED), "Missing explicit clues")
     counts = []
-    for key in CATEGORIES:
-        g = panel["groups"][key]
-        check(set(g) == set(BINS), "Missing quote group")
+    for key in CATEGORIES + STRUCTURED:
+        section, bins = ("groups", BINS) if key in CATEGORIES else ("structured", STRUCTURED_BINS)
+        g = panel[section][key]
+        check(set(g) == set(bins), "Missing ambiguity group")
         total = Counter()
-        for b in BINS:
+        for b in bins:
             check(set(g[b]) == set(OUTCOMES), "Unexpected quote outcome")
             bucket = numbers(g[b], OUTCOMES)
             counts.append(sum(bucket.values()))
@@ -126,13 +194,16 @@ def compare(corpus, questions, logs):
     times = [datetime.fromisoformat(one(x, "start")["at"]) for x, _ in measurements]
     size = one(measurements[0][0], "start")["size"]
     check(len(rows) == 1200 and SOURCE[size] == source, "Unrecognized capacity questions")
-    seen, digest = openings(corpus, rows, SIZES[size], min(times))
+    clues = StructuredClues(rows)
+    seen, digest = openings(corpus, rows, SIZES[size], min(times), clues)
+    structured = clues.results()
     panels = []
     for items, sha in measurements:
         _, report = suite(items, size, False)
         check(report["queryHash"] == source, "Wrong suite")
         panels.append(dict(corpus=digest, queryHash=source, log=sha,
-                           groups=table(rows, seen, one(items, "issues"))))
+                           groups=table(rows, seen, one(items, "issues")),
+                           structured=table(rows, structured, one(items, "issues"), True)))
     return panels
 
 

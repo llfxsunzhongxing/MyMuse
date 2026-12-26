@@ -31,9 +31,11 @@ python -B -m unittest discover -s scripts/memory-scale-b -p 'test_*.py'
 
 [audit_openings.py](../../../scripts/memory-scale-b/audit_openings.py) 另看原问中 150 道长文和 150 道同名引文。独立扫描源语料的当前版本，限制用户和助手。按 NFKC、大小写和空白归一化后，统计正文以该片段开头、且主题符合要求的记录。只看开头，未计入正文中部的相同表述。因此找到多个开头能证实有歧义，只找到一个开头仍可能存在其他匹配。语料包含不同信息层，不能用开头的总数代替可展示的事实数。对每档分别核对首位、排名靠后、给出无关结果、未直接给出结果。最后一种包含需要追问的情况。诊断不回填成绩，也不参与排序。
 
+同一遍扫描另计 450 道结构化问题。按编号搜索时只看分配给该事实的业务编号，正文引用不增加计数。按日期搜索时要求 UTC 生效日相同，主题为记录键冒号分隔的完整字段。依赖问题要求键有对应主题且存在直接上游。逐题确认标注目标在范围内，依赖题另核对边的上游键和版本。只计满足明确字段的记录，按一条、两到八条、超过八条分组。正文另行提及主题的记录可能使实际歧义更多。该统计覆盖全部信息层，只用于说明首次排名，不能反推按权限可显示的候选数。
+
 [pg-clues.ts](../../../benchmarks/memory-scale-b/pg-clues.ts) 逐对尝试正反两问。错误日期只要返回相关键或不确定候选均记为无关建议。若结果只有不确定候选，可能同时满足“无直接命中”和“无关建议”，两项不互斥。未命中、请求补充信息和给出错误建议分开看。
 
-[pg-dialogue.ts](../../../benchmarks/memory-scale-b/pg-dialogue.ts) 核对每次会话输出、另起进程后的补充、跨线程拒绝、序号选择及夹带动作。限定查阅模式不创建任务或动作，不生成审批凭据。日期按 UTC 生效日解释。最多显示五条候选，最多三次收窄。用户只选菜单中一行时，沿原问题约束按键和精确版本复核。签名绑定用户、Agent、线程、可见历史、数据库版本和期限。消息丢失、密钥更换、超时或版本变更时重新查阅。只列直接依赖，不计算完整报销余额或推断多跳审批。
+[pg-dialogue.ts](../../../benchmarks/memory-scale-b/pg-dialogue.ts) 核对每次会话输出、另起进程后的补充、跨线程拒绝、序号选择及夹带动作。限定查阅模式不创建任务或动作，不生成审批凭据。日期按 UTC 生效日解释。最多显示五条候选，最多三次收窄。用户只选菜单中一行时，沿原问题约束按键和精确版本复核。修复前后各跑完整对话。两个版本必须使用同一套问题、可显示范围和负例，各项分母逐组对齐。签名绑定用户、Agent、线程、可见历史、数据库版本和期限。消息丢失、密钥更换、超时或版本变更时重新查阅。只列直接依赖，不计算完整报销余额或推断多跳审批。
 
 容量门槛沿用 [score_capacity.py](../../../scripts/memory-scale-b/score_capacity.py)。十万、百万的精确近邻 Recall@10 分别至少 97%、95%，混合 Hit@8 相比精确混合下降至多 1、2 个百分点。单并发 HTTP P95 分别至多 300、600 毫秒，八并发至多 1,200、2,000 毫秒，写入可见 P95 至多 2、5 秒。正式 HTTP 每档单并发和八并发各 144 次，写入各 25 次。相对精确混合的损失很小，也可能是两种方法同时漏掉同一题。必须额外查看原问命中、误建议和对话结局。热查询、首次请求、进程准备和写入可见是不同指标。
 
@@ -82,7 +84,7 @@ python -B scripts/memory-scale-b/run_matrix.py 876 --rescore $logs --out (Join-P
 if ($LASTEXITCODE -ne 0) { throw '矩阵复核失败' }
 python -B scripts/memory-scale-b/run_matrix.py 877 --write-pair --rescore $logs --out (Join-Path $logs 'pair-local-check.json')
 if ($LASTEXITCODE -ne 0) { throw '写入对照复核失败' }
-python -B scripts/memory-scale-b/run_clarification.py 100kv4 dialogue 856 --rescore $logs --out (Join-Path $logs 'dialogue-local-check.json')
+python -B scripts/memory-scale-b/run_clarification.py 100kv4 dialogue 896 --rescore $logs --out (Join-Path $logs 'dialogue-local-check.json')
 if ($LASTEXITCODE -ne 0) { throw '交互复核失败' }
 ```
 
