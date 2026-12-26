@@ -1,0 +1,247 @@
+{
+  "format": "mymuse.followup.v1",
+  "kind": "embedded-restart-v1",
+  "revision": "02973844cccd6cb20e66b294953ebadab3d957ce",
+  "candidate": "02973844cccd6cb20e66b294953ebadab3d957ce",
+  "runner": "8114069b41d23e721de027a3b419a9cc855aaf431d78daaaada76f322eebd506",
+  "client": "0ee47737550c1a3d3baabf4b02bff9d51a91a069b207eb01f2a460faa8f4be3b",
+  "vocabulary": "3a01460a994b739e1e7da2d63d34edd58aaff64580de1e359b0d6db3c758b27b",
+  "external": "bb722e126d7b57d93ffec8bf5a874e0470a5a7dd8e21cc1507cd68d030d7a092",
+  "contrast": "566286d9ff70cce38ff1e39a43dbccb38b6ebaf9e7d97a84246859358fca0ae2",
+  "snapshotPages": 512,
+  "clientTimeoutExtended": false,
+  "runs": {
+    "cut": {
+      "sha256": "242a5affc392996958c740881f0342630a4ca85aae0b868cd20c284ad8042220",
+      "corpus": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "loadMs": 4339,
+      "live": false,
+      "threshold": 128,
+      "acknowledged": 128
+    },
+    "resume": {
+      "sha256": "1ba879d1276a677cdba253c22b261e03d6d408250c803997479392db89ddb6d3",
+      "corpus": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "loadMs": 3907,
+      "live": false,
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 7710,
+        "p95": 7710,
+        "max": 7710,
+        "pages": 376,
+        "encoded": 35,
+        "nodePeakMB": 1063,
+        "elapsed": 7710
+      },
+      "semantic": {
+        "n": 24,
+        "hit": 24,
+        "used": 24,
+        "vector": 24,
+        "p50": 76,
+        "p95": 97,
+        "max": 115,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1155,
+        "elapsed": 1927,
+        "top1": 24,
+        "distractorAhead": 0,
+        "uncertainPair": 0
+      },
+      "recovery": {
+        "status": "complete",
+        "pages": 376,
+        "elapsedMs": 4557
+      }
+    },
+    "pair0": {
+      "sha256": "d64a7541b0511a62dfeef7bd67d3456e63657cbbdd97a6acdb340b6a605396a6",
+      "corpus": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "loadMs": 4066,
+      "live": false,
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 5074,
+        "p95": 5074,
+        "max": 5074,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1066,
+        "elapsed": 5074
+      },
+      "semantic": {
+        "n": 24,
+        "hit": 24,
+        "used": 24,
+        "vector": 24,
+        "p50": 93,
+        "p95": 124,
+        "max": 132,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1129,
+        "elapsed": 2345,
+        "top1": 24,
+        "distractorAhead": 0,
+        "uncertainPair": 0
+      },
+      "recovery": null
+    },
+    "pair1": {
+      "sha256": "345b296fe332ac1a443f39c1844bb2e71f0720f602fe67da468890746c6d6968",
+      "corpus": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "loadMs": 4058,
+      "live": false,
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 5052,
+        "p95": 5052,
+        "max": 5052,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1097,
+        "elapsed": 5053
+      },
+      "semantic": {
+        "n": 24,
+        "hit": 24,
+        "used": 24,
+        "vector": 24,
+        "p50": 93,
+        "p95": 126,
+        "max": 140,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1158,
+        "elapsed": 2327,
+        "top1": 24,
+        "distractorAhead": 0,
+        "uncertainPair": 0
+      },
+      "recovery": null
+    },
+    "contrast": {
+      "sha256": "9c94ceb5ba239b7fcc517db5545bef0d609bf457f43950afe8303b648c58365d",
+      "corpus": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "loadMs": 4127,
+      "live": true,
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 8205,
+        "p95": 8205,
+        "max": 8205,
+        "pages": 109,
+        "encoded": 64,
+        "nodePeakMB": 1055,
+        "elapsed": 8205,
+        "attempts": 1,
+        "unavailable": 0,
+        "expandWait": {
+          "n": 1,
+          "sum": 877,
+          "p95": 877,
+          "max": 877
+        }
+      },
+      "semantic": {
+        "n": 32,
+        "hit": 32,
+        "used": 32,
+        "vector": 32,
+        "p50": 748,
+        "p95": 854,
+        "max": 903,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1144,
+        "elapsed": 24234,
+        "attempts": 32,
+        "unavailable": 0,
+        "expandWait": {
+          "n": 32,
+          "sum": 21158,
+          "p95": 779,
+          "max": 820
+        },
+        "top1": 31,
+        "distractorAhead": 1,
+        "uncertainPair": 5
+      },
+      "recovery": {
+        "status": "complete",
+        "pages": 109,
+        "elapsedMs": 4098
+      }
+    },
+    "external": {
+      "sha256": "fe7118e9959d05b92578b33a28b9214b0680ced6da414765b15b40542ddbaa8a",
+      "corpus": "7df955f8d5feed96b77ecaf089c224fcbf93c917424323b23cc3999f5f14dca6",
+      "loadMs": 4136,
+      "live": true,
+      "initial": {
+        "n": 1,
+        "hit": 1,
+        "used": 1,
+        "vector": 1,
+        "p50": 7119,
+        "p95": 7119,
+        "max": 7119,
+        "pages": 65,
+        "encoded": 64,
+        "nodePeakMB": 1060,
+        "elapsed": 7119,
+        "attempts": 1,
+        "unavailable": 0,
+        "expandWait": {
+          "n": 1,
+          "sum": 783,
+          "p95": 783,
+          "max": 783
+        }
+      },
+      "semantic": {
+        "n": 32,
+        "hit": 32,
+        "used": 32,
+        "vector": 32,
+        "p50": 719,
+        "p95": 1037,
+        "max": 1093,
+        "pages": 0,
+        "encoded": 0,
+        "nodePeakMB": 1148,
+        "elapsed": 23941,
+        "attempts": 32,
+        "unavailable": 0,
+        "expandWait": {
+          "n": 32,
+          "sum": 20789,
+          "p95": 965,
+          "max": 969
+        },
+        "top1": 23,
+        "distractorAhead": 8,
+        "uncertainPair": 7
+      },
+      "recovery": {
+        "status": "complete",
+        "pages": 65,
+        "elapsedMs": 3155
+      }
+    }
+  }
+}

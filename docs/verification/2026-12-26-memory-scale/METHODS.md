@@ -73,9 +73,11 @@ python -B -m unittest discover -s scripts/memory-scale-b -p 'test_*.py'
 
 ### 补测后台写入
 
-`run_matrix.py 877 --write-pair` 对同一版本的独立内部写入做四次比较。8 并发先直接、后排队，32 并发反过来。两侧都先读取当前状态再以该版本写入，每次只运行指定的一种负载。排队时先取得本进程同一数据库连接池、用户和助手的写入次序，再读状态，版本检查仍由数据库执行。该选项不适用于用户携旧版本提交的更新。默认的 30 格矩阵不启用排队，评分器禁止把这组补测并入矩阵。
+`run_matrix.py 938 --write-pair --resume` 对同一版本的独立内部写入做四次比较。8 并发先直接、后排队，32 并发反过来。两侧都先读取当前状态再以该版本写入，每次只运行指定的一种负载。排队时先取得本进程同一数据库连接池、用户和助手的写入次序，再读状态，版本检查仍由数据库执行。该选项不适用于用户携旧版本提交的更新。默认的 30 格矩阵不启用排队，评分器禁止把这组补测并入矩阵。
 
 每格预热 120 秒、正式运行 300 秒。固定的是时长、读写比例、并发、种子和服务配置，完成请求总数会随吞吐变化。成功写入速度用接受的事实数除以实际测量秒数计算。写入 P95 计入排队、失败和最多一次内部重试。对照只说明这种内部协调在本次负载下的收益和代价。
+
+877 在 32 并发排队时失败。已完成的两个 8 并发文件通过原始评分后，以相同字节作为 938 的前缀。独立保留首次失败运行的时间、已完成文件摘要、现场日志摘要、请求数和服务错误数。失败没有完整的请求分类或账本，不能按成功对账处理。938 固定同一版本，按原顺序复测 32 并发。压测后的诊断改动仅用于后续运行，将异常汇总成固定类别、次数和最长耗时，不输出用户数据、SQL 或异常原文。旧日志无法恢复该明细。
 
 [回执突发测试](../../../scripts/memory-scale-b/receipt-burst.ts) 使用新建的空库。将已成功发送的合成回执预先写入，连接器调用一律报错。单池和两个独立连接池分别运行 8、32 个目标，每档 4 波，每 4 条追加 1 条重复回执。测量首轮完成的不同目标，另列被拒请求数及两次补偿后完成数。校验每个目标对应的证据与版本总数，过时的主动修改必须被拒绝。双池用于模拟不同队列的竞争，两者仍在同一 Node 进程。这里的 P95 是从同批回执开始处理到各次尝试结束的时间，不包含后续定期修复。测试不发送邮件。
 
@@ -115,7 +117,7 @@ $logs = $env:MYMUSE_REVIEW_LOGS
 if (-not $logs -or -not (Test-Path -LiteralPath $logs -PathType Container)) { throw '请指定原始日志目录' }
 python -B scripts/memory-scale-b/run_matrix.py 876 --rescore $logs --out (Join-Path $logs 'matrix-local-check.json')
 if ($LASTEXITCODE -ne 0) { throw '矩阵复核失败' }
-python -B scripts/memory-scale-b/run_matrix.py 877 --write-pair --rescore $logs --out (Join-Path $logs 'pair-local-check.json')
+python -B scripts/memory-scale-b/run_matrix.py 938 --write-pair --rescore $logs --out (Join-Path $logs 'pair-local-check.json')
 if ($LASTEXITCODE -ne 0) { throw '写入对照复核失败' }
 python -B scripts/memory-scale-b/run_clarification.py 100kv4 dialogue 896 --rescore $logs --out (Join-Path $logs 'dialogue-local-check.json')
 if ($LASTEXITCODE -ne 0) { throw '交互复核失败' }

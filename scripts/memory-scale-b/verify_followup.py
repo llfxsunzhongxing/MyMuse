@@ -700,6 +700,24 @@ def combined_storage(data):
     pair = data["backgroundWrites"]
     write_pair(pair)
     main = data["matrix"]
+    # The first two controls were complete. The original 32-client attempt
+    # reported a server error before the harness could publish its ledger.
+    # Keep it separate from the repeated cell and never infer an exception type.
+    failed = data.get("backgroundFailure")
+    check(isinstance(failed, dict) and failed["id"] == 877 and pair["id"] == 938 and
+          pair["sourceRuns"] == [877, 877, 938, 938] and
+          failed["completedSources"] == [c["sha256"] for c in pair["cells"][:2]] and
+          failed["revision"] == main["revision"] and failed["completed"] is False and
+          failed["knownCause"] is False and failed["concurrency"] == 32 and
+          failed["coordinated"] is True, "Lost initial write failure or substituted prefix")
+    numbers(failed, ("requests", "serverError"))
+    numbers(failed, ("readP95Ms",), True)
+    check((failed["requests"], failed["serverError"], failed["readP95Ms"]) == (9180, 1, 72.768)
+          and digest(failed["sha256"]) == "d1fd4ab1c9ca3d2861e6bfccbd3830a3e43bc7ce9180b7f062cc084c8fbb4835"
+          and digest(failed["log"]) == "6ae232ad5d5fc42903b2e3d7bd16caf430b7d0fa778634516b407ce65a5f058d"
+          and datetime.fromisoformat(pair["cells"][1]["finishedAt"]) <=
+          datetime.fromisoformat(failed["startedAt"]) < datetime.fromisoformat(pair["cells"][2]["firstAt"]),
+          "Incorrect failed write diagnostic")
     check(main["revision"] == pair["revision"] and main["environment"] == pair["environment"] and
           not ({c["sha256"] for c in pair["cells"]} & {s["sha256"] for s in main["sources"]}) and
           datetime.fromisoformat(main["cells"][-1]["measurement"]["finishedAt"]) <=
