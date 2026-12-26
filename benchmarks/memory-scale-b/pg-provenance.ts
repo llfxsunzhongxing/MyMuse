@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import type { Store } from "../../apps/server/src/db.ts";
 import { planForScope } from "../../apps/server/src/pg-memory.ts";
 
-export async function provenance(db: Store, owner: string, scope: string, model: string) {
+export async function retrievalDigest() {
   const sha = createHash("sha256");
   for (const path of [
     "db",
@@ -32,6 +32,10 @@ export async function provenance(db: Store, owner: string, scope: string, model:
     );
     sha.update(path + "\0" + code.replaceAll("\r\n", "\n") + "\0");
   }
+  return sha.digest("hex");
+}
+
+export async function provenance(db: Store, owner: string, scope: string, model: string) {
   const run = process.env.MYMUSE_BENCH_REVISION;
   const { probes, exact, allowWidening } = await planForScope(db, owner, scope, model);
   const rows = await db.query<{ pg: string; vector: string }>(
@@ -40,7 +44,7 @@ export async function provenance(db: Store, owner: string, scope: string, model:
   const candidates = Number(process.env.MYMUSE_PG_CANDIDATES ?? 128);
   return {
     revision: run && /^[a-f0-9]{40}$/.test(run) ? run : null,
-    searchHash: sha.digest("hex"),
+    searchHash: await retrievalDigest(),
     node: process.versions.node,
     pg: rows.rows[0].pg,
     vector: rows.rows[0].vector,

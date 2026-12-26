@@ -18,6 +18,7 @@ import {
   readyForTask,
 } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
+import { retrievalDigest } from "../../benchmarks/memory-scale-b/pg-provenance.ts";
 import { manifest } from "./sealed-manifest.ts";
 
 type Story = {
@@ -175,6 +176,7 @@ try {
     model,
     rounds: allRounds,
     retrieval: digest(await readFile("apps/server/src/suggest.ts")),
+    searchHash: await retrievalDigest(),
     runner: digest(await readFile("scripts/memory-scale-b/sealed-replay.ts")),
     synthetic: true,
     probe: "dedicated-hnsw-comparison-v1",

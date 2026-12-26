@@ -12,9 +12,20 @@ RANK_REPLAY = "3d318248d858fe49d2b0077cc0755f89aa79cb4f8c3d132813a559b1f144bfc3"
 SOURCE_RANK = "1b6363f3fa1d42cb4e50d9101dab2078aaddf5fdc6d5237f18de0ac3c8491d85"
 
 
-def ranking_runner(version, head):
+FOLLOWUP_REPLAY = "bc70f15dd8388f34d8c0cc85ba69c6b3ba09da383b2b80b47ce381e8f7bfd4c6"
+FOLLOWUP_RANK = "9e18b23aced6387a8bc3dda1928394ef3f4b4f62a14245d3bb88c1f5835f7587"
+FOLLOWUP_SEARCH = "ecb89f6aa61e825da971037cf2bd84289311af9e65916c7182f48fef0054d101"
+
+
+def ranking_runner(version, head, regression=False):
     """Old reports remain gradeable, but cannot stand in for shift transfer."""
     from score_sealed import REQUIREMENT_REPLAY
+    if head.get("runner")==FOLLOWUP_REPLAY:
+        check(version==SIGNAL and regression and head.get("part")=="sealed" and
+              head.get("searchHash")==FOLLOWUP_SEARCH and head.get("retrieval")==FOLLOWUP_RANK,
+              "Changed retrieval or attempt to reuse opened answers as fresh results")
+        return FOLLOWUP_REPLAY
+    check("searchHash" not in head, "Unexpected search bundle on legacy runner")
     if version not in (SHIFT, INTERVAL, SIGNAL) and head.get("runner") == REQUIREMENT_REPLAY:
         check("retrieval" not in head, "Legacy replay cannot declare a ranking version")
         return REQUIREMENT_REPLAY
@@ -48,9 +59,14 @@ def score(base, part, responses, replay, partial=False, regression=False):
     manifest = json.loads((base/"manifest.json").read_bytes())
     labels = read_set(base,"labels",part,manifest)
     inputs = read_set(base,"inputs",part,manifest)
-    outputs, runs = provider([responses],part,manifest,inputs,regression)
     raw=replay.read_bytes()
     head,*records,tail=map(json.loads,raw.splitlines())
+    # A changed retrieval stack may only re-use the original signal decisions
+    # as an expressly labelled replay. Provider hashes and policy remain pinned.
+    reused = manifest["version"]==SIGNAL and regression
+    if reused:
+        check(part=="sealed" and head.get("runner")==FOLLOWUP_REPLAY, "Unknown replay")
+    outputs,runs=provider([responses],part,manifest,inputs,regression and not reused)
     check(head["inputs"]==manifest["partitions"][part]["inputs"] and head["part"]==part and
           head["responses"]==digest(responses.read_bytes()),"Unexpected inputs")
     check(tail["cases"]==len(records)==head["take"],"Partial replay or no end marker")
@@ -61,7 +77,7 @@ def score(base, part, responses, replay, partial=False, regression=False):
     from score_sealed import REVIEWED_REPAIRS
     if manifest["version"] in (INTERVAL, SIGNAL):
         check(head.get("policy")==REVIEWED_REPAIRS[runs[0]["judge"]],"Changed replay policy")
-        current_runner=ranking_runner(manifest["version"],head)
+        current_runner=ranking_runner(manifest["version"],head,regression)
     elif runs[0]["judge"] in REVIEWED_REPAIRS:
         check(regression and head.get("policy")==REVIEWED_REPAIRS[runs[0]["judge"]],"Changed replay policy")
         check(head.get("retrieval")==SOURCE_RANK, "Unregistered ranking implementation")

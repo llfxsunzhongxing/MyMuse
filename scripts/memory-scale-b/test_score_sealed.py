@@ -188,6 +188,20 @@ class ScoreTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ranking_runner(SHIFT,legacy)
 
+    def test_post_open_read_change_requires_pinned_search_bundle(self):
+        from audit_sealed import INTERVAL, SIGNAL
+        from score_actions import (ranking_runner, FOLLOWUP_REPLAY, FOLLOWUP_RANK, FOLLOWUP_SEARCH,
+                                   RANK_REPLAY, SOURCE_RANK)
+        updated={"runner":FOLLOWUP_REPLAY,"retrieval":FOLLOWUP_RANK,
+                 "searchHash":FOLLOWUP_SEARCH,"part":"sealed"}
+        self.assertEqual(ranking_runner(SIGNAL,updated,True),FOLLOWUP_REPLAY)
+        for version,row,reg in [(SIGNAL,updated,False),(INTERVAL,updated,True),
+                                (SIGNAL,dict(updated,searchHash="changed"),True),
+                                (SIGNAL,dict(updated,retrieval=SOURCE_RANK),True),
+                                (SIGNAL,dict(updated,runner=RANK_REPLAY,retrieval=SOURCE_RANK),True)]:
+            with self.assertRaises(ValueError):
+                ranking_runner(version,row,reg)
+
     def test_interval_opens_on_a_frozen_prior_repair_only(self):
         from audit_sealed import INTERVAL
         from score_actions import ranking_runner

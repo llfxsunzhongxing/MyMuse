@@ -9,6 +9,7 @@ import { processOutbox } from "../../apps/server/src/memory-projection.ts";
 import { remember, snapshot, usable } from "../../apps/server/src/personal.ts";
 import { preparePg, readyForTask } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
+import { retrievalDigest } from "../../benchmarks/memory-scale-b/pg-provenance.ts";
 import { manifest } from "./sealed-manifest.ts";
 
 const [base, output] = process.argv.slice(2);
@@ -49,6 +50,7 @@ const code = async () => {
   const hash = async (name: string) => digest(await readFile(name));
   return {
     lookup: await hash("apps/server/src/pg-lookup.ts"),
+    searchHash: await retrievalDigest(),
     suggest: await hash("apps/server/src/suggest.ts"),
     runner: await hash("scripts/memory-scale-b/recheck-library.ts"),
   };
