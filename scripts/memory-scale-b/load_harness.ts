@@ -8,6 +8,7 @@ import { AppError } from "../../apps/server/src/errors.ts";
 import { processOutbox, reconcileProjection } from "../../apps/server/src/memory-projection.ts";
 import { coordinateMemoryWrite } from "../../apps/server/src/memory-write-queue.ts";
 import { remember, snapshot } from "../../apps/server/src/personal.ts";
+import { pgEnabled } from "../../apps/server/src/pg-memory.ts";
 import { type AnnBackend, type RetrievalRow, retrieve } from "../../apps/server/src/retrieval.ts";
 import {
   checkSpace,
@@ -19,6 +20,11 @@ import {
   verifyScopeActions,
 } from "./load-observe.ts";
 
+if (pgEnabled()) {
+  throw new Error(
+    "The storage harness has no live embedding worker. Run via run_matrix.py or choose lexical probes.",
+  );
+}
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) process.env.MYMUSE_EMBEDDED_DB = "true";
 else {

@@ -3,7 +3,7 @@ import json
 import unittest
 from uuid import UUID
 
-from run_matrix import CONFIG, CELLS, WRITE_PAIR, combine, compare_writes
+from run_matrix import CONFIG, CELLS, WRITE_PAIR, combine, compare_writes, storage_environment
 
 from score_matrix import audit_level, POSITIONS
 
@@ -22,6 +22,15 @@ def cell():
 
 
 class MatrixTests(unittest.TestCase):
+    def test_storage_probes_do_not_require_an_unstarted_live_worker(self):
+        live = dict(MYMUSE_RETRIEVAL_BACKEND="pgvector", MYMUSE_PG_BOUNDED="on",
+                    DATABASE_URL="isolated", MYMUSE_BENCH_REVISION="pinned")
+        child = storage_environment(live)
+        self.assertEqual(child, dict(MYMUSE_RETRIEVAL_BACKEND="lexical",
+                                     DATABASE_URL="isolated", MYMUSE_BENCH_REVISION="pinned"))
+        self.assertEqual(live["MYMUSE_RETRIEVAL_BACKEND"], "pgvector")
+        self.assertEqual(live["MYMUSE_PG_BOUNDED"], "on")
+
     def test_pacing_has_no_free_request(self):
         t=cell()
         audit_level("hotspot",8,t,300000,10,30000,True)

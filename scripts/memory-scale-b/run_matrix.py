@@ -159,6 +159,18 @@ def compare_writes(parts):
                 ann="mock", external="none", consumerWorkers=CONFIG["consumerWorkers"])
 
 
+def storage_environment(live):
+    """The storage harness uses a mock ANN and lexical scope probes only.
+
+    Never advertise a live backend without preparePg and the embedding worker.
+    Preserve the caller's environment for the separate real BGE/HTTP tests.
+    """
+    env = dict(live)
+    env["MYMUSE_RETRIEVAL_BACKEND"] = "lexical"
+    env.pop("MYMUSE_PG_BOUNDED", None)
+    return env
+
+
 def run_cell(path, scene, c, active, env):
     tmp = path.with_suffix(".tmp")
     args = ["node", "--import", "./tests/setup.ts", "--experimental-transform-types",
@@ -168,7 +180,8 @@ def run_cell(path, scene, c, active, env):
     if active:
         args.append("--coordinate-writes")
     with tmp.open("xb") as raw, path.with_suffix(".log").open("xb") as log:
-        subprocess.run(args, env=env, stdout=raw, stderr=log, cwd=REPO, timeout=720, check=True)
+        subprocess.run(args, env=storage_environment(env), stdout=raw, stderr=log,
+                       cwd=REPO, timeout=720, check=True)
     return tmp
 
 
