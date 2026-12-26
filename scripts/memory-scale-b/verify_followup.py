@@ -10,6 +10,7 @@ import json
 from math import isclose, isfinite
 from pathlib import Path
 
+from audit_openings import verify as check_openings
 from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
 from run_clarification import SOURCE, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
@@ -184,12 +185,40 @@ def upper_bound(summary, expected):
     return bound
 
 
+def opening_comparison(data, previous, current):
+    # Retain the entire pre-patch measurement, including a non-passing HTTP
+    # trial. A later success must not replace a different build's result.
+    earlier, trials = data["beforeIndexFix"], data["trials"]
+    capacity_trials({"trials": earlier + trials, "datasets": previous["datasets"]})
+    before = distinct(earlier, "size", len(SIZES))
+    check(set(before) == set(SIZES) and len({t["build"]["revision"] for t in earlier}) == 1,
+          "Missing opening baseline")
+    for size, row in before.items():
+        check(row["build"]["revision"] != current[size]["revision"] and
+              row["build"]["searchHash"] != FOLLOWUP_SEARCH and
+              {k:v for k,v in current[size].items() if k not in ("revision", "searchHash")} ==
+              {k:v for k,v in row["build"].items() if k not in ("revision", "searchHash")},
+              "Invalid baseline or changed retrieval configuration")
+        for side in ("plain", "assisted"):
+            check(row[side]["queryHash"] == previous["dependencyAudit"][size][side]["queryHash"],
+                  "Question set changed between trials")
+    samples = {}
+    for trial in earlier + trials:
+        samples[trial["qualityRuns"][0]] = trial
+    panels = distinct(data["openings"], "id", len(samples))
+    check(set(panels) == set(samples), "Missing opening audit")
+    counts = {}
+    for n, row in samples.items():
+        size = row["size"]
+        breakdown = check_openings(panels[n], row, previous["datasets"][size])
+        check(counts.setdefault(size, breakdown) == breakdown, "Changed opening populations")
+
+
 def retrieval(data, previous):
     # The cold-start and HTTP times must come from the same ranking code as
     # both quality runs. The paired clue comparison has a separate baseline.
     build = digest(data["candidate"], 40)
     trials = data["trials"]
-    capacity_trials({"trials": trials, "datasets": previous["datasets"]})
     current = {}
     pairs = set()
     for row in trials:
@@ -210,6 +239,7 @@ def retrieval(data, previous):
         check(row["build"] == current.setdefault(size, row["build"]), "Mixed capacity builds")
         pairs.add((size, row["httpRun"]))
     check(set(current) == set(SIZES) and len(pairs) == len(trials), "Missing HTTP scale")
+    opening_comparison(data, previous, current)
     clues = data["clues"]
     dialogue = distinct(data["dialogue"], "size", 2)
     check(len(clues) == 4 and set(dialogue) == set(SIZES), "Missing paired test")
@@ -387,6 +417,8 @@ def main():
     receipts(read_current(folder, "receipts.json"), build)
     print(json.dumps(dict(aggregatesConsistent=True, cells=len(load["matrix"]["cells"]),
                           capacityFailures=[t["httpRun"] for t in rank["trials"] if not t["passed"]],
+                          earlierCapacityFailures=[t["httpRun"] for t in rank["beforeIndexFix"]
+                                                   if not t["passed"]],
                           failedReplays=[a["id"] for a in history["actions"] if not a["pass"]],
                           usage=usage)))
 
