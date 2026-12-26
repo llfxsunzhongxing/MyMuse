@@ -18,26 +18,28 @@ FOLLOWUP_SEARCH = "36836c3d8c8b97cca4e8ae1772d0dacc7f0068626c43c81fa832fcfa91715
 
 
 LOAD_SEARCH = "d6acfc7694f248aa90dc0ac73ca687bc5db6617d1c5379f5a7b09e58d144436a"
+SITE_SEARCH = "33080580e629c169263f988f212cf05c06f182b836ce4a3db236fc19c025d14c"
 SIGNAL_INPUTS = "68e7733f403a622ee8137c9d838d030ddfc58882b4c11d0610649e724c1bad44"
 INTERVAL_INPUTS = "fecf7fcc48573f9c262b233a3bd5a99bd16e60b8e4b3c81947b567f89273e22d"
 
 
 def ranking_runner(version, head, regression=False):
     """Old reports remain gradeable, but cannot stand in for shift transfer."""
-    from score_sealed import REQUIREMENT_REPLAY, ROUTE_GUARDS, LOAD_GUARDS
-    if head.get("searchHash") == LOAD_SEARCH:
+    from score_sealed import REQUIREMENT_REPLAY, ROUTE_GUARDS, LOAD_GUARDS, SITE_GUARDS
+    policies = {LOAD_SEARCH: LOAD_GUARDS, SITE_SEARCH: SITE_GUARDS}
+    if head.get("searchHash") in policies:
         pinned = {INTERVAL: INTERVAL_INPUTS, SIGNAL: SIGNAL_INPUTS}
         check(version in pinned and regression and head.get("part") == "sealed"
               and head.get("runner") == FOLLOWUP_REPLAY and head.get("retrieval") == FOLLOWUP_RANK
               and head.get("inputs") == pinned[version] and head.get("take") == 300
-              and head.get("policy") == LOAD_GUARDS, "Unexpected operation retest")
+              and head.get("policy") == policies[head["searchHash"]], "Unexpected operation retest")
         return FOLLOWUP_REPLAY
     if head.get("runner")==FOLLOWUP_REPLAY:
         # Reuse of the signal set takes its sealed opening. In contrast the
         # interval retest needs a new, complete decision run on the fixed policy.
         interval = (version == INTERVAL and head.get("policy") == ROUTE_GUARDS and
                     head.get("inputs") == INTERVAL_INPUTS and head.get("take") == 300)
-        check((version==SIGNAL or interval) and head.get("policy") != LOAD_GUARDS
+        check((version==SIGNAL or interval) and head.get("policy") not in policies.values()
               and regression and head.get("part")=="sealed" and
               head.get("searchHash")==FOLLOWUP_SEARCH and head.get("retrieval")==FOLLOWUP_RANK,
               "Changed retrieval or attempt to reuse opened answers as fresh results")
@@ -80,7 +82,7 @@ def score(base, part, responses, replay, partial=False, regression=False):
     head,*records,tail=map(json.loads,raw.splitlines())
     # A changed retrieval stack may only re-use the original signal decisions
     # as an expressly labelled replay. Provider hashes and policy remain pinned.
-    updated = head.get("searchHash") == LOAD_SEARCH
+    updated = head.get("searchHash") in (LOAD_SEARCH, SITE_SEARCH)
     reused = manifest["version"]==SIGNAL and regression and not updated
     if reused:
         check(part=="sealed" and head.get("runner")==FOLLOWUP_REPLAY, "Unknown replay")
@@ -95,8 +97,8 @@ def score(base, part, responses, replay, partial=False, regression=False):
     from score_sealed import REVIEWED_REPAIRS
     if manifest["version"] in (INTERVAL, SIGNAL):
         if updated or (manifest["version"] == INTERVAL and head.get("runner") == FOLLOWUP_REPLAY):
-            from score_sealed import ROUTE_JUDGE, LOAD_JUDGE
-            expected_judge = LOAD_JUDGE if updated else ROUTE_JUDGE
+            from score_sealed import ROUTE_JUDGE, LOAD_JUDGE, SITE_JUDGE
+            expected_judge = {LOAD_SEARCH: LOAD_JUDGE, SITE_SEARCH: SITE_JUDGE}.get(head.get("searchHash"), ROUTE_JUDGE)
             check(regression and len(runs) == 1 and runs[0]["judge"] == expected_judge
                   and runs[0]["from"] == 0 and runs[0]["limit"] == 300,
                   "Expected one full corrected run")

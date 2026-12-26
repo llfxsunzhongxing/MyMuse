@@ -286,6 +286,22 @@ class ScoreTest(unittest.TestCase):
                 with self.subTest(release=release, edit=edit), self.assertRaises(ValueError):
                     ranking_runner(release, {**header, **edit}, True)
 
+    def test_site_guard_requires_its_own_replay_code_and_a_full_known_split(self):
+        from audit_sealed import INTERVAL, SIGNAL
+        from score_actions import (ranking_runner, FOLLOWUP_REPLAY, FOLLOWUP_RANK, FOLLOWUP_SEARCH,
+                                   INTERVAL_INPUTS, SIGNAL_INPUTS, LOAD_SEARCH, SITE_SEARCH)
+        from score_sealed import SITE_GUARDS, LOAD_GUARDS
+        for release, digest in ((INTERVAL, INTERVAL_INPUTS), (SIGNAL, SIGNAL_INPUTS)):
+            h = dict(runner=FOLLOWUP_REPLAY, retrieval=FOLLOWUP_RANK,
+                     searchHash=SITE_SEARCH, policy=SITE_GUARDS, inputs=digest, take=300, part="sealed")
+            self.assertEqual(ranking_runner(release,h,True), FOLLOWUP_REPLAY)
+            with self.assertRaises(ValueError):
+                ranking_runner(release,h,False)
+            for edit in (dict(policy=LOAD_GUARDS), dict(searchHash=LOAD_SEARCH),
+                         dict(searchHash=FOLLOWUP_SEARCH), dict(take=299), dict(inputs="mismatch")):
+                with self.subTest(release=release, edit=edit), self.assertRaises(ValueError):
+                    ranking_runner(release, {**h, **edit}, True)
+
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)
         self.assertEqual(x["executionRate"],0)
