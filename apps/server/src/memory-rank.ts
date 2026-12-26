@@ -91,13 +91,28 @@ export function revisionTerms(rows: RevisionRow[], base?: BaseTerms): RevisionTe
     get: (term) => index.get(term),
   };
 }
+function joinCodeParts(value: string) {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/([a-z])[-_ ]+(?=\d)/g, "$1");
+}
+
+// Only use intact interior terms as index predicates. A quoted fragment may
+// end in AB- or AB-2 while the stored token is ab2026. The full original
+// fragment (including punctuation) must still match after the lookup.
+export function interiorTerms(phrase: string) {
+  return tokens(
+    joinCodeParts(phrase)
+      .replace(/([a-z])[-_ ]+$/, "$1")
+      .replace(/^[a-z0-9]+|[a-z0-9]+$/g, ""),
+  );
+}
+
 // Document frequencies are computed only over the caller's current, scoped snapshot.
 // Weight distinctive terms before the bounded sidecar rerank.
 export function tokens(value: string) {
-  const normalized = value
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/([a-z])[-_ ]+(?=\d)/g, "$1")
+  const normalized = joinCodeParts(value)
     .replace(/公共汽车|公交车|巴士/g, "公交")
     .replace(/芫荽/g, "香菜")
     .replace(/电邮|电子邮件地址/g, "邮箱")
@@ -531,16 +546,24 @@ function stillChanging(phrase: string) {
     )
   )
     return phrase;
-  return phrase
-    .replace(
-      /(?:已(?:经|被)?|曾经?|刚刚|此前|先前|被)(?:更新|取消|作废|撤回|删除|变更|改为|改成|修改|停用|失效)/gu,
-      "",
-    )
-    .replace(/的(?:变更|更新|修改)(?=记录|需求|说明|日期|时间|历史|日志|版本|次数)/gu, "")
-    .replace(
-      /(?:通知|确认|公告|宣布|得知|获悉)[^。！？!?\n；;]{1,80}?[,，](?:改成|改为)/gu,
-      (part) => part.slice(0, -2),
-    );
+  return (
+    phrase
+      .replace(
+        /(?:已(?:经|被)?|曾经?|刚刚|此前|先前|被)(?:更新|取消|作废|撤回|删除|变更|改为|改成|修改|停用|失效)/gu,
+        "",
+      )
+      // A documented condition ("cancellations require written approval")
+      // can be part of a quoted opening. Strip only the noun in that clause.
+      .replace(
+        /((?:备注|规定|规则|说明|条款|须知|政策)\s*[：:,，]\s*)(?:变更|取消|修改|更新)(?=(?:需(?:要)?|须|必须)[^。；;，,！？!?\n]{0,16}(?:审批|评审|核实|审核|确认|签字|登记|同意)(?:[。；;，,]|$))/gu,
+        "$1",
+      )
+      .replace(/的(?:变更|更新|修改)(?=记录|需求|说明|日期|时间|历史|日志|版本|次数)/gu, "")
+      .replace(
+        /(?:通知|确认|公告|宣布|得知|获悉)[^。！？!?\n；;]{1,80}?[,，](?:改成|改为)/gu,
+        (part) => part.slice(0, -2),
+      )
+  );
 }
 
 function parseLiteral(query: string, readOnly: boolean) {

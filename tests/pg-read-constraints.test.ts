@@ -116,6 +116,21 @@ test("intersect mixed clues before deciding uniqueness, never relax a conflictin
   }
   const r = await suggest(db, "reader", { text });
   assert.equal(r.fact, null);
+  // A clipped reference is part of the quote, not the record's own ID.
+  // The index merges "AB-2026" into one token. Never demand a standalone "ab".
+  for (const [i, separator] of ["-", "_", " "].entries()) {
+    const phrase = "登记凭据引用档案 AB" + separator;
+    const name = "资料:清单" + i;
+    const day = "2024-03-0" + (i + 2);
+    await add(name, phrase + "2026-58321 已在本周送达", day, "XY-2025-1234" + i);
+    for (const suffix of ["", "2", "202"]) {
+      const q = "查询「" + phrase + suffix + "」的原文";
+      assert.deepEqual(await keys(q, { day }), [name]);
+    }
+    assert.deepEqual(await keys("查询「" + phrase + "3」的原文", { day }), []);
+  }
+  assert.deepEqual(await keys("查询「登记凭据引用档案 AB-20」的原文"), ["资料:清单0"]);
+  assert.deepEqual(await keys("查询「登记凭据引用档案 AB-2026-58322」的原文"), []);
   const meeting = await add("周会:排期", "等待主持人确认", "2024-03-10", "TX-2024-10002", [
     "演出:早场",
   ]);
@@ -143,6 +158,8 @@ test("past changes in a truncated read do not mask active change instructions", 
     "来信确认首场不再开放，改为视频",
     "会展服务的变更说明交至前台",
     "之前才知道余款已被撤回，暂缓申请",
+    "手册里的流程说明：变更须书面确认，编号 TX-2",
+    "会场的预约规则，取消需本人到场核实",
   ];
   for (const s of known) {
     const query = s + suffix;
@@ -151,6 +168,9 @@ test("past changes in a truncated read do not mask active change instructions", 
   }
   for (const raw of [
     "删除旧的晚场通知",
+    "变更需求清单里的地址",
+    "收到流程说明：变更需要复核，然后帮我撤回申请",
+    "收到流程说明：变更需提交的材料清单",
     "请更新周二会议的通知",
     "把原来的出发地点改为西门",
     "会议已取消，然后删除申请记录",

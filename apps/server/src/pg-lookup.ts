@@ -2,7 +2,7 @@
 // the mutation, conflict, historical or action-authorisation paths.
 import type { Store } from "./db.ts";
 import { loadRetiredPolicy } from "./memory-projection.ts";
-import { literalLookup, tokens } from "./memory-rank.ts";
+import { interiorTerms, literalLookup, tokens } from "./memory-rank.ts";
 import type { Fact } from "./personal.ts";
 import { directTerms, valueTerm } from "./pg-bounded.ts";
 import { exactKeyCoverage, pgSearch } from "./pg-memory.ts";
@@ -68,7 +68,7 @@ async function readWindow(db: Store, owner: string, agentId: string) {
 function searchSpans(text: string, phrase = literalLookup(text)?.phrase) {
   // A quoted prefix can end partway through a date, number or identifier.
   // Keep exact substring verification, but do not require a truncated token.
-  const raw = [...tokens(phrase ? phrase.replace(/^[a-z0-9]+|[a-z0-9]+$/gi, "") : text)];
+  const raw = [...(phrase ? interiorTerms(phrase) : tokens(text))];
   if (!raw.length) return [];
   const take = Math.min(12, raw.length);
   const distinct =
