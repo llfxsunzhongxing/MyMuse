@@ -1,6 +1,7 @@
 import type { ActionProposal } from "../../../packages/domain/src/index.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
+import { coordinateMemoryWrite } from "./memory-write-queue.ts";
 import { remember, snapshot, usable } from "./personal.ts";
 
 export async function bindGoal(db: Store, owner: string, goal: { key: string; revision: number }) {
@@ -25,6 +26,35 @@ export async function settleGoal(db: Store, owner: string, action: ActionProposa
     action.settlement
   )
     return;
+  return coordinateMemoryWrite(db, owner, "default", async () => {
+    // A different process can still append. Re-read the goal and persisted
+    // action once on a CAS race. Never change a user's expected revision.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await applyReceipt(db, owner, action);
+      } catch (error) {
+        if (attempt !== 0 || !(error instanceof AppError) || error.status !== 409) throw error;
+      }
+    }
+  });
+}
+
+async function applyReceipt(db: Store, owner: string, requested: ActionProposal) {
+  const action = await db.get<ActionProposal>(owner, "actions", requested.id);
+  const goal = action?.fulfillment;
+  if (
+    !action ||
+    action.id !== requested.id ||
+    action.hash !== requested.hash ||
+    action.status !== "succeeded" ||
+    action.kind !== "email.send" ||
+    action.personal?.agentId !== "default" ||
+    !goal ||
+    goal.key !== requested.fulfillment?.key ||
+    goal.revision !== requested.fulfillment?.revision
+  )
+    return;
+  if (action.settlement) return action.settlement;
   const state = await snapshot(db, owner);
   const current = state.facts.find((f) => f.key === goal.key);
   const evidence = "action:" + action.id;
@@ -51,18 +81,30 @@ export async function settleGoal(db: Store, owner: string, action: ActionProposa
     });
     settlement = "completed";
   }
-  await db.compareAndSwap(
+  const saved = await db.compareAndSwap<ActionProposal>(
     owner,
     "actions",
     action.id,
-    { status: "succeeded", hash: action.hash },
+    { status: "succeeded", hash: action.hash, fulfillment: goal },
     { settlement },
   );
-  return settlement;
+  return saved?.settlement;
 }
 export async function repairReceipts(db: Store) {
   const pending = await db.query<{ owner: string; data: ActionProposal }>(
-    `SELECT owner,data FROM records WHERE kind='actions' AND data->>'status'='succeeded' AND data ? 'fulfillment' AND NOT data ? 'settlement' ORDER BY updated_at LIMIT 100`,
+    `SELECT owner,data FROM records WHERE kind='actions' AND data->>'status'='succeeded' AND data->>'kind'='email.send'
+      AND data->'personal'->>'agentId'='default' AND jsonb_typeof(data->'fulfillment')='object'
+      AND NOT data ? 'settlement' ORDER BY updated_at,id LIMIT 100`,
   );
-  for (const row of pending.rows) await settleGoal(db, row.owner, row.data);
+  // A busy scope must not discard the rest of the batch. The rows that
+  // failed remain pending for the next maintenance pass.
+  let failure: unknown;
+  for (const row of pending.rows) {
+    try {
+      await settleGoal(db, row.owner, row.data);
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure) throw failure;
 }

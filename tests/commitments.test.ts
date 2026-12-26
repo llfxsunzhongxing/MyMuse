@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { ActionService } from "../apps/server/src/actions.ts";
 import { createStore, type Store } from "../apps/server/src/db.ts";
-import { repairReceipts } from "../apps/server/src/goal-receipts.ts";
+import { repairReceipts, settleGoal } from "../apps/server/src/goal-receipts.ts";
 import { remember, snapshot } from "../apps/server/src/personal.ts";
 import type { PlatformService } from "../apps/server/src/platform.ts";
 import { extractSent, reviewSent } from "../apps/server/src/sent-insights.ts";
@@ -101,6 +101,118 @@ test("repair completes only a recorded receipt, replay cannot resend or duplicat
       owner === "repair" ? "completed" : "review",
     );
   }
+});
+test("concurrent recorded receipts close distinct goals without replaying or dropping writes", async () => {
+  const owner = "receipt-parallel";
+  const service = new ActionService(db, {
+    connected: async () => true,
+    execute: async () => {
+      throw Error("No connector calls");
+    },
+  });
+  const records: ActionProposal[] = [];
+  for (let i = 0; i < 8; i++) {
+    const key = "报告" + i;
+    const f = await remember(db, owner, { ...plan, key, expected: i });
+    const pending = await service.propose(
+      owner,
+      email,
+      undefined,
+      undefined,
+      undefined,
+      "default",
+      undefined,
+      { key, revision: f.revision },
+    );
+    const saved: ActionProposal = { ...pending, status: "succeeded", result: receipt + i };
+    records.push(saved);
+    await db.put(owner, "actions", saved);
+  }
+  const settled = await Promise.allSettled(
+    [...records, records[0], records[1]].map((a) => settleGoal(db, owner, a)),
+  );
+  assert.equal(settled.filter((row) => row.status === "rejected").length, 0);
+  const state = await snapshot(db, owner);
+  assert.equal(state.revision, 16);
+  for (const entry of records) {
+    const fact = state.facts.find((f) => f.key === entry.fulfillment?.key);
+    assert.equal(fact?.status, "done");
+    assert.equal(fact?.evidence, "action:" + entry.id);
+    assert.equal(
+      (await db.get<ActionProposal>(owner, "actions", entry.id))?.settlement,
+      "completed",
+    );
+  }
+  await assert.rejects(remember(db, owner, { ...plan, expected: 8 }), { status: 409 });
+  await repairReceipts(db);
+  assert.equal((await snapshot(db, owner)).revision, 16);
+});
+test("a message that was not persisted as sent cannot settle a goal", async () => {
+  const owner = "receipt-not-saved";
+  const { propose } = await setup(owner, async () => {
+    throw Error("never send");
+  });
+  const pending = await propose();
+  const unsaved: ActionProposal = { ...pending, status: "succeeded", result: receipt };
+  await settleGoal(db, owner, unsaved);
+  assert.equal((await snapshot(db, owner)).revision, 1);
+  assert.equal(
+    (await db.get<ActionProposal>(owner, "actions", pending.id))?.status,
+    "awaiting_review",
+  );
+  await db.put(owner, "actions", unsaved);
+  await settleGoal(db, owner, { ...unsaved, hash: "stale" });
+  assert.equal((await snapshot(db, owner)).revision, 1);
+  await repairReceipts(db);
+  assert.equal((await snapshot(db, owner)).revision, 2);
+});
+test("a receipt racing another writer refreshes only local evidence and respects the new goal", async () => {
+  for (const changed of [false, true]) {
+    const owner = "racing-projection-" + changed;
+    const { propose } = await setup(owner, async () => {
+      throw Error("never send");
+    });
+    const record: ActionProposal = { ...(await propose()), status: "succeeded", result: receipt };
+    await db.put(owner, "actions", record);
+    const connection = Object.create(db) as Store;
+    let writes = 0;
+    connection.transaction = async <T>(fn: (tx: Store) => Promise<T>) => {
+      if (!writes++) {
+        await remember(db, owner, {
+          ...plan,
+          key: changed ? plan.key : "无关跟进",
+          expected: 1,
+          value: "新要求",
+        });
+      }
+      return db.transaction(fn);
+    };
+    assert.equal(await settleGoal(connection, owner, record), changed ? "review" : "completed");
+    const state = await snapshot(db, owner);
+    assert.equal(state.revision, changed ? 2 : 3);
+    const target = state.facts.find((f) => f.key === plan.key);
+    assert.equal(target?.status, changed ? "active" : "done");
+    assert.equal(target?.value, changed ? "新要求" : plan.value);
+  }
+});
+test("a busy owner does not prevent the rest of the receipt batch from settling", async () => {
+  const owners = ["receipt-busy", "receipt-fine"];
+  for (const owner of owners) {
+    const { propose } = await setup(owner, async () => {
+      throw Error("never send");
+    });
+    await db.put(owner, "actions", { ...(await propose()), status: "succeeded", result: receipt });
+  }
+  const busy = Object.create(db) as Store;
+  busy.get = async <T>(o: string, k: string, id: string) => {
+    if (o === owners[0]) throw Error("busy scope");
+    return db.get<T>(o, k, id);
+  };
+  await assert.rejects(repairReceipts(busy), /busy scope/);
+  assert.equal((await snapshot(db, owners[0])).revision, 1);
+  assert.equal((await snapshot(db, owners[1])).revision, 2);
+  await repairReceipts(db);
+  for (const owner of owners) assert.equal((await snapshot(db, owner)).revision, 2);
 });
 const account = "me@example.com";
 function sent(i: number, body: string): Mail {
