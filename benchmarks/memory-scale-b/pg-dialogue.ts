@@ -32,6 +32,12 @@ const owner = "local-user",
   scope = "default";
 const root = process.cwd();
 const resumed = process.argv.includes("--resume");
+// An intentionally separate diagnostic. It must never satisfy the full suite.
+const repeatFlag = process.argv.indexOf("--repeat-known");
+const diagnostic = repeatFlag !== -1;
+const focus = diagnostic ? Number(process.argv[repeatFlag + 1]) : -1;
+const repetitions = 32;
+if (diagnostic) assert(!resumed && Number.isSafeInteger(focus) && focus >= 0 && focus < 1200);
 const tmp = await realpath(tmpdir());
 const dataDir = resumed
   ? await realpath(process.env.MYMUSE_BENCH_DIALOGUE!)
@@ -185,9 +191,13 @@ async function run() {
       let rejected = 0,
         ordinalChecks = 0,
         restart: Again | undefined;
-      for (const [i, q] of probes.entries()) {
+      const stops = { changed: 0, noEvidence: 0, ambiguous: 0, other: 0 };
+      const count = diagnostic ? repetitions : probes.length;
+      for (let step = 0; step < count; step++) {
+        const i = diagnostic ? focus : step;
+        const q = probes[i];
         assert(q.owner === "scale-user" && q.agentId === scope);
-        if (i > 0 && i % 100 === 0)
+        if (!diagnostic && i > 0 && i % 100 === 0)
           console.log(
             JSON.stringify({ stage: "progress", completed: i, requests: timings.length }),
           );
@@ -200,6 +210,7 @@ async function run() {
           return f;
         });
         assert.equal(q.answerable, Boolean(facts.length));
+        if (diagnostic) assert(facts.length && facts.every(display));
         const thread = randomUUID();
         const messages = [user(q.query)];
         const request = async () => {
@@ -256,7 +267,7 @@ async function run() {
           bucket.asked++;
           // Separate interface control, never contributes to first/afterDate/afterId.
           // Select the second displayed item without using the answer label.
-          if (ordinalChecks < 12) {
+          if (!diagnostic && ordinalChecks < 12) {
             const choices = [...a.result.content.matchAll(/^查看记录「([^」]+)」版本 (\d+)$/gmu)];
             if (choices.length > 1) {
               const picked = await ask(thread, [...messages, a.result, user("第二条")]);
@@ -265,7 +276,7 @@ async function run() {
               ordinalChecks++;
             }
           }
-          if (rejected < 24) {
+          if (!diagnostic && rejected < 24) {
             const tail = [...messages, a.result, user("补充日期 2024-05-07")];
             const switched = await ask(randomUUID(), tail);
             assert(switched.content.includes("无法与上一轮核对"));
@@ -305,9 +316,13 @@ async function run() {
         } else if (!a.exact) {
           bucket.unresolved++;
           missed.push(i);
+          if (a.offered) stops.ambiguous++;
+          else if (/记忆刚刚变化|记忆已经变化|请重新查询|无法与上一轮核对/u.test(a.result.content))
+            stops.changed++;
+          else if (a.result.content.includes("没有足够的当前依据")) stops.noEvidence++;
+          else stops.other++;
         }
       }
-      assert(restart && rejected === 24 && ordinalChecks === 12);
       const check = await verify(db, [...shown.keys()], model);
       for (const [name, revision] of shown) {
         const f = check.get(name);
@@ -315,12 +330,41 @@ async function run() {
       }
       assert.deepEqual(await counts(), before);
       for (const g of Object.values(groups)) {
-        assert.equal(g.n, 150);
+        assert.equal(g.n, diagnostic ? repetitions : 150);
         assert.equal(g.eligible + g.hidden + g.noAnswer, g.n);
         assert.equal(g.first + g.afterDate + g.afterId + g.unresolved + g.wrong, g.eligible);
       }
-      assert.equal(Object.keys(groups).length, 8);
+      assert.equal(
+        Object.values(stops).reduce((a, b) => a + b, 0),
+        missed.length,
+      );
       timings.sort((a, b) => a - b);
+      if (diagnostic) {
+        const totals = groups[probes[focus].category];
+        assert.equal(totals.eligible, repetitions);
+        assert.equal(timings.length, repetitions + totals.dateReplies + totals.idReplies);
+        console.log(
+          JSON.stringify({
+            suite: "B-known-dialogue-repeat-v1",
+            size,
+            build,
+            model,
+            probes: sha(raw),
+            focus,
+            totals,
+            stops,
+            requests: timings.length,
+            shown: shown.size,
+            p95Ms: timings[Math.ceil(timings.length * 0.95) - 1],
+            actionsCreated: 0,
+            tasksCreated: 0,
+            toolCalls: 0,
+          }),
+        );
+        return;
+      }
+      assert(restart && rejected === 24 && ordinalChecks === 12);
+      assert.equal(Object.keys(groups).length, 8);
       return {
         restart,
         result: {
@@ -332,6 +376,7 @@ async function run() {
           groups,
           wrong,
           missed,
+          stops,
           rejected,
           ordinalChecks,
           requests: timings.length,
