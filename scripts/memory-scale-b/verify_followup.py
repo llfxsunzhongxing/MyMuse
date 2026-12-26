@@ -12,7 +12,7 @@ from pathlib import Path
 
 from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
 from run_clarification import SOURCE, single
-from run_matrix import CELLS, CONFIG
+from run_matrix import CELLS, CONFIG, WRITE_PAIR
 from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH
 from score_capacity import BGE, GROUPS, check, digest, numbers
 from score_library import RUNNER
@@ -97,6 +97,42 @@ def matrix(data):
                   "Latency denominator or order")
     check(gaps == run["betweenCellsMs"], "Wrong gaps")
     stability({"windows": [], "matrix": [run]})
+
+
+def write_pair(data):
+    check(data["kind"] == "write-queue-comparison" and data["ann"] == "mock" and
+          data["environment"]["storage"] == "postgresql:isolated-pgvector" and
+          data["consumerWorkers"] == 4 and data["external"] == "none", "Wrong write setup")
+    digest(data["revision"], 40)
+    rows = data["cells"]
+    distinct(rows, "sha256", len(WRITE_PAIR))
+    last = None
+    for (clients, active), row in zip(WRITE_PAIR, rows, strict=True):
+        digest(row["sha256"])
+        check(row["concurrency"] == clients and row["coordinated"] is active,
+              "Missing matched write cell")
+        start, cases, end = [datetime.fromisoformat(row[k]) for k in
+                             ("firstAt", "startedAt", "finishedAt")]
+        check(all(dt.utcoffset() is not None for dt in (start, cases, end)) and
+              (last is None or last <= start) and
+              (cases - start).total_seconds()*1000+10 >= row["warmupMs"] >= 119990 and
+              (end - cases).total_seconds()*1000+10 >= row["sampledMs"] >= 299990 and
+              row["durationMs"] == 300000, "Invalid write duration")
+        last = end
+        status = numbers(row["statuses"], CATEGORIES)
+        numbers(row, ("requests", "reads", "writes", "factsAccepted", "retries409"))
+        check(set(row["statuses"]) == set(CATEGORIES) and row["reads"] > 0 and
+              row["factsAccepted"] > 0 and row["requests"] ==
+              row["reads"] + row["writes"] == sum(status.values()) and
+              status["ok"] == row["reads"] + row["factsAccepted"] and
+              row["factsAccepted"] + status["conflict409"] == row["writes"] and
+              isclose(row["acceptedPerSecond"], row["factsAccepted"] * 1000 / row["sampledMs"]) and
+              row["consumerErrors"] == row["lostUpdates"] == row["backlog"]["end"] == 0
+              and row["reconciled"] is True, "Incorrect accepted write rate or accounting")
+        for metric, key in (("writeLatency", "writes"), ("readLatency", "reads")):
+            r = row[metric]
+            check(r["count"] == row[key] and 0 <= r["p50Ms"] <= r["p95Ms"] <= r["maxMs"],
+                  "Invalid comparison latency")
 
 
 def upper_bound(summary, expected):
@@ -302,6 +338,7 @@ def main():
     rank = read_current(folder, "retrieval.json")
     history = read_current(folder, "semantic.json")
     matrix(load)
+    write_pair(load["backgroundWrites"])
     build = retrieval(rank, read(prior, "capacity.json"))
     usage = semantic(history, read(prior, "semantic.json"), build)
     receipts(read_current(folder, "receipts.json"), build)

@@ -152,7 +152,13 @@ class ChildReports(unittest.TestCase):
                 level = r["results"]["writeHeavy"][name][0]
                 level.update(concurrency=count, taskAccepted=0, taskAttempts=0, factsAccepted=500)
             parts.append(json.dumps(r).encode())
+        from verify_followup import write_pair
         result = compare_writes(parts)
+        write_pair(result)
+        with self.assertRaisesRegex(ValueError, "accepted write rate"):
+            bad = json.loads(json.dumps(result))
+            bad["cells"][1]["acceptedPerSecond"] = 600/300
+            write_pair(bad)
         self.assertEqual([r["acceptedPerSecond"] for r in result["cells"]], [500/300]*4)
         self.assertEqual([r["statuses"]["conflict409"] for r in result["cells"]], [100]*4)
         with self.assertRaisesRegex(ValueError, "Wrong cell"):
