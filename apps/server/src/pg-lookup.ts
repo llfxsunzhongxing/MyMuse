@@ -7,6 +7,10 @@ import type { Fact } from "./personal.ts";
 import { directTerms, valueTerm } from "./pg-bounded.ts";
 import { exactKeyCoverage, pgSearch } from "./pg-memory.ts";
 
+import { type ReadFilters, readConstraints } from "./read-constraints.ts";
+
+export { queryConstraints, requestedBusinessId } from "./read-constraints.ts";
+
 type Window = {
   revision: number;
   instant: string;
@@ -59,11 +63,10 @@ async function readWindow(db: Store, owner: string, agentId: string) {
 
 // Intersect all literal tokens before limiting. For loose descriptions sample
 // multiple spans, then let the common local ranker score the authorized union.
-function searchSpans(text: string) {
-  const phrase = literalLookup(text)?.phrase;
+function searchSpans(text: string, phrase = literalLookup(text)?.phrase) {
   // A quoted prefix can end partway through a date, number or identifier.
   // Keep exact substring verification, but do not require a truncated token.
-  const raw = [...tokens(phrase ? phrase.replace(/[a-z0-9]+$/i, "") : text)];
+  const raw = [...tokens(phrase ? phrase.replace(/^[a-z0-9]+|[a-z0-9]+$/gi, "") : text)];
   if (!raw.length) return [];
   const take = Math.min(12, raw.length);
   const distinct =
@@ -99,65 +102,36 @@ function clauseKeys(text: string) {
   return [...keys];
 }
 
-// Explicit identifiers and dates constrain evidence. They do not add
-// evidence, turn a question into a write, or authorize another scope.
-export function queryConstraints(text: string) {
-  const input = text.normalize("NFKC");
-  const ids = directTerms(input);
-  const numbered = input.match(
-    /(?:机构|公司|联系人|客户|用户|项目|组织|订单|工单|账号|行程|团队|仓库|会议室)\s*[-#]?\s*\d{3,}(?![\d年月日点分时元])/u,
-  )?.[0];
-  const recordDay = input.match(/\b(\d{4}-\d\d-\d\d)\s*(?:当天|当日|那天|这一天)/u)?.[1];
-  const day =
-    recordDay &&
-    Number.isFinite(Date.parse(recordDay)) &&
-    new Date(recordDay).toISOString().slice(0, 10) === recordDay
-      ? recordDay
-      : undefined;
-  const dependencies =
-    /(?:依赖(?:的|哪些|谁|什么)|前置条件|上游(?:记录|依据|事实|依赖)|前提条件)/u.test(input);
-  const subject = (
-    input.match(
-      /(?:查找|查询|检索|找出|关于|核对|确认)\s*([^,。;?！]{1,40}?)\s*的(?:那条|所有|相关|私人|当前)?(?:记录|安排|信息|依赖|前提|前置条件)/u,
-    )?.[1] ??
-    input.match(
-      /(?:^|[，,。])\s*([^。;,?！]{1,32}?)\s*(?:所依赖|依赖|的(?:前置条件|上游|依赖))/u,
-    )?.[1] ??
-    input.match(
-      /(?:^|[，,。])\s*(?:请)?把\s*([^,。;?！]{1,32}?)\s*相关的(?:信息|记录|安排|资料)/u,
-    )?.[1] ??
-    input.match(/(?:记过|记录过)\s*(.{1,28}?)的(?:安排|信息|记录)/u)?.[1]
-  )?.trim();
-  const topic =
-    subject && !/(?:编号|代码|对应|邮箱|「|」|“|”)/u.test(subject) && !directTerms(subject).length
-      ? subject
-      : undefined;
-  if (literalLookup(text))
-    return { ids, numbered: undefined, day: undefined, topic: undefined, dependencies: false };
-  return { ids, numbered, day, topic, dependencies };
+// Keep a complete dependency group together. With recurring titles the
+// effective date and the observation time describe different histories.
+// Cover the head and origin of each time axis before filling by recency.
+function orderedRoots(rows: Fact[], topic?: string) {
+  const byDate = (a: Fact, b: Fact) =>
+    Date.parse(b.from) - Date.parse(a.from) || b.revision - a.revision;
+  const byKnown = (a: Fact, b: Fact) =>
+    Date.parse(b.known) - Date.parse(a.known) || b.revision - a.revision;
+  const title = (k: string) =>
+    topic &&
+    k
+      .normalize("NFKC")
+      .toLowerCase()
+      .split(/[:._-]/u)
+      .includes(topic.toLowerCase())
+      ? 1
+      : 0;
+  const order = new Set<Fact>();
+  for (const level of [1, 0]) {
+    const sorted = rows.filter((f) => title(f.key) === level).sort(byDate);
+    if (!sorted.length) continue;
+    const learned = sorted.slice().sort(byKnown);
+    order.add(sorted[0]);
+    order.add(learned[learned.length - 1]);
+    order.add(sorted[sorted.length - 1]);
+    order.add(learned[0]);
+    for (const item of sorted) order.add(item);
+  }
+  return [...order];
 }
-
-// A number assigned to a record and a reference pasted into its text
-// serve different lookups. Only an explicit field constraint is binding.
-export function requestedBusinessId(text: string) {
-  const intent = (literalLookup(text)?.intent ?? text).normalize("NFKC").toLowerCase();
-  const ids = [
-    ...intent.matchAll(
-      /(?:业务编号|记录编号|单号|编号|业务id)\s*(?:为|是|:|#)?\s*([a-z]{2}-\d{4}-\d{5})\b/gu,
-    ),
-  ];
-  if (ids.length !== 1) return;
-  const match = ids[0];
-  if (/提(?:到|及)|引用|包含|出现|涉及|正文|关联|参考/u.test(intent.slice(0, match.index))) return;
-  if (
-    /被.{0,12}引用|出现在|在哪些.{0,12}(?:正文|记录|提过)/u.test(
-      intent.slice(match.index + match[0].length),
-    )
-  )
-    return;
-  return match[1];
-}
-
 export async function boundedCandidates(
   db: Store,
   owner: string,
@@ -165,13 +139,28 @@ export async function boundedCandidates(
   text: string,
   url: string | undefined,
   expand: () => Promise<string>,
+  extra: ReadFilters = {},
 ) {
   const w = await readWindow(db, owner, agentId);
-  const { ids: identifiers, topic, dependencies, numbered, day } = queryConstraints(text);
-  const businessId = identifiers.length ? requestedBusinessId(text) : undefined;
-  const keyOnly = identifiers.length > 0 || !w.visible || w.due;
-  const spans = identifiers.length && !literalLookup(text) ? [] : searchSpans(text);
-  const query = keyOnly ? text : await expand();
+  const constraints = readConstraints(text, extra);
+  const {
+    ids: identifiers,
+    topic,
+    dependencies,
+    numbered,
+    day,
+    businessId,
+    literals,
+    key,
+    issue,
+  } = constraints;
+  const keyOnly = Boolean(key || issue || identifiers.length || !w.visible || w.due);
+  const spans = literals.length
+    ? literals.flatMap((l) => searchSpans(text, l.phrase))
+    : identifiers.length
+      ? []
+      : searchSpans(text);
+  const query = keyOnly || dependencies ? text : await expand();
   // For a complete business ID the old path already discarded every vector
   // candidate. Keep authorization and freshness checks, avoid a useless scan.
   const [found, retired] = await Promise.all([
@@ -192,20 +181,23 @@ export async function boundedCandidates(
     isRetired: retired,
   };
   const priority = new Map<number, number>();
-  if (due || !w.visible)
+  const roots = new Set<number>();
+  if (due || !w.visible || issue)
     return {
       state,
       priority,
-      ambiguous: false,
+      roots,
+      constraints,
+      ambiguous: Boolean(issue),
       found: due && found ? { ...found, incomplete: true } : found,
     };
   const params: unknown[] = [
     owner,
     agentId,
     w.instant,
-    text,
+    key ?? text,
     identifiers.length ? identifiers : [valueTerm(text)],
-    identifiers.length ? [] : [...(found?.scores.keys() ?? [])],
+    key || identifiers.length ? [] : [...(found?.scores.keys() ?? [])],
   ];
   const select = (condition: string, limit: number) =>
     "(SELECT revision FROM memory_projection WHERE owner=$1 AND agent_id=$2 AND usable AND " +
@@ -222,14 +214,22 @@ export async function boundedCandidates(
     ),
     "SELECT unnest($6::integer[]) AS revision",
   ];
-  if (!identifiers.length && !topic && !numbered && !day && !dependencies && !literalLookup(text)) {
+  if (
+    !key &&
+    !identifiers.length &&
+    !topic &&
+    !numbered &&
+    !day &&
+    !dependencies &&
+    !literals.length
+  ) {
     const names = clauseKeys(text);
     if (names.length) {
       params.push(names);
       pools.push(select(`fact_key=ANY($${params.length}::text[])`, names.length));
     }
   }
-  if (businessId) {
+  if (businessId && !key) {
     params.push(businessId);
     // A popular reference must not evict the actual record at the term cap.
     pools.push(`(SELECT e.revision FROM personal_events e JOIN memory_projection p
@@ -239,12 +239,12 @@ export async function boundedCandidates(
           AND lower(e.data->>'businessId')=$${params.length}
         ORDER BY e.revision DESC LIMIT 96)`);
   }
-  for (const term of spans) {
+  for (const term of key ? [] : spans) {
     params.push(term);
     pools.push(select("search_terms @> $" + params.length + "::text[]", 64));
   }
   const anchor = numbered ?? topic;
-  if (anchor || day || dependencies) {
+  if (!key && (anchor || day || dependencies)) {
     const filter = ["p.owner=$1", "p.agent_id=$2", "p.usable"];
     const bind = (arg: unknown) => {
       params.push(arg);
@@ -264,18 +264,32 @@ export async function boundedCandidates(
       const parts = [...tokens(anchor)];
       if (parts.length) filter.push("p.search_terms @> " + bind(parts) + "::text[]");
     }
+    if (day && literals.length) {
+      // Intersect date, subject and phrase BEFORE capping a popular phrase.
+      // Literal verification below remains mandatory even with an index hit.
+      const words = [...new Set(spans.flat())];
+      if (words.length) filter.push("p.search_terms @> " + bind(words) + "::text[]");
+    }
     const root = "SELECT p.revision FROM memory_projection p WHERE " + filter.join(" AND ");
     // The title is part of the business key. Prefer exact matches there
     // before searching the much larger body-term index. Retain a body
     // fallback for records whose topic is only mentioned in the document.
-    if (topic && !numbered && !identifiers.length && (day || dependencies)) {
+    if (topic && !numbered && !identifiers.length && !literals.length && (day || dependencies)) {
       const a = bind(topic);
       const scoped = filter.filter((f) => !f.startsWith("p.search_terms"));
+      // Read both ends of the scoped dependency index. A late import
+      // must not evict every original source from a recurring title.
+      const edges =
+        "SELECT DISTINCT d.downstream_revision AS revision FROM memory_dependencies d JOIN memory_projection p ON p.owner=d.owner AND p.agent_id=d.agent_id AND p.fact_key=d.downstream_key AND p.revision=d.downstream_revision WHERE p.usable AND d.owner=$1 AND d.agent_id=$2 AND d.relation='depends' AND position(lower(" +
+        a +
+        ") in lower(d.downstream_key))>0";
       const exactTitle =
         dependencies && !day
-          ? "SELECT d.downstream_revision AS revision FROM memory_dependencies d JOIN memory_projection p ON p.owner=d.owner AND p.agent_id=d.agent_id AND p.fact_key=d.downstream_key AND p.revision=d.downstream_revision WHERE p.usable AND d.owner=$1 AND d.agent_id=$2 AND d.relation='depends' AND position(lower(" +
-            a +
-            ") in lower(d.downstream_key))>0 LIMIT 64"
+          ? "(" +
+            edges +
+            " ORDER BY revision ASC LIMIT 32) UNION (" +
+            edges +
+            " ORDER BY revision DESC LIMIT 32)"
           : "SELECT p.revision FROM memory_projection p WHERE " +
             scoped.join(" AND ") +
             " AND position(lower(" +
@@ -301,6 +315,12 @@ export async function boundedCandidates(
       pools.push("(" + root + " LIMIT 96)");
     }
   }
+  // A signed name refinement is an exact key lookup. Do not leak
+  // a similarly titled record when the selected key no longer exists.
+  if (key) {
+    pools.splice(1);
+    params.length = 4;
+  }
   const { rows } = await db.query<{ data: Fact }>(
     `
     WITH hits AS MATERIALIZED (${pools.join(" UNION ")}),
@@ -322,11 +342,18 @@ export async function boundedCandidates(
     ORDER BY e.revision DESC`,
     params,
   );
-  const selected = rows.map((r) => r.data);
+  const selected = rows
+    .map((r) => r.data)
+    .filter((f) => ![f.key, f.value, f.nextStep ?? ""].some(retired));
   const contains = (s: string, token: string) =>
     s.normalize("NFKC").toLowerCase().includes(token.normalize("NFKC").toLowerCase());
   let relevant = selected.filter((f) => {
     const label = [f.key, f.value, f.nextStep, f.businessId].join(" ");
+    if (key && f.key !== key) return false;
+    if (
+      !literals.every((matches) => matches([f.key, f.value, f.nextStep].filter(Boolean).join(" ")))
+    )
+      return false;
     if (numbered && !contains(label, numbered)) return false;
     if (topic && !contains(label, topic)) return false;
     if (day && new Date(f.from).toISOString().slice(0, 10) !== day) return false;
@@ -342,16 +369,18 @@ export async function boundedCandidates(
     // A different structured ID is evidence of a citation, not ownership.
     relevant = assigned.length ? assigned : relevant.filter((f) => !f.businessId);
   }
-  const strict = identifiers.length || numbered || day || dependencies;
+  const strict =
+    key || literals.length || identifiers.length || topic || numbered || day || dependencies;
   state.facts = strict ? relevant : selected;
   if (dependencies) {
     const byRevision = new Map(selected.map((f) => [f.revision, f]));
     const complete = new Set<Fact>();
     // Present each root next to its verified prerequisites. Do not infer
     // upstream evidence from a high vector score.
-    for (const r of relevant) {
+    for (const r of orderedRoots(relevant, topic)) {
       const prior = r.depends.map((d) => byRevision.get(d.revision));
       if (prior.some((p, i) => !p || p.key !== r.depends[i].key)) continue;
+      roots.add(r.revision);
       complete.add(r);
       for (const p of prior) if (p) complete.add(p);
     }
@@ -363,5 +392,5 @@ export async function boundedCandidates(
     for (const f of relevant) priority.set(f.revision, contains(f.key, topic) ? 7 : 4);
   }
   const ambiguous = Boolean(strict || topic) && relevant.length > 1;
-  return { state, found, priority, ambiguous };
+  return { state, found, priority, ambiguous, roots, constraints };
 }

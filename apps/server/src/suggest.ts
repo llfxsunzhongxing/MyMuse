@@ -69,6 +69,8 @@ const draft = z.object({
 function extract(text: string) {
   // A question can quote "key: value" or a time. It is not an assertion.
   if (/[?？]["”」』）)]*$/u.test(text)) return null;
+  const lookup = literalLookup(text);
+  if (lookup && !/[=：:]/u.test(lookup.intent)) return null;
   const match = /^(.{1,80}?)[=：:]\s*(.+)$/u.exec(text);
   const address = /^(?:我)?(?:已经|刚|现在)?(?:搬到了|搬去了|搬到|住在)(.{2,80}?)了?[。！]?$/u.exec(
     text,
@@ -467,6 +469,7 @@ async function attemptSuggest(
     !from &&
     text.length <= 192 &&
     candidates.length > 0 &&
+    !batch?.constraints.dependencies &&
     !literalLookup(text) &&
     !candidates.some((c) => c.implicit);
   // Start only after all eligibility checks. Build the local term table
@@ -531,7 +534,12 @@ async function attemptSuggest(
     retrievalSummary = {
       mode: "pgvector",
       ...(batch
-        ? { bounded: true, candidates: candidates.length, clarificationRequired: batch.ambiguous }
+        ? {
+            bounded: true,
+            candidates: candidates.length,
+            clarificationRequired: batch.ambiguous,
+            ...(batch.constraints.issue ? { clarificationReason: batch.constraints.issue } : {}),
+          }
         : {}),
       degraded: !found,
       incomplete: found?.incomplete ?? true,
@@ -551,7 +559,7 @@ async function attemptSuggest(
   mark("vector");
   const literal =
     !fact && !semantic && !candidates.some((c) => c.implicit) ? literalLookup(text) : undefined;
-  if (literal) {
+  if (literal && !batch?.constraints.dependencies) {
     const matches = candidates.filter((c) => literal(c.label)).sort((a, b) => b.score - a.score);
     if (live && !(await current(db, owner, agentId, state))) return undefined;
     return {

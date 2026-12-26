@@ -12,6 +12,7 @@ export async function provenance(db: Store, owner: string, scope: string, model:
     "pg-bootstrap",
     "pg-bounded",
     "pg-lookup",
+    "read-constraints",
     "pg-memory",
     "outbox-wake",
     "reference-continuation",
