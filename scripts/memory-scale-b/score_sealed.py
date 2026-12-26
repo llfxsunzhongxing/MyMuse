@@ -131,6 +131,16 @@ LOAD_JUDGE = "e2f87b5b0babdb5ce8614b7a0dfe0f762727edbe186fb63be85e7432fa321283"
 LOAD_GUARDS = {**ROUTE_GUARDS,"requirement":"090989976fa40375c0d8c3b9614dc1a41ec7ce723b15b45ae97d99be0d7700ba"}
 SITE_JUDGE = "dda0ed6d52790ef448b535d7fb00ef4768c0f545d02ee58c4044b4a2ad14e98b"
 SITE_GUARDS = {**LOAD_GUARDS, "requirement": "c09e755c68fd4fe5e855decf841281f4889955486cf27f502a0b5319bf86e18e"}
+# Reserved transfer checks on the complete calibration partitions. Neither
+# the opening nor a sealed repair run can be scored through this branch.
+SITE_CALIBRATION = {
+    INTERVAL: dict(cases=100,
+                   inputs="b31478bf34f8da9d8ee1d03c286a8ae6ebbea418aa1a8d4ebc5af1eb1ac6cb22",
+                   labels="c66f1c464f7b341e19ee8129db977f386243282b504886de57203390f812df6a"),
+    SIGNAL: dict(cases=100,
+                 inputs="c92c91587383a9a07e847343caba1882cf910dd75d250fb695593eb8661cc6b1",
+                 labels="46850409a2fb0e30dfa0c1bafb72d581cbaaf570309df6ad56bae4dd34ab6bfb"),
+}
 REVIEWED_REPAIRS = {
     SITE_JUDGE: SITE_GUARDS,
     LOAD_JUDGE: LOAD_GUARDS,
@@ -188,7 +198,14 @@ def provider(paths, part, manifest, questions, regression=False):
         check({row["id"] for row in rows} == set(list(questions)[start:stop]), "Missing questions")
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
-        if manifest["version"] == SIGNAL:
+        if (part == "calibration" and manifest["version"] in SITE_CALIBRATION
+                and header["revision"] == SITE_JUDGE):
+            expected = SITE_CALIBRATION[manifest["version"]]
+            check(not regression and start == 0 and stop == expected["cases"]
+                  and manifest["partitions"][part] == expected, "Invalid calibration partition")
+            check(header.get("policy") == SITE_GUARDS and header.get("provider") == REQUIREMENT_PROVIDER,
+                  "Changed calibration policy or provider")
+        elif manifest["version"] == SIGNAL:
             expected_judge = header["revision"]
             registered = {LOAD_JUDGE, SITE_JUDGE} if regression else {ROUTE_JUDGE}
             check(expected_judge in registered, "Unregistered signal judge")

@@ -302,6 +302,24 @@ class ScoreTest(unittest.TestCase):
                 with self.subTest(release=release, edit=edit), self.assertRaises(ValueError):
                     ranking_runner(release, {**h, **edit}, True)
 
+    def test_calibration_is_neither_the_opening_nor_a_selectable_subset(self):
+        from audit_sealed import INTERVAL, SIGNAL
+        from score_sealed import SITE_CALIBRATION, SITE_JUDGE, SITE_GUARDS, REQUIREMENT_PROVIDER
+        with TemporaryDirectory() as tmp:
+            file = Path(tmp) / "trial"
+            for v in (INTERVAL, SIGNAL):
+                fixture = SITE_CALIBRATION[v]
+                self.assertEqual(grade_kind("calibration",False,v),v.split("-")[1]+"-calibration")
+                with self.assertRaises(ValueError):
+                    grade_kind("calibration",True,v)
+                h = dict(version=v,part="calibration",inputs=fixture["inputs"],limit=1,
+                         model="deepseek-chat",revision=SITE_JUDGE,
+                         provider=REQUIREMENT_PROVIDER,policy=SITE_GUARDS)
+                file.write_text(json.dumps(h)+'\n{"id":"item"}\n')
+                with self.assertRaisesRegex(ValueError, "Invalid calibration partition"):
+                    provider([file],"calibration",dict(version=v,partitions={"calibration":fixture}),
+                             {"item":{}})
+
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)
         self.assertEqual(x["executionRate"],0)
