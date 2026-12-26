@@ -10,6 +10,7 @@ import { coordinateMemoryWrite } from "../../apps/server/src/memory-write-queue.
 import { remember, snapshot } from "../../apps/server/src/personal.ts";
 import { pgEnabled } from "../../apps/server/src/pg-memory.ts";
 import { type AnnBackend, type RetrievalRow, retrieve } from "../../apps/server/src/retrieval.ts";
+import { failureRecorder } from "./load-failure.ts";
 import {
   checkSpace,
   databaseDelta,
@@ -276,6 +277,7 @@ async function runLevel(
   durationMs: number,
 ) {
   const random = seeded(20261219 + concurrency + scenario.length * 977);
+  const diagnostics = failureRecorder();
   const metrics = {
     requests: 0,
     reads: 0,
@@ -345,6 +347,7 @@ async function runLevel(
       pendingScopes.delete(next);
       activeScopes.add(next);
       const [owner, agentId] = next.split("|");
+      const started = performance.now();
       try {
         while (performance.now() < drainUntil) {
           const drain = await processOutbox(consumerDb, owner, agentId, { maxEvents: 50 });
@@ -368,7 +371,8 @@ async function runLevel(
           metrics.visibilityDelays.push(performance.now() - since);
           pendingSince.delete(next);
         }
-      } catch {
+      } catch (error) {
+        diagnostics.record("consumer", error, performance.now() - started);
         metrics.consumerErrors++;
         await new Promise((resolve) => setTimeout(resolve, 25));
         pendingScopes.add(next);
@@ -423,8 +427,8 @@ async function runLevel(
       lag,
     );
     metrics.plannedVsCompleted.maxLagMs = Math.max(metrics.plannedVsCompleted.maxLagMs, lag);
+    const isRead = random() < config.readRatio;
     try {
-      const isRead = random() < config.readRatio;
       const scope = scopes[Math.floor(random() * scopes.length)];
       if (isRead) {
         metrics.reads++;
@@ -554,7 +558,11 @@ async function runLevel(
         }
       }
     } catch (error) {
-      if ((error as { code?: string }).code === "57014" || (error as Error).name === "TimeoutError")
+      diagnostics.record(isRead ? "read" : "write", error, performance.now() - started);
+      if (
+        (error as { code?: string } | null)?.code === "57014" ||
+        (error as Error | null)?.name === "TimeoutError"
+      )
         metrics.statuses.timeout++;
       else metrics.statuses.serverError++;
     } finally {
@@ -703,6 +711,7 @@ async function runLevel(
     readLatency: summarize(metrics.readLatencies),
     writeLatency: summarize(metrics.writeLatencies),
     scopeDrainDelay: summarize(metrics.visibilityDelays),
+    failureSummary: diagnostics.summary(),
     plannedVsCompleted: metrics.plannedVsCompleted,
     assertions: metrics.assertions,
     backlog: metrics.backlog,
@@ -853,6 +862,13 @@ async function main() {
             n: level.requests,
             p95: level.readLatency.p95Ms,
             errors: level.statuses.serverError,
+            ...(failed(level)
+              ? {
+                  statuses: level.statuses,
+                  consumerErrors: level.consumerErrors,
+                  failureSummary: level.failureSummary,
+                }
+              : {}),
           }),
         );
         (report.results as Record<string, unknown>)[scenario] = {
