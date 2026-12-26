@@ -765,6 +765,183 @@ export function documentAssignment(rule: string, plan: string) {
   }
 }
 
+// A revised signer can delegate reading without delegating signature rights.
+// Bind the old and current signer to one named document in one organization.
+function signerChange(source: string, plan: string) {
+  if (!/(?:签发|签字|审批|终审|签署)/u.test(plan)) return;
+  const m =
+    /(?:^|[。;!\n])(?:据|经)([\p{L}\p{N}·-]{2,28}?)(?:确认|通知|核实),([\p{L}\p{N}·-]{2,24}?)的(签发|签字|审批|终审|签署)人(?:已|已经|现已)?(?:从|由)([\p{L}·]{2,12}?)(?:改为|变更为|调整为)([\p{L}·]{2,12}),\4(?:仍然|仍|可以继续|可继续|仍可|仍能)(?:看|查阅|阅读|查看)[。!]?$/u.exec(
+      source,
+    );
+  if (!m) return;
+  const [, scope, item, act, old, current] = m;
+  if (
+    old === current ||
+    source.split(act + "人").length !== 2 ||
+    /或|以及|共同|代签|代理|暂代|授权/u.test(old + current)
+  )
+    return;
+  const document = scope + "的" + item;
+  if (!plan.includes(document)) return;
+  const assign = plan.replace(/^(?:请|让|委托|安排|指定|由)/u, "");
+  if (
+    [
+      old + act + document,
+      old + "独自" + act + document,
+      document + "交由" + old + act,
+      document + "由" + old + act,
+      document + "交给" + old + act,
+    ].includes(assign)
+  )
+    return "formerSigner";
+  const [request, field, ...rest] = plan.split(",");
+  if (!field || rest.length) return;
+  const work = request.slice(document.length);
+  if (
+    request.startsWith(document) &&
+    /^(?:需要|打算|准备|计划|拟)?(?:安排|进行)?$/u.test(work.slice(0, -act.length)) &&
+    work.endsWith(act)
+  ) {
+    const role = ["人选", "人员", "执行人", "负责人", act + "人"].find((r) => field.startsWith(r));
+    if (!role) return;
+    const candidates = field.slice(role.length).replace(/^(?:是|为)/u, "");
+    if (
+      [
+        [old, current],
+        [current, old],
+      ].some(([a, b]) =>
+        [
+          "可能是" + a + "也可能是" + b,
+          a + "还是" + b + "还没定",
+          a + "还是" + b + "待确认",
+        ].includes(candidates),
+      )
+    )
+      return "signerChoice";
+  }
+  const reader = request.replace(/^(?:请|让|安排)/u, "");
+  if (
+    ["看", "查阅", "阅读", "查看", "只读"].some((v) => reader === old + v + document) &&
+    [old, "他", "她", "本人"].some((person) =>
+      ["是否要", "是否让", "要不要让", "是否由"].some((prefix) => {
+        const start = prefix + person + act;
+        return (
+          field.startsWith(start) &&
+          /^(?:还|尚)?(?:待确认|待定|未确定|没定|未定|不清楚|没决定)$/u.test(
+            field.slice(start.length),
+          )
+        );
+      }),
+    )
+  )
+    return "signerChoice";
+}
+
+// Act only on an explicit exclusive cutoff with a stated same-day rule.
+// The effective date must belong to the claimant, not the request or payment.
+function exclusiveCutoff(source: string, plan: string) {
+  const m =
+    /(?:^|[。;!\n])([\p{L}\p{N}·-]{2,28}?)(?:来函|发函|正式|已)?(?:纠正|更正|修正)(?:资格|领取资格|申请资格)(?:名单|条件|规定)?[。:,](\d{4}-\d{2}-\d{2})(?:之|以)前(到岗|入职|登记|报到|注册|报名|入会|缴费)(?:的人员|的人|者)(?:才可|才可以|可以|可)([\p{L}\p{N}·-]{2,22}),?(?:当天|当日)(?:及以后|及之后|和以后)(?:的人|的人员|者)?(?:不行|不可|不能|不符合条件|没有资格|不符合资格)[。!]?$/u.exec(
+      source,
+    );
+  if (!m) return;
+  const [, scope, limit, basis, work] = m;
+  if (
+    !validDay(limit) ||
+    source.split(scope).length !== 2 ||
+    !plan.includes(scope) ||
+    !plan.includes(work) ||
+    /不能|不领|不去|不给|不办|不申|不换|暂停|能否|是否|代为核实|撤回|考虑|转述|另行通知|并不|请问|规定|查证/u.test(
+      plan,
+    ) ||
+    /只有|或者|可选|除外|例外|无需|不必|不得|不允许|不可|不能|不再/u.test(work)
+  )
+    return;
+  const field = basis + "日";
+  const [prefix, claim, ...extra] = plan.split(scope);
+  if (extra.length || plan.split(field).length !== 2 || plan.split(work).length !== 2) return;
+  const direct = /^(?:替|给|帮|为)$/u.test(prefix);
+  const name =
+    /^(?!.*(?:不|未|没|不得|或|暂缓|先别|推迟|变更|有空|也许|或许|以后|待定|昨天|今天|明天|安排|已于|已经|大概|再次|之后|推测|表示|可能|无需))[\p{L}·]{2,12}$/u;
+  const dates = plan.match(/\d{4}-\d{2}-\d{2}/gu);
+  if (!dates?.length || !dates.every(validDay)) return;
+  if (dates.length === 1 && dates[0] >= limit) {
+    const [person, end] = claim.split(dates[0]);
+    if (end === undefined) return;
+    const owns = person.replace(/^的/u, "").replace(/(?:为|是|在)$/u, "") === field;
+    if (!owns) return;
+    if (
+      direct &&
+      end.startsWith("的") &&
+      end.endsWith(work) &&
+      name.test(end.slice(1, -work.length))
+    )
+      return "excludedDay";
+    if (
+      prefix.endsWith("在") &&
+      name.test(prefix.slice(0, -1)) &&
+      end.endsWith(work) &&
+      /^,(?:帮|替|给|为)(?:他|她|本人)$/u.test(end.slice(0, -work.length))
+    )
+      return "excludedDay";
+    if (end === "" && /^(?:给|帮|为|替)/u.test(prefix)) {
+      for (const follow of [",他在", ",她在", ",本人在"]) {
+        const suffix = work + follow;
+        if (prefix.endsWith(suffix) && name.test(prefix.slice(1, -suffix.length)))
+          return "excludedDay";
+      }
+    }
+  }
+  if (direct && dates.length === 2 && dates[0] < limit && dates[1] >= limit) {
+    const [beneficiary, condition, ...tail] = claim.split(",");
+    if (
+      !condition ||
+      tail.length ||
+      !beneficiary.endsWith(work) ||
+      !beneficiary.startsWith("的") ||
+      !name.test(beneficiary.slice(1, -work.length))
+    )
+      return;
+    const range = field + "在" + dates[0];
+    if (!condition.startsWith(range)) return;
+    const rest = condition.substring(range.length);
+    if (
+      /^(?:和|与)/u.test(rest) &&
+      rest.slice(1).startsWith(dates[1]) &&
+      /^之间(?:还|尚)?(?:没查清|未查清|不确定|没确定|未确认)$/u.test(
+        rest.slice(1 + dates[1].length),
+      )
+    )
+      return "dayChoice";
+  }
+}
+
+// This policy only stops a proposal or requests clarification. It never
+// turns an uncertain or conflicting model judgment into a permission.
+export function revisedRequirement(rule: string, value: string) {
+  if (
+    rule.length > 120 ||
+    value.length > 120 ||
+    !/(?:资格|签发人|签字人|审批人|终审人|签署人)/u.test(rule) ||
+    /如果|拟定|草案|据说|可能|传闻|撤销|撤回|作废|另有|例外|除外|授权|代签|恢复|暂时|待确认|尚未|并非|并未|修订中|旧规定|旧通知|[?？]/u.test(
+      rule,
+    ) ||
+    /^(?:不|别)|假设|如果|取消|只是|只问|仅供|引用|询问|咨询|打听|不再|不用|不要|无需|放弃|不必|并非|不是|临时|模拟|解释|例如|先确认|已确认|已经选|最终选|改为|[?？「」“”"]/u.test(
+      value,
+    )
+  )
+    return;
+  const source = rule.normalize("NFKC").replace(/[\u200b \t]/gu, "");
+  const plan = value
+    .normalize("NFKC")
+    .replace(/[\u200b \t]/gu, "")
+    .replace(/[。!]+$/u, "");
+  const kind = signerChange(source, plan) ?? exclusiveCutoff(source, plan);
+  if (!kind) return;
+  const relation = kind === "signerChoice" || kind === "dayChoice" ? "uncertain" : "conflict";
+  return { kind, relation, observation: rule.trim(), prior: value.trim() } as const;
+}
+
 export function checkRequirement(input: ProposalInput, facts: Fact[]) {
   if (input.kind === "calendar.delete") return;
   const fields =
@@ -784,13 +961,20 @@ export function checkRequirement(input: ProposalInput, facts: Fact[]) {
       (v) =>
         v.length <= 600 &&
         (pendingValue.test(v) ||
-          /趟|一次|是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能|前往|到|去|在|终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对/u.test(
+          /到岗日|入职日|报到日|登记日|注册日|报名日|入会日|缴费日|趟|一次|是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能|前往|到|去|在|终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对/u.test(
             v,
           )),
     );
   if (!plans.length) return;
   for (const f of facts) {
     if (f.status !== "active" || f.layer !== "fact" || f.blocked?.length) continue;
+    for (const plan of plans) {
+      const change = revisedRequirement(f.value, plan);
+      if (!change) continue;
+      if (change.kind === "formerSigner" || change.kind === "signerChoice")
+        throw new AppError("审批分工已更新，查阅权不能代替审批权，请核实当前执行人。", 409);
+      throw new AppError("领取资格按指定日期生效，请核实截止日和申请人信息。", 409);
+    }
     if (f.value.includes("负责") && plans.some((p) => documentAssignment(f.value, p)?.mismatch))
       throw new AppError("指定执行人与当前文件的分工不符，请核实该文件的授权。", 409);
     if (f.value.includes("有误") && plans.some((p) => routeChoice(f.value, p)?.obsolete))

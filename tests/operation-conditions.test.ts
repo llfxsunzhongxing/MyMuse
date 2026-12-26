@@ -551,3 +551,123 @@ test("site availability is checked again after preparation and before external d
   assert.equal((await service.decide(owner, final.id, final.hash, "approve")).status, "succeeded");
   assert.equal(receipts, 1);
 });
+
+const reassignment = "经湖畔协会核实，通告的审批人已由尤明调整为袁平，尤明仍可查阅。";
+const eligible =
+  "山岸工会更正领取资格条件。2028-02-29以前入职者可领取餐卡，当日及以后者不符合条件。";
+const oldApprover = "请尤明审批湖畔协会的通告。";
+const unresolvedApprover = "湖畔协会的通告准备安排审批，人员可能是袁平也可能是尤明。";
+const unresolvedReader = "请尤明查阅湖畔协会的通告，是否由她审批还未确定。";
+const sameDay = "给山岸工会入职日为2028-02-29的杨晨领取餐卡。";
+const unclearDay = "替山岸工会的杨晨领取餐卡，入职日在2028-02-28和2028-03-01之间还没查清。";
+
+test("signer changes and explicitly excluded start days survive a mistaken clearance", () => {
+  for (const [rule, plan, hold] of [
+    [reassignment, unresolvedReader, true],
+    [reassignment, unresolvedApprover, true],
+    [reassignment, unresolvedApprover.replace("袁平也可能是尤明", "尤明也可能是袁平"), true],
+    [reassignment, oldApprover, false],
+    [reassignment, "湖畔协会的通告交由尤明审批。", false],
+    [reassignment, "湖畔协会的通告由尤明审批。", false],
+    [eligible, sameDay, false],
+    [eligible, sameDay.replace("2028-02-29", "2028-03-01"), false],
+    [eligible, "杨晨在山岸工会的入职日是2028-02-29，替他领取餐卡。", false],
+    [eligible, "为杨晨领取餐卡，她在山岸工会的入职日是2028-03-04。", false],
+    [eligible, unclearDay, true],
+  ] as const) {
+    const verify = (value: string, nextStep?: string) =>
+      verifyJudgment(compatible, rule, [{ key: "事项", value, nextStep }]);
+    const expected = hold
+      ? { uncertain: ["事项"], evidence: [] }
+      : { uncertain: [], evidence: [{ key: "事项", observation: rule, prior: plan }] };
+    assert.deepEqual(verify(plan), expected, plan);
+    assert.deepEqual(verify("其他事项", plan), expected, plan);
+    assert.deepEqual(verify(plan, "先核对人数"), { uncertain: [], evidence: [] });
+    assert.throws(() => checkRequirement(send(plan), [fact(rule)]), { status: 409 });
+    checkRequirement(send(plan), [
+      { ...fact(rule), status: "suspended" },
+      { ...fact(rule), blocked: ["旧记录"] },
+    ]);
+  }
+});
+
+test("a correction cannot cross document, actor, date field or organization boundaries", () => {
+  for (const [rule, plan] of [
+    [reassignment, "请袁平审批湖畔协会的通告。"],
+    [reassignment, "请尤明只读湖畔协会的通告，由袁平审批。"],
+    [reassignment, "请尤明查阅湖畔协会的通告。"],
+    [reassignment, oldApprover.replace("湖畔", "新湖畔")],
+    [reassignment, oldApprover.replace("通告", "通告附件")],
+    [reassignment, oldApprover.replace("尤明", "尤明安")],
+    [reassignment, "请不要让尤明审批湖畔协会的通告。"],
+    [reassignment, unresolvedReader.replace("审批", "签发")],
+    [reassignment, unresolvedApprover.replace("袁平", "张田")],
+    [reassignment, unresolvedApprover.replace("人员", "签字人")],
+    [reassignment, "如果" + oldApprover],
+    ["据说" + reassignment, oldApprover],
+    [reassignment + "现在已经恢复原安排。", oldApprover],
+    [eligible, sameDay.replace("29", "28")],
+    [eligible, sameDay.replace("29", "30")],
+    [eligible, sameDay.replace("山岸", "新山岸")],
+    [eligible, sameDay.replace("入职日", "申请日")],
+    [eligible, sameDay.replace("领取餐卡", "领取餐卡副卡")],
+    [eligible, sameDay.replace("给", "先确认能否给")],
+    [eligible, sameDay.replace("杨晨", "杨晨不再")],
+    [eligible, sameDay.replace("杨晨", "杨晨不")],
+    [eligible, sameDay.replace("杨晨", "杨晨暂缓")],
+    [eligible, unclearDay.replace("2028-03-01", "2028-02-28")],
+    [eligible.replace("2028", "2027"), sameDay],
+    [eligible.replace("当日及以后者不符合条件", "包括当天"), sameDay],
+    [eligible + "另有一条例外。", sameDay],
+  ]) {
+    assert.deepEqual(
+      verifyJudgment(compatible, rule, [{ key: "x", value: plan }]),
+      { uncertain: [], evidence: [] },
+      plan,
+    );
+    checkRequirement(send(plan), [fact(rule)]);
+  }
+});
+
+test("scope and cutoff checks guard prepared data and approved dispatch", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "transfer-test",
+    task = "office";
+  await db.put(owner, "tasks", { id: task, status: "running", agentId: "default" });
+  await remember(db, owner, { key: "当前审批分工", value: reassignment, expected: 0 });
+  await remember(db, owner, { key: "餐卡资格", value: eligible, expected: 1 });
+  let substitute = "",
+    receipts = 0;
+  const service = new ActionService(db, {
+    connected: async () => true,
+    prepare: async (_o, intent) => ({ input: substitute ? send(substitute) : intent }),
+    execute: async (_o, _i, _c, _v, guard) => {
+      assert(guard);
+      await guard();
+      receipts++;
+      return "fake";
+    },
+  });
+  for (const [i, plan] of [
+    unresolvedApprover,
+    unresolvedReader,
+    oldApprover,
+    sameDay,
+    unclearDay,
+  ].entries()) {
+    await assert.rejects(service.propose(owner, send(plan), undefined, task), { status: 409 });
+    const ok = () =>
+      service.propose(owner, send("请袁平审批湖畔协会的通告。批次" + i), undefined, task);
+    substitute = plan;
+    await assert.rejects(ok(), { status: 409 });
+    substitute = "";
+    const a = await ok();
+    await db.put(owner, "actions", { ...a, data: send(plan).data });
+    assert.equal((await service.decide(owner, a.id, a.hash, "approve")).status, "failed");
+  }
+  assert.equal(receipts, 0);
+  const valid = await service.propose(owner, send(sameDay.replace("29", "28")), undefined, task);
+  assert.equal((await service.decide(owner, valid.id, valid.hash, "approve")).status, "succeeded");
+  assert.equal(receipts, 1);
+});

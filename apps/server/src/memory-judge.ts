@@ -8,6 +8,7 @@ import {
   ownStockRestriction,
   pairedAssignments,
   pendingCondition,
+  revisedRequirement,
   routeChoice,
   scheduledLoad,
   tripComparison,
@@ -414,10 +415,20 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
     // A choice can still be open when one site is available. Apply every
     // binding-field check to the same, most recent proposed step.
     const activePlan = item.nextStep?.trim() || item.value;
+    const correction = revisedRequirement(text, activePlan);
+    if (correction?.relation === "conflict") {
+      evidence.push({
+        key: item.key,
+        observation: correction.observation,
+        prior: correction.prior,
+      });
+      continue;
+    }
     if (
       d.relation === "uncertain" ||
       (d.relation === "compatible" &&
-        (unresolvedChoice(text, item) ||
+        (correction?.relation === "uncertain" ||
+          unresolvedChoice(text, item) ||
           !!pendingCondition(text, activePlan) ||
           documentAssignment(text, activePlan)?.mismatch ||
           routeChoice(text, activePlan)?.obsolete ||
