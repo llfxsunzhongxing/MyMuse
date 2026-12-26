@@ -272,6 +272,75 @@
       "connectorCalls": 0,
       "id": 905,
       "sha256": "86d6588ebd9b400c61f63ded4a79ddf4b79a3eebc19cdd03539b871f85b858bf"
+    },
+    {
+      "kind": "synthetic-receipts-v1",
+      "storage": "isolated-postgres",
+      "source": "84ab89d78abce9fbea6eda2470aea216b7ff04f8a98456f078fb2d25287f3b41",
+      "receiptCode": "21c24798bfafdf2c3610e5cc116b4db38c6420702d7ff7a2383371ac045252e7",
+      "build": "7c5f8d205a48877a247d06d7fc896399e6b458cd",
+      "groups": [
+        {
+          "pools": 1,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 32,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 509.7
+        },
+        {
+          "pools": 1,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 128,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 1470.52
+        },
+        {
+          "pools": 2,
+          "size": 8,
+          "waves": 4,
+          "goals": 32,
+          "requests": 40,
+          "initial": 32,
+          "conflicts": 0,
+          "backpressure": 0,
+          "completedAfterRepair": 32,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 331.07
+        },
+        {
+          "pools": 2,
+          "size": 32,
+          "waves": 4,
+          "goals": 128,
+          "requests": 160,
+          "initial": 120,
+          "conflicts": 11,
+          "backpressure": 0,
+          "completedAfterRepair": 128,
+          "duplicates": 0,
+          "staleInputsRejected": 4,
+          "p95Ms": 1089.63
+        }
+      ],
+      "connectorCalls": 0,
+      "id": 959,
+      "sha256": "e8c8d03bf23f361d2015a0af729e2e33cb5502473f54e3c2b186f9a3544b887c",
+      "queueCode": "c32894ece9e82d4044ecdf8c996606f0d79e51c7979cc5a3e923cbbbdc8e7b75"
     }
   ]
 }

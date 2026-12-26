@@ -1,10 +1,12 @@
 """Selected failure cases for offline report verification."""
+from copy import deepcopy
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
 from score_restart import summarize_phase
+import verify_followup as vf
 from verify_followup import billing, drain_breakdown, read_current, upper_bound, resources
 
 
@@ -93,3 +95,153 @@ class SummaryTests(unittest.TestCase):
                 summarize_phase({**trial, **altered}, True)
         with self.assertRaisesRegex(ValueError, "Provider"):
             summarize_phase(trial, False)
+
+
+class ReleasedEvidenceTests(unittest.TestCase):
+    """Exercise the public, aggregate-only check against altered copies."""
+
+    folder = Path(__file__).resolve().parents[2] / "docs/verification/2026-12-26-memory-scale"
+    previous = folder.parent / "2026-12-25-memory-scale"
+
+    def load(self, item):
+        return read_current(self.folder, item + ".json")
+
+    def test_separate_processes_and_initial_dialogue_cannot_be_replaced_by_a_rerun(self):
+        old = vf.read(self.previous, "capacity.json")
+        data = self.load("retrieval")
+        vf.retrieval(data, old)
+        for label, change in (
+            ("restart", lambda d: d["replicas"].pop()),
+            ("repeat", lambda d: d["replicas"].__setitem__(1, d["replicas"][0])),
+            ("rank", lambda d: d["trials"][0]["plain"]["overall"].update(first=900)),
+            ("old", lambda d: d.update(beforeDialogueFix=d["dialogue"])),
+            ("duration", lambda d: d["replicas"][1]["wallToFirstMs"].__setitem__(0, 0)),
+            ("clues", lambda d: d["occupied"][1]["proof"].update(checked=0)),
+            ("focus", lambda d: d["knownRepeat"].update(focus=0)),
+            ("source", lambda d: d["knownRepeat"].update(source="4"*64)),
+            ("counts", lambda d: d["knownRepeat"]["totals"].update(n=33)),
+            ("stops", lambda d: d["knownRepeat"]["stops"].update(other=33)),
+            ("sideeffect", lambda d: d["knownRepeat"].update(actionsCreated=1)),
+            ("policy", lambda d: d.update(beforePolicy=d["dialogue"])),
+            ("repeat-after", lambda d: d.update(knownRepeatAfter=d["knownRepeat"])),
+            ("stale", lambda d: d.update(dialogue=d["beforeDisplayPriority"]["dialogue"])),
+            ("moving", lambda d: d["beforeDisplayPriority"]["replicas"].pop()),
+            ("episode", lambda d: d["dialogue"][0]["totals"].update(first=999)),
+            ("hidden", lambda d: d["beforeDialogueFix"][1]["groups"]["exact-id"].update(hidden=0)),
+            ("zero", lambda d: d["dialogue"][1].update(tasksCreated=1)),
+            ("paired", lambda d: d["openings"][1].pop("paired")),
+            ("paired-source", lambda d: d["openings"][1]["paired"].update(baseline="a"*64)),
+            ("fields", lambda d: d["openings"][1]["structured"]["exact-id"]["one"].update(later=800)),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                probe = deepcopy(data)
+                change(probe)
+                vf.retrieval(probe, old)
+
+    def test_paced_or_partial_work_is_not_a_full_matrix(self):
+        data = self.load("matrix")
+        vf.combined_storage(data)
+        for label, change in (
+            ("continuous", lambda d: d.update(continuousSecondsClaimed=1)),
+            ("duration", lambda d: d["matrix"]["cells"][0]["warmup"].update(sampledMs=3000)),
+            ("count", lambda d: d["matrix"]["cells"].pop()),
+            ("tasks", lambda d: d["matrix"]["cells"][0].update(taskAttempts=1)),
+            ("drain", lambda d: d["matrix"]["cells"][0]["scopeDrainDelay"].update(count=0)),
+            ("locks", lambda d: d["matrix"]["cells"][0].update(deadlocks=1)),
+            ("load", lambda d: d["matrix"]["config"].update(rateLimit=50)),
+            ("prefix", lambda d: d["backgroundWrites"].update(sourceRuns=[938] * 4)),
+            ("partial", lambda d: d.pop("backgroundFailure")),
+            ("errors", lambda d: d["backgroundFailure"].update(serverError=0)),
+            ("cause", lambda d: d["backgroundFailure"].update(knownCause=True)),
+            ("accept", lambda d: d["backgroundWrites"]["cells"][0].update(acceptedPerSecond=0)),
+            ("mix", lambda d: d["backgroundWrites"].update(revision="0"*40)),
+            ("reuse", lambda d: d["backgroundWrites"]["cells"][1].update(
+                sha256=d["matrix"]["sources"][0]["sha256"])),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                probe = deepcopy(data)
+                change(probe)
+                vf.combined_storage(probe)
+
+    def test_control_and_ledger_stay_bound_to_the_original_results(self):
+        build = self.load("retrieval")["candidate"]
+        old = vf.read(self.previous, "semantic.json")
+        data = self.load("semantic")
+        vf.semantic(data, old, build)
+        for label, change in (
+            ("open", lambda d: d.update(firstOpening=[827,840])),
+            ("subset", lambda d: d["guardControl"]["prior"][-1].update(start=0)),
+            ("coverage", lambda d: d["guardControl"]["previousErrors"]["uncertain"].update(n=0)),
+            ("usage", lambda d: d["usage"].pop()),
+            ("receipt", lambda d: d["actions"][-1]["rounds"][0].update(duplicates=1)),
+            ("replay", lambda d: d["actions"][-1].update(scoreId=829)),
+            ("calibration-pool", lambda d: d["calibration"][0].update(part="sealed")),
+            ("calibration-swap", lambda d: d["calibration"].__setitem__(1,d["calibration"][-1])),
+            ("calibration-result", lambda d: d["calibration"][0].update(rowMatches=300)),
+            ("retrained", lambda d: d["calibration"][-1].update(kind="signal-calibration")),
+            ("calibration-rule", lambda d: d["calibrationChecks"][0]["previous"].update(covered=1)),
+            ("old-guard", lambda d: d["decisions"][-1]["responses"][0].update(judge="0"*64)),
+            ("guard-result", lambda d: d["operationChecks"][-1]["table"]["choice"].update(compatible=1)),
+            ("source-error", lambda d: d["operationChecks"][-1]["previous"].update(covered=0)),
+            ("missing-decision", lambda d: d["decisions"].pop(-3)),
+            ("stop-rate", lambda d: d["actions"][-1]["rounds"][1].update(stopRate=-1)),
+            ("retrieval", lambda d: d["actions"][-1]["retrieval"]["hybrid"].update(mrr=2)),
+            ("library setup", lambda d: d["libraryPreparation"]["failure"].update(queries=1)),
+            ("library probe", lambda d: d["libraryPreparation"]["failure"]["tailProbe"].update(count=0)),
+            ("library runner", lambda d: d["library"][0].update(build=vf.CANDIDATE)),
+            ("library tail", lambda d: d["library"][1].update(tail=-1)),
+            ("library outbox", lambda d: d["library"][2].update(processed=0)),
+            ("regression version", lambda d: d["actions"][-1].update(revision=vf.CANDIDATE)),
+            ("regression source", lambda d: d["actions"][-1].update(digest=d["actions"][-3]["digest"])),
+            ("unknown", lambda d: d["library"][0].update(staleOrUnknown=1)),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                probe = deepcopy(data)
+                change(probe)
+                vf.semantic(probe, old, build)
+        receipts = self.load("receipts")
+        vf.receipts(receipts, build)
+        receipts["runs"][-1]["groups"][1]["duplicates"] = 1
+        with self.assertRaises(ValueError):
+            vf.receipts(receipts, build)
+
+    def test_cut_marker_recovery_and_real_attempts_are_distinct(self):
+        build = self.load("retrieval")["candidate"]
+        data = self.load("pages")
+        vf.pages(data, build)
+        for label, change in (
+            ("late", lambda r: r["cut"].update(acknowledged=512)),
+            ("extra", lambda r: r["resume"]["initial"].update(pages=385)),
+            ("partial", lambda r: r["resume"]["initial"].update(pages=375)),
+            ("republish", lambda r: r["pair1"]["initial"].update(pages=1)),
+            ("retry", lambda r: r["external"]["semantic"].update(attempts=33)),
+            ("mix", lambda r: r["contrast"].update(live=False)),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                probe = deepcopy(data)
+                change(probe["runs"])
+                vf.pages(probe, build)
+
+    def test_diagnostic_needs_separate_log_and_original_miss(self):
+        from run_clarification import grade_repeat, repeat_result
+        data = self.load("retrieval")
+        earlier = data["beforeDisplayPriority"]["dialogue"][1]
+        for item in ("knownRepeat", "knownRepeatAfter"):
+            sample = data[item]
+            repeat_result(sample, "1m", 48)
+            with self.assertRaises(ValueError):
+                repeat_result(sample, "100kv4", 48)
+            with self.assertRaises(ValueError):
+                repeat_result(sample, "1m", 49)
+            with TemporaryDirectory() as tmp:
+                file = Path(tmp) / "diagnostic.log"
+                line = json.dumps(dict(sample, debug="not for publication")) + "\n"
+                file.write_text(line, encoding="utf-8")
+                report = grade_repeat(file, "1m", 48, earlier, sample["id"])
+                self.assertNotIn("debug", report)
+                self.assertEqual(report["source"], earlier["sha256"])
+                with self.assertRaises(ValueError):
+                    grade_repeat(file, "1m", 48, dict(earlier, sha256=report["sha256"]), sample["id"])
+                file.write_text(line * 2, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    grade_repeat(file, "1m", 48, earlier, sample["id"])
