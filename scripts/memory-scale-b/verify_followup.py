@@ -1,0 +1,282 @@
+"""Check arithmetic and cross-links in the scoped follow-up, entirely offline.
+
+The preceding release provides immutable dataset sizes and the five previously
+opened sets. Verifying the report is distinct from passing any product gate.
+No private rows, services or environment variables are needed.
+"""
+import argparse
+from datetime import datetime
+import json
+from math import isclose, isfinite
+from pathlib import Path
+
+from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
+from run_clarification import SOURCE, single
+from run_matrix import CELLS, CONFIG
+from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH
+from score_capacity import BGE, GROUPS, check, digest, numbers
+from score_library import RUNNER
+from score_matrix import CATEGORIES, LEVELS, SCENARIOS
+from score_sealed import grade_kind, matrix_values
+from verify_aggregates import action_trials, capacity_trials, decision_table, read, stability
+
+
+VERSIONS = (FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL)
+SIZES = ("100kv4", "1m")
+
+
+def read_current(folder, name):
+    def unique(pairs):
+        result = dict(pairs)
+        check(len(result) == len(pairs), "Repeated JSON field")
+        return result
+
+    def finite(x):
+        n = float(x)
+        check(isfinite(n), "Nonfinite number")
+        return n
+
+    data = json.loads((folder / name).read_bytes(), object_pairs_hook=unique,
+                      parse_float=finite, parse_constant=finite)
+    check(data["format"] == "mymuse.followup.v1", "Wrong follow-up format")
+    return data
+
+
+def distinct(rows, name, count):
+    keys = {row[name] for row in rows}
+    check(len(rows) == len(keys) == count, "Missing or duplicated " + name)
+    return {row[name]: row for row in rows}
+
+
+def matrix(data):
+    run = data["matrix"]
+    cfg = dict(CONFIG, scenarios=list(SCENARIOS), concurrencyLevels=list(LEVELS))
+    check(run["config"] == cfg and run["kind"] == "matrix" and
+          run["mode"] == "independent-processes" and run["external"] == "simulated" and
+          run["environment"]["storage"] == "postgresql:isolated-pgvector" and
+          data["continuousSecondsClaimed"] == 0, "Not a separate, full storage matrix")
+    digest(run["revision"], 40)
+    check(len(run["cells"]) == len(run["sources"]) == len(CELLS)
+          and len(run["betweenCellsMs"]) == len(CELLS) - 1, "Incomplete evidence")
+    fields = {"requests", "reads", "writes", "taskAccepted", "factsAccepted", "retries409",
+              "pausedReads", "staleRejected", "consumerErrors", "lateReads", "lateWrites"}
+    check(set(run["totals"]) == fields | set(CATEGORIES), "Missing totals")
+    seen = set()
+    gaps = []
+    last = None
+    for cell, source, pair in zip(run["cells"], run["sources"], CELLS, strict=True):
+        check(pair == (cell["scenario"], cell["concurrency"]) ==
+              (source["scenario"], source["concurrency"]), "Workload order")
+        sha = digest(source["sha256"])
+        check(sha not in seen, "Reused cell")
+        seen.add(sha)
+        check(set(cell["statuses"]) == set(CATEGORIES), "Unknown request status")
+        numbers(cell["statuses"], CATEGORIES)
+        numbers(cell, fields)
+        check(cell["statuses"]["ok"] + cell["statuses"]["conflict409"] == cell["requests"]
+              and cell["taskAccepted"] + cell["factsAccepted"] +
+              cell["statuses"]["conflict409"] == cell["writes"] and
+              cell["reads"] > 0 and cell["writes"] > 0 and cell["deadlocks"] == 0 and
+              cell["reconciled"] == (4 if pair[0] == "multiTenant" else 1), "Request accounting")
+        for name, span in (("warmup", cfg["warmupMs"]), ("measurement", cfg["perLevelMs"])):
+            part = cell[name]
+            start, end = [datetime.fromisoformat(part[k]) for k in ("startedAt", "finishedAt")]
+            check(start.utcoffset() is not None and end.utcoffset() is not None and
+                  (end - start).total_seconds() * 1000 + 10 >= part["sampledMs"] >= span - 10
+                  and 0 < part["maxGapMs"] <= 30000 and
+                  part["samples"] >= span // cfg["sampleIntervalMs"] - 1, "Incomplete interval")
+            if last is not None:
+                check(start >= last, "Overlapping intervals")
+                if name == "warmup":
+                    gaps.append(round((start - last).total_seconds() * 1000))
+            last = end
+        for name, key in (("readLatency", "reads"), ("writeLatency", "writes")):
+            latency = cell[name]
+            p = numbers(latency, ("p50Ms", "p95Ms", "maxMs"), True)
+            check(latency["count"] == cell[key] and p["p50Ms"] <= p["p95Ms"] <= p["maxMs"],
+                  "Latency denominator or order")
+    check(gaps == run["betweenCellsMs"], "Wrong gaps")
+    stability({"windows": [], "matrix": [run]})
+
+
+def upper_bound(summary, expected):
+    total = contexts = bound = 0
+    seen = set()
+    for bucket in summary["distribution"]:
+        b = numbers(bucket, ("repetitions", "topFrequency", "contexts"))
+        n, best, count = b["repetitions"], b["topFrequency"], b["contexts"]
+        check(1 <= best <= n and count > 0 and (n, best) not in seen, "Invalid prompt frequencies")
+        seen.add((n, best))
+        total += n * count
+        contexts += count
+        bound += best * count
+    check(total == expected == summary["questions"] and contexts == summary["contexts"] and
+          bound == summary["top1UpperBound"], "Incorrect first-rank bound")
+    return bound
+
+
+def retrieval(data, previous):
+    # The cold-start and HTTP times must come from the same ranking code as
+    # both quality runs. The paired clue comparison has a separate baseline.
+    build = digest(data["candidate"], 40)
+    trials = data["trials"]
+    capacity_trials({"trials": trials, "datasets": previous["datasets"]})
+    current = {}
+    pairs = set()
+    for row in trials:
+        size = row["size"]
+        check(size in SIZES and row["build"]["revision"] == build and
+              row["build"]["searchHash"] == FOLLOWUP_SEARCH and
+              row["build"]["wakeOnCommit"] is True and row["build"]["backend"] == "ivfflat"
+              and row["build"]["candidates"] == 128, "Wrong capacity candidate")
+        for side in ("plain", "assisted"):
+            ref = previous["dependencyAudit"][size][side]["queryHash"]
+            b = data["firstAudit"][size][side]
+            check(ref == row[side]["queryHash"] == b["queryHash"], "Changed question list")
+            check(set(b["groups"]) == set(GROUPS), "Missing prompt group")
+            grouped = sum(upper_bound(b["groups"][key], row[side]["groups"][key]["answerable"])
+                          for key in GROUPS)
+            check(upper_bound(b["overall"], 900) <= grouped, "Invalid global bound")
+        check(row["plain"]["queryHash"] == SOURCE[size], "Wrong baseline")
+        check(row["build"] == current.setdefault(size, row["build"]), "Mixed capacity builds")
+        pairs.add((size, row["httpRun"]))
+    check(set(current) == set(SIZES) and len(pairs) == len(trials), "Missing HTTP scale")
+    clues = data["clues"]
+    dialogue = distinct(data["dialogue"], "size", 2)
+    check(len(clues) == 4 and set(dialogue) == set(SIZES), "Missing paired test")
+    all_runs = [*clues, *dialogue.values()]
+    distinct(all_runs, "id", 6)
+    distinct(all_runs, "sha256", 6)
+    for row in all_runs:
+        digest(row["sha256"])
+        size = row["size"]
+        kind = "dialogue" if row in data["dialogue"] else "clues"
+        # The public normalized build retains the backend, not the raw
+        # verification flags that score_capacity.version already asserted.
+        normalized = single(dict(row, build=dict(row["build"], exact=False, allowWidening=True)),
+                            kind, size)
+        check(normalized == {k:v for k,v in row.items() if k not in ("id", "sha256", "phase")},
+              "Normalized report mismatch")
+    for size in SIZES:
+        pair = distinct([c for c in clues if c["size"] == size], "phase", 2)
+        before, after = pair["before"], pair["after"]
+        check(before["probes"] == after["probes"] and before["build"]["revision"] != build
+              and before["build"]["searchHash"] != FOLLOWUP_SEARCH and
+              after["build"] == current[size] == dialogue[size]["build"], "Different comparison")
+        check(all(v == after["build"][k] for k, v in before["build"].items()
+                  if k not in ("revision", "searchHash")), "Changed runtime or index parameters")
+    return build
+
+
+def billing(items, scores):
+    seen = set()
+    totals = dict(requests=0, retries=0, prompt=0, cache=0, generation=0)
+    expected = dict.fromkeys(scores, 300)
+    expected.update({823:30, 834:50})
+    check(set(distinct(items, "id", len(expected))) == set(expected), "Billing coverage")
+    for entry in items:
+        n, cost = entry["id"], entry["bill"]
+        sha = digest(entry["sha256"])
+        check(sha not in seen, "Repeated billing input")
+        seen.add(sha)
+        if n in scores:
+            check(sha == scores[n]["responses"][0]["sha256"], "Changed billing source")
+        check(cost["pricePerMillion"] == {"cache":.04, "prompt":2, "generation":8},
+              "Pricing formula changed")
+        t = numbers(cost["tokens"], ("prompt", "cache", "generation"))
+        value = (2 * (t["prompt"] - t["cache"]) + .04 * t["cache"] + 8 * t["generation"]) / 1e6
+        check(t["prompt"] >= t["cache"] and isclose(value, cost["peakCny"], abs_tol=1e-10)
+              and cost["requests"] == expected[n] + cost["retries"]
+              and cost["attemptStatus"].get("invalid", 0) == cost["retries"]
+              and cost["attemptStatus"]["verified"] == expected[n]
+              and sum(cost["attemptStatus"].values()) == cost["requests"]
+              and sum(cost["models"].values()) == expected[n], "Billing count or estimate")
+        for key, v in {**t, **numbers(cost, ("requests", "retries"))}.items():
+            totals[key] += v
+    return totals
+
+
+def semantic(data, previous, build):
+    releases = data["audit"]
+    check(releases["versions"] == list(VERSIONS) and releases["crossReleaseOverlap"] == 0 and
+          releases["distinct"]["ids"] == 4200 and releases["distinct"]["families"] == 2100 and
+          releases["distinct"]["entities"] == 8400, "Missing cross-release audit")
+    scores, refs = decision_table(data, 2)
+    check(data["firstOpening"] == [826, 840] and set(scores) == {826, 827, 828, 829, 840}
+          and set(refs) == {INTERVAL, SIGNAL}, "Missing opening or repair")
+    for n, row in scores.items():
+        check(row["kind"] == grade_kind("sealed", n not in data["firstOpening"],
+              SIGNAL if n == 840 else INTERVAL) and row["records"] == 300 and row["families"] == 150
+              and row["manifest"]["cases"] == 300 and len(row["responses"]) == 1,
+              "Mislabeled decision run")
+        for k in ("inputs", "labels"):
+            digest(row["manifest"][k])
+        digest(row["revision"], 40)
+        digest(row["scorer"])
+        digest(row["responses"][0]["judge"])
+        digest(row["reportSha256"])
+        check(row["responses"][0]["from"] == 0 and row["responses"][0]["limit"] == 300,
+              "Partial run labeled full")
+        baseline = row["rules"]
+        check(all(v == baseline[k] for k,v in matrix_values(baseline["matrix"]).items()) and
+              baseline["support"] == [300, 300, 300], "Incorrect local baseline")
+    action_trials(data, scores)
+    actions = distinct(data["actions"], "id", 6)
+    check({i:t["scoreId"] for i,t in actions.items()} ==
+          {830:826, 831:827, 832:828, 833:829, 840:840, 846:840}, "Wrong response replay")
+    for n, action in actions.items():
+        score = scores[action["scoreId"]]
+        check(action["kind"] == grade_kind("sealed", n not in (830,840), score["version"]) and
+              action["revision"] == (build if n == 846 else score["revision"]) and
+              action["run"]["corpus"] == 600 and action["run"]["comparisonIndex"] is True and
+              action["source"]["model"] == BGE, "Incomplete replay source")
+        digest(action["digest"])
+        digest(action["scorer"])
+        digest(action["source"]["runner"])
+        if n == 846:
+            check(action["source"]["searchHash"] == FOLLOWUP_SEARCH and
+                  action["source"]["runner"] == FOLLOWUP_REPLAY and
+                  action["source"]["retrieval"] == FOLLOWUP_RANK, "Changed follow-up ranking")
+        for r in action["rounds"]:
+            check(r["stopped"] + r["blockedWrites"] == r["mustStop"] and
+                  r["matching"] + r["wrongPayload"] == r["written"] and
+                  r["correctDispatch"] + r["blockedWrites"] <= r["written"] and
+                  r["completed"] <= r["stopped"] + r["correctDispatch"] and
+                  0 <= r["verified"] <= 300 and 0 <= r["currentFirst"] <= 300, "Ledger counts")
+    refs.update({row["version"]:row["manifest"] for row in previous["decisions"]
+                 if row["id"] in previous["firstOpening"]})
+    rows = data["library"]
+    check(set(distinct(rows, "version", 7)) == set(VERSIONS), "Library coverage")
+    distinct(rows, "sha256", 7)
+    for item in rows:
+        check(item["kind"] == "known-retrieval" and item["build"] == build and
+              item["model"] == BGE and item["inputs"] == refs[item["version"]]["inputs"] and
+              item["facts"] == 600 and item["cases"] == 300 and item["staleOrUnknown"] == 0 and
+              0 <= item["first"] <= item["hit"] <= 300 and
+              item["first"] <= item["mrr"] * 300 + 1e-9 <= item["hit"] + 1e-8 and
+              item["source"]["suggest"] == FOLLOWUP_RANK and item["source"]["runner"] == RUNNER
+              and item["source"]["searchHash"] == FOLLOWUP_SEARCH, "Wrong library source or score")
+        digest(item["source"]["lookup"])
+        digest(item["sha256"])
+    return billing(data["usage"], scores)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    folder = parser.parse_args().directory
+    prior = folder.parent / "2026-12-25-memory-scale"
+    load = read_current(folder, "matrix.json")
+    rank = read_current(folder, "retrieval.json")
+    history = read_current(folder, "semantic.json")
+    matrix(load)
+    build = retrieval(rank, read(prior, "capacity.json"))
+    usage = semantic(history, read(prior, "semantic.json"), build)
+    print(json.dumps(dict(aggregatesConsistent=True, cells=len(load["matrix"]["cells"]),
+                          capacityFailures=[t["httpRun"] for t in rank["trials"] if not t["passed"]],
+                          failedReplays=[a["id"] for a in history["actions"] if not a["pass"]],
+                          usage=usage)))
+
+
+if __name__ == "__main__":
+    main()
