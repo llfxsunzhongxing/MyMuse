@@ -636,7 +636,12 @@ test("task detail reads only the rows the task names, not the whole workspace", 
   const store = db as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
   const wrapped: string[] = [];
   let rows = 0;
-  for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(db))) {
+  const prototype = Object.getPrototypeOf(db);
+  for (const name of Object.getOwnPropertyNames(prototype)) {
+    // Accessors such as supportsTransaction are capabilities, not reads.
+    // Inspect the descriptor without evaluating or replacing the getter.
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+    if (name === "constructor" || typeof descriptor?.value !== "function") continue;
     if (
       /^(put|remove|close|compareAndSwap|insertIfAbsent|updateCredential|recoverInterrupted)/.test(
         name,
@@ -646,7 +651,11 @@ test("task detail reads only the rows the task names, not the whole workspace", 
     const original = store[name].bind(db);
     store[name] = async (...args: unknown[]) => {
       const result = await original(...args);
-      rows += Array.isArray(result) ? result.length : result ? 1 : 0;
+      const records =
+        name === "query" && result && typeof result === "object" && "rows" in result
+          ? result.rows
+          : result;
+      rows += Array.isArray(records) ? records.length : records ? 1 : 0;
       return result;
     };
     wrapped.push(name);
@@ -675,5 +684,6 @@ test("task detail reads only the rows the task names, not the whole workspace", 
     detail.artifacts.map((artifact) => artifact.id),
     ["detail-artifact"],
   );
+  assert.ok(rows >= 5, "expected to count the task and four named records");
   assert.ok(rows < 20, `detail() read ${rows} rows to show one task`);
 });
