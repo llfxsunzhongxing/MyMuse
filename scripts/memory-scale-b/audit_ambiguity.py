@@ -1,4 +1,4 @@
-"""Bound how many dependency tasks a fixed list of eight keys can satisfy.
+"""Bound single-turn coverage for the dependency suite or the first-ranked key.
 
 Only for the paired, synthetic pg-quality question files. Group by what the
 retriever can see, never by a label or hidden story id. No text or keys leave
@@ -58,9 +58,59 @@ def paired(plain, assisted):
     return result
 
 
+def first_rank(rows):
+    """Best deterministic Top1 on an unchanged snapshot, not a measured score.
+
+    pg-quality sends (owner, agentId, query) to suggest. Target versions,
+    category, virtual times and story IDs are not visible at this interface.
+    A repeated question can still have a *common* correct answer, so count
+    the most frequent acceptable key, not just the distinct prompts.
+    """
+    by_prompt = defaultdict(list)
+    for row in rows:
+        keys = [v["key"] for v in row["allowedVersions"]]
+        check(type(row["answerable"]) is bool and row["answerable"] == bool(keys)
+              and len(set(keys)) == len(keys), "Invalid positive/negative target list")
+        if keys:
+            by_prompt[(row["owner"], row["agentId"], row["query"])].append(keys)
+    buckets = Counter()
+    for candidates in by_prompt.values():
+        key_frequencies = Counter(k for keys in candidates for k in keys)
+        buckets[len(candidates), max(key_frequencies.values())] += 1
+    return dict(questions=sum(n * count for (n, _), count in buckets.items()),
+                contexts=len(by_prompt),
+                top1UpperBound=sum(best * count for (_, best), count in buckets.items()),
+                distribution=[dict(repetitions=n, topFrequency=best, contexts=count)
+                              for (n, best), count in sorted(buckets.items())])
+
+
+def paired_first(plain, assisted):
+    from score_capacity import GROUPS
+
+    result = {}
+    reference = None
+    for name, path in (("plain", plain), ("assisted", assisted)):
+        raw = path.read_bytes()
+        rows = [json.loads(line) for line in raw.splitlines()]
+        check(len(rows) == 1200 and Counter(q["category"] for q in rows) ==
+              dict.fromkeys(GROUPS, 150), "Incomplete capacity groups")
+        labels = {q["id"]: {k: v for k,v in q.items() if k != "query"} for q in rows}
+        check(len(labels) == 1200 and (reference is None or reference == labels),
+              "Repeated question or changed labels")
+        reference = labels
+        groups = {k: first_rank([q for q in rows if q["category"] == k]) for k in GROUPS}
+        result[name] = dict(queryHash=hashlib.sha256(raw).hexdigest(),
+                            groups=groups, overall=first_rank(rows))
+    check(result["plain"]["queryHash"] != result["assisted"]["queryHash"], "Same inputs")
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plain", type=Path)
     parser.add_argument("assisted", type=Path)
+    parser.add_argument("--first", action="store_true",
+                        help="Use the single first-ranked key across all answerable prompts")
     args = parser.parse_args()
-    print(json.dumps(paired(args.plain, args.assisted), indent=2))
+    compare = paired_first if args.first else paired
+    print(json.dumps(compare(args.plain, args.assisted), indent=2))

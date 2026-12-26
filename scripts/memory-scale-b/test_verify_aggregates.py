@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 import verify_aggregates as audit
-from audit_ambiguity import group
+from audit_ambiguity import first_rank, group
 
 
 FOLDER = Path(__file__).resolve().parents[2] / "docs/verification/2026-12-25-memory-scale"
@@ -20,6 +20,21 @@ class PublicEvidenceTests(unittest.TestCase):
         cases[0]["allowedVersions"][0]["key"] = "1"
         with self.assertRaisesRegex(ValueError, "two distinct"):
             group(cases)
+
+    def test_visible_prompt_can_repeat_but_share_a_valid_first_key(self):
+        cases = [dict(owner="a", agentId="worker", query="same", knownAt=index,
+                      category=str(index), id=str(index), answerable=True,
+                      allowedVersions=[dict(key=v) for v in keys])
+                 for index, keys in enumerate((["x"], ["x","y"], ["z"]))]
+        cases.extend([dict(cases[0], owner="other"), dict(cases[0], agentId="other"),
+                      dict(cases[0], answerable=False, allowedVersions=[])])
+        result = first_rank(cases)
+        self.assertEqual((result["questions"], result["contexts"], result["top1UpperBound"]),
+                         (5, 3, 4))
+        self.assertNotIn("worker", str(result))
+        cases[1]["allowedVersions"][1]["key"] = "x"
+        with self.assertRaisesRegex(ValueError, "target list"):
+            first_rank(cases)
 
     def test_reject_unsupported_clarification_claims(self):
         data = audit.read(FOLDER, "capacity.json")
