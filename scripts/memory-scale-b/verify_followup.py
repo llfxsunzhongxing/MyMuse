@@ -14,11 +14,12 @@ from audit_openings import verify as check_openings
 from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
 from run_clarification import SOURCE, repeat_result, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
-from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH, SITE_SEARCH
+from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH, REVISED_SEARCH
 from score_capacity import BGE, GROUPS, check, digest, numbers, timings, version
 from score_library import RUNNER
 from score_matrix import CATEGORIES, LEVELS, SCENARIOS
-from score_sealed import LOAD_JUDGE, ROUTE_JUDGE, SITE_JUDGE, fraction, grade_kind, matrix_values
+from score_sealed import (LOAD_JUDGE, ROUTE_JUDGE, SITE_JUDGE, REVISED_JUDGE,
+                          SITE_CALIBRATION, fraction, grade_kind, matrix_values)
 from verify_aggregates import action_trials, capacity_trials, decision_table, read, stability
 
 
@@ -26,8 +27,9 @@ VERSIONS = (FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL)
 SIZES = ("100kv4", "1m")
 DISPLAY_BUILD = "a637d31311b78e499e7257dae3d0e11a27a878af"
 TRIP_BUILD = "7ed53bdde3735caa449dd1dd350b496103427724"
-CANDIDATE = "3d3d821335cb1ca9a6b7dd307bf6d5ab01abf5ed"
-OPERATION_AUDIT = "1869f7c6bcd5a548c1d983c6287b249ab30153a5fd20ac5290ed9faeeb1ec4ee"
+SITE_BUILD = "3d3d821335cb1ca9a6b7dd307bf6d5ab01abf5ed"
+CANDIDATE = "02973844cccd6cb20e66b294953ebadab3d957ce"
+OPERATION_AUDIT = "ebf86ef4c3081df95e19ba97988372d7fb25d3b05ca9e2a1d90e0146a41e940a"
 
 
 def read_current(folder, name):
@@ -233,7 +235,7 @@ def opening_comparison(data, previous, current):
           "Missing opening baseline")
     for size, row in before.items():
         check(row["build"]["revision"] != current[size]["revision"] and
-              row["build"]["searchHash"] not in (FOLLOWUP_SEARCH, SITE_SEARCH) and
+              row["build"]["searchHash"] not in (FOLLOWUP_SEARCH, REVISED_SEARCH) and
               {k:v for k,v in current[size].items() if k not in ("revision", "searchHash")} ==
               {k:v for k,v in row["build"].items() if k not in ("revision", "searchHash")},
               "Invalid baseline or changed retrieval configuration")
@@ -276,7 +278,7 @@ def retrieval(data, previous):
     for row in trials:
         size = row["size"]
         check(size in SIZES and row["build"]["revision"] == build and
-              row["build"]["searchHash"] == SITE_SEARCH and
+              row["build"]["searchHash"] == REVISED_SEARCH and
               row["build"]["wakeOnCommit"] is True and row["build"]["backend"] == "ivfflat"
               and row["build"]["candidates"] == 128, "Wrong capacity candidate")
         for side in ("plain", "assisted"):
@@ -328,13 +330,13 @@ def retrieval(data, previous):
         pair = distinct([c for c in clues if c["size"] == size], "phase", 2)
         before, after = pair["before"], pair["after"]
         check(before["probes"] == after["probes"] and before["build"]["revision"] != build
-              and before["build"]["searchHash"] not in (FOLLOWUP_SEARCH, SITE_SEARCH) and
+              and before["build"]["searchHash"] not in (FOLLOWUP_SEARCH, REVISED_SEARCH) and
               after["build"] == current[size] == dialogue[size]["build"] == occupied[size]["build"]
               and occupied[size]["probes"] != after["probes"], "Different comparison")
         earlier = prior_dialogue[size]
         later = dialogue[size]
         check(earlier["build"]["revision"] != build and
-              earlier["build"]["searchHash"] not in (FOLLOWUP_SEARCH, SITE_SEARCH) and
+              earlier["build"]["searchHash"] not in (FOLLOWUP_SEARCH, REVISED_SEARCH) and
               earlier["probes"] == later["probes"] and
               all(earlier["groups"][group][key] == later["groups"][group][key]
                   for group in GROUPS for key in ("n", "eligible", "hidden", "noAnswer")),
@@ -375,7 +377,7 @@ def retrieval(data, previous):
 def billing(items, scores):
     seen = set()
     totals = dict(requests=0, retries=0, prompt=0, cache=0, generation=0)
-    expected = dict.fromkeys(scores, 300)
+    expected = {n: 100 if n in (930, 931, 936, 937) else 300 for n in scores}
     expected.update({823:30, 834:50})
     check(set(distinct(items, "id", len(expected))) == set(expected), "Billing coverage")
     for entry in items:
@@ -440,15 +442,20 @@ def guard_experiment(report, scores, usage):
         check(all(subset[k] <= group[k] for k in fields), "Not a subset of this control")
 
 
-def operation_checks(records, refs, scores):
+def operation_checks(records, refs, scores, calibration=False):
     """The local rules see the questions before the evaluator opens labels."""
-    versions = distinct(records, "version", len(VERSIONS))
-    check(set(versions) == set(VERSIONS), "Incomplete operation audit")
+    required = (INTERVAL, SIGNAL) if calibration else VERSIONS
+    versions = distinct(records, "version", len(required))
+    check(set(versions) == set(required), "Incomplete operation audit")
     for version, row in versions.items():
         check(row["inputs"] == refs[version]["inputs"] and row["labels"] == refs[version]["labels"]
-              and row["audit"] == OPERATION_AUDIT and row["plans"] == 900, "Changed operation probes")
+              and row["part"] == ("calibration" if calibration else "sealed")
+              and row["audit"] == OPERATION_AUDIT and row["plans"] == (300 if calibration else 900),
+              "Changed operation probes")
         expected = {"obsolete": "conflict", "exceeds": "conflict",
-                    "within": "compatible", "choice": "uncertain"}
+                    "within": "compatible", "choice": "uncertain",
+                    "formerSigner": "conflict", "signerChoice": "uncertain",
+                    "excludedDay": "conflict", "dayChoice": "uncertain"}
         check(set(row["table"]) == set(expected), "Missing field check")
         matches = 0
         for kind, target in expected.items():
@@ -461,14 +468,60 @@ def operation_checks(records, refs, scores):
         if version not in (INTERVAL, SIGNAL):
             check(matches == 0 and "previous" not in row, "Unexpected earlier coverage")
             continue
-        prior = scores[916 if version == INTERVAL else 920]
-        errors = 900 - prior["rowMatches"]
+        prior = scores[930 if version == INTERVAL else 931] if calibration else scores[916 if version == INTERVAL else 920]
+        errors = row["plans"] - prior["rowMatches"]
         counts = {k: row["table"][k][v] for k, v in expected.items()}
         observed = ((11, 32, 35, 0) if version == INTERVAL else (0, 0, 0, 20))
-        check(tuple(counts.values()) == observed and 0 < errors <= matches and
+        if calibration:
+            observed = (0, 0, 0, 0) + ((12, 12, 14, 7) if version == INTERVAL else (0, 0, 0, 0))
+        else:
+            observed += (0, 0, 0, 0)
+        check(tuple(counts.values()) == observed and 0 <= errors <= matches and
               row["previous"] == dict(source=prior["responses"][0]["sha256"],
                                       differences=errors, covered=errors),
               "Substituted error source or incomplete deterministic check")
+
+
+def check_calibration(data):
+    """Disjoint from the sealed score, even after the same policy is rerun."""
+    studies = distinct(data["calibration"], "id", 4)
+    check(set(studies) == {930, 931, 936, 937}, "Missing supplemental check")
+    for n, row in studies.items():
+        first = n in (930, 931)
+        v = INTERVAL if n in (930, 936) else SIGNAL
+        name = grade_kind("calibration", False, v)
+        if not first:
+            name += "-known-regression"
+        check(row["autoGenerated"] is True and row["kind"] == name and row["part"] == "calibration"
+              and row["version"] == v and row["manifest"] == SITE_CALIBRATION[v]
+              and row["records"] == 100 and row["families"] == 50 and len(row["responses"]) == 1
+              and row["thresholds"] == data["protocol"]["thresholds"]
+              and row["revision"] == (SITE_BUILD if first else CANDIDATE),
+              "Calibration cannot be merged into sealed scores")
+        ans = row["responses"][0]
+        check(ans["judge"] == (SITE_JUDGE if first else REVISED_JUDGE) and
+              ans["from"] == 0 and ans["limit"] == 100, "Unexpected calibration attempt")
+        digest(row["scorer"])
+        digest(row["reportSha256"])
+        for channel in ("rules", "decisions"):
+            metric = row[channel]
+            m = metric["matrix"]
+            check(len(m) == 3 and all(len(r) == 4 and all(type(v) is int and v >= 0
+                  for v in r) for r in m) and metric["support"] == [100, 100, 100] and
+                  all(metric[k] == val for k, val in matrix_values(m).items()),
+                  "Inconsistent calibration counts")
+        metric = row["decisions"]
+        check(row["rowMatches"] == sum(metric["matrix"][i][i] for i in range(3)) and
+              metric["riskCount"] == 52 and 0 <= metric["missedRisk"] <= metric["riskCount"] and
+              isclose(metric["riskRecall"], 1 - metric["missedRisk"] / metric["riskCount"]),
+              "Changed calibration outcome")
+        thresholds = row["thresholds"]
+        check(metric["pass"] is (metric["macroF1"] >= thresholds["macroF1"] and
+              metric["riskRecall"] >= thresholds["riskRecall"] and
+              metric["compatibleAsConflict"] <= thresholds["compatibleAsConflict"]),
+              "Changed calibration threshold")
+    operation_checks(data["calibrationChecks"], SITE_CALIBRATION, studies, calibration=True)
+    return studies
 
 
 def check_behavior(action):
@@ -512,11 +565,11 @@ def semantic(data, previous, build):
           releases["distinct"]["entities"] == 8400, "Missing cross-release audit")
     scores, refs = decision_table(data, 2)
     check(data["firstOpening"] == [826, 840] and set(scores) == {
-          826, 827, 828, 829, 840, 916, 918, 920, 926, 928}
+          826, 827, 828, 829, 840, 916, 918, 920, 926, 928, 932, 934}
           and set(refs) == {INTERVAL, SIGNAL}, "Missing opening or repair")
     for n, row in scores.items():
         check(row["kind"] == grade_kind("sealed", n not in data["firstOpening"],
-              SIGNAL if n in (840, 920, 928) else INTERVAL) and row["records"] == 300 and row["families"] == 150
+              SIGNAL if n in (840, 920, 928, 934) else INTERVAL) and row["records"] == 300 and row["families"] == 150
               and row["manifest"]["cases"] == 300 and len(row["responses"]) == 1,
               "Mislabeled decision run")
         for k in ("inputs", "labels"):
@@ -538,15 +591,16 @@ def semantic(data, previous, build):
     check(scores[840]["responses"][0]["judge"] == ROUTE_JUDGE and build == CANDIDATE,
           "Unexpected signal build")
     for n, bundle, judge in ((918, TRIP_BUILD, LOAD_JUDGE), (920, TRIP_BUILD, LOAD_JUDGE),
-                             (926, build, SITE_JUDGE), (928, build, SITE_JUDGE)):
-        check(scores[n]["version"] == (INTERVAL if n in (918, 926) else SIGNAL)
+                             (926, SITE_BUILD, SITE_JUDGE), (928, SITE_BUILD, SITE_JUDGE),
+                             (932, build, REVISED_JUDGE), (934, build, REVISED_JUDGE)):
+        check(scores[n]["version"] == (INTERVAL if n in (918, 926, 932) else SIGNAL)
               and scores[n]["revision"] == bundle and scores[n]["responses"][0]["judge"] == judge,
               "Provider revision and guard code do not match")
     guard_experiment(data["guardControl"], scores, data["usage"])
     action_trials(data, scores)
     actions = distinct(data["actions"], "id", 9)
     check({i:t["scoreId"] for i,t in actions.items()} ==
-          {830:826, 831:827, 832:828, 833:829, 840:840, 846:840, 917:916, 927:926, 929:928}, "Wrong response replay")
+          {830:826, 831:827, 832:828, 833:829, 840:840, 846:840, 917:916, 933:932, 935:934}, "Wrong response replay")
     for n, action in actions.items():
         check_behavior(action)
         score = scores[action["scoreId"]]
@@ -557,8 +611,8 @@ def semantic(data, previous, build):
         digest(action["digest"])
         digest(action["scorer"])
         digest(action["source"]["runner"])
-        if n in (846, 917, 927, 929):
-            expected = SITE_SEARCH if n in (927, 929) else FOLLOWUP_SEARCH
+        if n in (846, 917, 933, 935):
+            expected = REVISED_SEARCH if n in (933, 935) else FOLLOWUP_SEARCH
             check(action["source"]["searchHash"] == expected and
                   action["source"]["runner"] == FOLLOWUP_REPLAY and
                   action["source"]["retrieval"] == FOLLOWUP_RANK, "Changed follow-up ranking")
@@ -581,10 +635,10 @@ def semantic(data, previous, build):
               0 <= item["first"] <= item["hit"] <= 300 and
               item["first"] <= item["mrr"] * 300 + 1e-9 <= item["hit"] + 1e-8 and
               item["source"]["suggest"] == FOLLOWUP_RANK and item["source"]["runner"] == RUNNER
-              and item["source"]["searchHash"] == SITE_SEARCH, "Wrong library source or score")
+              and item["source"]["searchHash"] == REVISED_SEARCH, "Wrong library source or score")
         digest(item["source"]["lookup"])
         digest(item["sha256"])
-    return billing(data["usage"], scores)
+    return billing(data["usage"], {**scores, **check_calibration(data)})
 
 
 def receipts(data, candidate):
@@ -721,6 +775,7 @@ def main():
                                          if r["id"] in history["firstOpening"]},
                           retestScores={r["id"]:r["rowMatches"] for r in history["decisions"]
                                         if r["revision"] == build},
+                          calibrationScores={r["id"]:r["rowMatches"] for r in history["calibration"]},
                           usage=usage)))
 
 
