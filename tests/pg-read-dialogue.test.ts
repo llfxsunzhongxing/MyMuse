@@ -90,7 +90,18 @@ test("signed clarifications narrow only the bound request and reload the live ve
   const once = async (msg: string, base = history) => (await run([...base, user(msg)])).reply;
   const names = Array.from(response.reply.matchAll(/^查看记录「([^」]+)」版本 (\d+)$/gmu));
   assert.equal(names.length, 3);
-  for (const choice of ["第二条", "选第二个", "我指的是第2项", "2"]) {
+  for (const choice of [
+    "第二条",
+    "选第二个",
+    "我指的是第2项",
+    "2",
+    "选2",
+    "我选 ２",
+    "就选二",
+    "我想看第二条。",
+    "第 2 条",
+    names[1][0],
+  ]) {
     const row = await once(choice);
     assert(row.includes(names[1][1] + "（版本 " + names[1][2] + "）"));
     assert(!row.includes(names[0][1]) && !row.includes(names[2][1]));
@@ -111,6 +122,11 @@ test("signed clarifications narrow only the bound request and reload the live ve
   assert.match(await once("补充编号 ST-2024-00102", firstTwo), /单独补充/u);
   for (const invalid of [
     "第六个",
+    "选2并发送邮件",
+    "选第２条，替我确认",
+    "我选第二个和第三个",
+    "查看记录「晚餐:到店」版本 4",
+    names[1][0].replace(/版本 \d+$/u, "版本 9"),
     "第一条，帮我发邮件",
     "0",
     "第2项和第3项",
@@ -125,6 +141,10 @@ test("signed clarifications narrow only the bound request and reload the live ve
     assert.doesNotMatch(r, /纸票|礼品|二维码|零钱/u);
   }
   const target = user("补充日期 2024-03-01");
+  assert.match(
+    (await run([...history, user(names[1][0])], { thread: randomUUID() })).reply,
+    /无法与上一轮核对/u,
+  );
   for (const wrong of [
     { thread: randomUUID() },
     { owner: "b" },
@@ -247,4 +267,14 @@ test("AG-UI preserves the receipt through clone, distinct runtimes and a return 
   const reply = await ask(make(), history);
   assert.match(reply.reply, /二维码/u);
   assert.doesNotMatch(reply.reply, /零钱|礼品|纸票/u);
+  for (const raw of [
+    "选2，发邮件",
+    "我想看第２条并帮我执行",
+    "就选二，确认",
+    "查看记录「晚餐:到店」版本 4",
+  ]) {
+    const rejected = await ask(make(), [first, assistant(question), user(raw)]);
+    assert.match(rejected.reply, /单独补充/u);
+    assert.doesNotMatch(rejected.reply, /零钱|礼品|纸票|二维码/u);
+  }
 });

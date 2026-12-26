@@ -19,20 +19,25 @@ const explicit =
 const loose =
   /^(?:业务编号|编号|日期|生效日|名称|原文|[a-z]{2}-\d{4}-\d{5}|\d{4}[-年]\d{1,2}[-月]\d{1,2})/iu;
 
-const ordinal =
-  /^(?:(?:我)?(?:选|选择|就选|看|查看|要|指的是|说的是)\s*)?第\s*[\d一二三四五六七八九十]/u;
+// Use the same grammar at routing and selection. Routing accepts a prefix
+// (including a trailing command), but selection accepts only a complete choice.
+const choiceVerb = /^(?:(?:我)?(?:想看|选择|就选|选|查看|看|要|指的是|说的是)\s*)/u;
+const ordinal = /^第\s*[\d一二三四五六七八九十]/u;
+function choiceText(raw: string) {
+  return raw.normalize("NFKC").trim().replace(choiceVerb, "");
+}
 function selection(raw: string, verified: string) {
-  const m =
-    /^(?:(?:我)?(?:选|选择|就选|看|查看|要|指的是|说的是)\s*)?(?:第\s*([一二三四五1-5])\s*(?:条|个|项)|([1-5]))[。.!！]?$/u.exec(
-      raw.trim(),
-    );
-  if (!m) return;
-  const number = m[1] ?? m[2];
-  const index = Number(number) || "一二三四五".indexOf(number) + 1;
   const rows = [
     ...verified.matchAll(/^查看记录「([\p{L}\p{N}_.:-]{1,80})」版本 ([1-9]\d{0,15})$/gmu),
   ];
-  const choice = rows[index - 1];
+  const pointer = raw.trim().replace(/。$/u, "");
+  const m = /^(?:第\s*([一二三四五1-5])\s*(?:条|个|项)|([一二三四五1-5]))[。.!]?$/u.exec(
+    choiceText(raw),
+  );
+  const number = m?.[1] ?? m?.[2];
+  const choice = number
+    ? rows[(Number(number) || "一二三四五".indexOf(number) + 1) - 1]
+    : rows.find((row) => row[0] === pointer);
   if (choice && Number.isSafeInteger(Number(choice[2])))
     return { key: choice[1], revision: Number(choice[2]) };
 }
@@ -67,8 +72,9 @@ export function followsRead(messages: Message[], pendingOnly = false) {
     last = messages.at(-1);
   if (last?.role !== "user" || typeof last.content !== "string") return false;
   const raw = last.content.trim();
+  const choice = choiceText(raw);
   return (
-    (!pendingOnly && (explicit.test(raw) || ordinal.test(raw))) ||
+    (!pendingOnly && (explicit.test(raw) || ordinal.test(choice))) ||
     (prior?.role === "assistant" &&
       (prior.id.startsWith(marker) ||
         (typeof prior.content === "string" &&
@@ -76,10 +82,11 @@ export function followsRead(messages: Message[], pendingOnly = false) {
           prior.content.includes("多条记录可能匹配"))) &&
       (explicit.test(raw) ||
         loose.test(raw) ||
-        ordinal.test(raw) ||
-        /^\d{1,2}(?:$|[\s。，,.!！])/u.test(raw) ||
+        ordinal.test(choice) ||
+        /^[\d一二三四五六七八九十]{1,2}(?:$|[\s。，,.!！])/u.test(choice) ||
+        (choiceVerb.test(raw) && /^[\d一二三四五六七八九十]/u.test(choice)) ||
         raw.startsWith("补充") ||
-        (pendingOnly && raw.startsWith("查看记录「"))))
+        raw.startsWith("查看记录「")))
   );
 }
 
