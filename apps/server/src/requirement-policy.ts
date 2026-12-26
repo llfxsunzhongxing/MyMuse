@@ -186,7 +186,7 @@ export function explicitRestriction(rule: string, value: string) {
   // Every offered split is over the limit. Retain both quotations and
   // distinguish this from a choice that might still be feasible.
   if (
-    plan.includes("趟") &&
+    /趟|一次/u.test(plan) &&
     plan.length <= 120 &&
     rule.length <= 120 &&
     !/尚未生效|仅供参考|已废止|假设|听说|作废|停止执行|撤回|草案|未确定|预计|尚未确认|不适用/u.test(
@@ -194,6 +194,7 @@ export function explicitRestriction(rule: string, value: string) {
     ) &&
     !/[。；;！!?？\n「」“”"]|引用|咨询|不要|取消|放弃|不再|最后选|已确定|已确认/u.test(plan)
   ) {
+    if (tripComparison(rule, plan) === "exceeds") return { observation: rule, prior: plan };
     const pieces = plan.split(/[,，]/u);
     if (pieces.length === 2 && compareTrips(rule, pieces[0], pieces[1]) === "impossible")
       return { observation: rule, prior: plan };
@@ -325,6 +326,125 @@ export function tripLimit(rule: string) {
     maximumPerTrip: Number(max),
     available: runs ? countValue(runs[1]) : undefined,
   };
+}
+
+// The same parser feeds descriptive model hints and the much narrower
+// deterministic check. It does not infer a distribution from a total.
+export function scheduledLoad(plan: string, limit: ReturnType<typeof tripLimit>) {
+  if (!limit) return;
+  const { service, cargo, maximumPerTrip, unit } = limit;
+  if (!plan.startsWith(service)) return;
+  const perTrip =
+    /^(?:跑|分)([1-9]\d?|[一二两三四五六七八九十])趟[，,](?:各|每趟)(?:运|带|装|运送)([1-9]\d{0,3})(个|件|份|箱|台|本|套)([\p{L}\p{N}·-]{1,20})[。！]?$/u.exec(
+      plan.slice(service.length),
+    );
+  if (!perTrip || perTrip[3] !== unit || perTrip[4] !== cargo) return;
+  return {
+    service,
+    cargo,
+    unit,
+    trips: perTrip[1],
+    perTrip: Number(perTrip[2]),
+    maximumPerTrip,
+  };
+}
+
+// A bare receipt or a verification preface does not add a condition.
+// Do not skip arbitrary text, even when the next sentence looks complete.
+function operationNotice(rule: string) {
+  const raw = rule.trim();
+  const lead = /^([^。:：\n]{2,20})[。:：]\s*/u.exec(raw);
+  return lead &&
+    (/^(?:(?:刚才|现场|当天|最新)的)?(?:书面|正式)?(?:记录|说明|通知|公告)如下$/u.test(lead[1]) ||
+      /^(?:(?:我|这次|这是)?(?:已经|已)?(?:向(?:本人|当班人员|负责人|值班员|经办人|当值的人))?(?:核实|确认)(?:过)?(?:的|了)?|(?:我|刚)?(?:拿到|收到)了?(?:正式|盖章|签字)(?:文件|版|通知)|收到通知|(?:负责人|经办人|值班员)(?:亲口|当面)?(?:确认|通知我|告诉我))$/u.test(
+        lead[1],
+      ))
+    ? raw.slice(lead[0].length)
+    : raw;
+}
+
+// Resolve only two complete clauses: one scoped vehicle/load rule and
+// its explicit daily capacity. Additional restrictions remain with the
+// ordinary judgment and approval checks, even when the arithmetic fits.
+export function tripComparison(rule: string, plan: string) {
+  if (!rule.includes("趟") || !/趟|一次/u.test(plan) || rule.length > 120 || plan.length > 120)
+    return;
+  const body = operationNotice(rule);
+  const [capacity, daily, ...extra] = body.replace(/[。！!]$/u, "").split(/[。；;！!\n]/u);
+  if (
+    extra.length ||
+    !capacity ||
+    !daily ||
+    !/^(?:今天|当天|每日|每天)(?:能|可以|最多)?(?:跑|运送)[一二两三四五六七八九十\d]{1,3}趟$/u.test(
+      daily,
+    ) ||
+    /如果|禁止|不能|不准|例外|明天|昨天|以前|据说|尚未|未确认|作废|撤回|取消|假设|草案|不生效|未生效|停止|曾经|改为|备选|仅供参考|限定|临时|或|待定|[?？]/u.test(
+      body,
+    )
+  )
+    return;
+  const limit = tripLimit(body);
+  if (!limit?.available) return;
+  const request = plan.trim().replace(/[。！!]$/u, "");
+  const assignment = scheduledLoad(request, limit);
+  let runs: number | undefined, quantity: number;
+  if (assignment) {
+    runs = countValue(assignment.trips);
+    quantity = assignment.perTrip;
+  } else {
+    // Accept a single explicit trip only when the service and load
+    // completely account for both sides of the instruction.
+    const [prefix, suffix, ...rest] = request.split(limit.service);
+    if (suffix === undefined || rest.length) return;
+    const load = /^(?:要|请|准备)?(?:用|使用|安排|让)$/u.test(prefix)
+      ? /^(?:一次|一趟|单趟)(?:运送|运走|装载|运输|运|带|装)([1-9]\d{0,3})([\p{L}\p{N}·-]{2,21})$/u.exec(
+          suffix,
+        )
+      : /^[，,](?:只|仅)?跑(?:一次|一趟)$/u.test(suffix)
+        ? /^(?:把|将)([1-9]\d{0,3})([\p{L}\p{N}·-]{2,21}?)(?:一起|全部)?装上$/u.exec(prefix)
+        : null;
+    if (!load || load[2] !== limit.unit + limit.cargo) return;
+    runs = 1;
+    quantity = Number(load[1]);
+  }
+  if (!runs) return;
+  return runs <= limit.available && quantity <= limit.maximumPerTrip ? "within" : "exceeds";
+}
+
+// The superseded site must be explicitly named in the authoritative
+// correction, for precisely this party and operation. A plan referring to
+// another day or an ambiguous/withdrawn notice is not conclusive evidence.
+export function correctedVisit(rule: string, value: string) {
+  if (
+    !rule.includes("有误") ||
+    !rule.includes("正式更正") ||
+    rule.length > 120 ||
+    value.length > 120 ||
+    /今天以外|昨天|明天|后天|下周|上周|下月|待定|未来|将来|此前|曾经|以往|草案|假设|未经|未确认|不确定|传闻|无效|作废|例子|例如|举例|供参考|但|仍可|也可|也能|可选|例外|变动|不适用|没有|尚未|[?？「」“”]/u.test(
+      rule,
+    )
+  )
+    return;
+  const route = routeChoice(rule, value);
+  if (!route?.obsolete) return;
+  const normalized = operationNotice(rule)
+    .normalize("NFKC")
+    .replace(/[\u200b \t]/gu, "");
+  const location = locationConstraint(normalized);
+  if (
+    !location ||
+    !normalized.startsWith(location.clause) ||
+    !location.clause.includes("正式更正") ||
+    !location.clause.includes("有误,今天" + route.work)
+  )
+    return;
+  const remainder = normalized.slice(normalized.indexOf(location.clause) + location.clause.length);
+  if (
+    remainder &&
+    !/^(?:,(?:两处|两地)(?:相距|距离)(?:很远|较远|很近|较近|\d+公里))?[。!]?$/u.test(remainder)
+  )
+    return;
+  return { observation: rule.trim(), prior: value.trim() };
 }
 
 function compareTrips(rule: string, request: string, detail: string) {
@@ -615,7 +735,7 @@ export function checkRequirement(input: ProposalInput, facts: Fact[]) {
       (v) =>
         v.length <= 600 &&
         (pendingValue.test(v) ||
-          /是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能|前往|到|去|在|终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对/u.test(
+          /趟|一次|是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能|前往|到|去|在|终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对/u.test(
             v,
           )),
     );

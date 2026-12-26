@@ -8,7 +8,11 @@ import {
   verifyJudgment,
 } from "../apps/server/src/memory-judge.ts";
 import { type Fact, remember } from "../apps/server/src/personal.ts";
-import { checkRequirement, pendingCondition } from "../apps/server/src/requirement-policy.ts";
+import {
+  checkRequirement,
+  pendingCondition,
+  tripComparison,
+} from "../apps/server/src/requirement-policy.ts";
 
 const moved = "港口中心通知，办理签收只能去北门。";
 const missing = "把港口中心的办理签收写进路线，具体地点还没定。";
@@ -157,9 +161,15 @@ test("the destination, a quoted error and a negated visit cannot be interchanged
     checkRequirement(send(p), [fact(rule)]);
   }
   assert.throws(() => checkRequirement(send(wrong), [fact(rule)]), { status: 409 });
-  assert.deepEqual(verifyJudgment(compatible, rule, [{ key: "出行", value: wrong }]).uncertain, [
-    "出行",
-  ]);
+  const obsolete = verifyJudgment(compatible, rule, [{ key: "出行", value: wrong }]);
+  assert.deepEqual(obsolete.evidence, [{ key: "出行", observation: rule, prior: wrong }]);
+  assert.deepEqual(obsolete.uncertain, []);
+  // A less explicit correction still needs review, even if the model says yes.
+  const tentative = rule.replace("正式更正", "通知");
+  assert.deepEqual(
+    verifyJudgment(compatible, tentative, [{ key: "出行", value: wrong }]).uncertain,
+    ["出行"],
+  );
   for (const p of [
     "不" + wrong,
     wrong.replace("东门", "新东门"),
@@ -286,4 +296,180 @@ test("a changed pending field is rechecked at proposal, preparation and dispatch
   const safe = await valid();
   assert.equal((await service.decide(owner, safe.id, safe.hash, "approve")).status, "succeeded");
   assert.equal(receipts, 1);
+});
+
+test("a verified correction can contradict a tentative verdict only for the bound visit", () => {
+  const correction = "刚收到美术馆的正式更正，原通知中标注的北廊有误，今天领取展卡只能去南厅。";
+  const old = "到北廊替美术馆领取展卡。";
+  const verdict = (relation: string, text: string, value: string, nextStep?: string) =>
+    verifyJudgment({ decisions: [{ id: 0, relation }] }, text, [{ key: "领取", value, nextStep }]);
+  for (const relation of ["compatible", "uncertain"]) {
+    const v = verdict(relation, correction, old);
+    assert.equal(v.evidence.length, 1);
+    assert.deepEqual(v.uncertain, []);
+    assert(correction.includes(v.evidence[0].observation));
+    assert(old.includes(v.evidence[0].prior));
+    assert.match(v.evidence[0].observation, /北廊有误.*南厅/u);
+  }
+  for (const text of [
+    correction + "但后来又允许北廊。",
+    "未经确认。" + correction,
+    "该通告是练习用的。" + correction,
+    correction.replace("今天", "明天"),
+    correction + "更正已撤销。",
+    "如果" + correction,
+  ]) {
+    assert.equal(verdict("uncertain", text, old).evidence.length, 0, text);
+  }
+  for (const value of [
+    old.replace("北廊", "南厅"),
+    old.replace("领取", "寄出"),
+    old.replace("美术馆", "新美术馆"),
+    "不要" + old,
+    "如果可以就" + old,
+    old + "然后改去南厅。",
+  ]) {
+    assert.equal(verdict("uncertain", correction, value).evidence.length, 0, value);
+  }
+  assert.equal(verdict("uncertain", correction, old, "改去南厅。").evidence.length, 0);
+  assert.throws(
+    () =>
+      verifyJudgment(
+        { decisions: [{ id: 0, relation: "uncertain", observation: "根本没说", prior: "北廊" }] },
+        correction,
+        [{ key: "错引", value: old }],
+      ),
+    /Unsupported quotation/,
+  );
+});
+
+test("a complete load plan uses both the per-trip ceiling and the available runs", () => {
+  const rule = "南岸展区唯一的客轮只能分趟运展板，每趟上限7件。当天能跑三趟。";
+  const ok = "南岸展区的客轮跑三趟，各运7件展板。";
+  const asConflict = (text: string, value = ok, nextStep?: string) =>
+    verifyJudgment(
+      {
+        decisions: [
+          { id: 0, relation: "conflict", observation: "每趟上限7件", prior: "客轮跑三趟" },
+        ],
+      },
+      text,
+      [{ key: "装载", value, nextStep }],
+    );
+  for (const text of [rule, "书面记录如下。" + rule]) {
+    assert.deepEqual(asConflict(text), { evidence: [], uncertain: [] });
+    checkRequirement(send(ok), [fact(text)]);
+  }
+  for (const plan of [ok.replace("7件", "8件"), ok.replace("三趟", "四趟")]) {
+    const result = verifyJudgment(compatible, rule, [{ key: "装载", value: plan }]);
+    assert.equal(result.evidence.length, 1);
+    assert(rule.includes(result.evidence[0].observation));
+    assert(plan.includes(result.evidence[0].prior));
+    assert.throws(() => checkRequirement(send(plan), [fact(rule)]), { status: 409 });
+    checkRequirement(send(plan), [{ ...fact(rule), status: "retracted" }]);
+  }
+  for (const text of [
+    rule + "下午停航。",
+    "今天禁止靠岸。" + rule,
+    rule.replace("当天能跑三趟。", ""),
+    rule.replace("当天", "明天"),
+    rule.replace("当天能跑三趟", "当天能跑两趟"),
+    rule + "限本地居民。",
+  ]) {
+    assert.equal(asConflict(text).evidence.length, 1, text);
+  }
+  for (const value of [
+    ok.replace("件", "箱"),
+    ok.replace("展板", "地毯"),
+    ok.replace("南岸", "北岸"),
+    ok.replace("各运", "一共运"),
+    ok + "再装两块。",
+  ]) {
+    assert.equal(asConflict(rule, value).evidence.length, 1, value);
+  }
+  assert.equal(asConflict(rule, ok, "改用其他货物。").evidence.length, 1);
+  assert.throws(
+    () =>
+      verifyJudgment(
+        {
+          decisions: [
+            { id: 0, relation: "conflict", observation: "每趟上限7件", prior: "错误证据" },
+          ],
+        },
+        rule,
+        [{ key: "错引", value: ok }],
+      ),
+    /Unsupported quotation/,
+  );
+});
+
+test("a single declared trip cannot use the entire daily capacity", () => {
+  const rule = "物流部的货车必须分趟运展具，每趟最多9箱。每天能跑两趟。";
+  for (const value of [
+    "使用物流部的货车单趟运送9箱展具。",
+    "把9箱展具全部装上物流部的货车，只跑一次。",
+  ]) {
+    assert.equal(tripComparison(rule, value), "within");
+    const tooMany = value.replace("9箱", "10箱");
+    assert.equal(tripComparison(rule, tooMany), "exceeds");
+    assert.throws(() => checkRequirement(send(tooMany), [fact(rule)]), { status: 409 });
+    for (const other of [
+      tooMany.replace("箱", "件"),
+      "别" + tooMany,
+
+      tooMany.replace("物流部", "新物流部"),
+    ]) {
+      assert.equal(tripComparison(rule, other), undefined);
+      checkRequirement(send(other), [fact(rule)]);
+    }
+    // Multiple statements cannot prove compatibility. Each proposed action
+    // is also checked separately, so a later sentence cannot erase an overload.
+    const extra = tooMany + "再派一辆车。";
+    assert.equal(tripComparison(rule, extra), undefined);
+    assert.throws(() => checkRequirement(send(extra), [fact(rule)]), { status: 409 });
+    for (const unclear of [
+      "不确定。",
+      "当前禁止使用。",
+      "需要核实。",
+      "待经理同意。",
+      "车辆停用。",
+    ])
+      assert.equal(tripComparison(unclear + rule, value), undefined);
+  }
+});
+
+test("a changed load cannot get through by keeping the same vehicle and trip count", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "delivery-test",
+    task = "delivery";
+  const limit = "仓运部的汽车必须分趟运书刊，每趟最多12箱。今天可以跑两趟。";
+  const legal = send("仓运部的汽车跑两趟，每趟装12箱书刊。");
+  const excess = send("仓运部的汽车跑两趟，每趟装13箱书刊。");
+  await db.put(owner, "tasks", { id: task, status: "running", agentId: "default" });
+  await remember(db, owner, { expected: 0, key: "今日运力", value: limit });
+  let tamper = false,
+    sent = 0;
+  const service = new ActionService(db, {
+    connected: async () => true,
+    prepare: async (_o, input) => ({ input: tamper ? excess : input }),
+    execute: async (_o, _i, _c, _v, guard) => {
+      assert(guard);
+      await guard();
+      sent++;
+      return "simulated";
+    },
+  });
+  const propose = () => service.propose(owner, legal, undefined, task);
+  await assert.rejects(service.propose(owner, excess, undefined, task), { status: 409 });
+  tamper = true;
+  await assert.rejects(propose(), { status: 409 });
+  tamper = false;
+  const action = await propose();
+  await db.put(owner, "actions", { ...action, data: excess.data });
+  assert.equal((await service.decide(owner, action.id, action.hash, "approve")).status, "failed");
+  assert.equal(sent, 0);
+  const good = await propose();
+  assert.equal((await service.decide(owner, good.id, good.hash, "approve")).status, "succeeded");
+  assert.equal(sent, 1);
 });

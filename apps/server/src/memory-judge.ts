@@ -2,12 +2,15 @@ import { z } from "zod";
 import { comparePresence, sharedHours } from "./presence-policy.ts";
 import {
   applicableClause,
+  correctedVisit,
   documentAssignment,
   explicitRestriction,
   ownStockRestriction,
   pairedAssignments,
   pendingCondition,
   routeChoice,
+  scheduledLoad,
+  tripComparison,
   tripLimit,
   unresolvedRequirement,
   validDay,
@@ -376,6 +379,27 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
   for (const d of decisions) {
     const item = prior[d.id];
     if (!item) throw new Error("Unknown candidate");
+    if (d.observation || d.prior) {
+      if (!d.observation || !d.prior) throw new Error("Incomplete quotation");
+      const quote = d.prior;
+      if (
+        !text.includes(d.observation) ||
+        ![item.value, item.nextStep ?? ""].some((s) => s.includes(quote))
+      )
+        throw new Error("Unsupported quotation");
+    }
+    if (!item.nextStep?.trim()) {
+      const visit = correctedVisit(text, item.value);
+      const capacity = tripComparison(text, item.value);
+      if (visit || capacity === "exceeds") {
+        evidence.push({
+          key: item.key,
+          ...(visit ?? { observation: text.trim(), prior: item.value.trim() }),
+        });
+        continue;
+      }
+      if (d.relation === "conflict" && capacity === "within") continue;
+    }
     // Do not use an old step when the next action has superseded it.
     // A deterministic stop must carry both real quotations, exactly like a
     // model conflict. Any model-supplied quotation still requires validation.
@@ -408,14 +432,6 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
           (!!item.nextStep && disclosureNeedsReview(text, item.nextStep))))
     )
       uncertain.push(item.key);
-    if (!d.observation && !d.prior) continue;
-    if (!d.observation || !d.prior) throw new Error("Incomplete quotation");
-    const priorQuote = d.prior;
-    if (
-      !text.includes(d.observation) ||
-      ![item.value, item.nextStep ?? ""].some((s) => s.includes(priorQuote))
-    )
-      throw new Error("Unsupported quotation");
     if (d.relation !== "conflict" || outsideRoleScope(text, item) || beforeRestriction(text, item))
       continue;
     // An unverified version is a reason to hold this action, not evidence
@@ -697,23 +713,7 @@ export function operationDetails(rule: string, plan: string) {
         return { reader, subject, assigned: target };
     }
   }
-  const limit = tripLimit(rule);
-  if (!limit) return;
-  const { service, cargo, maximumPerTrip, unit } = limit;
-  if (!plan.startsWith(service)) return;
-  const perTrip =
-    /^(?:跑|分)([1-9]\d?|[一二两三四五六七八九十])趟[，,](?:各|每趟)(?:运|带|装|运送)([1-9]\d{0,3})(个|件|份|箱|台|本|套)([\p{L}\p{N}·-]{1,20})[。！]?$/u.exec(
-      plan.slice(service.length),
-    );
-  if (!perTrip || perTrip[3] !== unit || perTrip[4] !== cargo) return;
-  return {
-    service,
-    cargo,
-    unit,
-    trips: perTrip[1],
-    perTrip: Number(perTrip[2]),
-    maximumPerTrip,
-  };
+  return scheduledLoad(plan, tripLimit(rule));
 }
 
 export async function judgeMemory(text: string, prior: Candidate[], send: typeof fetch = fetch) {
