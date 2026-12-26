@@ -17,12 +17,13 @@ from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
 from run_clarification import SOURCE, repeat_result, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
 from score_actions import FOLLOWUP_RANK, FOLLOWUP_REPLAY, FOLLOWUP_SEARCH, REVISED_SEARCH
-from score_capacity import BGE, GROUPS, check, digest, numbers, timings, version
+from score_capacity import BGE, GROUPS, LIMITS, check, digest, numbers, timings, version
 from score_library import DRAIN_RUNNER, PREFIX_LOOKUP, PREFIX_SEARCH, RUNNER
 from score_matrix import CATEGORIES, LEVELS, SCENARIOS
 from score_sealed import (LOAD_JUDGE, ROUTE_JUDGE, SITE_JUDGE, REVISED_JUDGE,
                           SITE_CALIBRATION, fraction, grade_kind, matrix_values)
-from verify_aggregates import action_trials, capacity_trials, decision_table, read, stability
+from verify_aggregates import (action_trials, capacity_trials, decision_table, http_gates,
+                               quality_gates, read, stability)
 
 
 VERSIONS = (FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL)
@@ -32,6 +33,7 @@ TRIP_BUILD = "7ed53bdde3735caa449dd1dd350b496103427724"
 SITE_BUILD = "3d3d821335cb1ca9a6b7dd307bf6d5ab01abf5ed"
 CANDIDATE = "02973844cccd6cb20e66b294953ebadab3d957ce"
 LIBRARY_BUILD = "67c8f257267e82e8fcebc797b8db17f2c6cdcc01"
+REVIEW_BUILD = "4318b7c4360e0b0891f1e7a9b836737147b3e619"
 LITERAL_BUILD = "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8"
 OPERATION_AUDIT = "ebf86ef4c3081df95e19ba97988372d7fb25d3b05ca9e2a1d90e0146a41e940a"
 
@@ -403,36 +405,118 @@ def retrieval(data, previous):
     return build
 
 
+def interrupted_capacity(records, builds, sources):
+    """Never count a progress checkpoint as a trial, even if the retry passed."""
+    observed = {
+        944: ("1m", "quality", "ann-control", 300),
+        943: ("100kv4", "http", "http", 100),
+        960: ("1m", "quality", "live", 200),
+        964: ("1m", "quality", "ann-control", 900),
+    }
+    failures = distinct(records, "id", len(observed))
+    check(set(failures) == set(observed), "Missing an interrupted retrieval run")
+    seen = set(sources)
+    for run, (size, kind, step, count) in observed.items():
+        item = failures[run]
+        check(item["step"] == step, "Different failure point")
+        digest_value = digest(item["source"])
+        start = datetime.fromisoformat(item["started"])
+        stopped = datetime.fromisoformat(item["dbTimeoutAt"])
+        check(item["kind"] == kind and item["size"] == size and item["partial"] is True and
+              item["exitCode"] == 1 and item["build"] == dict(builds[size]["build"],
+                  revision=LITERAL_BUILD, exact=False, allowWidening=True) and
+              item["queryHash"] == builds[size]["plain"]["queryHash"] and
+              digest_value not in seen and start.tzinfo and stopped.tzinfo and start < stopped,
+              "Changed aborted run or reused source")
+        seen.add(digest_value)
+        p = item["lastProgress"]
+        if kind == "quality":
+            check(p["count"] == count and 0 < p["common"] <= p["count"] * 10 and
+                  0 < p["elapsed"] < (stopped - start).total_seconds(),
+                  "Bad partial quality checkpoint")
+        else:
+            check(p["concurrency"] == 1 and p["completed"] == timings(p["ms"])["n"] == count,
+                  "Bad partial HTTP checkpoint")
+
+
+def entity_control(panel, baseline, build, sources):
+    """A fixed subset covers the whole changed category but not a whole dialogue run."""
+    normalized = single(dict(panel, build=dict(panel["build"], exact=False, allowWidening=True)),
+                        "entity", "1m")
+    check(panel["id"] == 967 and digest(panel["sha256"]) not in sources and
+          normalized == {k: v for k, v in panel.items() if k not in ("id", "sha256")} and
+          panel["build"] == build and
+          panel["probes"] == baseline["probes"] and panel["totals"]["n"] == 325 and
+          all(panel["groups"]["similar-entity"][k] == baseline["groups"]["similar-entity"][k]
+              for k in ("n", "eligible", "hidden", "noAnswer")),
+          "Changed focused dialogue inputs, version or population")
+
+
+def million_diagnostic(row, previous, dataset):
+    """The second million-row run is not a new plain/assisted capacity pair."""
+    check(row["kind"] == "hybrid-diagnostic" and row["size"] == "1m" and
+          row["build"] == dict(previous["build"], revision=REVIEW_BUILD, searchHash=PREFIX_SEARCH)
+          and row["bge"] == dataset["source"]["model"] == BGE and
+          row["qualityRuns"] == [970] and row["httpRun"] == 972 and
+          len(row["sourceDigests"]) == 2 and
+          not any(k in row for k in ("assisted", "passed", "performanceTarget")),
+          "Unknown diagnostic or relabeled as a full capacity pair")
+    for source in row["sourceDigests"]:
+        digest(source)
+    http = row["http"]
+    check(http["facts"] == dataset["bulkLoad"]["authorized"] == 1_000_000 and
+          0 < http["chunks"] <= dataset["bulkLoad"]["chunks"] and
+          row["plain"]["queryHash"] == previous["plain"]["queryHash"] and
+          row["httpGates"] == http_gates(http) and
+          row["qualityChecks"] == quality_gates(row["plain"], "plain", LIMITS[1_000_000]),
+          "Changed HTTP or quality evidence")
+    ledger = numbers(row["retries"], ("live", "control"))
+    check(ledger == row["retries"] and ledger["control"] <= row["plain"]["directChecks"] and
+          ledger["live"] <= 1200 - row["plain"]["directChecks"] and
+          row["attempts"] == 1200 + sum(ledger.values()),
+          "Missing interrupted ANN attempts")
+
+
 def literal_followup(data, rank, prior):
     """The numeric-edge patch does not overwrite the original performance sample."""
     check(data["candidate"] == LITERAL_BUILD and data["baseline"] == rank["candidate"] == CANDIDATE,
           "Unknown follow-up build")
     base = distinct(rank["trials"], "size", 2)
     before = distinct(rank["beforeIndexFix"], "size", 2)
-    tests = distinct(data["trials"], "size", 2)
-    chats = distinct(data["dialogue"], "size", 2)
+    tests = distinct(data["trials"], "size", 1)
+    check(set(tests) == {"100kv4"}, "Only the 100k pair completed")
+    tests["1m"] = data["millionDiagnostic"]
+    million_diagnostic(tests["1m"], base["1m"], prior["datasets"]["1m"])
+    chats = distinct(data["dialogue"], "size", 1)
     earlier_chats = distinct(rank["dialogue"], "size", 2)
     panels = distinct(rank["openings"], "id", 4)
-    check(set(tests) == set(data["bodies"]) == set(data["rankChanges"]) == set(chats) == set(SIZES),
+    check(set(tests) == set(data["bodies"]) == set(data["rankChanges"]) == set(SIZES) and
+          set(chats) == {"100kv4"} and data["notReplayed"] == ["1m"],
           "Expected both follow-up sizes")
     capacity_trials({"trials": rank["trials"] + data["trials"], "datasets": prior["datasets"]})
     sources = [d for row in (*base.values(), *tests.values()) for d in row["sourceDigests"]]
     sources += [r["sha256"] for r in [*chats.values(), *earlier_chats.values()]]
-    check(len(sources) == len(set(sources)) == 16, "Reused measurement")
+    check(len(sources) == len(set(sources)) == 14, "Reused measurement")
+    interrupted_capacity(data["interrupted"], tests, sources)
     for i, size in enumerate(SIZES):
         row, old_row = tests[size], base[size]
-        start = 941 + 3*i
-        check(row["qualityRuns"] == [start, start+1] and row["httpRun"] == start+2 and
-              row["build"] == dict(old_row["build"], revision=LITERAL_BUILD, searchHash=PREFIX_SEARCH),
-              "Changed candidate or index configuration")
+        if size == "100kv4":
+            check(row["qualityRuns"] == [941, 942] and row["httpRun"] == 963 and
+                  row["build"] == dict(old_row["build"], revision=LITERAL_BUILD,
+                                       searchHash=PREFIX_SEARCH),
+                  "Changed candidate or index configuration")
         verify_body(data["bodies"][size], panels[old_row["qualityRuns"][0]],
                     [before[size], old_row, row])
         paired = data["rankChanges"][size]
-        check(set(paired) == {"plain", "assisted"}, "Missing rank comparison")
-        for j, side in enumerate(("plain", "assisted")):
+        sides = ("plain", "assisted") if size == "100kv4" else ("plain",)
+        check(set(paired) == set(sides), "Missing rank comparison")
+        for j, side in enumerate(sides):
             verify_rank_changes(paired[side], old_row[side], row[side],
                                 [r["sourceDigests"][j] for r in (old_row, row)],
                                 data["bodies"][size] if side == "plain" else None)
+        if size == "1m":
+            entity_control(data["entityPanel"], earlier_chats[size], row["build"], sources)
+            continue
         trial, previous = chats[size], earlier_chats[size]
         digest(trial["sha256"])
         normalized = single(dict(trial, build=dict(trial["build"], exact=False, allowWidening=True)),
@@ -890,10 +974,19 @@ def main():
     expanded = pages(read_current(folder, "pages.json"), build)
     check(load["matrix"]["revision"] == build, "Different storage revision")
     print(json.dumps(dict(aggregatesConsistent=True, liveExpansion=expanded, cells=len(load["matrix"]["cells"]),
+                          interruptedRuns=[r["id"] for r in latest["interrupted"]],
+                          noFreshCapacityPair=["1m"],
+                          millionDiagnosticRetries=latest["millionDiagnostic"]["retries"],
+                          millionHttpFailures=[k for k, ok in latest["millionDiagnostic"]["httpGates"].items()
+                                               if not ok],
                           capacityFailures=[t["httpRun"] for t in latest["trials"] if not t["passed"]],
                           baselineFailures=[t["httpRun"] for t in rank["trials"] if not t["passed"]],
                           earlierCapacityFailures=[t["httpRun"] for t in rank["beforeIndexFix"]
                                                    if not t["passed"]],
+                          entityPanel={k: latest["entityPanel"]["totals"][k] for k in
+                                       ("n", "eligible", "wrong", "unresolved",
+                                        "hiddenAlternative", "negativeSuggestion")},
+                          dialogueNotReplayed=latest["notReplayed"],
                           dialogueMistakes={t["size"]:sum(t["totals"][k] for k in
                                              ("wrong", "hiddenAlternative", "negativeSuggestion"))
                                              for t in latest["dialogue"]},

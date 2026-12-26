@@ -34,13 +34,14 @@ def verify(panel, before, after, logs, body=None):
             check(table == quotes, "Quoted outcomes contradict the full-text audit")
 
 
-def compare(questions, before, after, assisted=False):
+def compare(questions, before, after, assisted=False, after_diagnostic=False):
     raw = questions.read_bytes()
     probes = [json.loads(line) for line in raw.splitlines()]
     check(len(probes) == 1200, "Expected all questions, including the negatives")
     inputs = [log(path) for path in (before, after)]
     size = one(inputs[0][0], "start")["size"]
-    measured = [suite(rows, size, assisted)[1] for rows, _ in inputs]
+    measured = [suite(rows, size, assisted, diagnostic=after_diagnostic and i == 1)[1]
+                for i, (rows, _) in enumerate(inputs)]
     logs = [key for _, key in inputs]
     ranks = [outcomes(probes, one(rows, "issues")) for rows, _ in inputs]
     groups = {k: [[0] * 4 for _ in range(4)] for k in GROUPS[:-2]}
@@ -57,5 +58,6 @@ if __name__ == "__main__":
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--assisted", action="store_true")
+    parser.add_argument("--after-diagnostic", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(compare(args.questions, args.before, args.after, args.assisted), allow_nan=False))
+    print(json.dumps(compare(args.questions, args.before, args.after, args.assisted, args.after_diagnostic), allow_nan=False))

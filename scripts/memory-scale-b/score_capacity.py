@@ -82,9 +82,33 @@ def measures(row):
     return {**raw, "mrr":rr/p if p else None}
 
 
-def suite(rows, size, assisted):
+def timeout_ledger(rows):
+    """Count diagnostic replays without exposing the per-question identifiers."""
+    ledger = numbers(one(rows, "end")["retries"], ("live", "control"))
+    seen = set()
+    counts = dict.fromkeys(ledger, 0)
+    for row in rows:
+        if row.get("stage") != "timeout":
+            continue
+        index = row["count"]
+        check(type(index) is int and 0 <= index < 1200 and index not in seen and
+              row["path"] in counts, "Invalid or repeated timeout")
+        seen.add(index)
+        counts[row["path"]] += 1
+    check(counts == ledger, "Missing cancellation evidence")
+    return counts
+
+
+def suite(rows, size, assisted, *, diagnostic=False):
     start, end = one(rows,"start"),one(rows,"end")
-    check(rows[-1] is end and start["mode"]=="hybrid" and end["index"]=="ivfflat"
+    if diagnostic:
+        check(size == "1m" and not assisted, "Unexpected diagnostic scale or panel")
+        timeout_ledger(rows)
+    else:
+        check("retries" not in end and not any(s.get("stage") == "timeout" for s in rows),
+              "Diagnostic must remain separate from capacity acceptance")
+    mode = "hybrid-diagnostic" if diagnostic else "hybrid"
+    check(rows[-1] is end and start["mode"]==mode and end["index"]=="ivfflat"
           and end["suite"]==("scoped-assisted" if assisted else "scoped")
           and start["size"]==size==end["size"] and start["n"]==end["n"]==1200
           and start["model"]==end["model"]==BGE and start["sha"]==end["queryHash"]

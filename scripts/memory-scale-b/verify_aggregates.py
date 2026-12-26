@@ -20,6 +20,54 @@ def read(folder, name):
     return obj
 
 
+def http_gates(http):
+    for key, count in (("concurrency1", 144), ("concurrency8", 144),
+                       ("accepted", 25), ("visible", 25)):
+        check(timings(http[key])["n"] == count, "Timing denominator")
+    gates = {"noHttpFaults": not any(http[k] for k in
+             ("errors", "degraded", "crossScope", "outstanding", "stale"))}
+    limits = LIMITS.get(http["facts"])
+    if limits:
+        recall, loss, single, multi, visible = limits
+        gates.update(singleP95=http["concurrency1"]["p95"] <= single,
+                     concurrentP95=http["concurrency8"]["p95"] <= multi,
+                     visibleP95=http["visible"]["p95"] <= visible)
+    return gates
+
+
+def quality_gates(sample, side, limits):
+    gates = {}
+    if limits:
+        recall, loss = limits[:2]
+    groups, total = sample["groups"], sample["overall"]
+    check(set(groups) == set(GROUPS) and all(
+        g["n"] == 150 and g["answerable"] == (0 if k in GROUPS[-2:] else 150)
+        for k, g in groups.items()), "Group sizes")
+    check(sample["evidence"]["labels"] == total["n"] and
+          sample["evidence"]["complete"] == total["completeEvidence"], "Evidence denominator")
+    for row in [total, *groups.values()]:
+        check((row["mrr"] is None) == (row["answerable"] == 0), "Undefined MRR")
+        # Reconstruct the raw reciprocal-rank sum used by the scorer.
+        # (51 / 150) * 150 can otherwise be one ulp above 51.
+        rr = (row["mrr"] or 0) * row["answerable"]
+        if isclose(rr, round(rr), rel_tol=0, abs_tol=1e-12):
+            rr = round(rr)
+        measures({**row, "mrr": rr})
+    check(all(total[k] == sum(g[k] for g in groups.values()) for k in COUNTS),
+          "Grouped counts differ from total")
+    check(isclose(total["mrr"] * total["answerable"],
+                  sum((g["mrr"] or 0) * g["answerable"] for g in groups.values())), "MRR")
+    check(isclose(sample["recall10"], total["common"] / total["denominator"]) and
+          isclose(sample["hit8Loss"], (total["exact"] - total["hit"]) / total["answerable"]),
+          "Wrong recall or hybrid loss")
+    gates[side + "Safe"] = total["forbidden"] == 0 and not any(
+        sample["evidence"][k] for k in ("wrongDay", "missingOrStale"))
+    if limits:
+        gates[side + "Recall"] = total["common"] * 100 >= recall * total["denominator"]
+        gates[side + "HitLoss"] = (total["exact"] - total["hit"]) * 100 <= loss * total["answerable"]
+    return gates
+
+
 def capacity_trials(data):
     """Check every individual trip before testing release-specific coverage."""
     seen = set()
@@ -44,45 +92,10 @@ def capacity_trials(data):
         lineage = (size, run["build"], run["sourceDigests"][:2], run["plain"], run["assisted"])
         check(quality.setdefault(q1, lineage) == lineage, "Reused quality run changed")
         check(run["plain"]["queryHash"] != run["assisted"]["queryHash"], "Repeated question list")
-        for key, count in (("concurrency1", 144), ("concurrency8", 144),
-                           ("accepted", 25), ("visible", 25)):
-            check(timings(http[key])["n"] == count, "Timing denominator")
-        gates = {"noHttpFaults": not any(http[k] for k in
-                 ("errors", "degraded", "crossScope", "outstanding", "stale"))}
+        gates = http_gates(http)
         limits = LIMITS.get(http["facts"])
-        if limits:
-            recall, loss, single, multi, visible = limits
-            gates.update(singleP95=http["concurrency1"]["p95"] <= single,
-                         concurrentP95=http["concurrency8"]["p95"] <= multi,
-                         visibleP95=http["visible"]["p95"] <= visible)
         for side in ("plain", "assisted"):
-            sample = run[side]
-            groups, total = sample["groups"], sample["overall"]
-            check(set(groups) == set(GROUPS) and all(
-                g["n"] == 150 and g["answerable"] == (0 if k in GROUPS[-2:] else 150)
-                for k, g in groups.items()), "Group sizes")
-            check(sample["evidence"]["labels"] == total["n"] and
-                  sample["evidence"]["complete"] == total["completeEvidence"], "Evidence denominator")
-            for row in [total, *groups.values()]:
-                check((row["mrr"] is None) == (row["answerable"] == 0), "Undefined MRR")
-                # Reconstruct the raw reciprocal-rank sum used by the scorer.
-                # (51 / 150) * 150 can otherwise be one ulp above 51.
-                rr = (row["mrr"] or 0) * row["answerable"]
-                if isclose(rr, round(rr), rel_tol=0, abs_tol=1e-12):
-                    rr = round(rr)
-                measures({**row, "mrr": rr})
-            check(all(total[k] == sum(g[k] for g in groups.values()) for k in COUNTS),
-                  "Grouped counts differ from total")
-            check(isclose(total["mrr"] * total["answerable"],
-                          sum((g["mrr"] or 0) * g["answerable"] for g in groups.values())), "MRR")
-            check(isclose(sample["recall10"], total["common"] / total["denominator"]) and
-                  isclose(sample["hit8Loss"], (total["exact"] - total["hit"]) / total["answerable"]),
-                  "Wrong recall or hybrid loss")
-            gates[side + "Safe"] = total["forbidden"] == 0 and not any(
-                sample["evidence"][k] for k in ("wrongDay", "missingOrStale"))
-            if limits:
-                gates[side + "Recall"] = total["common"] * 100 >= recall * total["denominator"]
-                gates[side + "HitLoss"] = (total["exact"] - total["hit"]) * 100 <= loss * total["answerable"]
+            gates.update(quality_gates(run[side], side, limits))
         check(run["gates"] == gates and run["passed"] is all(gates.values()) and
               run["performanceTarget"] is bool(limits), "Incorrect capacity verdict")
 

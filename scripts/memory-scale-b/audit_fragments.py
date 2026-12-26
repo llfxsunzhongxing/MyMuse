@@ -105,7 +105,7 @@ def verify(profile_data, earlier, trials):
               and final["abstained"] == group["abstainedPositive"], "Changed quote score")
 
 
-def compare(corpus, questions, logs):
+def compare(corpus, questions, logs, after_diagnostic=False):
     raw = questions.read_bytes()
     source = hashlib.sha256(raw).hexdigest()
     rows = [json.loads(line) for line in raw.splitlines()]
@@ -113,8 +113,8 @@ def compare(corpus, questions, logs):
     size = one(measurements[0][0], "start")["size"]
     check(len(rows) == 1200 and SOURCE[size] == source, "Unknown question set")
     statuses = []
-    for items, _ in measurements:
-        _, report = suite(items, size, False)
+    for index, (items, _) in enumerate(measurements):
+        _, report = suite(items, size, False, diagnostic=after_diagnostic and index == 2)
         check(report["queryHash"] == source, "Wrong suite")
         statuses.append(outcomes(rows, one(items, "issues")))
     when = min(datetime.fromisoformat(one(items, "start")["at"]) for items, _ in measurements)
@@ -127,5 +127,7 @@ if __name__ == "__main__":
     parser.add_argument("corpus", type=Path)
     parser.add_argument("questions", type=Path)
     parser.add_argument("logs", type=Path, nargs=3)
+    parser.add_argument("--after-diagnostic", action="store_true")
     options = parser.parse_args()
-    print(json.dumps(compare(options.corpus, options.questions, options.logs), allow_nan=False))
+    print(json.dumps(compare(options.corpus, options.questions, options.logs,
+                             options.after_diagnostic), allow_nan=False))

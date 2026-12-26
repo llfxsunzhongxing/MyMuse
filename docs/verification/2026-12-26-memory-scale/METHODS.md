@@ -14,7 +14,7 @@ if ($LASTEXITCODE -ne 0) { throw '本轮证据复核失败' }
 python -B -m unittest discover -s scripts/memory-scale-b -p 'test_*.py'
 ```
 
-`aggregatesConsistent` 表示汇总表的分母、计时、版本和相互引用可以核对。`failedReplays` 列出所有失败回放，`currentReplayFailures` 只列最后一个候选版本。`openingScores` 和 `retestScores` 是首次与末次整套判定的正确条数，分母各 900。`capacityFailures` 与 `dialogueMistakes` 对应最后一次数字截断修复，`baselineFailures` 对应修复前的固定版本。保留失败证据也可以通过汇总核对。原始日志摘要用于核实手中的私有副本，单靠公开摘要无法鉴定原始测量真实性。
+`aggregatesConsistent` 表示汇总表的分母、计时、版本和相互引用可以核对。`failedReplays` 列出所有失败回放，`currentReplayFailures` 只列最后一个候选版本。`openingScores` 和 `retestScores` 是首次与末次整套判定的正确条数，分母各 900。`interruptedRuns` 单列中断的运行号。`capacityFailures` 仅检查本轮具有完整三份输入的容量运行，`noFreshCapacityPair` 列出未完成整套新测的规模。`millionDiagnosticRetries` 和 `millionHttpFailures` 单列百万档诊断重试和 HTTP 不通过项。`dialogueMistakes` 对应本轮完整对话，`baselineFailures` 对应修复前的固定版本。保留失败证据也可以通过汇总核对。原始日志摘要用于核实手中的私有副本，单靠公开摘要无法鉴定原始测量真实性。
 
 ## 2. 容量与交互分开评估
 
@@ -35,7 +35,7 @@ python -B -m unittest discover -s scripts/memory-scale-b -p 'test_*.py'
 
 [引文审计](../../../scripts/memory-scale-b/audit_fragments.py) 逐条扫描同一份合成语料，按当前用户与助手过滤，只接受同一时点已经生效、已知且仍有效的单一版本。将值按 NFKC、大小写和空白归一化，检查整个正文，题中若指定主题还要匹配正文或键名。每份记录最多计一次。它用于解释检索结果，不参与在线检索。此项覆盖长文与同名题，未度量模糊改述和全文近义表达。
 
-`literal-check.json` 的 `bodies` 保留三次对应的原问日志摘要和得失。十万 v4 对应 850、880、941，百万对应 853、883、944。每份表只包含三类样本。
+`literal-check.json` 的 `bodies` 保留三次对应的原问日志摘要和得失。十万 v4 对应 850、880、941，百万对应 853、883、970。每份表只包含三类样本。
 
 | 字段 | 计数条件 |
 | --- | --- |
@@ -63,6 +63,8 @@ python -B scripts/memory-scale-b/audit_fragments.py $corpus $questions $oldQuali
 
 对话诊断另计。对 897 号百万档日志中唯一未解的原问，分别用 a41502b 与 a637d31 的服务器代码、同库和同一提问协议，在 [pg-dialogue.ts](../../../benchmarks/memory-scale-b/pg-dialogue.ts) 加 `--repeat-known 48`，新建 32 条线程。48 是原输入的从零开始的序号。去掉序号选择、越权和重启对照，不直接把题号或答案正文送入会话。若未解决，只统计最终仍在追问、状态需复查、依据不足或其他。复核时比对原日志的未解列表、版本与摘要。重复问同一题不能增加盲测样本数，原问分母与首次成绩不变。
 
+首轮 944 在百万原问额外核对直接编号的向量近邻时出现 SQLSTATE 57014，最后一次进度为 300/1,200。随后 943 在十万单并发 HTTP 查询时遇到暂停或降级，最后一次进度为 100/144。960 在百万档记录完 200 题后，正常检索未能返回完整结果而中止。964 在百万档额外近邻对照中再次出现 SQLSTATE 57014，最后输出 900 道进度。四个中断窗口的专用 PostgreSQL 日志均出现语句超时。进度是已输出的最后一个检查点，无法从中确定精确的失败题号。四次均未产生完整成绩。`literal-check.json` 的 `interrupted` 单独保留运行号、代码、输入与原始日志摘要和最近一次进度。复测使用新的运行号和相同 3,500 毫秒线上查询期限，十万档复用已通过完整性校验的 941、942 质量结果，百万档重新从第一题开始。所有重测重新启动服务，不补填中断样本。
+
 容量门槛沿用 [score_capacity.py](../../../scripts/memory-scale-b/score_capacity.py)。十万、百万的精确近邻 Recall@10 分别至少 97%、95%，混合 Hit@8 相比精确混合下降至多 1、2 个百分点。单并发 HTTP P95 分别至多 300、600 毫秒，八并发至多 1,200、2,000 毫秒，写入可见 P95 至多 2、5 秒。正式 HTTP 每档单并发和八并发各 144 次，写入各 25 次。相对精确混合的损失很小，也可能是两种方法同时漏掉同一题。必须额外查看原问命中、误建议和对话结局。热查询、首次请求、进程准备和写入可见是不同指标。
 
 ### 双进程重启
@@ -77,9 +79,38 @@ python -B scripts/memory-scale-b/audit_fragments.py $corpus $questions $oldQuali
 
 若持有本轮六份原始日志，在根目录运行 `python -B scripts/memory-scale-b/score_restart.py <日志目录> docs/verification/2026-12-26-memory-scale`，从逐题排名重算命中，核对每份原始文件摘要和公开结果。该复核命令不请求外部模型。
 
+末版 b7ef049 的完整连续对话只复跑十万档 947。百万档上一次完整对话是 0297384 的 924。离线输出中的 `dialogueNotReplayed` 明示没有完成新一轮对话的规模。不得将前一版得分并入末版。
+
+### 百万档中断后的独立复核
+
+970 与 972 的版本均为 4318b7c。两项分开启动服务。前一项核查 1,200 条原问的排名与向量近邻，后一项仍以原始 HTTP 流程计时。没有把前一天的结果、不同版本的预补线索或前三次已完成的部分题目拼在一起。
+
+- [pg-quality.ts](../../../benchmarks/memory-scale-b/pg-quality.ts) 的 `--rank-diagnostic` 仅用于百万档的完整原问。正式测试不传这个选项，遇超时仍按首次失败处理。诊断每道题仅在 ANN SQL 明确返回 57014 且原因为语句超时时允许额外尝试一次。重试前清空该次候选并记录位置和路径。普通异常、权限问题、证据不足不会触发这项重试。第二次失败仍中止。
+- 直接编号由主查询直接定位。即使已找到目标，测试还会独立请求一次向量近邻，对照精确向量前十。该对照被取消记为 `control`。真正回答问题时发生的近邻取消记为 `live`。两者都保留，不能把前者说成用户查询失败，也不能把后者当成首试成功。
+- [诊断评分](../../../scripts/memory-scale-b/score_rank_diagnostic.py) 验证完整题量、进度、首轮与重试计数、检索构建和 HTTP 身份。结果不含全套通过标记。没有重新测预补线索，`millionDiagnostic` 与 `trials` 分开。质量指标只表示在上述条件下的最终检索结果。正式容量评分入口拒收诊断日志。
+- 972 沿用 144 次单并发、144 次八并发和 25 个写入可见样本，未启用离线重试。对照时只比较相同指标和时钟起点。
+
+拥有第 5 节所述原始日志时，可执行以下命令。对百万档使用两个逐题复核脚本时，额外指定 `--after-diagnostic` 表明最后一次输入是诊断日志。
+
+```powershell
+python -B scripts/memory-scale-b/score_rank_diagnostic.py "$logs/quality970.log" "$logs/http972.log" --out "$logs/regrade970.json"
+```
+
+### 同名题定向复查
+
+967 使用 4318b7c 运行 bb64253 新增的独立 `entity` 模式，保留 b7ef049 的检索实现。相同的百万档 1,200 道原问中，按原顺序选取全部 150 道同名题和其他七组各自最先出现的 25 道，共 325 道。选题只读分组和顺序，不参考新版本的通过与否。150 道同名题涵盖此前退步的 6 道问题。是否展示仍由服务端依据当前权限和信息层判断。选中问题并不保证它能被直接展示。此处不单独宣称 6 个问题均可展示或均已在对话中答对。
+
+评分时分别校验完整题集摘要和选中位置序列的 SHA-256。选中位置从 0 开始，以英文逗号连接，按 UTF-8 编码，不含末尾换行。每组的可展示数、隐藏数和负例数之和须等于样本数。另核对 24 个无效跟进请求、12 次菜单选项、进程重启续问、可见性和任务表不变。该模式的运行标记、进度与完整 1,200 题协议不同，不得互换。本次检索代码相同，运行器和后台写入排队超时处理相对 b7ef049 有变更。定向复查不触发外部写入。
+
+已有私有日志时，按第 5 节设置 `$logs`，再从项目根目录执行以下命令。
+
+```powershell
+python -B scripts/memory-scale-b/run_clarification.py 1m entity 967 --rescore $logs --out "$logs/regrade967.json"
+```
+
 ### 修复前后逐题核对
 
-[逐题排名复核](../../../scripts/memory-scale-b/audit_rank_changes.py) 按相同问题文件的字节摘要和行号配对，分别比较两种输入条件和两个规模。原问比较 880 与 941、883 与 944，预补线索比较 881 与 942、884 与 945。脚本要求原始 1,200 题全部在场，给每个可答分组各保留一张 4×4 表，包含前面没有按匹配数划分的改述题。每张表的行合计与列合计分别还原同一组的两次独立得分。原问长文、同名两组还要逐格还原全文复核中后两轮的变化。公开文件只保留两份日志的摘要、问题集摘要和计数，见 `literal-check.json` 中的 `rankChanges`。反例另看每次完整的负例评分。
+[逐题排名复核](../../../scripts/memory-scale-b/audit_rank_changes.py) 按相同问题文件的字节摘要和行号配对，分别比较两种规模的原问与十万档预补线索。原问比较 880 与 941、883 与 970，预补线索比较 881 与 942。脚本要求原始 1,200 题全部在场，给每个可答分组各保留一张 4×4 表，包含前面没有按匹配数划分的改述题。每张表的行合计与列合计分别还原同一组的两次独立得分。原问长文、同名两组还要逐格还原全文复核中后两轮的变化。公开文件只保留两份日志的摘要、问题集摘要和计数，见 `literal-check.json` 中的 `rankChanges`。反例另看每次完整的负例评分。
 
 ```powershell
 python -B scripts/memory-scale-b/audit_rank_changes.py $plainQuestions $baselineQuality $latestQuality
@@ -174,12 +205,12 @@ if (-not $logs -or -not (Test-Path -LiteralPath $logs -PathType Container)) { th
 if (-not $capacity -or -not (Test-Path -LiteralPath $capacity -PathType Container)) { throw '请指定容量原始目录' }
 python -B scripts/memory-scale-b/score_actions.py "$logs/interval826" sealed "$logs/sealed932.jsonl" "$logs/sp957.jsonl" --regression --out "$logs/regrade957.json"
 if ($LASTEXITCODE -ne 0) { throw '回放未通过，请检查判定文件、执行结果和运行版本' }
-python -B scripts/memory-scale-b/score_capacity.py "$capacity/quality941.log" "$capacity/quality942.log" "$capacity/http943.log" --out "$logs/regrade943.json"
+python -B scripts/memory-scale-b/score_capacity.py "$capacity/quality941.log" "$capacity/quality942.log" "$capacity/http963.log" --out "$logs/regrade963.json"
 if ($LASTEXITCODE -ne 0) { throw '容量复核未通过，请区分文件错误和实际门槛未过' }
 python -B scripts/memory-scale-b/run_clarification.py 100kv4 dialogue 947 --rescore $logs --out "$logs/regrade947.json"
 if ($LASTEXITCODE -ne 0) { throw '对话核对失败' }
 ```
 
-第二组动作用 `signal840`、`sealed934.jsonl` 和 `sp958.jsonl`，同样传入 `--regression`。百万档使用 `quality944.log`、`quality945.log`、`http946.log` 和 `1m dialogue 948`，同时更换输出文件名。`score_capacity.py` 按原门槛评分，未达标时会保留结果并以非零状态退出。对话输出还应核对 `wrong`、`unresolved`、`hiddenAlternative` 和 `negativeSuggestion`，命令成功只说明记录完整可读。
+第二组动作用 `signal840`、`sealed934.jsonl` 和 `sp958.jsonl`，同样传入 `--regression`。百万档本次使用专用诊断命令，不能用 884 代替新版本的预补线索测量。`score_capacity.py` 按原门槛评分，未达标时会保留结果并以非零状态退出。对话输出还应核对 `wrong`、`unresolved`、`hiddenAlternative` 和 `negativeSuggestion`，命令成功只说明记录完整可读。
 
 在另一次验收中可使用新编号和同一代隔离库，先运行 `--check` 校验身份。测试用的限定检索开关只在子进程内开启。出现撤回后仍采用、越权、重复写入或禁止写入时停止扩展，保留失败版本和账本，回到原有关闭或影子读取设置，重新验证后再决定是否切换。

@@ -1,8 +1,12 @@
 # 方案 B：十万到百万级记忆检索实施说明
 
-截至 2026-12-25，请先读[分阶段验收和发布限制](verification/2026-12-25-memory-scale/README.md)，再看[开发记录](MEMORY_SCALE_B_WORKLOG_zh.md)。离线复核入口为 `python -B scripts/memory-scale-b/verify_aggregates.py docs/verification/2026-12-25-memory-scale`。
+最新结果见[2026 年 12 月 26 日验收报告](verification/2026-12-26-memory-scale/README.md)，配套[复核说明](verification/2026-12-26-memory-scale/METHODS.md)和[分轮开发记录](MEMORY_SCALE_B_WORKLOG_zh.md)。[前次验收](verification/2026-12-25-memory-scale/README.md)保留语料建库、历史故障注入、短时连续窗口和前五组封存证据。
 
-十万新版和百万级的有界检索已在隔离实例通过容量门槛。原问命中、追问补线索、模拟动作和真实使用分别统计。尚未取得完整 8 小时、24 小时及修复后新封存集的验收结果，保留默认关闭和影子读。
+**当前限制**　十万档在一次中断后完整复测通过。百万档上一次完整通过为 0297384。修复数字截断后，百万档三次常规原问复测因查询超时等异常未跑完。后续诊断、HTTP 与同名题对话独立记账，不能合成新的整套通过结果。
+
+本轮按确认后的范围完成六类负载、五档并发的 30 格存储测试。保留前版 15 分钟和 2 小时的结果，取消 8 小时、24 小时的长稳验收。没有改动手机端、日常库、默认权限和系统电源设置。原问、预先补充条件、交互追问、合成行为回放分别计分。上线前仍需独立真实数据和实际使用反馈，保留默认关闭与影子读取选项。
+
+从仓库根目录可运行 `python -B scripts/memory-scale-b/verify_followup.py docs/verification/2026-12-26-memory-scale` 离线检查。它同时读取前次报告，检查汇总是否一致，另行列出未过门槛的结果。
 
 以下记录 2026-12-19 原实施方案和 12 月 20 日前后的分阶段进展。旧版端口、命令、未完成项及测试结论仅用于追溯。
 

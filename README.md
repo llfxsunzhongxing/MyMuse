@@ -108,6 +108,10 @@ OPENAI_CHAT_COMPLETIONS=true
 
 真实 VM 的启动/恢复参数、验证流程和限制见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 与 [docs/OPERATIONS.md](docs/OPERATIONS.md)。已知问题见 [开发和运行问题记录](docs/ISSUES_zh.md)。
 
+### 记忆检索与行为验证
+
+[方案 B 实测报告](docs/verification/2026-12-26-memory-scale/README.md)分开统计十万和百万条合成记忆的直接命中、补充线索后的效果、动作回放与并发写入。可按[复核说明](docs/verification/2026-12-26-memory-scale/METHODS.md)离线核对，不需要真实账号、数据库或模型密钥。历史建库与故障窗口见[前次验收](docs/verification/2026-12-25-memory-scale/README.md)。
+
 ## 验证
 
 ```powershell

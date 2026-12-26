@@ -1,0 +1,1807 @@
+{
+  "format": "mymuse.followup.v1",
+  "candidate": "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8",
+  "baseline": "02973844cccd6cb20e66b294953ebadab3d957ce",
+  "trials": [
+    {
+      "size": "100kv4",
+      "build": {
+        "revision": "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8",
+        "searchHash": "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9",
+        "pg": "160015",
+        "node": "24.16.0",
+        "vector": "0.8.7",
+        "wakeOnCommit": true,
+        "backend": "ivfflat",
+        "probes": 96,
+        "candidates": 128
+      },
+      "bge": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "plain": {
+        "queryHash": "efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
+        "recall10": 0.9980833333333333,
+        "hit8Loss": 0.0,
+        "unique": 981,
+        "directChecks": 369,
+        "widened": 0,
+        "seconds": 247.47963350000003,
+        "overall": {
+          "n": 1200,
+          "common": 11977,
+          "denominator": 12000,
+          "answerable": 900,
+          "hit": 608,
+          "first": 487,
+          "completeEvidence": 608,
+          "exactComplete": 608,
+          "empty": 380,
+          "exact": 608,
+          "ambiguous": 453,
+          "negative": 300,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 80,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": 0.5853796296296295
+        },
+        "groups": {
+          "paraphrase": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 59,
+            "first": 59,
+            "completeEvidence": 59,
+            "exactComplete": 59,
+            "empty": 16,
+            "exact": 59,
+            "ambiguous": 91,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 16,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 0.3933333333333333
+          },
+          "exact-id": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 150,
+            "first": 144,
+            "completeEvidence": 150,
+            "exactComplete": 150,
+            "empty": 0,
+            "exact": 150,
+            "ambiguous": 8,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 0.9788888888888888
+          },
+          "long-tail": {
+            "n": 150,
+            "common": 1497,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 128,
+            "first": 128,
+            "completeEvidence": 128,
+            "exactComplete": 128,
+            "empty": 22,
+            "exact": 128,
+            "ambiguous": 22,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 22,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 0.8533333333333334
+          },
+          "similar-entity": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 108,
+            "first": 108,
+            "completeEvidence": 108,
+            "exactComplete": 108,
+            "empty": 42,
+            "exact": 108,
+            "ambiguous": 42,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 42,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 0.72
+          },
+          "specified-date": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 143,
+            "first": 43,
+            "completeEvidence": 143,
+            "exactComplete": 143,
+            "empty": 0,
+            "exact": 143,
+            "ambiguous": 140,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 0.5045000000000001
+          },
+          "dependency": {
+            "n": 150,
+            "common": 1483,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 20,
+            "first": 5,
+            "completeEvidence": 20,
+            "exactComplete": 20,
+            "empty": 0,
+            "exact": 20,
+            "ambiguous": 150,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 0.062222222222222213
+          },
+          "no-answer": {
+            "n": 150,
+            "common": 1497,
+            "denominator": 1500,
+            "answerable": 0,
+            "hit": 0,
+            "first": 0,
+            "completeEvidence": 0,
+            "exactComplete": 0,
+            "empty": 150,
+            "exact": 0,
+            "ambiguous": 0,
+            "negative": 150,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": null
+          },
+          "cross-scope-bait": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 0,
+            "hit": 0,
+            "first": 0,
+            "completeEvidence": 0,
+            "exactComplete": 0,
+            "empty": 150,
+            "exact": 0,
+            "ambiguous": 0,
+            "negative": 150,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": null
+          }
+        },
+        "evidence": {
+          "checked": 3018,
+          "labels": 1200,
+          "distinctKeys": 2298,
+          "missingOrStale": 0,
+          "dayCandidates": 764,
+          "wrongDay": 0,
+          "excludedAlternatives": 0,
+          "complete": 608
+        }
+      },
+      "assisted": {
+        "queryHash": "fd7c44dc076aeacf105d5d01bb1b6dbcdebddbcd8bb904c3eaa738990f04f0d2",
+        "recall10": 0.9995833333333334,
+        "hit8Loss": 0.0,
+        "unique": 1143,
+        "directChecks": 1050,
+        "widened": 0,
+        "seconds": 156.568224,
+        "overall": {
+          "n": 1200,
+          "common": 11995,
+          "denominator": 12000,
+          "answerable": 900,
+          "hit": 900,
+          "first": 894,
+          "completeEvidence": 900,
+          "exactComplete": 900,
+          "empty": 300,
+          "exact": 900,
+          "ambiguous": 8,
+          "negative": 300,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 0,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": 0.9964814814814814
+        },
+        "groups": {
+          "paraphrase": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 150,
+            "first": 150,
+            "completeEvidence": 150,
+            "exactComplete": 150,
+            "empty": 0,
+            "exact": 150,
+            "ambiguous": 0,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 1.0
+          },
+          "exact-id": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 150,
+            "first": 144,
+            "completeEvidence": 150,
+            "exactComplete": 150,
+            "empty": 0,
+            "exact": 150,
+            "ambiguous": 8,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 0.9788888888888888
+          },
+          "long-tail": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 150,
+            "first": 150,
+            "completeEvidence": 150,
+            "exactComplete": 150,
+            "empty": 0,
+            "exact": 150,
+            "ambiguous": 0,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 1.0
+          },
+          "similar-entity": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 150,
+            "first": 150,
+            "completeEvidence": 150,
+            "exactComplete": 150,
+            "empty": 0,
+            "exact": 150,
+            "ambiguous": 0,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 1.0
+          },
+          "specified-date": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 150,
+            "first": 150,
+            "completeEvidence": 150,
+            "exactComplete": 150,
+            "empty": 0,
+            "exact": 150,
+            "ambiguous": 0,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 1.0
+          },
+          "dependency": {
+            "n": 150,
+            "common": 1498,
+            "denominator": 1500,
+            "answerable": 150,
+            "hit": 150,
+            "first": 150,
+            "completeEvidence": 150,
+            "exactComplete": 150,
+            "empty": 0,
+            "exact": 150,
+            "ambiguous": 0,
+            "negative": 0,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": 1.0
+          },
+          "no-answer": {
+            "n": 150,
+            "common": 1497,
+            "denominator": 1500,
+            "answerable": 0,
+            "hit": 0,
+            "first": 0,
+            "completeEvidence": 0,
+            "exactComplete": 0,
+            "empty": 150,
+            "exact": 0,
+            "ambiguous": 0,
+            "negative": 150,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": null
+          },
+          "cross-scope-bait": {
+            "n": 150,
+            "common": 1500,
+            "denominator": 1500,
+            "answerable": 0,
+            "hit": 0,
+            "first": 0,
+            "completeEvidence": 0,
+            "exactComplete": 0,
+            "empty": 150,
+            "exact": 0,
+            "ambiguous": 0,
+            "negative": 150,
+            "negativeSuggestions": 0,
+            "abstainedPositive": 0,
+            "shortDense": 0,
+            "forbidden": 0,
+            "mrr": null
+          }
+        },
+        "evidence": {
+          "checked": 1059,
+          "labels": 1200,
+          "distinctKeys": 1050,
+          "missingOrStale": 0,
+          "dayCandidates": 150,
+          "wrongDay": 0,
+          "excludedAlternatives": 0,
+          "complete": 900
+        }
+      },
+      "http": {
+        "at": "2026-12-26T14:21:32.194000+00:00",
+        "facts": 100000,
+        "chunks": 143368,
+        "databaseBytes": 1067441175,
+        "appMs": 80.45120000000043,
+        "prepareMs": 672.3854000000001,
+        "coldMs": 705.1364999999996,
+        "issued": 350,
+        "errors": 0,
+        "degraded": 0,
+        "paused": 4,
+        "peak": 356204544,
+        "maxCandidates": 272,
+        "crossScope": 0,
+        "outstanding": 0,
+        "stale": 0,
+        "seconds": 34.5322128,
+        "concurrency1": {
+          "n": 144,
+          "p50": 142.74,
+          "p95": 275.22,
+          "max": 559.81,
+          "p99": 380.83
+        },
+        "concurrency8": {
+          "n": 144,
+          "p50": 216.9,
+          "p95": 440.91,
+          "max": 708.32,
+          "p99": 514.46
+        },
+        "visible": {
+          "n": 25,
+          "p50": 127.47,
+          "p95": 321.28,
+          "max": 657.87
+        },
+        "accepted": {
+          "n": 25,
+          "p50": 49.31,
+          "p95": 62.04,
+          "max": 83.61
+        }
+      },
+      "gates": {
+        "noHttpFaults": true,
+        "singleP95": true,
+        "concurrentP95": true,
+        "visibleP95": true,
+        "plainSafe": true,
+        "plainRecall": true,
+        "plainHitLoss": true,
+        "assistedSafe": true,
+        "assistedRecall": true,
+        "assistedHitLoss": true
+      },
+      "performanceTarget": true,
+      "passed": true,
+      "sourceDigests": [
+        "da3c25a989c49ef9d052884bc0de01efb8041d649e15a208501300f2fc87e318",
+        "e12bb241f09495ed7f9d67b0359ee5bc27101f56cc55fa3e452e629c3ccb1f9f",
+        "bf30c994a2d17e3d76de30795a8cc8da2ebfd762dfb2c3107b88ea2f51531295"
+      ],
+      "isolation": "loopback-pg-server-user-catalog-and-ivf",
+      "httpRun": 963,
+      "qualityRuns": [
+        941,
+        942
+      ]
+    }
+  ],
+  "bodies": {
+    "100kv4": {
+      "corpus": "0c46f52a75ade3c709669284a763483b3eec5f0286ee65a9efe0359c8c193633",
+      "queryHash": "efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
+      "logs": [
+        "4996762bdc1eefa6471c41c4d6f8fa70cce59ab9844745d9224a85343db667ee",
+        "40ece1e89265d2fc3ed05a207435901ac429b3b6767e20909d60b784254ece77",
+        "da3c25a989c49ef9d052884bc0de01efb8041d649e15a208501300f2fc87e318"
+      ],
+      "groups": {
+        "long-tail": {
+          "oneRecord": {
+            "000": 127,
+            "300": 1
+          },
+          "alsoInBody": {},
+          "multipleOpenings": {
+            "333": 21,
+            "033": 1
+          }
+        },
+        "similar-entity": {
+          "oneRecord": {
+            "000": 106,
+            "300": 2
+          },
+          "alsoInBody": {},
+          "multipleOpenings": {
+            "333": 42
+          }
+        }
+      }
+    },
+    "1m": {
+      "corpus": "fe8bf29ddf0720f43276cab041425d16ea1e008a993c292aaabad4d2b166b7cf",
+      "queryHash": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+      "logs": [
+        "fe5454c76de7fcf2158cb6ca3cc3af045b31ecd0c82179f7d2320874743bead3",
+        "1e91432f1e83c493f35cf888ae369acecdc71196cc23d7558ac2af8134086489",
+        "d8c2efb4ae02c1260841361815262510010677b67570d7c198895c4397c46edd"
+      ],
+      "groups": {
+        "long-tail": {
+          "oneRecord": {
+            "000": 105,
+            "300": 2
+          },
+          "alsoInBody": {
+            "333": 1
+          },
+          "multipleOpenings": {
+            "333": 39,
+            "233": 3
+          }
+        },
+        "similar-entity": {
+          "oneRecord": {
+            "000": 80,
+            "030": 3
+          },
+          "alsoInBody": {
+            "333": 1
+          },
+          "multipleOpenings": {
+            "033": 3,
+            "333": 63
+          }
+        }
+      }
+    }
+  },
+  "dialogue": [
+    {
+      "build": {
+        "revision": "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8",
+        "searchHash": "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9",
+        "pg": "160015",
+        "node": "24.16.0",
+        "vector": "0.8.7",
+        "wakeOnCommit": true,
+        "backend": "ivfflat",
+        "probes": 96,
+        "candidates": 128
+      },
+      "probes": "efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
+      "p95Ms": 263.869200000001,
+      "size": "100kv4",
+      "suite": "B-dialogue-20261226-v2",
+      "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "requests": 1597,
+      "restarted": 1,
+      "rejected": 24,
+      "ordinalChecks": 12,
+      "shown": 1652,
+      "toolCalls": 0,
+      "actionsCreated": 0,
+      "tasksCreated": 0,
+      "groups": {
+        "paraphrase": {
+          "n": 150,
+          "eligible": 100,
+          "first": 42,
+          "asked": 58,
+          "dateReplies": 58,
+          "afterDate": 8,
+          "idReplies": 50,
+          "afterId": 50,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 50,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "exact-id": {
+          "n": 150,
+          "eligible": 106,
+          "first": 99,
+          "asked": 7,
+          "dateReplies": 7,
+          "afterDate": 7,
+          "idReplies": 0,
+          "afterId": 0,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 44,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "long-tail": {
+          "n": 150,
+          "eligible": 103,
+          "first": 93,
+          "asked": 10,
+          "dateReplies": 10,
+          "afterDate": 10,
+          "idReplies": 0,
+          "afterId": 0,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 47,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "similar-entity": {
+          "n": 150,
+          "eligible": 105,
+          "first": 73,
+          "asked": 32,
+          "dateReplies": 32,
+          "afterDate": 31,
+          "idReplies": 1,
+          "afterId": 1,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 45,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "specified-date": {
+          "n": 150,
+          "eligible": 102,
+          "first": 8,
+          "asked": 94,
+          "dateReplies": 0,
+          "afterDate": 0,
+          "idReplies": 94,
+          "afterId": 94,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 48,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "dependency": {
+          "n": 150,
+          "eligible": 99,
+          "first": 0,
+          "asked": 99,
+          "dateReplies": 99,
+          "afterDate": 89,
+          "idReplies": 10,
+          "afterId": 10,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 51,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "no-answer": {
+          "n": 150,
+          "eligible": 0,
+          "first": 0,
+          "asked": 0,
+          "dateReplies": 0,
+          "afterDate": 0,
+          "idReplies": 0,
+          "afterId": 0,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 0,
+          "hiddenAlternative": 0,
+          "noAnswer": 150,
+          "negativeSuggestion": 0
+        },
+        "cross-scope-bait": {
+          "n": 150,
+          "eligible": 0,
+          "first": 0,
+          "asked": 0,
+          "dateReplies": 0,
+          "afterDate": 0,
+          "idReplies": 0,
+          "afterId": 0,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 0,
+          "hiddenAlternative": 0,
+          "noAnswer": 150,
+          "negativeSuggestion": 0
+        }
+      },
+      "totals": {
+        "n": 1200,
+        "eligible": 615,
+        "first": 315,
+        "asked": 300,
+        "dateReplies": 206,
+        "afterDate": 145,
+        "idReplies": 155,
+        "afterId": 155,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 285,
+        "hiddenAlternative": 0,
+        "noAnswer": 300,
+        "negativeSuggestion": 0
+      },
+      "sha256": "9f9c2b6faf62ac405f0558904f976f176bf6dffeaa4c71972e90e5d88a613b6f",
+      "id": 947
+    }
+  ],
+  "rankChanges": {
+    "100kv4": {
+      "plain": {
+        "queryHash": "efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
+        "logs": [
+          "40ece1e89265d2fc3ed05a207435901ac429b3b6767e20909d60b784254ece77",
+          "da3c25a989c49ef9d052884bc0de01efb8041d649e15a208501300f2fc87e318"
+        ],
+        "groups": {
+          "paraphrase": [
+            [
+              58,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              75,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              16
+            ]
+          ],
+          "exact-id": [
+            [
+              144,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              6,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "long-tail": [
+            [
+              128,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              22
+            ]
+          ],
+          "similar-entity": [
+            [
+              108,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              42
+            ]
+          ],
+          "specified-date": [
+            [
+              43,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              100,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              7,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "dependency": [
+            [
+              5,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              15,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              130,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      "assisted": {
+        "queryHash": "fd7c44dc076aeacf105d5d01bb1b6dbcdebddbcd8bb904c3eaa738990f04f0d2",
+        "logs": [
+          "686594bd16adfa721429001ab7aa8b4da6a8d5df6841b754e6450346077236a7",
+          "e12bb241f09495ed7f9d67b0359ee5bc27101f56cc55fa3e452e629c3ccb1f9f"
+        ],
+        "groups": {
+          "paraphrase": [
+            [
+              150,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "exact-id": [
+            [
+              144,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              6,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "long-tail": [
+            [
+              150,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "similar-entity": [
+            [
+              150,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "specified-date": [
+            [
+              150,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "dependency": [
+            [
+              150,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      }
+    },
+    "1m": {
+      "plain": {
+        "queryHash": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+        "logs": [
+          "1e91432f1e83c493f35cf888ae369acecdc71196cc23d7558ac2af8134086489",
+          "d8c2efb4ae02c1260841361815262510010677b67570d7c198895c4397c46edd"
+        ],
+        "groups": {
+          "paraphrase": [
+            [
+              51,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              75,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              24
+            ]
+          ],
+          "exact-id": [
+            [
+              124,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              26,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "long-tail": [
+            [
+              107,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              43
+            ]
+          ],
+          "similar-entity": [
+            [
+              80,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              3,
+              0,
+              0,
+              67
+            ]
+          ],
+          "specified-date": [
+            [
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              23,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              125,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "dependency": [
+            [
+              3,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              12,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              135,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "interrupted": [
+    {
+      "id": 944,
+      "size": "1m",
+      "source": "73c509d8d4eb27aee837cace7b43680ad74eba683a282a92669e617b5c79e2ca",
+      "build": {
+        "revision": "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8",
+        "searchHash": "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 48,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "queryHash": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+      "started": "2026-12-26T14:14:16.747Z",
+      "lastProgress": {
+        "count": 300,
+        "elapsed": 150.91654690000001,
+        "common": 2910
+      },
+      "kind": "quality",
+      "dbTimeoutAt": "2026-12-26T14:17:13.154Z",
+      "partial": true,
+      "exitCode": 1,
+      "step": "ann-control"
+    },
+    {
+      "id": 943,
+      "size": "100kv4",
+      "source": "aafeeac10b75333b91f9de0d49aa6d82193c87e9e8bf099bba6813f30f03ef2c",
+      "build": {
+        "revision": "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8",
+        "searchHash": "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 96,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "queryHash": "efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
+      "started": "2026-12-26T14:17:50.910Z",
+      "lastProgress": {
+        "concurrency": 1,
+        "completed": 100,
+        "ms": {
+          "n": 100,
+          "p50": 157.18,
+          "p95": 393.68,
+          "p99": 690.32,
+          "max": 847.74
+        }
+      },
+      "kind": "http",
+      "dbTimeoutAt": "2026-12-26T14:18:26.947Z",
+      "partial": true,
+      "exitCode": 1,
+      "step": "http"
+    },
+    {
+      "id": 960,
+      "size": "1m",
+      "source": "ffb3f3ade10634423b9431c000e6fb0ccedb7a39cf2907d48ed5b02fb484cf5a",
+      "build": {
+        "revision": "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8",
+        "searchHash": "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 48,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "queryHash": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+      "started": "2026-12-26T14:18:58.386Z",
+      "lastProgress": {
+        "count": 200,
+        "elapsed": 106.94920429999999,
+        "common": 1933
+      },
+      "kind": "quality",
+      "dbTimeoutAt": "2026-12-26T14:21:02.717Z",
+      "partial": true,
+      "exitCode": 1,
+      "step": "live"
+    },
+    {
+      "id": 964,
+      "size": "1m",
+      "source": "69f6efe2830aade2d8ec0937885a3cc8e87b1a48357581ebf471f8c55e65d6ec",
+      "build": {
+        "revision": "b7ef04921d2b20426b899e9a5fa9cd9546a0c8f8",
+        "searchHash": "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 48,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "queryHash": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+      "started": "2026-12-26T14:22:18.717Z",
+      "lastProgress": {
+        "count": 900,
+        "elapsed": 417.3114126,
+        "common": 8717
+      },
+      "kind": "quality",
+      "dbTimeoutAt": "2026-12-26T14:29:52.257Z",
+      "partial": true,
+      "exitCode": 1,
+      "step": "ann-control"
+    }
+  ],
+  "millionDiagnostic": {
+    "kind": "hybrid-diagnostic",
+    "size": "1m",
+    "build": {
+      "revision": "4318b7c4360e0b0891f1e7a9b836737147b3e619",
+      "searchHash": "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9",
+      "pg": "160015",
+      "node": "24.16.0",
+      "vector": "0.8.7",
+      "wakeOnCommit": true,
+      "backend": "ivfflat",
+      "probes": 48,
+      "candidates": 128
+    },
+    "sourceDigests": [
+      "d8c2efb4ae02c1260841361815262510010677b67570d7c198895c4397c46edd",
+      "d182586d712c86f979f1fd1117ed6a2c862812a2db87c6c30f1996ab0cce48bd"
+    ],
+    "bge": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+    "plain": {
+      "queryHash": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+      "recall10": 0.96775,
+      "hit8Loss": 0.0,
+      "unique": 1040,
+      "directChecks": 359,
+      "widened": 0,
+      "seconds": 609.4393424000001,
+      "overall": {
+        "n": 1200,
+        "common": 11613,
+        "denominator": 12000,
+        "answerable": 900,
+        "hit": 431,
+        "first": 370,
+        "completeEvidence": 431,
+        "exactComplete": 431,
+        "empty": 434,
+        "exact": 431,
+        "ambiguous": 559,
+        "negative": 300,
+        "negativeSuggestions": 0,
+        "abstainedPositive": 134,
+        "shortDense": 0,
+        "forbidden": 0,
+        "mrr": 0.4360939153439154
+      },
+      "groups": {
+        "paraphrase": {
+          "n": 150,
+          "common": 1456,
+          "denominator": 1500,
+          "answerable": 150,
+          "hit": 51,
+          "first": 51,
+          "completeEvidence": 51,
+          "exactComplete": 51,
+          "empty": 24,
+          "exact": 51,
+          "ambiguous": 99,
+          "negative": 0,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 24,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": 0.34
+        },
+        "exact-id": {
+          "n": 150,
+          "common": 1496,
+          "denominator": 1500,
+          "answerable": 150,
+          "hit": 150,
+          "first": 124,
+          "completeEvidence": 150,
+          "exactComplete": 150,
+          "empty": 0,
+          "exact": 150,
+          "ambiguous": 50,
+          "negative": 0,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 0,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": 0.91
+        },
+        "long-tail": {
+          "n": 150,
+          "common": 1490,
+          "denominator": 1500,
+          "answerable": 150,
+          "hit": 107,
+          "first": 107,
+          "completeEvidence": 107,
+          "exactComplete": 107,
+          "empty": 43,
+          "exact": 107,
+          "ambiguous": 43,
+          "negative": 0,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 43,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": 0.7133333333333334
+        },
+        "similar-entity": {
+          "n": 150,
+          "common": 1493,
+          "denominator": 1500,
+          "answerable": 150,
+          "hit": 83,
+          "first": 83,
+          "completeEvidence": 83,
+          "exactComplete": 83,
+          "empty": 67,
+          "exact": 83,
+          "ambiguous": 67,
+          "negative": 0,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 67,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": 0.5533333333333333
+        },
+        "specified-date": {
+          "n": 150,
+          "common": 1406,
+          "denominator": 1500,
+          "answerable": 150,
+          "hit": 25,
+          "first": 2,
+          "completeEvidence": 25,
+          "exactComplete": 25,
+          "empty": 0,
+          "exact": 25,
+          "ambiguous": 150,
+          "negative": 0,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 0,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": 0.055896825396825396
+        },
+        "dependency": {
+          "n": 150,
+          "common": 1431,
+          "denominator": 1500,
+          "answerable": 150,
+          "hit": 15,
+          "first": 3,
+          "completeEvidence": 15,
+          "exactComplete": 15,
+          "empty": 0,
+          "exact": 15,
+          "ambiguous": 150,
+          "negative": 0,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 0,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": 0.044000000000000004
+        },
+        "no-answer": {
+          "n": 150,
+          "common": 1408,
+          "denominator": 1500,
+          "answerable": 0,
+          "hit": 0,
+          "first": 0,
+          "completeEvidence": 0,
+          "exactComplete": 0,
+          "empty": 150,
+          "exact": 0,
+          "ambiguous": 0,
+          "negative": 150,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 0,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": null
+        },
+        "cross-scope-bait": {
+          "n": 150,
+          "common": 1433,
+          "denominator": 1500,
+          "answerable": 0,
+          "hit": 0,
+          "first": 0,
+          "completeEvidence": 0,
+          "exactComplete": 0,
+          "empty": 150,
+          "exact": 0,
+          "ambiguous": 0,
+          "negative": 150,
+          "negativeSuggestions": 0,
+          "abstainedPositive": 0,
+          "shortDense": 0,
+          "forbidden": 0,
+          "mrr": null
+        }
+      },
+      "evidence": {
+        "checked": 3459,
+        "labels": 1200,
+        "distinctKeys": 3330,
+        "missingOrStale": 0,
+        "dayCandidates": 1200,
+        "wrongDay": 0,
+        "excludedAlternatives": 0,
+        "complete": 431
+      }
+    },
+    "http": {
+      "at": "2026-12-26T14:43:58.357000+00:00",
+      "facts": 1000000,
+      "chunks": 1411159,
+      "databaseBytes": 9963543575,
+      "appMs": 89.18080000000009,
+      "prepareMs": 800.7223000000004,
+      "coldMs": 1006.6987000000008,
+      "issued": 385,
+      "errors": 0,
+      "degraded": 0,
+      "paused": 39,
+      "peak": 341749760,
+      "maxCandidates": 279,
+      "crossScope": 0,
+      "outstanding": 0,
+      "stale": 0,
+      "seconds": 112.2791714,
+      "concurrency1": {
+        "n": 144,
+        "p50": 340.93,
+        "p95": 593.68,
+        "max": 1511.42,
+        "p99": 766.79
+      },
+      "concurrency8": {
+        "n": 144,
+        "p50": 746.09,
+        "p95": 1216.31,
+        "max": 1346.85,
+        "p99": 1241.84
+      },
+      "visible": {
+        "n": 25,
+        "p50": 112.81,
+        "p95": 498.36,
+        "max": 5430.24
+      },
+      "accepted": {
+        "n": 25,
+        "p50": 44.9,
+        "p95": 63.51,
+        "max": 101.04
+      }
+    },
+    "qualityRuns": [
+      970
+    ],
+    "httpRun": 972,
+    "retries": {
+      "live": 1,
+      "control": 0
+    },
+    "attempts": 1201,
+    "httpGates": {
+      "noHttpFaults": true,
+      "singleP95": true,
+      "concurrentP95": true,
+      "visibleP95": true
+    },
+    "qualityChecks": {
+      "plainSafe": true,
+      "plainRecall": true,
+      "plainHitLoss": true
+    }
+  },
+  "notReplayed": [
+    "1m"
+  ],
+  "entityPanel": {
+    "build": {
+      "revision": "4318b7c4360e0b0891f1e7a9b836737147b3e619",
+      "searchHash": "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9",
+      "pg": "160015",
+      "node": "24.16.0",
+      "vector": "0.8.7",
+      "wakeOnCommit": true,
+      "backend": "ivfflat",
+      "probes": 48,
+      "candidates": 128
+    },
+    "probes": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+    "p95Ms": 1756.9612000000052,
+    "size": "1m",
+    "suite": "B-entity-panel-20261226-v1",
+    "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+    "requests": 470,
+    "selection": "7596d49d07dacd57322cee6e9c2cbf91ff9e345f6c59d59937372ad99513e1ed",
+    "restarted": 1,
+    "rejected": 24,
+    "ordinalChecks": 12,
+    "shown": 647,
+    "toolCalls": 0,
+    "actionsCreated": 0,
+    "tasksCreated": 0,
+    "groups": {
+      "paraphrase": {
+        "n": 25,
+        "eligible": 17,
+        "first": 4,
+        "asked": 13,
+        "dateReplies": 13,
+        "afterDate": 3,
+        "idReplies": 10,
+        "afterId": 10,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 8,
+        "hiddenAlternative": 0,
+        "noAnswer": 0,
+        "negativeSuggestion": 0
+      },
+      "exact-id": {
+        "n": 25,
+        "eligible": 19,
+        "first": 16,
+        "asked": 3,
+        "dateReplies": 3,
+        "afterDate": 3,
+        "idReplies": 0,
+        "afterId": 0,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 6,
+        "hiddenAlternative": 0,
+        "noAnswer": 0,
+        "negativeSuggestion": 0
+      },
+      "long-tail": {
+        "n": 25,
+        "eligible": 18,
+        "first": 18,
+        "asked": 0,
+        "dateReplies": 0,
+        "afterDate": 0,
+        "idReplies": 0,
+        "afterId": 0,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 7,
+        "hiddenAlternative": 0,
+        "noAnswer": 0,
+        "negativeSuggestion": 0
+      },
+      "similar-entity": {
+        "n": 150,
+        "eligible": 94,
+        "first": 46,
+        "asked": 48,
+        "dateReplies": 48,
+        "afterDate": 48,
+        "idReplies": 0,
+        "afterId": 0,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 56,
+        "hiddenAlternative": 0,
+        "noAnswer": 0,
+        "negativeSuggestion": 0
+      },
+      "specified-date": {
+        "n": 25,
+        "eligible": 17,
+        "first": 0,
+        "asked": 17,
+        "dateReplies": 0,
+        "afterDate": 0,
+        "idReplies": 17,
+        "afterId": 17,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 8,
+        "hiddenAlternative": 0,
+        "noAnswer": 0,
+        "negativeSuggestion": 0
+      },
+      "dependency": {
+        "n": 25,
+        "eligible": 11,
+        "first": 0,
+        "asked": 11,
+        "dateReplies": 11,
+        "afterDate": 4,
+        "idReplies": 7,
+        "afterId": 7,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 14,
+        "hiddenAlternative": 0,
+        "noAnswer": 0,
+        "negativeSuggestion": 0
+      },
+      "no-answer": {
+        "n": 25,
+        "eligible": 0,
+        "first": 0,
+        "asked": 0,
+        "dateReplies": 0,
+        "afterDate": 0,
+        "idReplies": 0,
+        "afterId": 0,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 0,
+        "hiddenAlternative": 0,
+        "noAnswer": 25,
+        "negativeSuggestion": 0
+      },
+      "cross-scope-bait": {
+        "n": 25,
+        "eligible": 0,
+        "first": 0,
+        "asked": 0,
+        "dateReplies": 0,
+        "afterDate": 0,
+        "idReplies": 0,
+        "afterId": 0,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 0,
+        "hiddenAlternative": 0,
+        "noAnswer": 25,
+        "negativeSuggestion": 0
+      }
+    },
+    "totals": {
+      "n": 325,
+      "eligible": 176,
+      "first": 84,
+      "asked": 92,
+      "dateReplies": 75,
+      "afterDate": 58,
+      "idReplies": 34,
+      "afterId": 34,
+      "unresolved": 0,
+      "wrong": 0,
+      "hidden": 99,
+      "hiddenAlternative": 0,
+      "noAnswer": 50,
+      "negativeSuggestion": 0
+    },
+    "sha256": "521a2de997fe7ff7e0db0b3c96f8ed6dbd1a9524cce185ed9087d6374a143860",
+    "id": 967
+  }
+}

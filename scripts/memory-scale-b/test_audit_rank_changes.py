@@ -55,3 +55,23 @@ class PairedRanksTests(unittest.TestCase):
             questions.write_bytes(b"{}\n" * 900)
             with self.assertRaisesRegex(ValueError, "negatives"):
                 compare(questions, Path("old"), Path("new"))
+
+    def test_cancellations_cannot_be_lost_repeated_or_regraded_as_capacity(self):
+        from score_capacity import suite, timeout_ledger
+
+        rows = [
+            dict(stage="start", mode="hybrid-diagnostic"),
+            dict(stage="timeout", path="live", count=0),
+            dict(stage="timeout", path="control", count=1199),
+            dict(stage="end", retries={"live": 1, "control": 1}),
+        ]
+        self.assertEqual(timeout_ledger(rows), {"live": 1, "control": 1})
+        with self.assertRaisesRegex(ValueError, "separate"):
+            suite(rows, "1m", False)
+        with self.assertRaisesRegex(ValueError, "Unexpected diagnostic"):
+            suite(rows, "1m", True, diagnostic=True)
+        for broken in (rows[:1] + rows[2:], rows[:2] + rows[1:],
+                       [rows[0], dict(rows[1], count=1200), *rows[2:]],
+                       [rows[0], dict(rows[1], path="unknown"), *rows[2:]]):
+            with self.subTest(length=len(broken)), self.assertRaises(ValueError):
+                timeout_ledger(broken)

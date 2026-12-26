@@ -245,3 +245,42 @@ class ReleasedEvidenceTests(unittest.TestCase):
                 file.write_text(line * 2, encoding="utf-8")
                 with self.assertRaises(ValueError):
                     grade_repeat(file, "1m", 48, earlier, sample["id"])
+
+    def test_updated_quotation_must_keep_the_complete_benchmark_and_its_sources(self):
+        rank = self.load("retrieval")
+        prev = vf.read(self.previous, "capacity.json")
+        report = self.load("literal-check")
+        vf.literal_followup(report, rank, prev)
+        for name, change in (
+            ("version", lambda d: d.update(candidate=vf.CANDIDATE)),
+            ("subset", lambda d: d["trials"].pop()),
+            ("duplicate", lambda d: d["millionDiagnostic"]["sourceDigests"].__setitem__(1,d["trials"][0]["sourceDigests"][2])),
+            ("measurement", lambda d: d["trials"][0]["build"].update(searchHash=vf.REVISED_SEARCH)),
+            ("test set", lambda d: d["trials"][0]["assisted"].update(queryHash="e"*64)),
+            ("dialogue", lambda d: d["dialogue"][0].update(tasksCreated=1)),
+            ("sample", lambda d: d["entityPanel"].update(selection="0"*64)),
+            ("panel-build", lambda d: d["entityPanel"].update(build=d["trials"][0]["build"])),
+            ("panel-writes", lambda d: d["entityPanel"].update(actionsCreated=1)),
+            ("absent", lambda d: d.update(notReplayed=[])),
+            ("dialogue source", lambda d: d["dialogue"][0].update(sha256=rank["dialogue"][0]["sha256"])),
+            ("interrupted", lambda d: d["interrupted"].pop()),
+            ("reused", lambda d: d["interrupted"][0].update(source=d["trials"][0]["sourceDigests"][0])),
+            ("partial", lambda d: d["interrupted"][0].update(partial=False)),
+            ("progress", lambda d: d["interrupted"][0]["lastProgress"].update(count=1200)),
+            ("retries", lambda d: d["millionDiagnostic"].update(attempts=1199)),
+            ("claim", lambda d: d["millionDiagnostic"].update(passed=True)),
+            ("assisted", lambda d: d["millionDiagnostic"].update(assisted=d["trials"][0]["assisted"])),
+            ("http", lambda d: d["millionDiagnostic"]["http"].update(facts=100000)),
+            ("corpus", lambda d: d["bodies"]["1m"].update(corpus="0"*64)),
+            ("body", lambda d: d["bodies"]["1m"]["groups"]["long-tail"].pop("alsoInBody")),
+            ("counts", lambda d: d["bodies"]["1m"]["groups"]["similar-entity"]["oneRecord"].update({"000": 999})),
+            ("path", lambda d: d["bodies"]["1m"]["groups"]["long-tail"]["oneRecord"].update({"004": 1})),
+            ("side", lambda d: d["rankChanges"]["100kv4"].pop("assisted")),
+            ("seed", lambda d: d["rankChanges"]["100kv4"]["plain"]["logs"].reverse()),
+            ("changed", lambda d: d["rankChanges"]["1m"]["plain"]["groups"]["paraphrase"][0].__setitem__(1, 151)),
+            ("input", lambda d: d["bodies"]["100kv4"]["logs"].reverse()),
+        ):
+            with self.subTest(label=name), self.assertRaises(ValueError):
+                copy = deepcopy(report)
+                change(copy)
+                vf.literal_followup(copy, rank, prev)
