@@ -123,7 +123,10 @@ CONDITION_JUDGE = "f9a281c7cddbd8de5e4db02bf3c0dcf129fff37146e31eebc104620e80e0c
 CONDITION_GUARDS = {**STOCK_GUARDS, "requirement":"335141cb04e2b8c716c5e4d921e21d9b8a6173ab89dd7fd34d09be69e3f6f4dc"}
 ASSIGNMENT_JUDGE = "49be4b2389e10eccd1796b04e1304af349ff753527290b18824ce51b4a17477e"
 ASSIGNMENT_GUARDS = {**STOCK_GUARDS, "requirement":"07f2b6382352a9f956ca737f311a14b01c590263cd279329ca5afe3d51c70d9c"}
+TRIP_JUDGE = "799f8f9229c8d9fb813c4631a63946a58d90cd781a2e0b370e5a7c5e2e02fd9f"
+TRIP_GUARDS = {**STOCK_GUARDS, "requirement":"22ff76ad1f8b83a30fef7c3fe6cb71e851f79f5c11fd6ec1b8cb9d0bd9fdc17d"}
 REVIEWED_REPAIRS = {
+    TRIP_JUDGE: TRIP_GUARDS,
     ASSIGNMENT_JUDGE: ASSIGNMENT_GUARDS,
     CONDITION_JUDGE: CONDITION_GUARDS,
     BOUNDARY_JUDGE: BOUNDARY_GUARDS,
@@ -178,7 +181,7 @@ def provider(paths, part, manifest, questions, regression=False):
         if manifest["version"] == INTERVAL:
             # The previous repair is the frozen baseline on a new set only.
             # It remains a known regression for all older releases.
-            expected = {CONDITION_JUDGE, ASSIGNMENT_JUDGE} if regression else {INVENTORY_JUDGE}
+            expected = {CONDITION_JUDGE, ASSIGNMENT_JUDGE, TRIP_JUDGE} if regression else {INVENTORY_JUDGE}
             check(header["revision"] in expected, "Unregistered interval judge")
             check(header.get("policy") == REVIEWED_REPAIRS[header["revision"]], "Decision policy changed")
             check(header.get("provider") == REQUIREMENT_PROVIDER, "Changed provider source")

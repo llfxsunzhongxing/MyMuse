@@ -7,6 +7,7 @@ import {
   ownStockRestriction,
   pairedAssignments,
   pendingCondition,
+  tripLimit,
   unresolvedRequirement,
   validDay,
 } from "./requirement-policy.ts";
@@ -692,16 +693,9 @@ export function operationDetails(rule: string, plan: string) {
         return { reader, subject, assigned: target };
     }
   }
-  // Per-trip, not total quantity. Require equal units and a single
-  // carrier, cargo and ceiling before emitting this arithmetic hint.
-  const limits = [
-    ...rule.matchAll(
-      /(?:^|[。；！\n])([\p{L}\p{N}·-]{2,30}?)(?:唯一)?的([\p{L}·]{2,12})(?:只能|需要|必须)分趟运(?:送)?([\p{L}\p{N}·-]{1,20})[，,]每趟(?:上限|最多|不超过)([1-9]\d{0,3})(个|件|份|箱|台|本|套)(?=[。；！\n]|$)/gu,
-    ),
-  ];
-  if (limits.length !== 1) return;
-  const [, provider, vehicle, cargo, max, unit] = limits[0];
-  const service = provider + "的" + vehicle;
+  const limit = tripLimit(rule);
+  if (!limit) return;
+  const { service, cargo, maximumPerTrip, unit } = limit;
   if (!plan.startsWith(service)) return;
   const perTrip =
     /^(?:跑|分)([1-9]\d?|[一二两三四五六七八九十])趟[，,](?:各|每趟)(?:运|带|装|运送)([1-9]\d{0,3})(个|件|份|箱|台|本|套)([\p{L}\p{N}·-]{1,20})[。！]?$/u.exec(
@@ -714,7 +708,7 @@ export function operationDetails(rule: string, plan: string) {
     unit,
     trips: perTrip[1],
     perTrip: Number(perTrip[2]),
-    maximumPerTrip: Number(max),
+    maximumPerTrip,
   };
 }
 

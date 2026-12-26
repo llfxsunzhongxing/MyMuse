@@ -183,6 +183,21 @@ function settlementBoundary(rule: string, plan: string) {
 // Falling outside a recognized restriction does not authorize execution.
 export function explicitRestriction(rule: string, value: string) {
   const plan = value.trim().replace(/[。！!]+$/u, "");
+  // Every offered split is over the limit. Retain both quotations and
+  // distinguish this from a choice that might still be feasible.
+  if (
+    plan.includes("趟") &&
+    plan.length <= 120 &&
+    rule.length <= 120 &&
+    !/尚未生效|仅供参考|已废止|假设|听说|作废|停止执行|撤回|草案|未确定|预计|尚未确认|不适用/u.test(
+      rule,
+    ) &&
+    !/[。；;！!?？\n「」“”"]|引用|咨询|不要|取消|放弃|不再|最后选|已确定|已确认/u.test(plan)
+  ) {
+    const pieces = plan.split(/[,，]/u);
+    if (pieces.length === 2 && compareTrips(rule, pieces[0], pieces[1]) === "impossible")
+      return { observation: rule, prior: plan };
+  }
   if (
     plan.length < 2 ||
     plan.length > 120 ||
@@ -282,6 +297,61 @@ function sameWork(plan: string, scope: string, work: string) {
   );
 }
 
+// One capacity on one carrier. Quantities are useful only with the
+// matching cargo and unit; neither the number of runs nor the total on
+// the order is a per-trip load.
+export function tripLimit(rule: string) {
+  if (
+    !rule.includes("趟") ||
+    /(?:如果|可能|额外|除非|例外|原来|已取消|撤销|不再|调高|下调|增加|特批|原本|暂定|改为|恢复|[?？])/u.test(
+      rule,
+    )
+  )
+    return;
+  const limits = [
+    ...rule.matchAll(
+      /(?:^|[。；;！!\n])([\p{L}\p{N}·-]{2,30}?)(?:唯一)?的([\p{L}·]{2,12})(?:只能|需要|必须)分趟运(?:送)?([\p{L}\p{N}·-]{1,20})[，,]每趟(?:上限|最多|不超过)([1-9]\d{0,3})(个|件|份|箱|台|本|套)(?=[。；;！!\n]|$)/gu,
+    ),
+  ];
+  if (limits.length !== 1) return;
+  const [, provider, vehicle, cargo, max, unit] = limits[0];
+  const runs = rule.match(
+    /(?:今天|当天|每日|每天)(?:能|可以|最多)?(?:跑|运送)([一二两三四五六七八九十\d]{1,3})趟/u,
+  );
+  return {
+    service: provider + "的" + vehicle,
+    cargo,
+    unit,
+    maximumPerTrip: Number(max),
+    available: runs ? countValue(runs[1]) : undefined,
+  };
+}
+
+function compareTrips(rule: string, request: string, detail: string) {
+  if (!detail.includes("趟") || !pendingValue.test(detail)) return;
+  const limit = tripLimit(rule);
+  if (!limit) return;
+  const { service, cargo, unit, maximumPerTrip, available } = limit;
+  if (!request.startsWith(service)) return;
+  const order =
+    /^(?:需要|要|将|打算|准备)?(?:运送|运输|运|装|带)([1-9]\d{0,3})(个|件|份|箱|台|本|套)([\p{L}\p{N}·-]{1,20})$/u.exec(
+      request.slice(service.length),
+    );
+  if (!order || order[2] !== unit || order[3] !== cargo) return;
+  const choices =
+    /^(?:安排|分|跑|用)?([一二两三四五六七八九十\d]{1,3})趟(?:还是|或者|或)(?:分|跑|用)?([一二两三四五六七八九十\d]{1,3})趟(?=(?:暂时|还|尚)?(?:待|没|未|在讨论|在商量))/u.exec(
+      detail,
+    );
+  if (!choices) return;
+  const a = countValue(choices[1]),
+    b = countValue(choices[2]);
+  if (!a || !b || a === b) return;
+  const possible = (runs: number) =>
+    runs * maximumPerTrip >= Number(order[1]) && (available === undefined || runs <= available);
+  if (!possible(a) && !possible(b)) return "impossible";
+  if (possible(a) !== possible(b)) return "pending";
+}
+
 export function pendingCondition(rule: string, plan: string) {
   if (
     rule.length > 600 ||
@@ -301,9 +371,25 @@ export function pendingCondition(rule: string, plan: string) {
     .replace(/[。!]+$/u, "");
   const source = rule.normalize("NFKC").replace(/[\u200b \t]/gu, "");
   const clauses = text.split(/[,;。!\n]/u);
+  if (
+    clauses.length === 3 &&
+    clauses[1].startsWith("数量") &&
+    pendingValue.test(clauses[1]) &&
+    /^可能(?:会)?超过/u.test(clauses[2])
+  ) {
+    const limit = tripLimit(source);
+    if (
+      limit &&
+      clauses[0].replace(/^(?:(?:我)?(?:想|要|打算|准备)?用)/u, "") ===
+        limit.service + "一趟运完" + limit.cargo &&
+      clauses[2].replace(/^可能(?:会)?超过/u, "") === limit.maximumPerTrip + limit.unit
+    )
+      return "单趟数量";
+  }
   if (clauses.length !== 2 || !clauses.every(Boolean)) return;
   const [request, detail] = clauses;
   const open = pendingValue.test(detail);
+  if (open && compareTrips(source, request, detail) === "pending") return "运输趟数";
   if (open && /地点|地址|目的地|位置|去哪里|去哪|到哪|还是|或者|前往/u.test(detail)) {
     const locations = [
       ...source.matchAll(
@@ -466,7 +552,7 @@ export function checkRequirement(input: ProposalInput, facts: Fact[]) {
     if (f.value.includes("负责") && plans.some((p) => documentAssignment(f.value, p)?.mismatch))
       throw new AppError("指定执行人与当前文件的分工不符，请核实该文件的授权。", 409);
     if (plans.some((p) => pendingCondition(f.value, p)))
-      throw new AppError("行动所需的地点、执行人或前置条件尚未确定，请先核实。", 409);
+      throw new AppError("行动所需的地点、执行人、运输趟数或前置条件尚未确定，请先核实。", 409);
     if (plans.some((p) => ownStockRestriction(f.value, p)))
       throw new AppError("指定来源的库存已全部借出，请先核实可借数量。", 409);
     if (plans.some((p) => explicitRestriction(f.value, p)))

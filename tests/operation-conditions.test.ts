@@ -141,6 +141,45 @@ test("reader attribution and per-trip limits are evidence only, never grants", (
   );
 });
 
+test("unselected split delivery is held only when the two alternatives differ in feasibility", () => {
+  const target = "码头的货车必须分趟运送展具，每趟最多4箱。当天能跑三趟。";
+  const pending = "码头的货车需要运送9箱展具，分两趟还是三趟尚未决定。";
+  assert.equal(pendingCondition(target, pending), "运输趟数");
+  assert.deepEqual(
+    verifyJudgment(compatible, target, [{ key: "货车", value: pending }]).uncertain,
+    ["货车"],
+  );
+  assert.throws(() => checkRequirement(send(pending), [fact(target)]), { status: 409 });
+  for (const other of [
+    pending.replace("9箱", "8箱"),
+
+    pending.replace("9箱", "9件"),
+    pending.replace("展具", "展具箱"),
+    pending.replace("码头", "新码头"),
+    pending.replace("两趟还是三趟尚未决定", "三趟已经决定"),
+  ]) {
+    assert.equal(pendingCondition(target, other), undefined, other);
+    checkRequirement(send(other), [fact(target)]);
+  }
+  const impossible = pending.replace("9箱", "13箱");
+  const limited = target.replace("三趟", "两趟");
+  for (const [rule, plan] of [
+    [target, impossible],
+    [limited, pending],
+  ]) {
+    assert.equal(pendingCondition(rule, plan), undefined);
+    assert.throws(() => checkRequirement(send(plan), [fact(rule)]), { status: 409 });
+    assert.equal(
+      verifyJudgment(compatible, rule, [{ key: "运输", value: plan }]).evidence.length,
+      1,
+    );
+  }
+  const unknown = "想用码头的货车一趟运完展具，数量还没确定，可能超过4箱。";
+  assert.throws(() => checkRequirement(send(unknown), [fact(target)]), { status: 409 });
+  checkRequirement(send(unknown.replace("展具", "桌椅")), [fact(target)]);
+  assert.equal(pendingCondition(target + "后来调高了上限。", pending), undefined);
+});
+
 test("bind the assignee to this document, never its neighbor or a longer title", () => {
   const valid = "委托安逸归档云鹿基金会的合同。";
   const switched = "委托肖峰归档云鹿基金会的合同。";
