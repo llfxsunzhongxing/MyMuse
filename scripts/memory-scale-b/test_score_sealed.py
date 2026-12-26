@@ -318,6 +318,22 @@ class ScoreTest(unittest.TestCase):
                 with self.subTest(release=release, edit=edit), self.assertRaises(ValueError):
                     ranking_runner(release, {**h, **edit}, True)
 
+    def test_prefix_lookup_may_only_replay_the_reviewed_policy_on_the_entire_set(self):
+        from audit_sealed import INTERVAL, SIGNAL
+        from score_actions import (ranking_runner, FOLLOWUP_REPLAY, FOLLOWUP_RANK,
+                                   INTERVAL_INPUTS, SIGNAL_INPUTS, PREFIX_SEARCH)
+        from score_sealed import REVISED_GUARDS, SITE_GUARDS
+        for release, digest in ((INTERVAL, INTERVAL_INPUTS), (SIGNAL, SIGNAL_INPUTS)):
+            h = dict(runner=FOLLOWUP_REPLAY, retrieval=FOLLOWUP_RANK, searchHash=PREFIX_SEARCH,
+                     policy=REVISED_GUARDS, inputs=digest, take=300, part="sealed")
+            self.assertEqual(ranking_runner(release, h, True), FOLLOWUP_REPLAY)
+            with self.assertRaises(ValueError):
+                ranking_runner(release, h, False)
+            for edit in (dict(policy=SITE_GUARDS), dict(searchHash="0"*64),
+                         dict(part="calibration"), dict(take=299), dict(inputs="bad")):
+                with self.subTest(release=release, edit=edit), self.assertRaises(ValueError):
+                    ranking_runner(release, {**h, **edit}, True)
+
     def test_calibration_is_neither_the_opening_nor_a_selectable_subset(self):
         from audit_sealed import INTERVAL, SIGNAL
         from score_sealed import SITE_CALIBRATION, SITE_JUDGE, SITE_GUARDS, REQUIREMENT_PROVIDER

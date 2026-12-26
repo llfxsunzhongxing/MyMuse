@@ -4,14 +4,13 @@ import json
 from pathlib import Path
 
 from audit_sealed import check, digest, read_set, validate
-from score_actions import FOLLOWUP_RANK, REVISED_SEARCH
+from score_actions import FOLLOWUP_RANK, PREFIX_SEARCH, REVISED_SEARCH
 from score_capacity import BGE, digest as identity
 
 RUNNER="c4daa926e8f57817d786f175696efe1c1195b446a0bb44ca473599c9d5910f64"
 
 
 DRAIN_RUNNER="c81cc7b4314b7a2bdcd1a5053409f409d6e5ae895b6280971cf5c38cb5fb90ea"
-PREFIX_SEARCH="06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9"
 PREFIX_LOOKUP="4a8e57eb2d373eaaaaf27053ac101b84b8a0bf2fd2e8b7d449622296c726ea80"
 
 

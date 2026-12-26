@@ -20,6 +20,8 @@ FOLLOWUP_SEARCH = "36836c3d8c8b97cca4e8ae1772d0dacc7f0068626c43c81fa832fcfa91715
 LOAD_SEARCH = "d6acfc7694f248aa90dc0ac73ca687bc5db6617d1c5379f5a7b09e58d144436a"
 SITE_SEARCH = "33080580e629c169263f988f212cf05c06f182b836ce4a3db236fc19c025d14c"
 REVISED_SEARCH = "0f2e8d09092ae54d4f201162321bcf7c902687715bb8532ebdec62d62d7bd525"
+# Only the quoted-number candidate filter changed. The policy and judge stay pinned.
+PREFIX_SEARCH = "06d8324f65754f513730b339fa6ef1bb440f2721cb6595e2de24981f3a4198a9"
 SIGNAL_INPUTS = "68e7733f403a622ee8137c9d838d030ddfc58882b4c11d0610649e724c1bad44"
 INTERVAL_INPUTS = "fecf7fcc48573f9c262b233a3bd5a99bd16e60b8e4b3c81947b567f89273e22d"
 
@@ -27,7 +29,8 @@ INTERVAL_INPUTS = "fecf7fcc48573f9c262b233a3bd5a99bd16e60b8e4b3c81947b567f89273e
 def ranking_runner(version, head, regression=False):
     """Old reports remain gradeable, but cannot stand in for shift transfer."""
     from score_sealed import REQUIREMENT_REPLAY, ROUTE_GUARDS, LOAD_GUARDS, SITE_GUARDS, REVISED_GUARDS
-    policies = {LOAD_SEARCH: LOAD_GUARDS, SITE_SEARCH: SITE_GUARDS, REVISED_SEARCH: REVISED_GUARDS}
+    policies = {LOAD_SEARCH: LOAD_GUARDS, SITE_SEARCH: SITE_GUARDS, REVISED_SEARCH: REVISED_GUARDS,
+                PREFIX_SEARCH: REVISED_GUARDS}
     if head.get("searchHash") in policies:
         pinned = {INTERVAL: INTERVAL_INPUTS, SIGNAL: SIGNAL_INPUTS}
         check(version in pinned and regression and head.get("part") == "sealed"
@@ -83,7 +86,7 @@ def score(base, part, responses, replay, partial=False, regression=False):
     head,*records,tail=map(json.loads,raw.splitlines())
     # A changed retrieval stack may only re-use the original signal decisions
     # as an expressly labelled replay. Provider hashes and policy remain pinned.
-    updated = head.get("searchHash") in (LOAD_SEARCH, SITE_SEARCH, REVISED_SEARCH)
+    updated = head.get("searchHash") in (LOAD_SEARCH, SITE_SEARCH, REVISED_SEARCH, PREFIX_SEARCH)
     reused = manifest["version"]==SIGNAL and regression and not updated
     if reused:
         check(part=="sealed" and head.get("runner")==FOLLOWUP_REPLAY, "Unknown replay")
@@ -99,7 +102,8 @@ def score(base, part, responses, replay, partial=False, regression=False):
     if manifest["version"] in (INTERVAL, SIGNAL):
         if updated or (manifest["version"] == INTERVAL and head.get("runner") == FOLLOWUP_REPLAY):
             from score_sealed import ROUTE_JUDGE, LOAD_JUDGE, SITE_JUDGE, REVISED_JUDGE
-            latest = {LOAD_SEARCH: LOAD_JUDGE, SITE_SEARCH: SITE_JUDGE, REVISED_SEARCH: REVISED_JUDGE}
+            latest = {LOAD_SEARCH: LOAD_JUDGE, SITE_SEARCH: SITE_JUDGE, REVISED_SEARCH: REVISED_JUDGE,
+                      PREFIX_SEARCH: REVISED_JUDGE}
             expected_judge = latest.get(head.get("searchHash"), ROUTE_JUDGE)
             check(regression and len(runs) == 1 and runs[0]["judge"] == expected_judge
                   and runs[0]["from"] == 0 and runs[0]["limit"] == 300,
