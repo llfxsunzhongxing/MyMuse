@@ -162,7 +162,7 @@ export async function boundedCandidates(
     : identifiers.length
       ? []
       : searchSpans(text);
-  const query = keyOnly || dependencies ? text : await expand();
+  const query = keyOnly || dependencies || literals.length ? text : await expand();
   // For a complete business ID the old path already discarded every vector
   // candidate. Keep authorization and freshness checks, avoid a useless scan.
   const [found, retired] = await Promise.all([

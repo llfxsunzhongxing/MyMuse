@@ -1,6 +1,6 @@
 // Only user-supplied constraints control evidence. Do not derive filters from
 // embeddings, query expansion, remembered text, or a previous model reply.
-import { literalLookup } from "./memory-rank.ts";
+import { literalLookup, readFragment } from "./memory-rank.ts";
 import { directTerms } from "./pg-bounded.ts";
 
 export function isoDay(year: string, month: string, date: string) {
@@ -42,7 +42,7 @@ function unsupportedScope(intent: string) {
 }
 
 export function queryConstraints(text: string) {
-  const literal = literalLookup(text);
+  const literal = readFragment(text);
   const intent = (literal?.intent ?? text.replace(/「[^」]*」|“[^”]*”|"[^"]*"/gu, " ")).normalize(
     "NFKC",
   );
@@ -87,7 +87,7 @@ export function queryConstraints(text: string) {
 // A number assigned to a record and a reference pasted into its text
 // serve different lookups. Only an explicit field constraint is binding.
 export function requestedBusinessId(text: string) {
-  const intent = (literalLookup(text)?.intent ?? text).normalize("NFKC").toLowerCase();
+  const intent = (readFragment(text)?.intent ?? text).normalize("NFKC").toLowerCase();
   const ids = [
     ...intent.matchAll(
       /(?:业务编号|记录编号|单号|编号|业务id)\s*(?:为|是|:|#)?\s*([a-z]{2}-\d{4}-\d{5})\b/gu,
@@ -113,7 +113,7 @@ export function readConstraints(text: string, extra: ReadFilters = {}) {
   const businessId = extra.businessId?.toLowerCase() ?? requested;
   const fragment =
     extra.quote === undefined ? undefined : literalLookup("查找「" + extra.quote + "」对应的原文");
-  const literals = [literalLookup(text), fragment].filter((f): f is NonNullable<typeof f> =>
+  const literals = [readFragment(text), fragment].filter((f): f is NonNullable<typeof f> =>
     Boolean(f),
   );
   const conflict =

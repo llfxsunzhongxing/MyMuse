@@ -470,6 +470,7 @@ async function attemptSuggest(
     text.length <= 192 &&
     candidates.length > 0 &&
     !batch?.constraints.dependencies &&
+    !batch?.constraints.literals.length &&
     !literalLookup(text) &&
     !candidates.some((c) => c.implicit);
   // Start only after all eligibility checks. Build the local term table
@@ -558,7 +559,9 @@ async function attemptSuggest(
   }
   mark("vector");
   const literal =
-    !fact && !semantic && !candidates.some((c) => c.implicit) ? literalLookup(text) : undefined;
+    !fact && !semantic && !candidates.some((c) => c.implicit)
+      ? (batch?.constraints.literals[0] ?? literalLookup(text))
+      : undefined;
   if (literal && !batch?.constraints.dependencies) {
     const matches = candidates.filter((c) => literal(c.label)).sort((a, b) => b.score - a.score);
     if (live && !(await current(db, owner, agentId, state))) return undefined;

@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { createStore } from "../apps/server/src/db.ts";
+import { literalLookup, readFragment } from "../apps/server/src/memory-rank.ts";
 import { remember } from "../apps/server/src/personal.ts";
 import { indexTerms, pgLabel } from "../apps/server/src/pg-bounded.ts";
 import { boundedCandidates } from "../apps/server/src/pg-lookup.ts";
@@ -133,4 +134,57 @@ test("intersect mixed clues before deciding uniqueness, never relax a conflictin
     "周会:纪要",
     "演出:午场",
   ]);
+});
+
+test("past changes in a truncated read do not mask active change instructions", async (t) => {
+  const suffix = "……这段记录结尾写了什么？";
+  const known = [
+    "展厅开放时间已更新，访客改从西门入场",
+    "来信确认首场不再开放，改为视频",
+    "会展服务的变更说明交至前台",
+    "之前才知道余款已被撤回，暂缓申请",
+  ];
+  for (const s of known) {
+    const query = s + suffix;
+    assert.equal(literalLookup(query), undefined);
+    assert(readFragment(query)?.(s + "。另附通知"));
+  }
+  for (const raw of [
+    "删除旧的晚场通知",
+    "请更新周二会议的通知",
+    "把原来的出发地点改为西门",
+    "会议已取消，然后删除申请记录",
+    "已收到通知，请把时间改为下午",
+    "收货地址改为松石大街29号",
+    "这套计划不要用于接下来的安排",
+  ]) {
+    assert.equal(readFragment(raw + suffix), undefined);
+  }
+  const db = await createStore();
+  t.after(() => db.close());
+  await db.query(
+    "ALTER TABLE memory_projection ADD COLUMN vector_model text,ADD COLUMN vector_revision integer,ADD COLUMN search_terms text[]",
+  );
+  for (const [i, value] of [
+    known[0] + "。附名册",
+    known[0].replace("西门", "南门") + "。附时间表",
+  ].entries()) {
+    const f = await remember(db, "r", { key: "展览:" + i, value, expected: i });
+    await db.query(
+      "UPDATE memory_projection SET vector_model='test',vector_revision=revision,search_terms=$2::text[] WHERE owner='r' AND revision=$1",
+      [f.revision, indexTerms(pgLabel(f), f.value)],
+    );
+  }
+  const result = await boundedCandidates(
+    db,
+    "r",
+    "default",
+    known[0] + suffix,
+    undefined,
+    async () => assert.fail("quoted evidence must not be expanded"),
+  );
+  assert.deepEqual(
+    result.state.facts.map((f) => f.key),
+    ["展览:0"],
+  );
 });

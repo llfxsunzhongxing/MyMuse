@@ -513,6 +513,37 @@ export function rankLocal<T extends { label: string; score: number }>(
 // A person can quote the original or supply a truncated opening and ask
 // about the rest. An observation or a command still needs the conflict path.
 export function literalLookup(query: string) {
+  return parseLiteral(query, false);
+}
+
+// Only a bounded, read-only caller may use past-tense evidence. The
+// observation and conflict paths always use the conservative parser above.
+export function readFragment(query: string) {
+  return parseLiteral(query, true);
+}
+
+function stillChanging(phrase: string) {
+  // Account for completed changes and change *reports*. Keep every other
+  // verb, especially a second instruction in an otherwise historical note.
+  if (
+    /^(?:删除|更新|取消|撤回|修改|不要|变更|改为|改成)|(?:(?<![申邀聘提报])请|务必|替我|帮我|立刻|立即|马上|现在|随后|然后|接着|再把|把这|帮忙|需要你)/u.test(
+      phrase,
+    )
+  )
+    return phrase;
+  return phrase
+    .replace(
+      /(?:已(?:经|被)?|曾经?|刚刚|此前|先前|被)(?:更新|取消|作废|撤回|删除|变更|改为|改成|修改|停用|失效)/gu,
+      "",
+    )
+    .replace(/的(?:变更|更新|修改)(?=记录|需求|说明|日期|时间|历史|日志|版本|次数)/gu, "")
+    .replace(
+      /(?:通知|确认|公告|宣布|得知|获悉)[^。！？!?\n；;]{1,80}?[,，](?:改成|改为)/gu,
+      (part) => part.slice(0, -2),
+    );
+}
+
+function parseLiteral(query: string, readOnly: boolean) {
   const quotes = [...query.matchAll(/「([^」]+)」|“([^”]+)”|"([^"]+)"/gu)];
   const change = /取消|变更|改成|改为|停用|失效|禁止|作废|不能|不可|不要|撤回|删除|修改|更新/u;
   let needle: string;
@@ -530,7 +561,7 @@ export function literalLookup(query: string) {
     if (
       !prefix ||
       quotes.length ||
-      change.test(prefix[1]) ||
+      change.test(readOnly ? stillChanging(prefix[1]) : prefix[1]) ||
       /^(?:请|帮我|替我|立即|立刻|现在)/u.test(prefix[1])
     )
       return;
