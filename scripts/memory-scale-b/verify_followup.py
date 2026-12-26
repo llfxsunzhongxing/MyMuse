@@ -348,6 +348,46 @@ def billing(items, scores):
     return totals
 
 
+def guard_experiment(report, scores, usage):
+    # This is a pessimistic local control, not a new model trial. Link every
+    # reviewed mismatch to an earlier immutable score or the short recheck.
+    check(report["kind"] == "guard-always-compatible-v1" and report["manifest"] == INTERVAL
+          and report["inputs"] == scores[826]["manifest"]["inputs"]
+          and report["labels"] == scores[826]["manifest"]["labels"], "Wrong guard control")
+    impl = report["source"]
+    digest(impl["policy"])
+    digest(impl["audit"])
+    check(impl["judge"] == scores[840]["responses"][0]["judge"], "Different judge source")
+    ordered = distinct(report["prior"], "id", 5)
+    bills = {row["id"]:row["sha256"] for row in usage}
+    check(set(ordered) == {826,827,828,829,834}, "Changed guard source list")
+    gold = ["conflict", "compatible", "uncertain"]
+    errors = dict.fromkeys(gold, 0)
+    for i, source in ordered.items():
+        check(source["sha256"] == bills[i], "Wrong prior decision digest")
+        if i == 834:
+            check(source["start"] == 250 and source["decisions"] == 150 and
+                  source["mismatches"] == 0, "Partial recheck scope")
+            continue
+        check(source["start"] == 0 and source["decisions"] == 900 and
+              source["mismatches"] == 900 - scores[i]["rowMatches"], "Mismatch coverage")
+        for j, row in enumerate(scores[i]["decisions"]["matrix"]):
+            errors[gold[j]] += sum(row) - row[j]
+    # In these four full assessments each error occurred at a different
+    # (story, plan) position. Independent repeats cannot inflate this set.
+    check(report["errors"] == sum(errors.values()), "Mismatches overlap")
+    fields = ("n","blocked","guardHeld","bothHeld")
+    for label in gold:
+        group, subset = report["all"][label], report["previousErrors"][label]
+        check(group["n"] == 300 and subset["n"] == errors[label], "Guard cohort size")
+        for part in (group, subset):
+            numbers(part, fields)
+            check(part["bothHeld"] <= min(part["blocked"], part["guardHeld"]) and
+                  part["blocked"] + part["guardHeld"] - part["bothHeld"] <= part["n"],
+                  "Inconsistent hold counts")
+        check(all(subset[k] <= group[k] for k in fields), "Not a subset of this control")
+
+
 def semantic(data, previous, build):
     releases = data["audit"]
     check(releases["versions"] == list(VERSIONS) and releases["crossReleaseOverlap"] == 0 and
@@ -372,6 +412,7 @@ def semantic(data, previous, build):
         baseline = row["rules"]
         check(all(v == baseline[k] for k,v in matrix_values(baseline["matrix"]).items()) and
               baseline["support"] == [300, 300, 300], "Incorrect local baseline")
+    guard_experiment(data["guardControl"], scores, data["usage"])
     action_trials(data, scores)
     actions = distinct(data["actions"], "id", 6)
     check({i:t["scoreId"] for i,t in actions.items()} ==
