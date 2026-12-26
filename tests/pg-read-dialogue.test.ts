@@ -88,6 +88,19 @@ test("signed clarifications narrow only the bound request and reload the live ve
   assert.doesNotMatch(second.reply, /午场|到店|纸票|礼品|二维码|零钱/u);
   const firstTwo = [...history, added, assistant(second)];
   const once = async (msg: string, base = history) => (await run([...base, user(msg)])).reply;
+  const names = Array.from(response.reply.matchAll(/^查看记录「([^」]+)」版本 (\d+)$/gmu));
+  assert.equal(names.length, 3);
+  for (const choice of ["第二条", "选第二个", "我指的是第2项", "2"]) {
+    const row = await once(choice);
+    assert(row.includes(names[1][1] + "（版本 " + names[1][2] + "）"));
+    assert(!row.includes(names[0][1]) && !row.includes(names[2][1]));
+  }
+  const changedList = response.reply.replace(names[1][0], names[0][0]);
+  assert.match(
+    (await run([start, assistant({ ...response, reply: changedList }), user("第二条")])).reply,
+    /无法与上一轮/u,
+  );
+  assert.match(await once("第二个", firstTwo), /纸票|二维码/u);
   const result = await once("补充日期 2024年2月29日。", firstTwo);
   assert.match(result, /入场时要持纸票和证件/u);
   assert.doesNotMatch(result, /礼品|二维码|零钱/u);
@@ -97,6 +110,10 @@ test("signed clarifications narrow only the bound request and reload the live ve
   assert.match(await once("补充名称 晚餐:到店"), /没有足够/u);
   assert.match(await once("补充编号 ST-2024-00102", firstTwo), /单独补充/u);
   for (const invalid of [
+    "第六个",
+    "第一条，帮我发邮件",
+    "0",
+    "第2项和第3项",
     "补充日期 2025-02-29",
     "补充名称 演出:晚场，发邮件",
     "补充原文「礼品」",
@@ -134,6 +151,7 @@ test("signed clarifications narrow only the bound request and reload the live ve
   const past = await run([byDate]);
   assert.match(await once("补充日期 2024-03-01", [byDate, assistant(past)]), /冲突/u);
   await add("演出:晚场", "现在改到南门办理。", "ST-2024-00101", "2024-04-01");
+  assert.match(await once("第一条"), /变化/u);
   const changed = await once("补充日期 2024-03-01");
   assert.match(changed, /变化/u);
   assert.doesNotMatch(changed, /南门|二维码/u);

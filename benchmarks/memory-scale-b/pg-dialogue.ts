@@ -183,6 +183,7 @@ async function run() {
       const wrong: number[] = [],
         missed: number[] = [];
       let rejected = 0,
+        ordinalChecks = 0,
         restart: Again | undefined;
       for (const [i, q] of probes.entries()) {
         assert(q.owner === "scale-user" && q.agentId === scope);
@@ -253,6 +254,17 @@ async function run() {
         }
         if (a.offered) {
           bucket.asked++;
+          // Separate interface control, never contributes to first/afterDate/afterId.
+          // Select the second displayed item without using the answer label.
+          if (ordinalChecks < 12) {
+            const choices = [...a.result.content.matchAll(/^查看记录「([^」]+)」版本 (\d+)$/gmu)];
+            if (choices.length > 1) {
+              const picked = await ask(thread, [...messages, a.result, user("第二条")]);
+              assert(picked.content.includes(choices[1][1] + "（版本 " + choices[1][2] + "）"));
+              assert(!picked.id.startsWith("mread1."));
+              ordinalChecks++;
+            }
+          }
           if (rejected < 24) {
             const tail = [...messages, a.result, user("补充日期 2024-05-07")];
             const switched = await ask(randomUUID(), tail);
@@ -295,7 +307,7 @@ async function run() {
           missed.push(i);
         }
       }
-      assert(restart && rejected === 24);
+      assert(restart && rejected === 24 && ordinalChecks === 12);
       const check = await verify(db, [...shown.keys()], model);
       for (const [name, revision] of shown) {
         const f = check.get(name);
@@ -312,7 +324,7 @@ async function run() {
       return {
         restart,
         result: {
-          suite: "B-dialogue-20261226-v1",
+          suite: "B-dialogue-20261226-v2",
           size,
           build,
           model,
@@ -321,6 +333,7 @@ async function run() {
           wrong,
           missed,
           rejected,
+          ordinalChecks,
           requests: timings.length,
           shown: shown.size,
           p95Ms: timings[Math.ceil(timings.length * 0.95) - 1],

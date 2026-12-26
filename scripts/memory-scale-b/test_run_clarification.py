@@ -15,7 +15,7 @@ class ScoreClarification(unittest.TestCase):
         self.row=dict(size="100kv4",build=self.build,model=BGE,probes=SOURCE["100kv4"],p95Ms=2.0)
         self.good={**self.row,"suite":SUITES["dialogue"],"groups":{},"wrong":[],"missed":[],
                    "actionsCreated":0,"tasksCreated":0,"toolCalls":0,"rejected":24,
-                   "shown":520,"requests":1224+6*80,"restarted":1}
+                   "shown":520,"requests":1236+6*80,"ordinalChecks":12,"restarted":1}
         for i,k in enumerate(GROUPS):
             row=dict.fromkeys(DIALOGUE,0)
             row["n"]=150
@@ -46,7 +46,7 @@ class ScoreClarification(unittest.TestCase):
             def read(rows):
                 raw.write_text("".join(json.dumps(r)+"\n" for r in rows),encoding="utf8")
                 return grade(raw,"dialogue","100kv4")
-            self.assertEqual(read(progress+[self.good])["requests"],1704)
+            self.assertEqual(read(progress+[self.good])["requests"],1716)
             with self.assertRaises(ValueError):read(progress[:-1]+[self.good])
             with self.assertRaises(ValueError):read(progress+[self.good,self.good])
             with self.assertRaises(ValueError):read(progress+[dict(self.good,missed=[100])])

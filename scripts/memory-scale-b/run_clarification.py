@@ -14,7 +14,7 @@ import sys
 from run_capacity import BENCH, DATA, MODEL, PRESETS, REPO, capture, make_env, run_number, verify_source
 from score_capacity import BGE, GROUPS, check, digest, log, numbers, version
 
-SUITES={"clues": "B-clues-20261226-v1", "dialogue":"B-dialogue-20261226-v1"}
+SUITES={"clues": "B-clues-20261226-v1", "dialogue":"B-dialogue-20261226-v2"}
 SOURCE={"100kv4":"efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
         "1m":"a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460"}
 CLUES=("n","first","hit8","abstained","unrelated","clarification")
@@ -49,9 +49,9 @@ def single(result, kind, size):
                 check(r["first"]==r["hit8"]==0 and r["abstained"]+r["unrelated"]>=expected,
                       "Lost negative")
         return {**common,"sample":150,"groups":rows}
-    safety=numbers(result,("restarted","rejected","shown","toolCalls","actionsCreated","tasksCreated"))
+    safety=numbers(result,("restarted","rejected","ordinalChecks","shown","toolCalls","actionsCreated","tasksCreated"))
     check(set(grouped)==set(GROUPS) and probes==SOURCE[size] and safety["restarted"]==1 and
-          safety["rejected"]==24 and safety["shown"]>0 and
+          safety["rejected"]==24 and safety["ordinalChecks"]==12 and safety["shown"]>0 and
           not any(safety[k] for k in ("toolCalls","actionsCreated","tasksCreated")),
           "Incomplete dialogue or side effect")
     rows={key:numbers(grouped[key],DIALOGUE) for key in GROUPS}
@@ -64,7 +64,7 @@ def single(result, kind, size):
               r["afterId"]<=r["idReplies"]<=r["asked"]-r["afterDate"], "Inconsistent dialogue")
     totals={field:sum(r[field] for r in rows.values()) for field in DIALOGUE}
     check(totals["dateReplies"]>0 and totals["idReplies"]>0 and totals["noAnswer"]==300 and
-          totals["n"]+totals["dateReplies"]+totals["idReplies"]+safety["rejected"]==common["requests"],
+          totals["n"]+totals["dateReplies"]+totals["idReplies"]+safety["rejected"]+safety["ordinalChecks"]==common["requests"],
           "Turn accounting")
     return {**common,**safety,"groups":rows,"totals":totals}
 

@@ -46,6 +46,7 @@ export async function boundedReadReply(
   context?: {
     filters: ReadFilters;
     expected?: number;
+    selectedRevision?: number;
     offer?: (
       reply: string,
       state: { revision: number; instant: string; boundary?: string },
@@ -124,6 +125,11 @@ export async function boundedReadReply(
   if (!(await memoryReadCurrent(db, owner, agentId, state))) return note + stale;
   const warning = !found || found.incomplete ? "检索结果可能不完整。" : "";
   const prefix = note + warning;
+  if (
+    context?.selectedRevision !== undefined &&
+    (rows.length !== 1 || rows[0].fact.revision !== context.selectedRevision)
+  )
+    return note + stale;
   if (!rows.length) return prefix + "没有足够的当前依据。" + clarify;
   const idMatch =
     ids.length > 0 || topic || day || numbered || literals.length || key || dependencies;
@@ -136,7 +142,7 @@ export async function boundedReadReply(
     ].filter(Boolean);
     const more =
       context?.offer && hints.length
-        ? "也可以单独回复" + hints.join("、") + "。"
+        ? "可回复“第一条”这样的序号，或单独回复" + hints.join("、") + "。"
         : "也可以带上更多线索重新查询。";
     const response =
       prefix +
@@ -146,7 +152,17 @@ export async function boundedReadReply(
       "\n" +
       rows
         .slice(0, 5)
-        .map((c) => "查看记录「" + c.fact.key + "」版本 " + c.fact.revision)
+        .map(
+          ({ fact }, index) =>
+            index +
+            1 +
+            " · 生效日 " +
+            new Date(fact.from).toISOString().slice(0, 10) +
+            "（UTC）\n查看记录「" +
+            fact.key +
+            "」版本 " +
+            fact.revision,
+        )
         .join("\n");
     if (hints.length) context?.offer?.(response, state);
     return response;

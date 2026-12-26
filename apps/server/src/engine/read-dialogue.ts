@@ -19,6 +19,24 @@ const explicit =
 const loose =
   /^(?:业务编号|编号|日期|生效日|名称|原文|[a-z]{2}-\d{4}-\d{5}|\d{4}[-年]\d{1,2}[-月]\d{1,2})/iu;
 
+const ordinal =
+  /^(?:(?:我)?(?:选|选择|就选|看|查看|要|指的是|说的是)\s*)?第\s*[\d一二三四五六七八九十]/u;
+function selection(raw: string, verified: string) {
+  const m =
+    /^(?:(?:我)?(?:选|选择|就选|看|查看|要|指的是|说的是)\s*)?(?:第\s*([一二三四五1-5])\s*(?:条|个|项)|([1-5]))[。.!！]?$/u.exec(
+      raw.trim(),
+    );
+  if (!m) return;
+  const number = m[1] ?? m[2];
+  const index = Number(number) || "一二三四五".indexOf(number) + 1;
+  const rows = [
+    ...verified.matchAll(/^查看记录「([\p{L}\p{N}_.:-]{1,80})」版本 ([1-9]\d{0,15})$/gmu),
+  ];
+  const choice = rows[index - 1];
+  if (choice && Number.isSafeInteger(Number(choice[2])))
+    return { key: choice[1], revision: Number(choice[2]) };
+}
+
 function filter(raw: string): ReadFilters | undefined {
   const source = raw
     .trim()
@@ -50,7 +68,7 @@ export function followsRead(messages: Message[], pendingOnly = false) {
   if (last?.role !== "user" || typeof last.content !== "string") return false;
   const raw = last.content.trim();
   return (
-    (!pendingOnly && explicit.test(raw)) ||
+    (!pendingOnly && (explicit.test(raw) || ordinal.test(raw))) ||
     (prior?.role === "assistant" &&
       (prior.id.startsWith(marker) ||
         (typeof prior.content === "string" &&
@@ -58,6 +76,8 @@ export function followsRead(messages: Message[], pendingOnly = false) {
           prior.content.includes("多条记录可能匹配"))) &&
       (explicit.test(raw) ||
         loose.test(raw) ||
+        ordinal.test(raw) ||
+        /^\d{1,2}(?:$|[\s。，,.!！])/u.test(raw) ||
         raw.startsWith("补充") ||
         (pendingOnly && raw.startsWith("查看记录「"))))
   );
@@ -96,6 +116,7 @@ export async function boundedReadTurn(
   let chain = [last] as Message[];
   const filters: ReadFilters = {};
   let expected: number | undefined;
+  let selectedRevision: number | undefined;
   let expires = clock() + ttl;
   if (followsRead(messages)) {
     const prior = messages.at(-2);
@@ -135,9 +156,18 @@ export async function boundedReadTurn(
     )
       return finish(stale);
     query = first.content;
-    // All constraints come exclusively from verified user turns. A model's
-    // example, a candidate list and text quoted from a fact are never parsed.
+    // Parse only the user's refinements. A position can reference the
+    // exact menu already signed above, never an unverified or reranked list.
     for (let i = 2; i < chain.length; i += 2) {
+      if (i === chain.length - 1) {
+        const selected = selection(last.content, prior.content);
+        if (selected) {
+          if (filters.key && filters.key !== selected.key) return finish(invalid);
+          filters.key = selected.key;
+          selectedRevision = selected.revision;
+          break;
+        }
+      }
       const next = filter(chain[i].content as string);
       if (!next || Object.keys(next).some((field) => field in filters)) return finish(form);
       Object.assign(filters, next);
@@ -147,6 +177,7 @@ export async function boundedReadTurn(
   const reply = await boundedReadReply(db, owner, agentId, query, url, {
     filters,
     expected,
+    selectedRevision,
     offer:
       depth <= maxDepth && chain.every((m) => m.id.length <= 512)
         ? (reply, state) => {
