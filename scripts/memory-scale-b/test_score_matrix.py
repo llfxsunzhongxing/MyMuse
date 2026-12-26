@@ -3,7 +3,7 @@ import json
 import unittest
 from uuid import UUID
 
-from run_matrix import CONFIG, CELLS, combine
+from run_matrix import CONFIG, CELLS, WRITE_PAIR, combine, compare_writes
 
 from score_matrix import audit_level, POSITIONS
 
@@ -140,3 +140,24 @@ class ChildReports(unittest.TestCase):
             if reason=="warmup": block["warmups"][0]["assertions"]["leaks"]=1
             with self.subTest(reason=reason),self.assertRaises(ValueError):
                 combine([self.parts[0],json.dumps(r).encode(),*self.parts[2:]])
+
+    def test_queue_comparison_is_separate_and_retains_all_rejections(self):
+        parts = []
+        for i, (count, queued) in enumerate(WRITE_PAIR):
+            r = child(i + 10)
+            r["config"]["concurrencyLevels"] = [count]
+            if queued:
+                r["config"]["coordination"] = "scope-before-refresh"
+            for name in ("warmups","levels"):
+                level = r["results"]["writeHeavy"][name][0]
+                level.update(concurrency=count, taskAccepted=0, taskAttempts=0, factsAccepted=500)
+            parts.append(json.dumps(r).encode())
+        result = compare_writes(parts)
+        self.assertEqual([r["acceptedPerSecond"] for r in result["cells"]], [500/300]*4)
+        self.assertEqual([r["statuses"]["conflict409"] for r in result["cells"]], [100]*4)
+        with self.assertRaisesRegex(ValueError, "Wrong cell"):
+            compare_writes([parts[1],parts[0],*parts[2:]])
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            compare_writes(parts[:-1])
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            combine(parts)

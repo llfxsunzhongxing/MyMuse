@@ -6,6 +6,7 @@ import { dirname, resolve } from "node:path";
 import { createStore, type Store } from "../../apps/server/src/db.ts";
 import { AppError } from "../../apps/server/src/errors.ts";
 import { processOutbox, reconcileProjection } from "../../apps/server/src/memory-projection.ts";
+import { coordinateMemoryWrite } from "../../apps/server/src/memory-write-queue.ts";
 import { remember, snapshot } from "../../apps/server/src/personal.ts";
 import { type AnnBackend, type RetrievalRow, retrieve } from "../../apps/server/src/retrieval.ts";
 import {
@@ -82,6 +83,19 @@ const scenarios = list("scenarios", "readHeavy,dailyMixed,writeHeavy,hotspot,mul
 const concurrencyLevels = list("concurrency", "1,4,8,16,32").map(Number).filter(Number.isFinite);
 const rateLimit = num("rate", 0);
 const annDelayMs = num("ann-delay-ms", 1);
+// Only autonomous writes that compute their expected version at admission
+// can use this comparison. The public API and hotspot CAS stay unchanged.
+const coordinated = args["coordinate-writes"] === true;
+if (
+  "coordinate-writes" in args &&
+  (!coordinated ||
+    PLAN !== "smoke" ||
+    scenarios.length !== 1 ||
+    scenarios[0] !== "writeHeavy" ||
+    totalSeconds ||
+    rateLimit)
+)
+  throw Error("Use --coordinate-writes only for separate, unpaced writeHeavy runs");
 // In stream mode only the parent process persists a complete result. Progress
 // goes to stderr. Keep checking the dedicated fixture volume, independently
 // of the drive on which a caller chooses to archive the small JSON report.
@@ -491,15 +505,19 @@ async function runLevel(
               ok = true;
               continue;
             }
-            const state = await snapshot(db, scope.owner, scope.agentId);
-            const input: Record<string, unknown> = {
-              agentId: scope.agentId,
-              key,
-              value,
-              expected: state.revision,
-              source: "load-harness",
+            const append = async () => {
+              const state = await snapshot(db, scope.owner, scope.agentId);
+              return remember(db, scope.owner, {
+                agentId: scope.agentId,
+                key,
+                value,
+                expected: state.revision,
+                source: "load-harness",
+              });
             };
-            const written = await remember(db, scope.owner, input);
+            const written = coordinated
+              ? await coordinateMemoryWrite(db, scope.owner, scope.agentId, append)
+              : await append();
             metrics.factsAccepted++;
             ok = true;
             const logKey = `${scope.owner}|${scope.agentId}|${key}`;
@@ -746,6 +764,7 @@ async function main() {
     runId,
     ann: "mock",
     config: {
+      ...(coordinated ? { coordination: "scope-before-refresh" } : {}),
       scenarios,
       concurrencyLevels,
       warmupMs,

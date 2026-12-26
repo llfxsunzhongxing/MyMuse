@@ -78,6 +78,7 @@ def assess(report, kind):
          "Expected isolated storage and a stub vector service")
     need(re.fullmatch("[0-9a-f]{40}",report["revision"]), "Revision")
     cfg=report["config"]
+    need("coordination" not in cfg,"Do not mix coordinated runs with the load matrix")
     fixed=kind in ("paced","paced-smoke")
     smoke=kind.endswith("smoke")
     names=("dailyMixed","hotspot") if fixed else SCENARIOS
