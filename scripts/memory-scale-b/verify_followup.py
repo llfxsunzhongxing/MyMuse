@@ -144,13 +144,16 @@ def retrieval(data, previous):
     clues = data["clues"]
     dialogue = distinct(data["dialogue"], "size", 2)
     check(len(clues) == 4 and set(dialogue) == set(SIZES), "Missing paired test")
-    all_runs = [*clues, *dialogue.values()]
-    distinct(all_runs, "id", 6)
-    distinct(all_runs, "sha256", 6)
+    occupied = distinct(data["occupied"], "size", 2)
+    check(set(occupied) == set(SIZES), "Missing occupied-day control")
+    all_runs = [*clues, *dialogue.values(), *occupied.values()]
+    distinct(all_runs, "id", 8)
+    distinct(all_runs, "sha256", 8)
     for row in all_runs:
         digest(row["sha256"])
         size = row["size"]
-        kind = "dialogue" if row in data["dialogue"] else "clues"
+        kind = ("dialogue" if row in data["dialogue"] else
+                "occupied" if row in data["occupied"] else "clues")
         # The public normalized build retains the backend, not the raw
         # verification flags that score_capacity.version already asserted.
         normalized = single(dict(row, build=dict(row["build"], exact=False, allowWidening=True)),
@@ -162,7 +165,8 @@ def retrieval(data, previous):
         before, after = pair["before"], pair["after"]
         check(before["probes"] == after["probes"] and before["build"]["revision"] != build
               and before["build"]["searchHash"] != FOLLOWUP_SEARCH and
-              after["build"] == current[size] == dialogue[size]["build"], "Different comparison")
+              after["build"] == current[size] == dialogue[size]["build"] == occupied[size]["build"]
+              and occupied[size]["probes"] != after["probes"], "Different comparison")
         check(all(v == after["build"][k] for k, v in before["build"].items()
                   if k not in ("revision", "searchHash")), "Changed runtime or index parameters")
     return build

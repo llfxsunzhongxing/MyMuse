@@ -40,13 +40,67 @@ const owner = "local-user",
   scope = "default";
 const sample = 150;
 const sha = (value: string) => createHash("sha256").update(value).digest();
-const suite = "B-clues-20261226-v1";
+const occupied = process.argv.slice(2).includes("--occupied");
+const baseline = "B-clues-20261226-v1";
+const suite = occupied ? "B-clues-occupied-20261226-v1" : baseline;
 type Row = { key: string; topic: string; quote: string; day: string };
-async function draw(db: Store, model: string) {
-  const ids = Array.from(
-    { length: 1024 },
-    (_, i) => (sha(suite + "|" + size + "|" + i).readUInt32BE() % limit) + 1,
+function candidates(source: string, length: number) {
+  return Array.from(
+    { length },
+    (_, i) => (sha(source + "|" + size + "|" + i).readUInt32BE() % limit) + 1,
   );
+}
+
+// The easy counterfactual has no records at all. In this second panel,
+// verify an alternative date with a different, active fact on the *same*
+// subject and prove the original quotation is absent there. Scan the day
+// independently of the retrieval index and before calling either ranker.
+async function occupiedDays(db: Store, pool: Row[]) {
+  const used = new Set<string>();
+  const items: Row[] = [];
+  const wrong: string[] = [];
+  let collisions = 0;
+  let checked = 0;
+  const fold = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
+  for (const f of pool) {
+    if (used.has(f.key)) continue;
+    const other = pool.find((b) => b.topic === f.topic && b.day !== f.day && !used.has(b.key));
+    if (!other) continue;
+    // Do not retry an easier day for an ambiguous sample.
+    used.add(f.key);
+    used.add(other.key);
+    const { rows } = await db.query<{ data: Fact }>(
+      `
+      SELECT e.data FROM memory_projection p JOIN personal_events e
+        ON e.owner=p.owner AND e.agent_id=p.agent_id AND e.revision=p.revision
+        AND e.fact_key=p.fact_key
+      WHERE p.owner=$1 AND p.agent_id=$2 AND p.usable
+        AND p.valid_from>=$3::timestamptz AND p.valid_from<$3::timestamptz+interval '24 hours'`,
+      [owner, scope, other.day + "T00:00:00Z"],
+    );
+    assert(rows.some(({ data }) => data.key === other.key));
+    checked += rows.length;
+    const quote = fold(f.quote);
+    if (
+      rows.some(({ data }) =>
+        fold([data.key, data.value, data.nextStep].filter(Boolean).join(" ")).includes(quote),
+      )
+    ) {
+      collisions++;
+      continue;
+    }
+    items.push(f);
+    wrong.push(other.day);
+    if (items.length === sample) break;
+  }
+  assert.equal(items.length, sample, "Not enough independently verified occupied dates");
+  return { items, wrong, proof: { pairs: items.length, collisions, checked, consumed: used.size } };
+}
+
+async function draw(db: Store, model: string) {
+  const originalIds = candidates(baseline, 1024);
+  const excluded = new Set(originalIds);
+  const ids = occupied ? candidates(suite, 2048).filter((i) => !excluded.has(i)) : originalIds;
   const { rows } = await db.query<{ data: Fact }>(
     `
  SELECT e.data FROM personal_events e JOIN memory_projection p
@@ -75,8 +129,9 @@ async function draw(db: Store, model: string) {
     )
       continue;
     result.push({ key: f.key, topic, quote, day: new Date(f.from).toISOString().slice(0, 10) });
-    if (result.length === sample) break;
+    if (!occupied && result.length === sample) break;
   }
+  if (occupied) return occupiedDays(db, result);
   assert.equal(result.length, sample);
   assert.equal(new Set(result.map((q) => q.key)).size, sample);
   // The counterfactual day must have no active record of any topic.
@@ -87,7 +142,7 @@ async function draw(db: Store, model: string) {
     [owner, scope, day + "T00:00:00Z"],
   );
   assert.equal(negative.rows.length, 0);
-  return { items: result, day };
+  return { items: result, wrong: result.map(() => day), proof: undefined };
 }
 
 function prompt(f: Row, i: number, day: string) {
@@ -125,12 +180,12 @@ try {
   const model = await preparePg(db, url);
   const build = await provenance(db, owner, scope, model);
   assert(build.revision);
-  const { items, day } = await draw(db, model);
+  const { items, wrong: alternatives, proof } = await draw(db, model);
   const digest = createHash("sha256");
   const ms: number[] = [];
   for (const [i, f] of items.entries()) {
     for (const wrong of [false, true]) {
-      const text = prompt(f, i, wrong ? day : f.day);
+      const text = prompt(f, i, wrong ? alternatives[i] : f.day);
       assert(!text.includes(f.key) && directTerms(text).length === 0);
       digest.update(JSON.stringify([text, wrong ? null : f.key]) + "\n");
       const start = performance.now();
@@ -161,6 +216,7 @@ try {
       model,
       size,
       sample,
+      proof,
       probes: digest.digest("hex"),
       groups,
       requests: ms.length,

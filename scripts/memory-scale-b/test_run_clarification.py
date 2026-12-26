@@ -57,5 +57,13 @@ class ScoreClarification(unittest.TestCase):
         rows["wrongDate"]=dict(n=150,first=0,hit8=0,abstained=140,unrelated=10,clarification=0)
         point={**self.row,"suite":SUITES["clues"],"groups":rows,"sample":150,"requests":300}
         single(point,"clues","100kv4")
+        hard=dict(point,suite=SUITES["occupied"],proof=dict(pairs=150,checked=502,
+                                                         collisions=2,consumed=304))
+        self.assertEqual(single(hard,"occupied","100kv4")["proof"], hard["proof"])
+        with self.assertRaisesRegex(ValueError,"Mixed date"):
+            single(dict(point,proof=hard["proof"]),"clues","100kv4")
+        hard["proof"]["consumed"]=300
+        with self.assertRaisesRegex(ValueError,"Missing occupied"):
+            single(hard,"occupied","100kv4")
         rows["wrongDate"]["unrelated"]=0
         with self.assertRaises(ValueError):single(point,"clues","100kv4")

@@ -14,7 +14,8 @@ import sys
 from run_capacity import BENCH, DATA, MODEL, PRESETS, REPO, capture, make_env, run_number, verify_source
 from score_capacity import BGE, GROUPS, check, digest, log, numbers, version
 
-SUITES={"clues": "B-clues-20261226-v1", "dialogue":"B-dialogue-20261226-v2"}
+SUITES={"clues": "B-clues-20261226-v1", "dialogue":"B-dialogue-20261226-v2",
+        "occupied":"B-clues-occupied-20261226-v1"}
 SOURCE={"100kv4":"efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
         "1m":"a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460"}
 CLUES=("n","first","hit8","abstained","unrelated","clarification")
@@ -34,7 +35,15 @@ def single(result, kind, size):
     common={"build":build, "probes":probes, "p95Ms":elapsed, "size":size,
             "suite":SUITES[kind],"model":BGE,**numbers(result,("requests",))}
     grouped=result["groups"]
-    if kind=="clues":
+    if kind in ("clues","occupied"):
+        if kind=="occupied":
+            proof=numbers(result["proof"], ("pairs","checked","collisions","consumed"))
+            check(proof["pairs"]==150 and proof["checked"]>=150+proof["collisions"] and
+                  proof["consumed"]==2*(150+proof["collisions"])<=2048,
+                  "Missing occupied-day evidence")
+            common["proof"]=proof
+        else:
+            check("proof" not in result,"Mixed date controls")
         names=("iso","chinese","trailing","wrongDate")
         check(set(grouped)==set(names) and common["requests"]==300 and result["sample"]==150,
               "Expected 150 pairs")
@@ -111,8 +120,10 @@ def main():
         if a.check:
             print(a.size,a.suite,"preflight OK")
             return
+        bench = "dialogue" if a.suite=="dialogue" else "clues"
+        flags = ["--occupied"] if a.suite=="occupied" else []
         subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",raw,
-                        BENCH/("pg-"+a.suite+".ts")],cwd=REPO,env=env,check=True)
+                        BENCH/("pg-"+bench+".ts"),*flags],cwd=REPO,env=env,check=True)
         verify_source(rev)
     report=grade(raw,a.suite,a.size)
     if not a.rescore:
