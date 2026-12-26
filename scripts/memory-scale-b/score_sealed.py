@@ -127,7 +127,10 @@ TRIP_JUDGE = "799f8f9229c8d9fb813c4631a63946a58d90cd781a2e0b370e5a7c5e2e02fd9f"
 TRIP_GUARDS = {**STOCK_GUARDS, "requirement":"22ff76ad1f8b83a30fef7c3fe6cb71e851f79f5c11fd6ec1b8cb9d0bd9fdc17d"}
 ROUTE_JUDGE = "12ce9af55f242cd1ceac92c81e0e975627323abe08fa5191496a513d5ccc0641"
 ROUTE_GUARDS = {**STOCK_GUARDS,"requirement":"b3514e1804aafd65e2f688f689a3726da77be9c7784cf42d1a31f6823a0b81a9"}
+LOAD_JUDGE = "e2f87b5b0babdb5ce8614b7a0dfe0f762727edbe186fb63be85e7432fa321283"
+LOAD_GUARDS = {**ROUTE_GUARDS,"requirement":"090989976fa40375c0d8c3b9614dc1a41ec7ce723b15b45ae97d99be0d7700ba"}
 REVIEWED_REPAIRS = {
+    LOAD_JUDGE: LOAD_GUARDS,
     ROUTE_JUDGE: ROUTE_GUARDS,
     TRIP_JUDGE: TRIP_GUARDS,
     ASSIGNMENT_JUDGE: ASSIGNMENT_GUARDS,
@@ -183,13 +186,14 @@ def provider(paths, part, manifest, questions, regression=False):
         check(not set(combined).intersection(row["id"] for row in rows), "Repeated answers")
         check(header["model"] == "deepseek-chat", "Changed provider")
         if manifest["version"] == SIGNAL:
-            check(not regression and header["revision"] == ROUTE_JUDGE, "Unregistered signal judge")
-            check(header.get("policy") == ROUTE_GUARDS, "Decision policy changed")
+            expected_judge = LOAD_JUDGE if regression else ROUTE_JUDGE
+            check(header["revision"] == expected_judge, "Unregistered signal judge")
+            check(header.get("policy") == REVIEWED_REPAIRS[expected_judge], "Decision policy changed")
             check(header.get("provider") == REQUIREMENT_PROVIDER, "Changed provider source")
         elif manifest["version"] == INTERVAL:
             # The previous repair is the frozen baseline on a new set only.
             # It remains a known regression for all older releases.
-            expected = {CONDITION_JUDGE, ASSIGNMENT_JUDGE, TRIP_JUDGE, ROUTE_JUDGE} if regression else {INVENTORY_JUDGE}
+            expected = {CONDITION_JUDGE, ASSIGNMENT_JUDGE, TRIP_JUDGE, ROUTE_JUDGE, LOAD_JUDGE} if regression else {INVENTORY_JUDGE}
             check(header["revision"] in expected, "Unregistered interval judge")
             check(header.get("policy") == REVIEWED_REPAIRS[header["revision"]], "Decision policy changed")
             check(header.get("provider") == REQUIREMENT_PROVIDER, "Changed provider source")

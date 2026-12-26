@@ -269,6 +269,23 @@ class ScoreTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"signal judge|policy changed"):
                     provider([path],"sealed",expected,{"a":{}},reg)
 
+    def test_new_operation_policy_cannot_impersonate_either_opening_or_mix_versions(self):
+        from audit_sealed import INTERVAL, SIGNAL
+        from score_actions import (ranking_runner, FOLLOWUP_REPLAY, FOLLOWUP_RANK, FOLLOWUP_SEARCH,
+                                   INTERVAL_INPUTS, SIGNAL_INPUTS, LOAD_SEARCH)
+        from score_sealed import ROUTE_GUARDS, LOAD_GUARDS
+        for release, digest in ((INTERVAL, INTERVAL_INPUTS), (SIGNAL, SIGNAL_INPUTS)):
+            header = dict(runner=FOLLOWUP_REPLAY, retrieval=FOLLOWUP_RANK,
+                          searchHash=LOAD_SEARCH, policy=LOAD_GUARDS,
+                          inputs=digest, take=300, part="sealed")
+            self.assertEqual(ranking_runner(release, header, True), FOLLOWUP_REPLAY)
+            with self.assertRaises(ValueError):
+                ranking_runner(release, header, False)
+            for edit in (dict(inputs="wrong"), dict(policy=ROUTE_GUARDS), dict(take=50),
+                         dict(part="calibration"), dict(searchHash=FOLLOWUP_SEARCH)):
+                with self.subTest(release=release, edit=edit), self.assertRaises(ValueError):
+                    ranking_runner(release, {**header, **edit}, True)
+
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)
         self.assertEqual(x["executionRate"],0)
