@@ -119,7 +119,10 @@ STOCK_JUDGE = "b873ac011c6c2d988495d7d13049a89175936eb346f91e8336f9f770b44d5a50"
 STOCK_GUARDS = {**REQUIREMENT_GUARDS,"requirement":"e8f025afad8294a3e05406e07609aad64cfdb0ffa769dac7533f3121643d6090"}
 SCOPE_JUDGE = "f5c3674e5abb9a49ac7428eedc292a0223dd8225cec7f61bf3216c142c2f8bd0"
 INVENTORY_JUDGE = "4d64c00fd96fa5a3348ad7b3bbf9f8391c46c7c813af59607b611c5aa76b8766"
+CONDITION_JUDGE = "f9a281c7cddbd8de5e4db02bf3c0dcf129fff37146e31eebc104620e80e0c652"
+CONDITION_GUARDS = {**STOCK_GUARDS, "requirement":"335141cb04e2b8c716c5e4d921e21d9b8a6173ab89dd7fd34d09be69e3f6f4dc"}
 REVIEWED_REPAIRS = {
+    CONDITION_JUDGE: CONDITION_GUARDS,
     BOUNDARY_JUDGE: BOUNDARY_GUARDS,
     STOCK_JUDGE: STOCK_GUARDS,
     SCOPE_JUDGE: STOCK_GUARDS,
@@ -172,8 +175,9 @@ def provider(paths, part, manifest, questions, regression=False):
         if manifest["version"] == INTERVAL:
             # The previous repair is the frozen baseline on a new set only.
             # It remains a known regression for all older releases.
-            check(header["revision"] == INVENTORY_JUDGE, "Unregistered interval judge")
-            check(header.get("policy") == STOCK_GUARDS, "Decision policy changed")
+            expected = CONDITION_JUDGE if regression else INVENTORY_JUDGE
+            check(header["revision"] == expected, "Unregistered interval judge")
+            check(header.get("policy") == REVIEWED_REPAIRS[expected], "Decision policy changed")
             check(header.get("provider") == REQUIREMENT_PROVIDER, "Changed provider source")
         elif header["revision"] in REVIEWED_REPAIRS:
             check(regression and part=="sealed", "New guards require a previously opened split")

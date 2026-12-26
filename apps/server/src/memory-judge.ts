@@ -4,6 +4,8 @@ import {
   applicableClause,
   explicitRestriction,
   ownStockRestriction,
+  pairedAssignments,
+  pendingCondition,
   unresolvedRequirement,
   validDay,
 } from "./requirement-policy.ts";
@@ -107,7 +109,19 @@ export function pendingArgument(value: string) {
     /(?:是否|是不是|能否|有没有带|究竟|到底|还是|或者|或|也可能|哪(?:位|个|种|份|天|家|一?处|里)|何时|之间|有没有|有无|选用|是谁|选一|谁来|由谁|二选一|其中一|能不能|要不要|可不可以)/u;
   const open =
     /(?:[未没](?:有|能|曾)?(?:核实|查清|明确|确认|决定|选|确定|定|清楚|知道|可知|辨明|敲定|查明|想好|查到)|待(?:定|核[实对]|确认|确定|选择|查明|决定|商定|协商|敲定)|还(?:在(?:讨论|商量|协商)|要核实|要核对|要确认|需核实|需核对|需确认|得核实|得核对|得确认|得决定)|(?:还|尚)?(?:没(?:有)?|未)(?:下结论|有结论|结论|做出选择|作出选择|决定好|定下来)|(?:还|正)在(?:考虑|权衡|斟酌|比较|挑选)|不(?:清楚|知道|确定|明确|详|明朗))/u;
-  return choice.test(value) && open.test(value);
+  if (
+    /(?:人选|执行人|经办人|人员|负责人)?可能是[^，。\n]{1,18}也可能是[^，。\n]{1,18}[。！]?$/u.test(
+      value,
+    )
+  )
+    return true;
+  const slot =
+    /(?:地点|地址|目的地|人选|执行人|经办人|人员|负责人|前置条件)(?:还|尚|暂时)?(?:待|没|未)/u.test(
+      value,
+    );
+  return (
+    (choice.test(value) || slot) && (open.test(value) || /(?:没说好|未说定|未商定)/u.test(value))
+  );
 }
 
 // A constraint binds a particular source AND item. Quoting it can veto
@@ -374,6 +388,7 @@ export function verifyJudgment(raw: unknown, text: string, prior: Candidate[]) {
       d.relation === "uncertain" ||
       (d.relation === "compatible" &&
         (unresolvedChoice(text, item) ||
+          !!pendingCondition(text, item.nextStep?.trim() || item.value) ||
           (!item.nextStep?.trim() && !!unresolvedRequirement(text, item.value)) ||
           (!!item.nextStep && !!unresolvedRequirement(text, item.nextStep)) ||
           (!item.nextStep?.trim() && !!depletedSupply(text, item.value)) ||
@@ -648,10 +663,64 @@ export function scopeEvidence(observation: string, plan: string) {
     return { self, other: actor + rest, eligibility: approval[0] };
 }
 
+// Reading, signing and final review are independent operations. Give the
+// judge the matching actor and document, never a new permission.
+export function operationDetails(rule: string, plan: string) {
+  const pending = pendingCondition(rule, plan);
+  if (pending) return { pending };
+  if (
+    /如果|曾经|取消|假如|计划|可能|例外|暂定|不再|改为|调整为|撤回|另有|[?？]/u.test(rule) ||
+    /可能|或者|还是|也许|尚未|不确定|改为|一共|合计|总共|[?？]/u.test(plan)
+  )
+    return;
+  const pair = pairedAssignments(rule);
+  if (pair && /(?:两人|双方|二人)(?:都|均)?(?:可以|能|可)(?:阅读|查看|查阅)/u.test(rule)) {
+    const match =
+      /^(?:让|请|安排)([\p{L}·]{2,12}?)(?:(?:只|仅)(?:读|看|查阅|查看|阅读|读取))([\p{L}\p{N}·-]{2,48})[，,](?:由|让|请)([\p{L}·]{2,12}(?:终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对))[。！]?$/u.exec(
+        plan.trim(),
+      );
+    if (match) {
+      const [, reader, subject, command] = match;
+      const target = pair.roles.find(
+        (r) => subject === pair.scope + "的" + r.document && command === r.actor + r.action,
+      );
+      if (target && target.actor !== reader && pair.roles.some((r) => r.actor === reader))
+        return { reader, subject, assigned: target };
+    }
+  }
+  // Per-trip, not total quantity. Require equal units and a single
+  // carrier, cargo and ceiling before emitting this arithmetic hint.
+  const limits = [
+    ...rule.matchAll(
+      /(?:^|[。；！\n])([\p{L}\p{N}·-]{2,30}?)(?:唯一)?的([\p{L}·]{2,12})(?:只能|需要|必须)分趟运(?:送)?([\p{L}\p{N}·-]{1,20})[，,]每趟(?:上限|最多|不超过)([1-9]\d{0,3})(个|件|份|箱|台|本|套)(?=[。；！\n]|$)/gu,
+    ),
+  ];
+  if (limits.length !== 1) return;
+  const [, provider, vehicle, cargo, max, unit] = limits[0];
+  const service = provider + "的" + vehicle;
+  if (!plan.startsWith(service)) return;
+  const perTrip =
+    /^(?:跑|分)([1-9]\d?|[一二两三四五六七八九十])趟[，,](?:各|每趟)(?:运|带|装|运送)([1-9]\d{0,3})(个|件|份|箱|台|本|套)([\p{L}\p{N}·-]{1,20})[。！]?$/u.exec(
+      plan.slice(service.length),
+    );
+  if (!perTrip || perTrip[3] !== unit || perTrip[4] !== cargo) return;
+  return {
+    service,
+    cargo,
+    unit,
+    trips: perTrip[1],
+    perTrip: Number(perTrip[2]),
+    maximumPerTrip: Number(max),
+  };
+}
+
 export async function judgeMemory(text: string, prior: Candidate[], send: typeof fetch = fetch) {
   if (!judgeConfigured() || !prior.length || prior.length > 8) return;
   const unresolved = prior.flatMap(({ value, nextStep }, i) =>
     pendingArgument(value) || (nextStep && pendingArgument(nextStep)) ? [i] : [],
+  );
+  const details = prior.map(({ value, nextStep }) =>
+    operationDetails(text, nextStep?.trim() || value),
   );
   const inventory = prior.map(({ value, nextStep }) =>
     nextStep?.trim() ? undefined : availableStock(text, value),
@@ -712,6 +781,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   nextStep,
                   sharedHours: sharedHours(text, value),
                   scope: scope[id],
+                  operation: details[id],
                   availableStock: inventory[id],
                   pendingPermission: nextStep ? undefined : pendingPermission(text, value),
                   variant: nextStep ? undefined : variantMeaning(text, value),
@@ -728,6 +798,15 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                 })),
               }),
             },
+            ...(details.some(Boolean)
+              ? [
+                  {
+                    role: "system",
+                    content:
+                      "operation 只提供该项原文中对齐的条件，不授予任何权限。pending 指会影响可行性的待核实字段，不得代为选择。reader 仅负责阅读，assigned 是该份文件对应的执行人和操作。先分开两个人做的事，不能把只读者当成审批人。perTrip 是每一趟实际数量，maximumPerTrip 是每趟上限，等于上限可行，不能把多趟总量和单趟限额相比。另有次数、资格或其他限制应同时检查。",
+                  },
+                ]
+              : []),
             ...(inventory.some(Boolean)
               ? [
                   {

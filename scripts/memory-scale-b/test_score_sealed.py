@@ -192,6 +192,7 @@ class ScoreTest(unittest.TestCase):
         from audit_sealed import INTERVAL
         from score_actions import ranking_runner
         from score_sealed import INVENTORY_JUDGE, STOCK_GUARDS, REQUIREMENT_REPLAY, REQUIREMENT_PROVIDER
+        from score_sealed import CONDITION_JUDGE, CONDITION_GUARDS
         self.assertEqual(grade_kind("sealed",False,INTERVAL),"interval-opening")
         self.assertEqual(grade_kind("sealed",True,INTERVAL),"interval-known-regression")
         with self.assertRaises(ValueError):
@@ -214,6 +215,13 @@ class ScoreTest(unittest.TestCase):
                         grade()
                 else:
                     self.assertEqual(grade()[0]["abc"],row)
+                    with self.assertRaisesRegex(ValueError,"interval judge"):
+                        provider([p],"sealed",manifest,{"abc":{"selected":1}},True)
+            new={**header,"revision":CONDITION_JUDGE,"policy":CONDITION_GUARDS}
+            p.write_text(json.dumps(new)+"\n"+json.dumps(row)+"\n")
+            with self.assertRaisesRegex(ValueError,"interval judge"):
+                provider([p],"sealed",manifest,{"abc":{"selected":1}})
+            self.assertEqual(provider([p],"sealed",manifest,{"abc":{"selected":1}},True)[0]["abc"],row)
 
     def test_stopping_everything_cannot_pass(self):
         x=actions([({},{"measure":{0:Counter({"executable":1,"unrelated":1})}})],0)

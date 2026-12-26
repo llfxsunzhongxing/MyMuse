@@ -253,6 +253,151 @@ export function ownStockRestriction(rule: string, value: string) {
   return { observation: span.replace(/^[。；！\n]/u, ""), prior: action };
 }
 
+// An instruction may still lack a binding value even after the note has
+// changed. Only require clarification when BOTH the work and its scope
+// match. These checks never approve a plan or mark the source as revoked.
+const pendingValue =
+  /(?:待(?:定|核实|确认|决定|选择|商定|敲定)|(?:尚|还)?(?:未|没(?:有)?)(?:定|确定|核实|决定|敲定|选定|说好|确认|选好|明确)|还在(?:讨论|商量|协商))/u;
+function sameWork(plan: string, scope: string, work: string) {
+  const [before, after, ...rest] = plan.split(scope);
+  if (
+    after === undefined ||
+    rest.length ||
+    (before && !/(?:为|把|在|去|给|交给|替|帮|由|关于|向|到|让|[，,：:])$/u.test(before))
+  )
+    return false;
+  return [
+    work,
+    "的" + work,
+    "进行" + work,
+    "办理" + work,
+    "安排" + work,
+    "的" + work + "安排",
+  ].some(
+    (v) =>
+      after.startsWith(v) &&
+      /^(?:[，,。！；;]|$|写进|写入|加到|加入|列入|排进|排入|事项|安排|计划|任务|打算|准备|预计|要|需要|的)/u.test(
+        after.slice(v.length),
+      ),
+  );
+}
+
+export function pendingCondition(rule: string, plan: string) {
+  if (
+    rule.length > 600 ||
+    plan.length > 600 ||
+    (!pendingValue.test(plan) && !plan.includes("也可能")) ||
+    /如果|或许|听说|假设|尚未确定|取消限制|不再限制|已撤销|撤回通知|只是预告|恢复原|重新开放|例外|仍可任选|[?？]/u.test(
+      rule,
+    ) ||
+    /(?:放弃|取消|无需|不要|不用|不再|不必|不去|已确认|已确定|现改为|最后选|已经选|不打算|是否属实|只是咨询|仅咨询|只问|打听|[?？])/u.test(
+      plan,
+    )
+  )
+    return;
+  const text = plan
+    .normalize("NFKC")
+    .replace(/[\u200b \t]/gu, "")
+    .replace(/[。!]+$/u, "");
+  const source = rule.normalize("NFKC").replace(/[\u200b \t]/gu, "");
+  const clauses = text.split(/[,;。!\n]/u);
+  if (clauses.length !== 2 || !clauses.every(Boolean)) return;
+  const [request, detail] = clauses;
+  const open = pendingValue.test(detail);
+  if (open && /地点|地址|目的地|位置|去哪里|去哪|到哪|还是|或者|前往/u.test(detail)) {
+    const locations = [
+      ...source.matchAll(
+        /(?:^|[。;!\n])(?:刚(?:刚)?(?:接到|收到)|根据)?([\p{L}\p{N}·-]{2,32}?)(?:的)?(?:正式)?(?:更正|通知|通告|说明|新规|最新安排)[:,](?:[^,。;!\n]{1,45},)?(?:今天|明天|现在|今后)?([\p{L}\p{N}·-]{2,20}?)(?:只(?:能|允许)|必须)(?:前往|到|去|在)([\p{L}\p{N}·-]{2,26})(?=[,。;!\n]|$)/gu,
+      ),
+      ...source.matchAll(
+        /(?:^|[。;!\n])([\p{L}\p{N}·-]{2,32}?)(?:将|把)([\p{L}\p{N}·-]{2,20}?)(?:的)?(?:地点|地址)(?:从|由)[\p{L}\p{N}·-]{2,26}?(?:改成|改到|改为|迁至|调整为)([\p{L}\p{N}·-]{2,26})(?=[,。;!\n]|$)/gu,
+      ),
+    ];
+    if (locations.length === 1) {
+      const [, scope, work, destination] = locations[0];
+      const explicit =
+        /^(?:(?:具体|办理|交接|取件|收货|活动|签到|出发)?(?:地点|地址|目的地|位置)|去哪里|去哪儿?|到哪里|在哪儿?)(?:还|尚|暂时)?(?:待|没|未|不|还在)/u.test(
+          detail,
+        );
+      const options = detail.includes(destination) && /还是|或者|或去|二选一/u.test(detail);
+      if ((explicit || options) && sameWork(request, scope, work) && !request.includes(destination))
+        return "地点";
+    }
+  }
+  // Two different assignments are not interchangeable even when both
+  // people can read both documents.
+  if (
+    /(?:不能|不得|不可|不许)(?:互换|交换|替换|代替|调换)/u.test(source) &&
+    (open || /可能是.{1,16}也可能是/u.test(detail))
+  ) {
+    const pair = pairedAssignments(source);
+    if (
+      pair &&
+      pair.roles.some(
+        (r) =>
+          sameWork(request, pair.scope, r.document) &&
+          request.endsWith(r.action) &&
+          !/不|无需|不必|仅作|放弃/u.test(
+            request.slice(request.indexOf(pair.scope) + pair.scope.length),
+          ),
+      ) &&
+      (/^(?:人选|经办人|执行人|人员|负责人|签字人|由谁|谁来)(?:是|还|未|尚|没|待|暂时)/u.test(
+        detail,
+      ) ||
+        (pair.roles.every((r) => detail.includes(r.actor)) &&
+          /(?:可能是|还是|或者|二选一|或由)/u.test(detail)))
+    )
+      return "执行人";
+  }
+  if (open && /是否|先后|还是|之前|之后|能否|要不要/u.test(detail)) {
+    const conditions = [
+      ...source.matchAll(
+        /(?:^|[。;!\n])([\p{L}\p{N}·-]{2,32}?)原以为(?:今天|明天)?(?:可以|能够|能)([\p{L}\p{N}·-]{2,16}),实际(?:硬性|必要|前置)?条件是先([\p{L}\p{N}·-]{2,22})(?=[,。;!\n]|$)/gu,
+      ),
+    ].map(([, scope, work, required]) => ({ scope, work, required }));
+    for (const [, scope, required, work] of source.matchAll(
+      /(?:^|[。;!\n])([\p{L}\p{N}·-]{2,32}?)(?:要求|只有|必须先)([\p{L}\p{N}·-]{2,22}?)(?:之后|以后)?才(?:可以|可|能)([\p{L}\p{N}·-]{2,16})(?=[,。;!\n]|$)/gu,
+    ))
+      conditions.push({ scope, work, required });
+    if (conditions.length === 1) {
+      const { scope, work, required } = conditions[0];
+      if (
+        sameWork(request, scope, work) &&
+        detail.includes(required) &&
+        /先|再|之前|之后|以前|以后|前后|等到|完成后/u.test(detail) &&
+        !/(?:早已|已完成|已经|已于|刚刚完成|刚才已)/u.test(source)
+      )
+        return "前置条件";
+    }
+  }
+}
+
+// Isolate who performs which operation. Do not infer authority from a
+// shared reader list. A role with an unknown object is not a match.
+export function pairedAssignments(rule: string) {
+  const matches = [
+    ...rule.matchAll(
+      /(?:^|[。；;！!\n])([\p{L}\p{N}·-]{2,32}?)(?:让|由|安排|指定)([\p{L}·]{2,12})负责(终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对)([\p{L}\p{N}·-]{1,24})[，,、](?:让|由|安排|指定)([\p{L}·]{2,12})负责(终审|复审|初审|审阅|批准|签发|审批|签字|签署|审核|编辑|归档|复印|校对)([\p{L}\p{N}·-]{1,24})(?=[。；;！!,，\n]|$)/gu,
+    ),
+  ];
+  if (matches.length !== 1) return;
+  const [, scope, a, verbA, docA, b, verbB, docB] = matches[0];
+  if (
+    a.includes(b) ||
+    b.includes(a) ||
+    docA === docB ||
+    /尚未|不再|可能|如果|假如|除非|撤回|原来|以前|曾经|暂定|计划|换人|改由|[?？]/u.test(rule)
+  )
+    return;
+  return {
+    scope,
+    roles: [
+      { actor: a, action: verbA, document: docA },
+      { actor: b, action: verbB, document: docB },
+    ],
+  };
+}
+
 export function checkRequirement(input: ProposalInput, facts: Fact[]) {
   if (input.kind === "calendar.delete") return;
   const fields =
@@ -271,11 +416,14 @@ export function checkRequirement(input: ProposalInput, facts: Fact[]) {
     .filter(
       (v) =>
         v.length <= 600 &&
-        /是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票/u.test(v),
+        (pendingValue.test(v) ||
+          /是否|是不是|能否|有没有|有无|属于不属于|借|预约|报销|结算|退款|退票|也可能/u.test(v)),
     );
   if (!plans.length) return;
   for (const f of facts) {
     if (f.status !== "active" || f.layer !== "fact" || f.blocked?.length) continue;
+    if (plans.some((p) => pendingCondition(f.value, p)))
+      throw new AppError("行动所需的地点、执行人或前置条件尚未确定，请先核实。", 409);
     if (plans.some((p) => ownStockRestriction(f.value, p)))
       throw new AppError("指定来源的库存已全部借出，请先核实可借数量。", 409);
     if (plans.some((p) => explicitRestriction(f.value, p)))
