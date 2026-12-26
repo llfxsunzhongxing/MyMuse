@@ -140,7 +140,7 @@ def openings(corpus, rows, total, at, clues=None):
     return seen, h.hexdigest()
 
 
-def table(rows, seen, issues, structured=False):
+def outcomes(rows, issues):
     check(issues["zeroBased"] is True, "Expected zero-based issues")
     indexes = []
     for field in ("wrongFirst", "missed", "absent"):
@@ -150,15 +150,60 @@ def table(rows, seen, issues, structured=False):
         indexes.append(set(ids))
     later, missed, absent = indexes
     check(not (later & missed) and absent <= missed, "Contradictory issues")
+    return {i: "abstained" if i in absent else "unrelated" if i in missed else
+            "later" if i in later else "first" for i, row in enumerate(rows) if row["answerable"]}
+
+
+def buckets(rows, seen, structured):
+    bins = STRUCTURED_BINS if structured else BINS
+    for i, count in seen.items():
+        check(count > 0 and rows[i]["answerable"], "Missing target")
+        slot = 2 if structured and count > 8 else int(count > 1)
+        yield i, rows[i]["category"], bins[slot]
+
+
+def table(rows, seen, issues, structured=False):
     labels, bins = (STRUCTURED, STRUCTURED_BINS) if structured else (CATEGORIES, BINS)
     groups = {k:{b:dict.fromkeys(OUTCOMES, 0) for b in bins} for k in labels}
-    for i, count in seen.items():
-        key = "abstained" if i in absent else "unrelated" if i in missed else (
-              "later" if i in later else "first")
-        check(count > 0, "Missing target")
-        slot = 2 if structured and count > 8 else int(count > 1)
-        groups[rows[i]["category"]][bins[slot]][key] += 1
+    positions = outcomes(rows, issues)
+    for i, k, b in buckets(rows, seen, structured):
+        groups[k][b][positions[i]] += 1
     return groups
+
+
+def paired_table(rows, seen, structured, before, after):
+    """Paired 4x4 counts. Preserve compensating gains and losses in the same bin."""
+    a, b = outcomes(rows, before), outcomes(rows, after)
+    tables = {}
+    for sizes, labels, bins, is_structured in ((seen, CATEGORIES, BINS, False),
+                                                (structured, STRUCTURED, STRUCTURED_BINS, True)):
+        for label in labels:
+            tables[label] = {k: [[0 for _ in OUTCOMES] for _ in OUTCOMES] for k in bins}
+        for i, category, key in buckets(rows, sizes, is_structured):
+            tables[category][key][OUTCOMES.index(a[i])][OUTCOMES.index(b[i])] += 1
+    return tables
+
+
+def verify_changes(before, after):
+    """Check both margins against the separate audits before summarizing rank changes."""
+    paired = after.get("paired")
+    check(isinstance(paired, dict) and paired.get("baseline") == before["log"] != after["log"]
+          and before["queryHash"] == after["queryHash"] and before["corpus"] == after["corpus"]
+          and "paired" not in before, "Wrong paired rank comparison")
+    tables = paired["tables"]
+    check(set(tables) == set(CATEGORIES + STRUCTURED), "Missing transition group")
+    for label in tables:
+        section, bins = ("groups", BINS) if label in CATEGORIES else ("structured", STRUCTURED_BINS)
+        check(set(tables[label]) == set(bins), "Missing transition bin")
+        for key in bins:
+            grid = tables[label][key]
+            check(type(grid) is list and len(grid) == len(OUTCOMES) and all(
+                  type(row) is list and len(row) == len(OUTCOMES) and all(
+                  type(v) is int and v >= 0 for v in row) for row in grid), "Invalid rank transitions")
+            for j, outcome in enumerate(OUTCOMES):
+                check(sum(grid[j]) == before[section][label][key][outcome] and
+                      sum(row[j] for row in grid) == after[section][label][key][outcome],
+                      "Changed transition margins")
 
 
 def verify(panel, run, source):
@@ -198,12 +243,17 @@ def compare(corpus, questions, logs):
     seen, digest = openings(corpus, rows, SIZES[size], min(times), clues)
     structured = clues.results()
     panels = []
+    original = one(measurements[0][0], 'issues')
     for items, sha in measurements:
         _, report = suite(items, size, False)
         check(report["queryHash"] == source, "Wrong suite")
         panels.append(dict(corpus=digest, queryHash=source, log=sha,
                            groups=table(rows, seen, one(items, "issues")),
                            structured=table(rows, structured, one(items, "issues"), True)))
+        if len(panels) > 1:
+            grid = paired_table(rows, seen, structured, original, one(items, "issues"))
+            panels[-1]["paired"] = dict(baseline=panels[0]["log"], tables=grid)
+            verify_changes(panels[0], panels[-1])
     return panels
 
 

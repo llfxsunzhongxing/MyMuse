@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from audit_openings import openings, table, StructuredClues
+from audit_openings import openings, paired_table, table, StructuredClues, verify_changes
 
 
 class OpeningTests(unittest.TestCase):
@@ -79,3 +79,28 @@ class OpeningTests(unittest.TestCase):
             StructuredClues(rows).add(dict(first, depends=[dict(edge,revision=3)]), day)
         with self.assertRaisesRegex(ValueError,"Missing structured"):
             StructuredClues(rows).results()
+
+    def test_first_rank_totals_can_hide_a_gain_and_a_regression(self):
+        rows = [dict(category="long-tail", answerable=True) for _ in range(3)]
+        same = {0: 1, 1: 1, 2: 1}
+        a = dict(missed=[0], absent=[0], wrongFirst=[2], zeroBased=True)
+        b = dict(missed=[1], absent=[1], wrongFirst=[2], zeroBased=True)
+        def panel(issues, log):
+            return dict(log=log, queryHash="q", corpus="c", groups=table(rows, same, issues),
+                        structured=table(rows, {}, issues, True))
+        before, after = panel(a, "a"), panel(b, "b")
+        self.assertEqual(before["groups"], after["groups"])
+        tables = paired_table(rows, same, {}, a, b)
+        after["paired"] = dict(baseline="a", tables=tables)
+        grid = tables["long-tail"]["oneOpening"]
+        self.assertEqual(grid[0][3], 1)
+        self.assertEqual(grid[3][0], 1)
+        verify_changes(before, after)
+        with self.assertRaisesRegex(ValueError, "Wrong paired"):
+            verify_changes(dict(before, queryHash="other"), after)
+        grid[0][3] = 0
+        with self.assertRaisesRegex(ValueError, "margins"):
+            verify_changes(before, after)
+        grid[0][3] = True
+        with self.assertRaisesRegex(ValueError, "Invalid rank"):
+            verify_changes(before, after)

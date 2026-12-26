@@ -10,7 +10,7 @@ import json
 from math import isclose, isfinite
 from pathlib import Path
 
-from audit_openings import verify as check_openings
+from audit_openings import verify as check_openings, verify_changes
 from audit_sealed import FIRST, TRANSFER, MIXED, CROSS, SHIFT, INTERVAL, SIGNAL
 from run_clarification import SOURCE, repeat_result, single
 from run_matrix import CELLS, CONFIG, WRITE_PAIR
@@ -274,6 +274,9 @@ def opening_comparison(data, previous, current):
         size = row["size"]
         breakdown = check_openings(panels[n], row, previous["datasets"][size])
         check(counts.setdefault(size, breakdown) == breakdown, "Changed opening populations")
+    for trial in trials:
+        verify_changes(panels[before[trial["size"]]["qualityRuns"][0]],
+                       panels[trial["qualityRuns"][0]])
 
 
 def repeat_probe(sample, source, after=None):
