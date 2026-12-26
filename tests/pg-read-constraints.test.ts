@@ -227,7 +227,11 @@ test("do not let a clipped span hide a second complete numeric suffix past the t
       fragment +
       (i === 0 || i === 71 ? "29" : "12") +
       "，入场方式" +
-      i;
+      i +
+      "。设备签收编号 DZ-2025-" +
+      (i === 0 ? "73896" : i === 71 ? "49112" : i === 128 ? "49117" : "65000") +
+      "，采购金额为每辆" +
+      (i === 0 ? "8577" : "9125");
     const f = await remember(db, "many", {
       key: "场地:" + i,
       value,
@@ -275,6 +279,31 @@ test("do not let a clipped span hide a second complete numeric suffix past the t
   const overflow = await lookup(ending);
   assert.equal(overflow.ambiguous, true);
   assert.equal(overflow.state.facts.length, 1);
+  const find = (span: string) => {
+    const query = "查询「" + span + "」的原文";
+    return boundedCandidates(db, "many", "default", query, undefined, async () => query);
+  };
+  // A numeric prefix may narrow index metadata; it cannot prove a match.
+  const invoice = "设备签收编号 DZ-2025-";
+  const single = await find(invoice + "７３８");
+  assert.equal(single.quoteLimited, false);
+  assert.equal(single.ambiguous, false);
+  assert.deepEqual(
+    single.state.facts.map((f) => f.key),
+    ["场地:0"],
+  );
+  const both = await find(invoice + "491");
+  assert.equal(both.quoteLimited, false);
+  assert.equal(both.ambiguous, true);
+  assert.deepEqual(both.state.facts.map((f) => f.key).sort(), ["场地:128", "场地:71"]);
+  // The amount is a different token elsewhere in the label.
+  assert.deepEqual((await find(invoice + "857")).state.facts, []);
+  assert.deepEqual(
+    (await find("采购金额为每辆857")).state.facts.map((f) => f.key),
+    ["场地:0"],
+  );
+  // "DZ-202" belongs to a joined token. A numeric index lookup is unsafe.
+  assert.equal((await find("设备签收编号 DZ-202")).quoteLimited, true);
   const sign = new Uint8Array(32);
   const msg = {
     role: "user" as const,
@@ -316,6 +345,31 @@ test("do not let a clipped span hide a second complete numeric suffix past the t
       else process.env[k] = before[i];
     });
   }
+  // Seed only extra index entries, keeping the 129 real events above.
+  async function pad(start: number, end: number) {
+    await db.query(
+      `INSERT INTO memory_projection(owner, agent_id, fact_key,revision,status,layer,
+      valid_from,known_at,source,usable,content_hash,vector_model,vector_revision,search_terms)
+      SELECT owner,agent_id,'padding:'||n,n,status,layer,valid_from,known_at,source,true,content_hash,
+        vector_model,n,search_terms FROM memory_projection CROSS JOIN generate_series($1::int,$2::int) n
+      WHERE owner='many' AND fact_key='场地:1'`,
+      [start, end],
+    );
+  }
+  await pad(130, 512);
+  assert.equal((await find(invoice + "738")).quoteLimited, false);
+  assert.equal((await find(invoice + "650")).quoteLimited, true);
+  // An unpublished entry in scope keeps the overflow conservative.
+  await db.query(
+    "UPDATE memory_projection SET vector_model=NULL WHERE owner='many' AND revision=512",
+  );
+  assert.equal((await find(invoice + "738")).quoteLimited, true);
+  await db.query(
+    "UPDATE memory_projection SET owner='elsewhere' WHERE owner='many' AND revision=512",
+  );
+  assert.equal((await find(invoice + "738")).quoteLimited, false);
+  await pad(512, 513);
+  assert.equal((await find(invoice + "738")).quoteLimited, true);
 });
 
 test("a reported reassignment is verbatim evidence only for a read, never a loose suggestion", async (t) => {

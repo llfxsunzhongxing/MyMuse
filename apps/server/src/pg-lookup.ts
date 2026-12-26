@@ -271,7 +271,29 @@ export async function boundedCandidates(
         condition +=
           " AND valid_from>=" + date + " AND valid_from<" + date + "+interval '24 hours'";
       }
-      quoted = select(condition, quoteBudget + 1);
+      // A final number can stop halfway through a token. Only use its prefix
+      // at a known token boundary (e.g. "金额为123" or "34-123", never "AB-123").
+      // Bound metadata separately; neither a partial index nor a truncated
+      // posting list can turn an overflow into a unique answer.
+      const prefix =
+        literals.length === 1 && terms.size >= 3
+          ? literals[0].phrase.match(/(?:\p{Script=Han}|[0-9][-_ ])([0-9]{3,24})$/u)?.[1]
+          : undefined;
+      if (prefix) {
+        const metadataBudget = 512;
+        const part = "$" + params.push(prefix);
+        quoted = `(WITH postings AS MATERIALIZED (
+          SELECT revision,search_terms FROM memory_projection
+          WHERE owner=$1 AND agent_id=$2 AND usable AND ${condition}
+          LIMIT ${metadataBudget + 1})
+          SELECT revision FROM postings p WHERE CASE WHEN
+            (SELECT count(*) FROM postings) BETWEEN ${quoteBudget + 1} AND ${metadataBudget}
+            AND NOT EXISTS (SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2
+              AND usable AND (vector_model IS NULL OR search_terms IS NULL OR vector_revision IS DISTINCT FROM revision))
+          THEN EXISTS (SELECT 1 FROM unnest(p.search_terms) AS word(term)
+            WHERE starts_with(word.term,${part}::text))
+          ELSE true END LIMIT ${quoteBudget + 1})`;
+      } else quoted = select(condition, quoteBudget + 1);
       pools.push("(SELECT revision FROM quoted)");
     }
   }
