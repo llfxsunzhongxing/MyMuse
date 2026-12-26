@@ -191,6 +191,7 @@ export async function boundedCandidates(
       roots,
       constraints,
       ambiguous: Boolean(issue),
+      quoteLimited: false,
       found: due && found ? { ...found, incomplete: true } : found,
     };
   const params: unknown[] = [
@@ -244,6 +245,34 @@ export async function boundedCandidates(
   for (const term of key ? [] : spans) {
     params.push(term);
     pools.push(select("search_terms @> $" + params.length + "::text[]", 64));
+  }
+  // A clipped edge must not hide a second exact match after the first
+  // indexed page. Carry one sentinel row and withhold a unique answer
+  // if we cannot exhaust the scoped evidence within this budget.
+  const quoteBudget = 128;
+  let quoted: string | undefined;
+  if (!key && !identifiers.length && literals.length) {
+    const terms = new Set<string>();
+    for (const { phrase } of literals) {
+      const inside = [...interiorTerms(phrase)];
+      for (const word of inside.slice(0, 24)) terms.add(word);
+      // A date in the quoted body is a lexical clue only. Preserve complete
+      // date edges even if the other edge ends in a partial reference.
+      for (const [date] of phrase.matchAll(/(?<![a-z\d_-])\d{4}-\d{2}-\d{2}(?!\d)/gu)) {
+        for (const word of tokens(date)) terms.add(word);
+      }
+    }
+    if (terms.size) {
+      params.push([...terms]);
+      let condition = "search_terms @> $" + params.length + "::text[]";
+      if (day) {
+        const date = "$" + params.push(day + "T00:00:00Z") + "::timestamptz";
+        condition +=
+          " AND valid_from>=" + date + " AND valid_from<" + date + "+interval '24 hours'";
+      }
+      quoted = select(condition, quoteBudget + 1);
+      pools.push("(SELECT revision FROM quoted)");
+    }
   }
   const anchor = numbered ?? topic;
   if (!key && (anchor || day || dependencies)) {
@@ -323,9 +352,9 @@ export async function boundedCandidates(
     pools.splice(1);
     params.length = 4;
   }
-  const { rows } = await db.query<{ data: Fact }>(
+  const { rows } = await db.query<{ data: Fact; quote_limited: boolean }>(
     `
-    WITH hits AS MATERIALIZED (${pools.join(" UNION ")}),
+    WITH ${quoted ? `quoted AS MATERIALIZED ${quoted},` : ""} hits AS MATERIALIZED (${pools.join(" UNION ")}),
     candidate AS MATERIALIZED (SELECT * FROM hits ${
       dependencies
         ? `UNION
@@ -333,7 +362,7 @@ export async function boundedCandidates(
         AND d.agent_id=$2 AND d.relation='depends' AND d.downstream_revision=h.revision`
         : ""
     })
-    SELECT e.data FROM candidate c
+    SELECT e.data, ${quoted ? `(SELECT count(*) > ${quoteBudget} FROM quoted)` : "false"} AS quote_limited FROM candidate c
     JOIN personal_events e ON e.owner=$1 AND e.agent_id=$2 AND e.revision=c.revision
     JOIN memory_projection p ON p.owner=e.owner AND p.agent_id=e.agent_id AND p.fact_key=e.fact_key AND p.revision=e.revision
     WHERE p.usable AND NOT p.stale AND p.status='active' AND e.valid_time @> $3::timestamptz
@@ -393,6 +422,7 @@ export async function boundedCandidates(
   } else if (topic) {
     for (const f of relevant) priority.set(f.revision, contains(f.key, topic) ? 7 : 4);
   }
-  const ambiguous = Boolean(strict || topic) && relevant.length > 1;
-  return { state, found, priority, ambiguous, roots, constraints };
+  const quoteLimited = Boolean(rows[0]?.quote_limited);
+  const ambiguous = quoteLimited || (Boolean(strict) && relevant.length > 1);
+  return { state, found, priority, ambiguous, roots, constraints, quoteLimited };
 }

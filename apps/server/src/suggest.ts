@@ -564,13 +564,14 @@ async function attemptSuggest(
       : undefined;
   if (literal && !batch?.constraints.dependencies) {
     const matches = candidates.filter((c) => literal(c.label)).sort((a, b) => b.score - a.score);
+    const ambiguous = batch?.ambiguous || matches.length > 1;
     if (live && !(await current(db, owner, agentId, state))) return undefined;
     return {
       affected: [] as string[],
       semanticStatus: "off",
       semanticAvailable: judgeConfigured(),
       evidence: [] as { key: string; observation: string; prior: string }[],
-      uncertain: restricted || matches.length > 1 ? matches.slice(0, 8).map((c) => c.key) : [],
+      uncertain: restricted || ambiguous ? matches.slice(0, 8).map((c) => c.key) : [],
       revision: state.revision,
       fact,
       ranked: false,
@@ -579,9 +580,9 @@ async function attemptSuggest(
       judged: false,
       conflicts: [] as string[],
       // A common prefix identifies alternatives, not a safe fact to act on.
-      related: matches.length === 1 ? [matches[0].key] : [],
+      related: !ambiguous && matches.length === 1 ? [matches[0].key] : [],
       expansion,
-      literalStatus: !matches.length ? "missing" : matches.length === 1 ? "unique" : "ambiguous",
+      literalStatus: ambiguous ? "ambiguous" : matches.length ? "unique" : "missing",
     };
   }
   if (candidates.length > 64) {

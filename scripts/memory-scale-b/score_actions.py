@@ -13,8 +13,8 @@ SOURCE_RANK = "1b6363f3fa1d42cb4e50d9101dab2078aaddf5fdc6d5237f18de0ac3c8491d85"
 
 
 FOLLOWUP_REPLAY = "bc70f15dd8388f34d8c0cc85ba69c6b3ba09da383b2b80b47ce381e8f7bfd4c6"
-FOLLOWUP_RANK = "4027ad34c7cd68da43b4bdf14679aec5f0bfb20aabfd4e4cf1d954c3e4550fd3"
-FOLLOWUP_SEARCH = "a41f68e59c2cf423ea1983dad8dfa3f9d016f9ee3b8360c3e5067dd451b4babe"
+FOLLOWUP_RANK = "6e819c122c7334c4ce4a760c8997ff84f09e28b0efdfa81fedd8ac28ced0b6bc"
+FOLLOWUP_SEARCH = "1d48c84e0f5d6baeec877d2834bd38c46e4c9047f1a02d353da0d4cc19d6b7a8"
 
 
 def ranking_runner(version, head, regression=False):

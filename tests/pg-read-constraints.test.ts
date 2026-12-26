@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { createStore } from "../apps/server/src/db.ts";
+import { boundedReadTurn } from "../apps/server/src/engine/read-dialogue.ts";
 import { literalLookup, readFragment } from "../apps/server/src/memory-rank.ts";
 import { remember } from "../apps/server/src/personal.ts";
 import { indexTerms, pgLabel } from "../apps/server/src/pg-bounded.ts";
@@ -207,4 +208,112 @@ test("past changes in a truncated read do not mask active change instructions", 
     result.state.facts.map((f) => f.key),
     ["展览:0"],
   );
+});
+
+test("do not let a clipped span hide a second complete numeric suffix past the term cap", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  await db.query(
+    "ALTER TABLE memory_projection ADD COLUMN vector_model text,ADD COLUMN vector_revision integer,ADD COLUMN search_terms text[]",
+  );
+  // Both the first and last fact end on the 29th, with 70 other rows in
+  // the same month. This is a date quoted from the body, not the effective day.
+  const fragment = "场地申请材料递交时间为2024-02-";
+  async function append(i: number) {
+    const date = i === 0 || i === 71 ? "2016-02-29" : "2020-02-29";
+    const value =
+      date +
+      "的座位申请 AB-2024-85216。" +
+      fragment +
+      (i === 0 || i === 71 ? "29" : "12") +
+      "，入场方式" +
+      i;
+    const f = await remember(db, "many", {
+      key: "场地:" + i,
+      value,
+      expected: i,
+      from: i === 71 ? "2024-04-12T11:00:00Z" : "2024-04-11T12:00:00Z",
+    });
+    await db.query(
+      "UPDATE memory_projection SET vector_model='test',vector_revision=revision,search_terms=$2::text[] WHERE owner='many' AND revision=$1",
+      [f.revision, indexTerms(pgLabel(f), f.value)],
+    );
+  }
+  for (let i = 0; i < 72; i++) await append(i);
+  const lookup = (suffix: string, extra?: ReadFilters) => {
+    const query = "查询「" + fragment + suffix + "」的原文";
+    return boundedCandidates(db, "many", "default", query, undefined, async () => query, extra);
+  };
+  const all = await lookup("29");
+  assert.equal(all.ambiguous, true);
+  assert.deepEqual(all.state.facts.map((f) => f.key).sort(), ["场地:0", "场地:71"]);
+  assert.deepEqual(
+    (await lookup("29", { day: "2024-04-11" })).state.facts.map((f) => f.key),
+    ["场地:0"],
+  );
+  assert.equal((await lookup("28")).state.facts.length, 0);
+  const clipped = "查询「2016-02-29的座位申请 AB-2」的原文";
+  const leading = await boundedCandidates(
+    db,
+    "many",
+    "default",
+    clipped,
+    undefined,
+    async () => clipped,
+  );
+  assert.deepEqual(leading.state.facts.map((f) => f.key).sort(), ["场地:0", "场地:71"]);
+  // Do not require the partial digit as a token. It belongs to "12".
+  assert.equal((await lookup("1")).ambiguous, true);
+  // At exactly the cap the one fully matching fragment is defensible.
+  // The extra row makes this a partial view even though just one is visible.
+  for (let i = 72; i < 128; i++) await append(i);
+  const ending = "29，入场方式0";
+  const atBudget = await lookup(ending);
+  assert.equal(atBudget.ambiguous, false);
+  assert.equal(atBudget.state.facts.length, 1);
+  await append(128);
+  const overflow = await lookup(ending);
+  assert.equal(overflow.ambiguous, true);
+  assert.equal(overflow.state.facts.length, 1);
+  const sign = new Uint8Array(32);
+  const msg = {
+    role: "user" as const,
+    id: "1",
+    content: "查询「" + fragment + "29，入场方式9」的原文",
+  };
+  const menu = await boundedReadTurn(db, "many", "default", "lookup", [msg], undefined, sign);
+  assert.match(menu.messageId, /^mread1\./);
+  assert.match(menu.reply, /请单独回复.*补充日期/);
+  assert.doesNotMatch(menu.reply, /查看记录「|复制|第一条/);
+  const narrow = await boundedReadTurn(
+    db,
+    "many",
+    "default",
+    "lookup",
+    [
+      msg,
+      { role: "assistant", id: menu.messageId, content: menu.reply },
+      { role: "user", id: "3", content: "补充日期 2024-04-12" },
+    ],
+    undefined,
+    sign,
+  );
+  assert.match(narrow.reply, /没有足够的当前依据/);
+  assert.doesNotMatch(narrow.reply, /场地:71/);
+  const keys = ["MYMUSE_RETRIEVAL_BACKEND", "MYMUSE_PG_BOUNDED", "MYMUSE_RETRIEVAL_DISABLED"];
+  const before = keys.map((k) => process.env[k]);
+  try {
+    process.env.MYMUSE_RETRIEVAL_BACKEND = "pgvector";
+    process.env.MYMUSE_PG_BOUNDED = "on";
+    delete process.env.MYMUSE_RETRIEVAL_DISABLED;
+    const one = await suggest(db, "many", { text: "查询「" + fragment + ending + "」的原文" });
+    assert.deepEqual(one.related, []);
+    assert.deepEqual(one.uncertain, ["场地:0"]);
+    assert.equal(one.retrieval?.clarificationRequired, true);
+  } finally {
+    keys.forEach((k, i) => {
+      if (before[i] === undefined) delete process.env[k];
+      else process.env[k] = before[i];
+    });
+  }
 });

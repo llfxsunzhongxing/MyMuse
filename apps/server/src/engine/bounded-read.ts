@@ -130,7 +130,7 @@ export async function boundedReadReply(
     (rows.length !== 1 || rows[0].fact.revision !== context.selectedRevision)
   )
     return note + stale;
-  if (!rows.length) return prefix + "没有足够的当前依据。" + clarify;
+  if (!rows.length && !batch.quoteLimited) return prefix + "没有足够的当前依据。" + clarify;
   const idMatch =
     ids.length > 0 || topic || day || numbered || literals.length || key || dependencies;
   if (batch.ambiguous || (idMatch && rows.length > 1)) {
@@ -142,14 +142,18 @@ export async function boundedReadReply(
     ].filter(Boolean);
     const more =
       context?.offer && hints.length
-        ? "可回复“第一条”这样的序号，或单独回复" + hints.join("、") + "。"
+        ? (rows.length ? "可回复“第一条”这样的序号，或单独回复" : "请单独回复") +
+          hints.join("、") +
+          "。"
         : "也可以带上更多线索重新查询。";
     const response =
       prefix +
-      "有多条记录可能匹配，暂不选定。" +
-      (dependencies ? "下方可单独查阅当前记录。" : "请复制下方一行继续查阅。") +
+      (batch.quoteLimited
+        ? "线索覆盖范围较大，有多条记录可能匹配，暂时无法确认。"
+        : "有多条记录可能匹配，暂不选定。") +
+      (!rows.length ? "" : dependencies ? "下方可单独查阅当前记录。" : "请复制下方一行继续查阅。") +
       more +
-      "\n" +
+      (rows.length ? "\n" : "") +
       rows
         .slice(0, 5)
         .map(
