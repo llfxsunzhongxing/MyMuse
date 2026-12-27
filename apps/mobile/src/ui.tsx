@@ -29,10 +29,10 @@ export const colors = {
   canvas: "#FCFCFC",
   card: "#FFFFFF",
   text: "#11191C",
-  muted: "#697176",
+  muted: "#566269",
   line: "#EEEEF0",
   blue: "#C8E7FF",
-  blueDark: "#1473C8",
+  blueDark: "#1266AC",
   sky: "#EDF7FD",
   green: "#E3F3E8",
   lavender: "#F0EEFA",
@@ -44,7 +44,7 @@ export const s = StyleSheet.create({
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   text: { color: colors.text, fontSize: 15, lineHeight: 23 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 21 },
-  small: { color: colors.muted, fontSize: 11, lineHeight: 17 },
+  small: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   label: {
     color: colors.muted,
     fontSize: 10,
@@ -64,14 +64,14 @@ export const s = StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.line, marginVertical: 18 },
   input: {
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 19,
+    borderColor: "#C9D1D5",
+    borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 12,
     color: colors.text,
     fontSize: 16,
     backgroundColor: "#FFF",
-    minHeight: 45,
+    minHeight: 48,
   },
   field: { gap: 7, marginBottom: 16 },
   button: {
@@ -80,7 +80,8 @@ export const s = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     paddingHorizontal: 17,
-    minHeight: 42,
+    minHeight: 48,
+    maxWidth: "100%",
     paddingVertical: 10,
     borderRadius: 24,
   },
@@ -153,8 +154,8 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         primary ? s.primary : s.secondary,
-        small && { minHeight: 38, paddingVertical: 7, paddingHorizontal: 13 },
-        (disabled || busy) && { opacity: 0.5 },
+        small && { minHeight: 44, paddingVertical: 8, paddingHorizontal: 13 },
+        (disabled || busy) && { opacity: 0.65 },
         pressed && { transform: [{ scale: 0.98 }] },
         style,
       ]}
@@ -164,7 +165,7 @@ export function Button({
       ) : Icon ? (
         <Icon size={15} color={color} />
       ) : null}
-      <Text style={[s.buttonText, { color }]}>{children}</Text>
+      <Text style={[s.buttonText, { color, flexShrink: 1, textAlign: "center" }]}>{children}</Text>
     </Pressable>
   );
 }
@@ -184,8 +185,8 @@ export function IconButton({
       onPress={onPress}
       style={({ pressed }) => [
         {
-          width: 44,
-          height: 44,
+          width: 48,
+          height: 48,
           alignItems: "center",
           justifyContent: "center",
           borderRadius: 22,
@@ -210,7 +211,7 @@ export function Chip({ children, tint }: { children: ReactNode; tint?: string })
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={s.field}>
-      <Text style={[s.small, { fontWeight: "600", color: colors.text }]}>{label}</Text>
+      <Text style={[s.muted, { fontWeight: "600", color: colors.text }]}>{label}</Text>
       <TextInput
         placeholderTextColor={colors.muted}
         accessibilityLabel={label}
@@ -249,7 +250,7 @@ export function Empty({
 export function ErrorNotice({ error }: { error?: string }) {
   const message = localizeError(error);
   return message ? (
-    <View accessibilityRole="alert" style={s.error}>
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.error}>
       <Text style={[s.text, { color: colors.danger }]}>{message}</Text>
     </View>
   ) : null;

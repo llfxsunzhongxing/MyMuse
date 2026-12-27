@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { readApiPayload } from "./api-response";
 import { feedbackStore } from "./feedback-store";
-import { fetchWithNetworkRetry } from "./fetch-retry";
+import { accessCode, fetchWithNetworkRetry, withDeadline } from "./fetch-retry";
 
 export const API_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
@@ -13,6 +13,7 @@ export class MuseApi {
   constructor(
     readonly token: string,
     scope?: string,
+    private readonly expired?: () => void,
   ) {
     this.feedback = feedbackStore(scope);
   }
@@ -39,12 +40,22 @@ export class MuseApi {
       },
       body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     };
-    const response =
-      requestMethod === "GET"
-        ? await fetchWithNetworkRetry(`${API_URL}${path}`, requestInit)
-        : await fetch(`${API_URL}${path}`, requestInit);
-    const payload = await readApiPayload<T>(response);
-    return payload;
+    const send = async (child?: AbortSignal) => {
+      const init = { ...requestInit, signal: child };
+      const response =
+        requestMethod === "GET"
+          ? await fetchWithNetworkRetry(`${API_URL}${path}`, init)
+          : await fetch(`${API_URL}${path}`, init);
+      if (response.status === 401 && !child?.aborted) this.expired?.();
+      return readApiPayload<T>(response);
+    };
+    return path.startsWith("/api/personal") || path === "/api/workspace"
+      ? withDeadline(
+          send,
+          path.includes("sent-review") || path.includes("suggest") ? 45000 : 15000,
+          signal,
+        )
+      : send(signal);
   }
   url(path: string) {
     return path.startsWith("http") ? path : `${API_URL}${path}`;
@@ -84,25 +95,32 @@ export class MuseApi {
 }
 
 export async function getPublicHealth(): Promise<{ ok: true; mode: "sample" | "live" }> {
-  const response = await fetch(`${API_URL}/api/health`);
-  return readApiPayload<{ ok: true; mode: "sample" | "live" }>(
-    response,
-    "Could not connect to MyMuse.",
-  );
+  return withDeadline(async (signal) => {
+    const response = await fetch(`${API_URL}/api/health`, { signal });
+    return readApiPayload<{ ok: true; mode: "sample" | "live" }>(
+      response,
+      "Could not connect to MyMuse.",
+    );
+  }, 7500);
 }
 
 export async function createSession(
   accessKey?: string,
 ): Promise<{ token: string; feedbackScope?: string; mode: "sample" | "live" }> {
-  const response = await fetch(`${API_URL}/api/session`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accessKey }),
-  });
-  const payload = await readApiPayload<{
-    token: string;
-    feedbackScope?: string;
-    mode: "sample" | "live";
-  }>(response, "Could not open your workspace.");
-  return payload;
+  return withDeadline(async (signal) => {
+    const response = await fetch(`${API_URL}/api/session`, {
+      signal,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accessKey: accessKey === undefined ? undefined : accessCode(accessKey),
+      }),
+    });
+    const payload = await readApiPayload<{
+      token: string;
+      feedbackScope?: string;
+      mode: "sample" | "live";
+    }>(response, "Could not open your workspace.");
+    return payload;
+  }, 12000);
 }

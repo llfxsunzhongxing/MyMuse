@@ -1,11 +1,12 @@
 // Only for live, read-only suggestions. Never pass this partial view to
 // the mutation, conflict, historical or action-authorisation paths.
 import type { Store } from "./db.ts";
+import { AppError } from "./errors.ts";
 import { loadRetiredPolicy } from "./memory-projection.ts";
 import { interiorTerms, literalLookup, tokens } from "./memory-rank.ts";
 import type { Fact } from "./personal.ts";
 import { directTerms, valueTerm } from "./pg-bounded.ts";
-import { exactKeyCoverage, pgSearch } from "./pg-memory.ts";
+import { type DisplayRetry, exactKeyCoverage, pgSearch } from "./pg-memory.ts";
 
 import { type ReadFilters, readConstraints } from "./read-constraints.ts";
 
@@ -36,7 +37,7 @@ export async function memoryReadCurrent(
   return rows[0].ok;
 }
 
-async function readWindow(db: Store, owner: string, agentId: string) {
+export async function readWindow(db: Store, owner: string, agentId: string) {
   const {
     rows: [w],
   } = await db.query<Window>(
@@ -143,6 +144,7 @@ export async function boundedCandidates(
   expand: () => Promise<string>,
   extra: ReadFilters = {},
   audience: "retrieval" | "display" = "retrieval",
+  retry?: DisplayRetry,
 ) {
   const w = await readWindow(db, owner, agentId);
   const constraints = readConstraints(text, extra);
@@ -170,7 +172,15 @@ export async function boundedCandidates(
     url
       ? (keyOnly
           ? exactKeyCoverage(db, owner, agentId)
-          : pgSearch(db, url, owner, agentId, query)
+          : pgSearch(
+              db,
+              url,
+              owner,
+              agentId,
+              query,
+              undefined,
+              audience === "display" ? retry : undefined,
+            )
         ).catch(() => null)
       : null,
     loadRetiredPolicy(db, owner, agentId, w.instant),
@@ -209,6 +219,9 @@ export async function boundedCandidates(
     " LIMIT " +
     limit +
     ")";
+  // A display query with a broad topic may match tens of thousands of rows.
+  // Bound its work without changing the pools used for mutation analysis.
+  const largeDisplay = audience === "display" && w.revision >= 100000 && db.supportsTransaction;
   const pools = [
     select("fact_key=$4", 1),
     select("search_terms @> $5::text[]", 96),
@@ -297,6 +310,10 @@ export async function boundedCandidates(
       pools.push("(SELECT revision FROM quoted)");
     }
   }
+  // A dated display search can accumulate hundreds of otherwise plausible
+  // vector/term hits outside the requested day. Filter before fetching the
+  // event JSON. Prerequisites may legitimately have a different start day.
+  let displayDay = "";
   const anchor = numbered ?? topic;
   if (!key && (anchor || day || dependencies)) {
     const filter = ["p.owner=$1", "p.agent_id=$2", "p.usable"];
@@ -306,19 +323,28 @@ export async function boundedCandidates(
     };
     if (day) {
       const date = bind(day + "T00:00:00Z");
-      filter.push(
+      const interval =
         "p.valid_from>=" +
-          date +
-          "::timestamptz AND p.valid_from<" +
-          date +
-          "::timestamptz+interval '24 hours'",
-      );
+        date +
+        "::timestamptz AND p.valid_from<" +
+        date +
+        "::timestamptz+interval '24 hours'";
+      filter.push(interval);
+      if (largeDisplay && !dependencies) displayDay = " AND " + interval;
     }
     if (anchor) {
       const parts = [...tokens(anchor)];
-      if (parts.length) filter.push("p.search_terms @> " + bind(parts) + "::text[]");
+      if (parts.length) {
+        const terms = bind(parts) + "::text[]";
+        // For popular labels PostgreSQL assumes a uniformly distributed
+        // layer and tries to filter a full B-tree in order to meet LIMIT.
+        // An uncorrelated array parameter lets the postings index supply
+        // the bounded subset even if these labels mostly occur in goals.
+        filter.push("p.search_terms @> " + (largeDisplay ? "(SELECT " + terms + ")" : terms));
+      }
     }
-    if (day && literals.length) {
+    if (largeDisplay && identifiers.length) filter.push("p.search_terms @> $5::text[]");
+    if ((day || largeDisplay) && literals.length) {
       // Intersect date, subject and phrase BEFORE capping a popular phrase.
       // Literal verification below remains mandatory even with an index hit.
       const words = [...new Set(spans.flat())];
@@ -378,11 +404,24 @@ export async function boundedCandidates(
       // suppress an otherwise valid clarification. Give displayable layers
       // priority before capping, retaining other layers as ambiguity evidence.
       // This is a ranking hint only. Visibility and versions are rechecked.
-      pools.push(
-        "(" +
-          root +
-          " ORDER BY (p.layer='fact' AND p.fact_key NOT LIKE '交通发票:%') DESC, p.revision DESC LIMIT 96)",
-      );
+      if (largeDisplay) {
+        // Cap each posting list before ranking. Sorting an entire topic can
+        // touch every heap page on a cold start. Always reserve space for
+        // displayable facts before considering any goals or profiles.
+        const visible = "p.layer='fact' AND p.fact_key NOT LIKE '交通发票:%'";
+        pools.push(`(WITH preferred AS MATERIALIZED (
+          ${root} AND (${visible}) LIMIT 96
+        ) SELECT revision FROM preferred UNION ALL SELECT revision FROM (
+          ${root} AND NOT (${visible})
+          LIMIT (96-(SELECT count(*) FROM preferred))
+        ) other)`);
+      } else {
+        pools.push(
+          "(" +
+            root +
+            " ORDER BY (p.layer='fact' AND p.fact_key NOT LIKE '交通发票:%') DESC, p.revision DESC LIMIT 96)",
+        );
+      }
     } else {
       pools.push("(" + root + " LIMIT 96)");
     }
@@ -393,8 +432,9 @@ export async function boundedCandidates(
     pools.splice(1);
     params.length = 4;
   }
-  const { rows } = await db.query<{ data: Fact; quote_limited: boolean }>(
-    `
+  const collect = (connection: Store) =>
+    connection.query<{ data: Fact; quote_limited: boolean }>(
+      `
     WITH ${quoted ? `quoted AS MATERIALIZED ${quoted},` : ""} hits AS MATERIALIZED (${pools.join(" UNION ")}),
     candidate AS MATERIALIZED (SELECT * FROM hits ${
       dependencies
@@ -406,14 +446,36 @@ export async function boundedCandidates(
     SELECT e.data, ${quoted ? `(SELECT count(*) > ${quoteBudget} FROM quoted)` : "false"} AS quote_limited FROM candidate c
     JOIN personal_events e ON e.owner=$1 AND e.agent_id=$2 AND e.revision=c.revision
     JOIN memory_projection p ON p.owner=e.owner AND p.agent_id=e.agent_id AND p.fact_key=e.fact_key AND p.revision=e.revision
-    WHERE p.usable AND NOT p.stale AND p.status='active' AND e.valid_time @> $3::timestamptz
+    WHERE p.usable AND NOT p.stale AND p.status='active' AND e.valid_time @> $3::timestamptz ${displayDay}
       AND p.valid_from <= $3::timestamptz AND (p.valid_until IS NULL OR p.valid_until > $3::timestamptz)
       AND NOT EXISTS(SELECT 1 FROM personal_events newer
         WHERE newer.owner=e.owner AND newer.agent_id=e.agent_id AND newer.fact_key=e.fact_key
           AND newer.revision>e.revision AND newer.valid_time @> $3::timestamptz)
     ORDER BY e.revision DESC`,
-    params,
-  );
+      params,
+    );
+  const collectPage = () =>
+    db.transaction(async (tx) => {
+      // A LIMIT on a high-frequency anchor can otherwise opt for a sequential
+      // scan even if another constraint has no matches. Keep planner settings
+      // local to this read and release the connection before the final check.
+      await tx.query("SET LOCAL statement_timeout='3500ms'");
+      await tx.query("SET LOCAL enable_seqscan=off");
+      await tx.query("SET LOCAL jit=off");
+      return collect(tx);
+    });
+  const { rows } = largeDisplay
+    ? await collectPage()
+        .catch((error: unknown) => {
+          if (retry?.("candidates", error)) return collectPage();
+          throw error;
+        })
+        .catch((error: unknown) => {
+          if ((error as { code?: string })?.code === "57014")
+            throw new AppError("本次查阅超时，请补充编号、日期或更具体的关键词。", 503);
+          throw error;
+        })
+    : await collect(db);
   const selected = rows
     .map((r) => r.data)
     .filter((f) => ![f.key, f.value, f.nextStep ?? ""].some(retired));

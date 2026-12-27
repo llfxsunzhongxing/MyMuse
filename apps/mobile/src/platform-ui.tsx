@@ -783,7 +783,12 @@ export function MemoryScreen() {
     }
   }
   if (!selection)
-    return <Empty icon={Brain} title="正在打开主对话" detail="记忆需要绑定到当前会话。" />;
+    return (
+      <View style={{ gap: 18 }}>
+        <PersonalPanel />
+        <Empty icon={Brain} title="正在打开主对话" detail="会话载入后可以查看交接记录。" />
+      </View>
+    );
   return (
     <View style={{ gap: 18 }}>
       <PersonalPanel />

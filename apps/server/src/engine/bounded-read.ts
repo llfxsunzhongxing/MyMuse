@@ -5,7 +5,7 @@ import { clippedQuestion, rankLocal, readFragment } from "../memory-rank.ts";
 import { type Fact, snapshotLimit, usable } from "../personal.ts";
 import { boundedMode } from "../pg-bounded.ts";
 import { boundedCandidates, memoryReadCurrent } from "../pg-lookup.ts";
-import { pgEnabled } from "../pg-memory.ts";
+import { type DisplayRetry, pgEnabled } from "../pg-memory.ts";
 import type { ReadFilters } from "../read-constraints.ts";
 
 export async function needsBoundedRead(db: Store, owner: string, agentId: string) {
@@ -20,7 +20,7 @@ export async function needsBoundedRead(db: Store, owner: string, agentId: string
   return rows[0].limited;
 }
 
-function canDisplay(f: Fact, retired: (text: string) => boolean) {
+export function canDisplay(f: Fact, retired: (text: string) => boolean) {
   return (
     usable(f) &&
     f.layer === "fact" &&
@@ -47,6 +47,9 @@ export async function boundedReadReply(
     filters: ReadFilters;
     expected?: number;
     selectedRevision?: number;
+    retry?: DisplayRetry;
+    // Typed choices for a touch client. Never parse buttons out of untrusted fact text.
+    choices?: (rows: { key: string; revision: number; day: string }[]) => void;
     offer?: (
       reply: string,
       state: { revision: number; instant: string; boundary?: string },
@@ -91,6 +94,7 @@ export async function boundedReadReply(
     async () => text,
     context?.filters,
     "display",
+    context?.retry,
   );
   const { state, found } = batch;
   if (context?.expected !== undefined && context.expected !== state.revision) return note + stale;
@@ -134,6 +138,13 @@ export async function boundedReadReply(
   const idMatch =
     ids.length > 0 || topic || day || numbered || literals.length || key || dependencies;
   if (batch.ambiguous || (idMatch && rows.length > 1)) {
+    context?.choices?.(
+      rows.slice(0, 5).map(({ fact }) => ({
+        key: fact.key,
+        revision: fact.revision,
+        day: new Date(fact.from).toISOString().slice(0, 10),
+      })),
+    );
     const hints = [
       !batch.constraints.businessId && "补充编号",
       !day && "补充日期 YYYY-MM-DD",
@@ -151,10 +162,16 @@ export async function boundedReadReply(
       (batch.quoteLimited
         ? "线索覆盖范围较大，有多条记录可能匹配，暂时无法确认。"
         : "有多条记录可能匹配，暂不选定。") +
-      (!rows.length ? "" : dependencies ? "下方可单独查阅当前记录。" : "请复制下方一行继续查阅。") +
+      (!rows.length
+        ? ""
+        : dependencies
+          ? "下方可单独查阅当前记录。"
+          : context?.choices
+            ? "请点选记录查看当前版本。"
+            : "请复制下方一行继续查阅。") +
       more +
-      (rows.length ? "\n" : "") +
-      rows
+      (rows.length && !context?.choices ? "\n" : "") +
+      (context?.choices ? [] : rows)
         .slice(0, 5)
         .map(
           ({ fact }, index) =>

@@ -14,7 +14,7 @@ import {
   Target,
   X,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -34,6 +34,7 @@ import { ChatScreen, WorkspaceTools } from "./src/chat";
 import { ComputerEntry } from "./src/computer";
 import { ComputerDraftProvider } from "./src/computer-drafts";
 import { Details } from "./src/details";
+import { confirmedFeedback } from "./src/feedback-queue";
 import { listenPush } from "./src/phone-push";
 import {
   ComputerScreen,
@@ -72,37 +73,67 @@ const titles: Partial<Record<Section, { title: string; subtitle: string }>> = {
   memory: { title: "记忆", subtitle: "交接状态、来源与长期上下文。" },
   security: { title: "安全", subtitle: "身份、策略、审批与操作归因。" },
 };
+const usbClient = API_URL === "http://127.0.0.1:18787";
 export default function App() {
+  const sessionInFlight = useRef(false);
+  const currentToken = useRef("");
+  const { height } = useWindowDimensions();
   const [scope, setScope] = useState<string>();
   const [token, setToken] = useState("");
   const [accessKey, setAccessKey] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const connect = useCallback(async (key?: string) => {
+    if (sessionInFlight.current) return;
+    sessionInFlight.current = true;
     setBusy(true);
     setError("");
     try {
       const session = await createSession(key);
+      if (typeof session?.token !== "string" || !session.token)
+        throw Error("工作区未确认登录，请检查电脑服务。");
+      currentToken.current = session.token;
+      setAccessKey("");
       setScope(session.feedbackScope);
       setToken(session.token);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      sessionInFlight.current = false;
       setBusy(false);
     }
   }, []);
+  const expired = useCallback((previous: string) => {
+    if (currentToken.current !== previous) return;
+    currentToken.current = "";
+    setToken("");
+    setError("登录已过期，请重新打开工作区。待同步反馈会按原工作区保留。");
+    setBusy(false);
+  }, []);
   const bootstrap = useCallback(async () => {
+    if (sessionInFlight.current) return;
+    sessionInFlight.current = true;
     setBusy(true);
     setError("");
     try {
       const health = await getPublicHealth();
+      sessionInFlight.current = false;
+      if (health?.ok !== true || !["live", "sample"].includes(health.mode))
+        throw Error("服务未就绪，请重新检查连接。");
       if (health.mode === "sample") {
         await connect();
         return;
       }
       setBusy(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      sessionInFlight.current = false;
+      setError(
+        usbClient
+          ? "暂时连不上电脑。请检查 USB 连接和桌面上的 MyMuse 服务。"
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      );
       setBusy(false);
     }
   }, [connect]);
@@ -117,56 +148,107 @@ export default function App() {
           runtimeUrl={`${API_URL}/api/copilotkit`}
           headers={{ Authorization: `Bearer ${token}` }}
         >
-          <WorkspaceApp token={token} scope={scope} />
+          <WorkspaceApp key={token} token={token} scope={scope} expired={expired} />
         </CopilotKitProvider>
       ) : (
-        <SafeAreaView
-          style={{
-            flex: 1,
-            backgroundColor: colors.canvas,
-            justifyContent: "center",
-            alignItems: "center",
-            padding: 24,
-          }}
-        >
-          <View style={{ width: "100%", maxWidth: 420, gap: 22, alignItems: "center" }}>
-            <Mascot size={72} />
-            <Text
-              style={{ fontSize: 32, color: colors.text, letterSpacing: -1, fontWeight: "500" }}
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{
+              flexGrow: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 20,
+              paddingVertical: height < 500 ? 12 : 24,
+            }}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+          >
+            <View
+              style={{
+                width: "100%",
+                maxWidth: 420,
+                gap: height < 500 ? 10 : 18,
+                alignItems: "center",
+              }}
             >
-              欢迎使用 MyMuse
-            </Text>
-            <Text style={[s.muted, { textAlign: "center" }]}>
-              把对话、工具和长期任务放在一个工作区。
-            </Text>
-            {busy ? (
-              <ActivityIndicator color={colors.blueDark} />
-            ) : (
-              <Card style={{ width: "100%" }}>
-                <ErrorNotice error={error} />
-                <Field
-                  label="工作区访问码"
-                  value={accessKey}
-                  onChangeText={setAccessKey}
-                  secureTextEntry
-                  placeholder="正式工作区需要填写"
-                />
-                <Button primary onPress={() => void connect(accessKey || undefined)}>
-                  打开工作区
-                </Button>
-                <Text style={[s.small, { marginTop: 15 }]}>
-                  演示工作区无需访问码。请确认 MyMuse 服务正在运行： {API_URL}.
+              {height >= 500 && <Mascot size={72} />}
+              <Text
+                accessibilityRole="header"
+                style={{
+                  fontSize: height < 500 ? 22 : 30,
+                  textAlign: "center",
+                  color: colors.text,
+                  letterSpacing: -0.6,
+                  fontWeight: "600",
+                }}
+              >
+                欢迎使用 MyMuse
+              </Text>
+              {height >= 500 && (
+                <Text style={[s.muted, { textAlign: "center" }]}>
+                  把对话、工具和长期任务放在一个工作区。
                 </Text>
-              </Card>
-            )}
-          </View>
+              )}
+              {busy ? (
+                <ActivityIndicator color={colors.blueDark} />
+              ) : (
+                <Card style={{ width: "100%" }}>
+                  <ErrorNotice error={error} />
+                  <Field
+                    label="工作区访问码"
+                    value={accessKey}
+                    onChangeText={setAccessKey}
+                    autoComplete="off"
+                    spellCheck={false}
+                    secureTextEntry
+                    autoCorrect={false}
+                    autoCapitalize="none"
+                    returnKeyType="go"
+                    onSubmitEditing={() => {
+                      if (!busy) void connect(accessKey || undefined);
+                    }}
+                    placeholder={
+                      API_URL === "http://127.0.0.1:18787"
+                        ? "输入电脑显示的 12 位数字"
+                        : "正式工作区需要填写"
+                    }
+                  />
+                  <Button primary onPress={() => void connect(accessKey || undefined)}>
+                    打开工作区
+                  </Button>
+                  <Text style={[s.muted, { marginTop: 15 }]}>
+                    {API_URL === "http://127.0.0.1:18787"
+                      ? "连接 USB 后，双击电脑上的「MyMuse 手机连接」。访问码五分钟内有效，仅能使用一次。"
+                      : "演示工作区无需访问码。请确认 MyMuse 服务正在运行。"}
+                  </Text>
+                  {error ? (
+                    <Button style={{ marginTop: 12 }} onPress={() => void bootstrap()}>
+                      重新检查连接
+                    </Button>
+                  ) : null}
+                </Card>
+              )}
+            </View>
+          </ScrollView>
         </SafeAreaView>
       )}
     </SafeAreaProvider>
   );
 }
-function WorkspaceApp({ token, scope }: { token: string; scope?: string }) {
-  const api = useMemo(() => new MuseApi(token, scope), [token, scope]);
+function WorkspaceApp({
+  token,
+  scope,
+  expired,
+}: {
+  token: string;
+  scope?: string;
+  expired: (token: string) => void;
+}) {
+  const api = useMemo(
+    () => new MuseApi(token, scope, () => expired(token)),
+    [token, scope, expired],
+  );
   const [workspace, setWorkspace] = useState<Workspace>();
   const [section, setSection] = useState<Section>("chat");
   const [detail, setDetail] = useState<Detail>();
@@ -281,7 +363,8 @@ function WorkspaceApp({ token, scope }: { token: string; scope?: string }) {
     let stopped = false;
     let controller: AbortController | undefined;
     const sync = () => {
-      if (stopped || AppState.currentState === "background") return;
+      if (stopped || AppState.currentState === "background" || AppState.currentState === "inactive")
+        return;
       void queue
         .flush(
           async (body) => {
@@ -289,14 +372,13 @@ function WorkspaceApp({ token, scope }: { token: string; scope?: string }) {
             controller = new AbortController();
             const timer = setTimeout(() => controller?.abort(), 12000);
             try {
-              const res = await api.request<{ done?: boolean; opened?: number }>(
+              const res = await api.request(
                 body.action === "done" ? "/api/personal/commitment" : "/api/personal/push",
                 body,
                 "POST",
                 controller.signal,
               );
-              if (body.action === "done" ? res?.done !== true : typeof res?.opened !== "number")
-                throw Error("missing confirmation");
+              if (stopped || !confirmedFeedback(body, res)) throw Error("missing confirmation");
             } finally {
               clearTimeout(timer);
             }
@@ -337,10 +419,14 @@ function WorkspaceApp({ token, scope }: { token: string; scope?: string }) {
   );
   useEffect(
     () =>
-      listenPush(api, () => {
-        setDetail(undefined);
-        navigate("memory");
-      }),
+      listenPush(
+        api,
+        () => {
+          setDetail(undefined);
+          navigate("memory");
+        },
+        () => setToast("点击回执暂未保存，请连接电脑后切回应用重试。"),
+      ),
     [api, navigate],
   );
   const open = useCallback((next: Detail) => setDetail(next), []);
@@ -366,7 +452,7 @@ function WorkspaceApp({ token, scope }: { token: string; scope?: string }) {
           <>
             <ErrorNotice error={error} />
             <Button onPress={() => void refresh().catch((e) => setError(String(e)))}>
-              Try again
+              重新连接
             </Button>
           </>
         ) : (
@@ -421,7 +507,7 @@ function WorkspaceShell({
     refresh: retryThreads,
   } = useMuseThread();
   const [threadsOpen, setThreadsOpen] = useState(false);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const desktop = width >= 900;
   const pending =
     (data?.notifications.filter((n) => !n.read).length || 0) +
@@ -460,7 +546,7 @@ function WorkspaceShell({
         <View style={{ flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" }}>
           <View
             style={{
-              height: desktop ? 146 : 122,
+              height: desktop ? 146 : height < 510 ? 94 : 112,
               paddingTop: desktop ? 14 : 2,
               marginHorizontal: 20,
             }}
@@ -526,10 +612,18 @@ function WorkspaceShell({
               <ScrollView
                 key={section}
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: desktop ? 42 : 22, paddingBottom: 28 }}
+                contentContainerStyle={{
+                  paddingHorizontal: desktop ? 42 : width < 380 ? 14 : 20,
+                  paddingBottom: 28,
+                }}
                 keyboardShouldPersistTaps="handled"
               >
-                <Text style={[s.title, { fontSize: 25, marginBottom: 22 }]}>{title?.title}</Text>
+                <Text
+                  accessibilityRole="header"
+                  style={[s.title, { fontSize: 25, marginBottom: 16 }]}
+                >
+                  {title?.title}
+                </Text>
                 <ErrorNotice error={error} />
                 <Screen />
               </ScrollView>
@@ -571,8 +665,8 @@ function WorkspaceShell({
           </View>
           <View
             style={{
-              paddingHorizontal: 22,
-              paddingTop: 10,
+              paddingHorizontal: Math.max(0, Math.min(22, (width - 348) / 2)),
+              paddingTop: 8,
               paddingBottom: desktop ? 22 : 7,
               alignItems: "center",
             }}
@@ -582,7 +676,8 @@ function WorkspaceShell({
                 flexDirection: "row",
                 width: "100%",
                 maxWidth: 370,
-                padding: 5,
+                paddingVertical: 4,
+                paddingHorizontal: width < 348 ? 2 : 5,
                 backgroundColor: "#FFF",
                 borderRadius: 40,
                 shadowColor: "#132631",
@@ -605,7 +700,7 @@ function WorkspaceShell({
                     onPress={() => navigate(item.id)}
                     style={{
                       flex: 1,
-                      height: 47,
+                      height: 48,
                       alignItems: "center",
                       justifyContent: "center",
                       backgroundColor: active ? "#F0F1F2" : "transparent",
@@ -637,9 +732,15 @@ function WorkspaceShell({
               ]}
             >
               <Check size={16} color={colors.blue} />
-              <Text style={{ color: "#FFF", fontSize: 13, flexShrink: 1 }}>{toast}</Text>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ color: "#FFF", fontSize: 14, flexShrink: 1 }}
+              >
+                {toast}
+              </Text>
               <Pressable
                 accessibilityRole="button"
+                hitSlop={10}
                 accessibilityLabel="关闭通知"
                 onPress={clearToast}
               >

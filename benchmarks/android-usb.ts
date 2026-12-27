@@ -1,10 +1,11 @@
 // One ephemeral USB test session. No Google account, persistent store or real task data.
-import { serve } from "@hono/node-server";
+
 import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+import { serve } from "@hono/node-server";
 
 const dataDir = await mkdtemp(join(tmpdir(), "mymuse-usb-"));
 process.chdir(dataDir); // Avoid auto-loading the personal .env.
@@ -13,6 +14,8 @@ const { createStore } = await import("../apps/server/src/db.ts");
 const { remember } = await import("../apps/server/src/personal.ts");
 const { pushSettings } = await import("../apps/server/src/push.ts");
 const send = process.argv.includes("--send");
+const offline = process.argv.includes("--offline");
+if (offline && send) throw Error("Offline verification cannot send pushes");
 process.env.MYMUSE_EMBEDDED_DB = "true";
 process.env.MYMUSE_PUSH = String(send);
 const owner = "local-user";
@@ -48,6 +51,46 @@ try {
   if (!check.ok || (await check.json()).enabled !== send) throw Error("Push check failed");
   await fetch(publicUrl + "/api/session", { method: "DELETE", headers });
   console.log("USB API ready", { send });
+  if (offline) {
+    const key = "承诺:" + randomBytes(12).toString("hex");
+    const saved = await remember(db, owner, {
+      key,
+      layer: "goal",
+      value: "离线反馈验证",
+      due: new Date(Date.now() + 3600000).toISOString(),
+      expected: 0,
+    });
+    console.log("Sample agenda ready");
+    const end = Date.now() + 15 * 60000;
+    let synced = 0;
+    let verified = false;
+    while (!stop && Date.now() < end) {
+      const {
+        rows: [row],
+      } = await db.query<{ completed: number; matched: number }>(
+        `
+ SELECT count(*)::int AS completed,
+ count(*) FILTER(WHERE (data->>'completedFrom')::int=$3)::int AS matched
+ FROM personal_events WHERE owner=$1 AND fact_key=$2 AND data->>'status'='done'`,
+        [owner, key, saved.revision],
+      );
+      if (row.completed > 1 || row.completed !== row.matched)
+        throw Error("Unexpected completion history");
+      if (row.completed === 1) {
+        if (!synced) {
+          synced = Date.now();
+          console.log("Original revision completed");
+        }
+        if (Date.now() - synced > 35000) {
+          verified = true;
+          console.log("PASS: one completion after two foreground retry intervals");
+          break;
+        }
+      }
+      await wait(1000);
+    }
+    if (!verified || stop) throw Error("Offline feedback verification incomplete");
+  }
   if (send) {
     const end = Date.now() + 30 * 60_000;
     let scheduled = false;

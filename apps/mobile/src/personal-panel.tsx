@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { AppState, Text, View } from "react-native";
 import { previewPersonal } from "../../../packages/domain/src/personal-import";
 import { Agenda } from "./agenda";
+import { isNetworkFetchError } from "./fetch-retry";
+import { MemoryLookup } from "./memory-lookup";
 import { Button, Card, colors, ErrorNotice, Field, s } from "./ui";
 import { useSyncRefresh } from "./use-sync-refresh";
 import { useWorkspace } from "./workspace";
@@ -37,16 +39,29 @@ type Entry = {
   blocked: string[];
   depends: { key: string; revision: number }[];
 };
+type Compact = { mode: "lookup"; revision: number; canManage: boolean; indexed: boolean };
 type State = {
+  mode: "full";
+  paged: boolean;
+  next?: number;
+  counts?: { active: number; done: number };
+  agenda?: Entry[];
   quality?: {
     score: number | null;
     total: number;
     active: number;
     evidenced: number;
     helpful: number[];
+    helpfulCount?: number;
     needsReview: number;
   };
-  ledger?: { month: string; available: number; pending: number; unsubmitted: string[] };
+  ledger?: {
+    month: string;
+    available: number;
+    pending: number;
+    unsubmitted: string[];
+    remaining?: number;
+  };
   revision: number;
   facts: Entry[];
   versions: Entry[];
@@ -77,6 +92,13 @@ const recentAgenda = new WeakMap<object, { at: number; facts: Entry[] }>();
 export function PersonalPanel() {
   const { api, notify, open, workspace } = useWorkspace();
   const [state, set] = useState<State>();
+  const [compact, setCompact] = useState<Compact>();
+  const [manage, setManage] = useState(false);
+  const [page, setPage] = useState<{ before: number; expected: number }>();
+  const [shown, showMore] = useState(12);
+  const [failure, loadFailure] = useState("");
+  const [offline, setOffline] = useState(false);
+  const loading = useRef<AbortController | null>(null);
   const [error, fail] = useState("");
   const [busy, working] = useState(false);
   const [importing, toggle] = useState(false);
@@ -102,36 +124,106 @@ export function PersonalPanel() {
   const [hint, preview] = useState<Hint>();
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
-  const sequence = useRef(0);
   const load = useCallback(async () => {
-    const n = ++sequence.current;
+    loading.current?.abort();
+    const controller = new AbortController();
+    loading.current = controller;
     try {
-      const data = await api.request<State>(
-        "/api/personal?agentId=default" +
-          (history ? "&history=" + encodeURIComponent(history) : ""),
-      );
-      if (n === sequence.current) {
-        if (api.feedback)
-          recentAgenda.set(api, {
-            at: Date.now(),
-            facts: data.facts.filter(
-              (f) => f.status === "active" && f.key.startsWith("承诺:") && f.due,
-            ),
-          });
-        set(data);
+      const query = new URLSearchParams();
+      if (manage) query.set("manage", "1");
+      if (history) query.set("history", history);
+      if (page) {
+        query.set("before", String(page.before));
+        query.set("expected", String(page.expected));
       }
+      const data = await api.request<State | Compact>(
+        "/api/personal/mobile" + (query.toString() ? "?" + query.toString() : ""),
+        undefined,
+        "GET",
+        controller.signal,
+      );
+      if (controller.signal.aborted || controller !== loading.current) return;
+      if (
+        !Number.isSafeInteger(data?.revision) ||
+        data.revision < 0 ||
+        (data.mode !== "lookup" && data.mode !== "full") ||
+        (data.mode === "lookup" &&
+          (typeof data.canManage !== "boolean" || typeof data.indexed !== "boolean")) ||
+        (data.mode === "full" &&
+          (!Array.isArray(data.facts) ||
+            !Array.isArray(data.versions) ||
+            !Array.isArray(data.agenda ?? [])))
+      )
+        throw Error("无法核对日程，请检查电脑端版本后重新加载。");
+      setOffline(false);
+      loadFailure("");
+      if (data.mode === "lookup") {
+        recentAgenda.delete(api);
+        set(undefined);
+        setCompact(data);
+        return;
+      }
+      if (api.feedback)
+        recentAgenda.set(api, {
+          at: Date.now(),
+          facts: (data.agenda ?? data.facts).filter(
+            (f) =>
+              f.layer === "goal" &&
+              f.status === "active" &&
+              /^承诺:[a-f0-9]{24}$/.test(f.key) &&
+              f.due,
+          ),
+        });
+      setCompact(undefined);
+      set(data);
     } catch (e) {
-      fail(String(e));
+      if (controller.signal.aborted || controller !== loading.current) return;
+      const code = (e as { status?: number })?.status;
+      if (code === 409 && page) {
+        setPage(undefined);
+        select("");
+        confirm(undefined);
+        notify("记忆已更新，已返回最新一页");
+        return;
+      }
+      const disconnected =
+        isNetworkFetchError(e) || (e instanceof Error && e.name === "TimeoutError");
+      setOffline(disconnected);
+      if (!disconnected) recentAgenda.delete(api);
+      set(undefined);
+      setCompact(undefined);
+      loadFailure(
+        code === 404
+          ? "请更新电脑端 MyMuse，再重新连接。"
+          : disconnected
+            ? "暂时连不上电脑。恢复 USB 连接后可重新加载。"
+            : e instanceof Error
+              ? e.message
+              : "加载未完成。",
+      );
+    } finally {
+      if (loading.current === controller) loading.current = null;
     }
-  }, [api, history]);
+  }, [api, history, manage, page, notify]);
   useEffect(() => {
     void load();
+    return () => loading.current?.abort();
   }, [load, workspace.actions]);
-  useSyncRefresh(load, (t) => t === "memory.created");
+  useSyncRefresh(load, (t) => t.startsWith("memory."));
   useEffect(() => {
-    const id = setInterval(() => void load(), 60000);
+    const id = setInterval(
+      () => {
+        if (
+          !loading.current &&
+          AppState.currentState !== "background" &&
+          AppState.currentState !== "inactive"
+        )
+          void load();
+      },
+      offline ? 15000 : 60000,
+    );
     return () => clearInterval(id);
-  }, [load]);
+  }, [load, offline]);
   function start(f?: Entry, layer = "fact") {
     if (!state) return;
     fail("");
@@ -241,7 +333,25 @@ export function PersonalPanel() {
   const visible = state?.facts.filter((f) => !["done", "retracted"].includes(f.status)) ?? [];
   const goals = visible.filter((f) => f.layer === "goal");
   const cached = recentAgenda.get(api);
-  const fallback = !state && cached && Date.now() - cached.at < 86400000 ? cached.facts : undefined;
+  const fallback =
+    offline && !state && cached && Date.now() - cached.at < 86400000 ? cached.facts : undefined;
+  if (compact)
+    return (
+      <MemoryLookup
+        key={compact.revision}
+        compact
+        exactOnly={!compact.indexed}
+        manage={
+          compact.canManage
+            ? () => {
+                setManage(true);
+                setCompact(undefined);
+                setPage(undefined);
+              }
+            : undefined
+        }
+      />
+    );
   const personal = (
     <Card style={{ gap: 14 }}>
       <View style={[row, { alignItems: "center", justifyContent: "space-between" }]}>
@@ -263,7 +373,8 @@ export function PersonalPanel() {
           </Text>
           <Text style={s.small}>
             共 {state.quality.total} 条 · 可用 {state.quality.active}（60%） · 有原文{" "}
-            {state.quality.evidenced}（20%） · 有帮助 {state.quality.helpful.length}（20%）
+            {state.quality.evidenced}（20%） · 有帮助{" "}
+            {state.quality.helpfulCount ?? state.quality.helpful.length}（20%）
           </Text>
           <Text style={s.small}>
             评分反映记录完整度。标错或标过期后，将暂停使用该条和依赖它的计划。
@@ -275,7 +386,8 @@ export function PersonalPanel() {
       ) : (
         <Text style={s.muted}>
           {visible.length
-            ? "跟进 " +
+            ? (state?.paged ? "本页" : "") +
+              "跟进 " +
               goals.length +
               " 项 · 待核对 " +
               visible.filter((f) => f.blocked.length || f.status !== "active").length +
@@ -292,11 +404,14 @@ export function PersonalPanel() {
             按已录入发票计算，待审批占用 ¥{(state.ledger.pending / 100).toFixed(2)}
           </Text>
           {!!state.ledger.unsubmitted.length && (
-            <Text style={s.text}>未提交 {state.ledger.unsubmitted.join("、")}</Text>
+            <Text style={s.text}>
+              未提交 {state.ledger.unsubmitted.join("、")}
+              {state.ledger.remaining ? "，另有 " + state.ledger.remaining + " 条" : ""}
+            </Text>
           )}
         </View>
       )}
-      {!draft && (
+      {!draft && !state?.paged && (
         <Button small disabled={!state || busy} onPress={() => toggle(!importing)}>
           {importing ? "关闭导入" : "从发票、日程或邮件导入"}
         </Button>
@@ -364,7 +479,7 @@ export function PersonalPanel() {
           )}
         </View>
       )}
-      {importing && !draft && (
+      {importing && !draft && !state?.paged && (
         <View style={{ gap: 8 }}>
           <Field
             label="粘贴 CSV、ICS 或 EML（仅在本机预览）"
@@ -591,7 +706,7 @@ export function PersonalPanel() {
           </View>
         </View>
       )}
-      {state?.facts.map((f) => (
+      {state?.facts.slice(0, state.paged ? undefined : shown).map((f) => (
         <View
           key={f.key}
           style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 12, gap: 6 }}
@@ -738,19 +853,75 @@ export function PersonalPanel() {
               ))}
         </View>
       ))}
+      {state && !state.paged && shown < state.facts.length && (
+        <Button onPress={() => showMore((n) => n + 12)}>
+          再显示 {Math.min(state.facts.length - shown, 12)} 条
+        </Button>
+      )}
+      {state?.paged && (
+        <View style={row}>
+          {page && (
+            <Button
+              disabled={busy || !!draft}
+              onPress={() => {
+                select("");
+                confirm(undefined);
+                setPage(undefined);
+              }}
+            >
+              返回最新记录
+            </Button>
+          )}
+          {state.next && (
+            <Button
+              disabled={busy || !!draft}
+              onPress={() => {
+                select("");
+                confirm(undefined);
+                setPage({ before: state.next!, expected: state.revision });
+              }}
+            >
+              查看更早记录
+            </Button>
+          )}
+        </View>
+      )}
     </Card>
   );
   return (
     <>
-      {fallback?.length ? (
-        <>
-          <Text style={s.muted}>上次加载的日程 · 连接后核对最新排期</Text>
-          <Agenda facts={fallback} reload={load} />
-        </>
-      ) : (
-        state && <Agenda facts={state.facts} reload={load} />
+      {failure ? (
+        <Card style={{ gap: 8, marginBottom: 12 }}>
+          <ErrorNotice error={failure} />
+          <Button onPress={() => void load()}>重新加载</Button>
+        </Card>
+      ) : null}
+      {fallback && <Text style={s.muted}>上次加载的日程 · 电脑连通后再核对排期</Text>}
+      {(state || fallback) && (
+        <Agenda
+          facts={state?.agenda ?? state?.facts ?? fallback ?? []}
+          counts={state?.counts}
+          offline={offline}
+          reload={load}
+        />
       )}
-      {personal}
+      {state && <MemoryLookup key={state.revision} compact={false} exactOnly={false} />}
+      {state || !failure ? personal : null}
+      {manage && (
+        <Button
+          onPress={() => {
+            setManage(false);
+            set(undefined);
+            confirm(undefined);
+            setReview(undefined);
+            setPage(undefined);
+            select("");
+            edit(undefined);
+          }}
+        >
+          返回按需查阅
+        </Button>
+      )}
     </>
   );
 }

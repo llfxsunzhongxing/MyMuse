@@ -224,6 +224,10 @@ export const sparseQuery = `SELECT c.revision,
      AND p.valid_from<=statement_timestamp() AND (p.valid_until IS NULL OR p.valid_until>statement_timestamp())
    GROUP BY c.revision ORDER BY 2 DESC,c.revision DESC LIMIT 128`;
 
+// A caller can supply one request-local retry decision. Always open a new
+// transaction after a timeout. Never re-embed or retry writes.
+export type DisplayRetry = (stage: "vector" | "candidates", error: unknown) => boolean;
+
 export async function pgSearch(
   db: Store,
   url: string,
@@ -231,10 +235,11 @@ export async function pgSearch(
   agent: string,
   query: string,
   exact = process.env.MYMUSE_RETRIEVAL_BACKEND === "exact",
+  retry?: DisplayRetry,
 ) {
   const batch = await encode(url, chunkText(query.slice(0, 800)), true);
   if (activeModels.get(db) !== batch.model) throw Error("Unexpected query model");
-  return db.transaction(async (tx) => {
+  const search = async (tx: Store) => {
     await tx.query("SET LOCAL statement_timeout='3500ms'");
     const plan = boundedMode() ? await planForScope(tx, owner, agent, batch.model) : undefined;
     const searchWidth = Number(process.env.MYMUSE_PG_EF_SEARCH ?? 1000);
@@ -277,7 +282,13 @@ export async function pgSearch(
     }
     const state = await coverage(tx, owner, agent, batch.model);
     return { scores, ...state, incomplete: state.incomplete || exhausted };
-  });
+  };
+  try {
+    return await db.transaction(search);
+  } catch (error) {
+    if (retry?.("vector", error)) return db.transaction(search);
+    throw error;
+  }
 }
 export function boundedQuery(exact: boolean, widened = false) {
   const requested = Number(process.env.MYMUSE_PG_CANDIDATES ?? 128);

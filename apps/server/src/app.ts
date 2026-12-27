@@ -34,6 +34,7 @@ import { AgentService } from "./engine/service.ts";
 import { AppError } from "./errors.ts";
 import { Files } from "./files.ts";
 import { GoogleAuth } from "./google-auth.ts";
+import { mobilePersonalView, mobileRead } from "./mobile-memory.ts";
 import { change, personalView, remember, reviewInput, reviewMemory } from "./personal.ts";
 import { PlatformService, policyVersion } from "./platform.ts";
 import { pushSettings } from "./push.ts";
@@ -350,6 +351,20 @@ export async function createApp(
   });
   app.get("/api/personal", async (c) =>
     c.json(await personalView(db, c.get("owner"), c.req.query())),
+  );
+  app.get("/api/personal/mobile", async (c) =>
+    c.json(await mobilePersonalView(db, c.get("owner"), c.req.query())),
+  );
+  app.post("/api/personal/read", async (c) =>
+    c.json(
+      await mobileRead(
+        db,
+        c.get("owner"),
+        await c.req.json(),
+        config.agentCoreUrl,
+        c.req.raw.signal,
+      ),
+    ),
   );
   app.get("/api/personal/push", async (c) =>
     c.json(await pushSettings(db, c.get("owner"), config.encryptionKey)),
