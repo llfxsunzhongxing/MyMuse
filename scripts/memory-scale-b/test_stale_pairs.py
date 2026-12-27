@@ -51,6 +51,24 @@ class PairedBlindTests(TestCase):
         self.assertEqual(result["reverse"]["bothPaired"], 99)
         self.assertEqual(result["reverse"]["sameReviewDecision"], 99)
         self.assertEqual(result["reverse"]["sameDecoyLabel"], 100)
+        from verify_recall import check_order
+        result["logs"] = [s*64 for s in ("0", "1", "2")]
+        check_order(result, "2"*64, set())
+        with self.assertRaises(ValueError):
+            check_order(result, "2"*64, {"0"*64})
+        for change in (
+            lambda x: x.update(inputs=PANELS["holdout"]["inputs"]),
+            lambda x: x["logs"].append("0"*64),
+            lambda x: x["repeat"].update(comparable=99),
+            lambda x: x["reverse"].update(exactPair=99),
+            lambda x: x["reverse"].update(bothPaired=100),
+            lambda x: x["runs"]["repeat"]["diagnostics"].update(completed=98),
+            lambda x: x["runs"]["reverse"]["diagnostics"]["status"].update(verified=99),
+        ):
+            invalid = copy.deepcopy(result)
+            change(invalid)
+            with self.assertRaises(ValueError):
+                check_order(invalid, "2"*64, set())
         for change in (
             lambda x: x[2][0].update(split="holdout"),
             lambda x: x[0][0].update(jobs=2),

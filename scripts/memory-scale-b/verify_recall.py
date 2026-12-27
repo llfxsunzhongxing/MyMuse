@@ -11,7 +11,8 @@ from prepare_cues import SOURCE
 from run_matrix import WRITE_PAIR
 from score_actions import PERSONAL_SEARCH, ranking_runner
 from score_capacity import BGE, check, digest, numbers
-from score_conflict_panels import KNOWN, verify as check_panels
+from score_conflict_panels import KNOWN, check_pair, verify as check_panels
+from score_order import DESIGNS, SPEC
 from score_cues import ORIGINAL, PINS, RUNNER
 from score_hot_writes import phases, process_trial
 import json
@@ -98,6 +99,50 @@ def cues(report, part, build, panel):
     transitions(a["total"], b["total"], report["paired"], total)
 
 
+def check_order(report, judge, earlier):
+    """Bound each paired result by both of the development runs it compares."""
+    n = SPEC["count"]
+    check(report["format"] == "mymuse.order.development.v1" and
+          report["inputs"] == SPEC["inputs"] and report["labels"] == SPEC["labels"]
+          and report["judge"] == judge and set(report["runs"]) == set(DESIGNS),
+          "Order diagnostics must use the registered development panel and fixed judge")
+    digest(report["build"], 40)
+    digest(report["provider"])
+    logs = {digest(s) for s in report["logs"]}
+    check(len(logs) == len(report["logs"]) == 3 and logs.isdisjoint(earlier),
+          "Repeated provider log")
+    models = set()
+    for run in report["runs"].values():
+        summary, diag = run["total"], run["diagnostics"]
+        check_pair(summary, n)
+        models.update(diag["models"])
+        numbers(diag, ("calls", "completed"))
+        numbers(diag["usage"], ("prompt", "cache", "generation"))
+        verified = diag["status"].get("verified", 0)
+        check(sum(numbers(diag["status"], diag["status"]).values()) == n
+              and verified == n - summary["changed"]["unavailable"]
+              and verified <= diag["completed"] == sum(numbers(diag["models"], diag["models"]).values())
+              <= diag["calls"] <= 2*n and n <= diag["calls"]
+              and diag["usage"]["cache"] <= diag["usage"]["prompt"],
+              "Wrong provider ledger or unavailable decisions")
+    check(len(models) == 1, "Model changed between order runs")
+    for key, left, right in (("repeat", "initial", "repeat"), ("reverse", "initial", "reverse"),
+                             ("repeatVsReverse", "repeat", "reverse")):
+        a, b = (report["runs"][k]["total"] for k in (left, right))
+        x, y = (n-t["changed"]["unavailable"] for t in (a, b))
+        counts = numbers(report[key], ("requested", "comparable", "exactPair", "sameChangedLabel",
+                                         "sameDecoyLabel", "sameReviewDecision", "bothPaired"))
+        m = counts["comparable"]
+        matched = counts["sameChangedLabel"]
+        decoy = counts["sameDecoyLabel"]
+        check(counts["requested"] == n and x+y-n <= m <= min(x, y)
+              and matched + decoy - m <= counts["exactPair"] <= min(matched, decoy)
+              and matched <= counts["sameReviewDecision"] <= m and decoy <= m
+              and a["paired"]+b["paired"]-n <= counts["bothPaired"]
+              <= min(a["paired"], b["paired"], counts["sameReviewDecision"], decoy),
+              "Inconsistent paired decision totals")
+
+
 def check_writes(writes):
     cells = writes["paired"]
     check(writes["external"] is False and writes["vectors"] == "mock"
@@ -158,6 +203,8 @@ def verify(folder):
         check_raw(result, size, build if size == "1m" else dict(build, probes=96))
     panels = load("conflict-panels")
     check_panels(panels)
+    check_order(load("order-development"), panels["external"]["blind1"]["judge"],
+                {run["logSha256"] for run in panels["external"].values()})
     for part in PINS:
         cues(load(part), part, build, panels)
     check_writes(load("hot-writes"))
