@@ -15,6 +15,7 @@ from verify_local_probe import MINIMUM_FREE_MIB, validate
 from verify_million import checked_windows, read_json
 
 KIND = "mymuse.million.batch-meters.v1"
+SHARED_KIND = "mymuse.million.batch-meters.shared.v1"
 MEMORY = ("samples", "startFreeMiB", "minFreeMiB", "bgePeakWorkingSetMiB", "nodePeakWorkingSetMiB")
 COUNTERS = {"indexHits": "idx_blks_hit", "indexReads": "idx_blks_read", "tempBytes": "temp_bytes"}
 
@@ -25,14 +26,33 @@ def application_digest(blob):
     return sha256(blob.replace(b"\r\n", b"\n")).hexdigest()
 
 
-def memory(sample):
+def memory(sample, shared=False):
+    keys = set(MEMORY)
+    if shared:
+        extra = ("startCommitMiB", "minCommitMiB", "consecutiveBelow256")
+        keys.update((*extra, "profile"))
+        limits = numbers(sample, extra)
+        check(sample.get("profile") == "shared-host-v1" and limits["startCommitMiB"] >= 3072
+              and limits["startCommitMiB"] >= limits["minCommitMiB"] >= 1536
+              and limits["consecutiveBelow256"] <= min(3, sample["samples"])
+              and (limits["consecutiveBelow256"] > 0) == (sample["minFreeMiB"] < 256),
+              "Shared-host pressure limits or counters invalid")
     values = numbers(sample, MEMORY)
-    check(values == sample and min(values.values()) > 0 and values["startFreeMiB"] >= MINIMUM_FREE_MIB["1m"]
-          and values["startFreeMiB"] >= values["minFreeMiB"] >= 512
+    check(set(sample) == keys and min(values.values()) > 0
+          and values["startFreeMiB"] >= (512 if shared else MINIMUM_FREE_MIB["1m"])
+          and values["startFreeMiB"] >= values["minFreeMiB"] >= (192 if shared else 512)
           and min(values["bgePeakWorkingSetMiB"],values["nodePeakWorkingSetMiB"]) >= 16
           and values["bgePeakWorkingSetMiB"] + values["nodePeakWorkingSetMiB"] <= 768,
           "Invalid working sets")
-    return values
+    return sample
+
+
+def memory_kind(samples):
+    # A host can report much more commit headroom than physical free memory.
+    # Never publish that as a 4 GiB cold-start admission.
+    profiles = {s.get("profile") for s in samples}
+    check(profiles in ({None}, {"shared-host-v1"}), "Unknown or mixed memory policy")
+    return SHARED_KIND if "shared-host-v1" in profiles else KIND
 
 
 def paired(frame, meter):
@@ -53,7 +73,8 @@ def paired(frame, meter):
 def verify(blob, report):
     doc = read_json(blob)
     validate(doc)
-    check(report["kind"] == KIND and report["application"] == application_digest(blob),
+    check(report["kind"] == memory_kind(report["windows"])
+          and report["application"] == application_digest(blob),
           "Wrong application report")
     frames = doc["postgres"]
     windows = report["docker"]
@@ -62,15 +83,16 @@ def verify(blob, report):
           "Unexpected host fields")
     for frame, meter, sample in zip(frames, windows, report["windows"], strict=True):
         paired(frame, meter)
-        memory(sample)
+        memory(sample, report["kind"] == SHARED_KIND)
 
 
 def collect(folder, blob):
     doc = read_json(blob)
     raw = paths(folder, doc["first"])[0]
     read = lambda suffix: [read_json(path.with_suffix(suffix).read_bytes()) for path in raw]
-    report = dict(kind=KIND, application=application_digest(blob), docker=read(".meter.json"),
-                  windows=read(".memory.json"))
+    samples = read(".memory.json")
+    report = dict(kind=memory_kind(samples), application=application_digest(blob),
+                  docker=read(".meter.json"), windows=samples)
     verify(blob, report)
     return report
 

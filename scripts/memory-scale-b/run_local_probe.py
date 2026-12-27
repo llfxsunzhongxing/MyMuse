@@ -178,12 +178,13 @@ def run(args):
     # Local module next to live_service.py. No additional packages or services.
     sys.path.insert(0, str(REPO / BENCH))
     try:
-        from local_budget import admit
+        from local_budget import starting_memory
     finally:
         sys.path.pop(0)
     check(os.name == "nt" and shutil.disk_usage(DATA).free >= 16*2**30, "Fixture unavailable")
-    minimum = reserve(args.size, args.min_free_mib)
-    admit(minimum)
+    minimum = None if args.shared_host else reserve(args.size, args.min_free_mib)
+    guard = ["--shared-host"] if args.shared_host else ["--min-free-mib", str(minimum)]
+    starting_memory(minimum)
     rev = capture("git", "rev-parse", "HEAD")
     check(re.fullmatch("[a-f0-9]{40}", rev), "Missing source identity")
     prior, receipt = origin(args.session)
@@ -196,6 +197,9 @@ def run(args):
     check(args.step is None or args.mode == "six", "Use --step only in the six-stage suite")
     start, stop = (args.step-1, args.step) if args.step else (0, len(jobs))
     budgets = [p.with_suffix(".memory.json") for p in raw]
+    for previous_budget in budgets[:start]:
+        check(read_json(previous_budget.read_bytes()).get("profile") ==
+              ("shared-host-v1" if args.shared_host else None), "Cannot mix host memory policies")
     all_paths = [*raw, *outputs, *budgets, journal]
     future = [*raw[start:], *outputs[max(0, start-2):], *budgets[start:]]
     check(not any((DATA / "reports" / p.name).exists() for p in all_paths)
@@ -210,15 +214,17 @@ def run(args):
     env = make_env(DATA, MODEL, args.number, rev, args.size, PRESETS[args.size][1], True)
     env.update(TEMP=str(folder), TMP=str(folder))
     continuation(previous, sample(env, rev, prior, args.size))
-    free = admit(minimum)
-    print("Read-only preflight passed", args.mode, rev, "free MiB", free, flush=True)
+    free, commit = starting_memory(minimum)
+    print("Read-only preflight passed", args.mode, rev, "free MiB", free,
+          "shared commit MiB" if args.shared_host else "required MiB",
+          commit if args.shared_host else minimum, flush=True)
     if args.meter:
         from million_fixture import snapshot
         from verify_million import resource
         opening = resource(snapshot())
         check(opening["boot"] == prior["boot"] and not opening["oomKills"],
               "Live resource counters do not match this fixture")
-        admit(minimum)
+        starting_memory(minimum)
     if args.check:
         return
     with journal.open("a" if start else "x", encoding="utf8") as ledger:
@@ -227,7 +233,7 @@ def run(args):
             key, script, flags = jobs[index]
             before = sample(env, rev, prior, args.size)
             continuation(previous, before)
-            admit(minimum)
+            starting_memory(minimum)
             record = dict(kind="pg-only-v1", session=receipt, revision=rev, size=args.size,
                           stage=path.stem, completed=False, before=before)
             print("Starting", path.name, rev, flush=True)
@@ -237,7 +243,7 @@ def run(args):
                     child.update(MYMUSE_BENCH_SAMPLES="144" if key == "http" else "1200",
                                  MYMUSE_BENCH_WRITES="24")
                 subprocess.run([sys.executable, "-B", "-u", BENCH/"live_service.py",
-                                "--memory-log", budgets[index], "--min-free-mib", str(minimum),
+                                "--memory-log", budgets[index], *guard,
                                 path, BENCH/script, *flags], cwd=REPO, env=child, check=True)
                 record["sha256"], report = inspect_result(index, key, raw, args.size, rev)
                 if report is not None:
@@ -279,6 +285,9 @@ if __name__ == "__main__":
                         help="Run just this step in order, re-checking earlier evidence")
     parser.add_argument("--meter", action="store_true",
                         help="Inspect existing Docker counters at each boundary without resizing")
-    parser.add_argument("--min-free-mib", type=int,
+    memory = parser.add_mutually_exclusive_group()
+    memory.add_argument("--shared-host", action="store_true",
+                        help="Explicit shared-host mode with commit and emergency RSS checks")
+    memory.add_argument("--min-free-mib", type=int,
                         help="Only increase the startup reserve above 4096/2560/2048 MiB for 1m/100kv4/10k")
     run(parser.parse_args())

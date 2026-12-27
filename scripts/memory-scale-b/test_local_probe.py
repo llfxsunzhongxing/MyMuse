@@ -180,6 +180,53 @@ class LocalProbeTests(TestCase):
                 self.assertEqual(json.loads(file.read_bytes())["minFreeMiB"],min(points))
                 server.terminate.assert_not_called()
 
+    def test_shared_policy_has_its_own_admission_boundary_and_evidence_identity(self):
+        from verify_batches import memory, memory_kind, SHARED_KIND
+        with patch.object(budget, "windows_memory", return_value=(512, 3072)):
+            self.assertEqual(budget.starting_memory(None), (512, 3072))
+            with self.assertRaises(RuntimeError):
+                budget.starting_memory(4096)
+        for point in ((511,8192),(4096,3071)):
+            with patch.object(budget, "windows_memory", return_value=point), self.assertRaises(RuntimeError):
+                budget.starting_memory(None)
+        sample = dict(samples=6, startFreeMiB=918, minFreeMiB=220, profile="shared-host-v1",
+                      startCommitMiB=8123, minCommitMiB=3244, consecutiveBelow256=2,
+                      nodePeakWorkingSetMiB=168, bgePeakWorkingSetMiB=154)
+        self.assertEqual(memory_kind([sample]*6), SHARED_KIND)
+        self.assertEqual(memory(sample, True), sample)
+        with self.assertRaises(ValueError):
+            memory(sample)
+        with self.assertRaises(ValueError):
+            memory_kind([sample, {}])
+        for change in (dict(consecutiveBelow256=4),dict(consecutiveBelow256=0),dict(minFreeMiB=191),
+                       dict(startCommitMiB=3000), dict(minCommitMiB=1535),dict(profile="other"),
+                       dict(startFreeMiB=511), dict(minCommitMiB=9000), dict(consecutiveBelow256=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                memory({**sample, **change}, True)
+
+    def test_commit_pressure_or_sustained_low_available_memory_stops_synthetic_process(self):
+        from verify_batches import memory
+        for points, fail in (([(450,1535)],True), ([(191,4096)],True), ([(250,4096)]*4,True),
+                             ([(245,2340)]*3+[(296,2407),(221,2533)],False)):
+            with self.subTest(samples=len(points)), TemporaryDirectory() as directory:
+                worker, server = Mock(), Mock()
+                worker.poll.return_value = None if fail else 0
+                worker.wait.side_effect = [subprocess.TimeoutExpired("timer", 1)]*(len(points)-1)+[0]
+                file = Path(directory)/"measured.json"
+                with patch.object(budget,"windows_memory",side_effect=points), patch.object(
+                        budget,"peak",return_value=164):
+                    if fail:
+                        with self.assertRaises(MemoryError):
+                            budget.track(worker,server,file,704,4311)
+                        worker.terminate.assert_called_once_with()
+                    else:
+                        self.assertEqual(budget.track(worker,server,file,704,4311),0)
+                        sample = memory(json.loads(file.read_bytes()), True)
+                        self.assertEqual(sample["consecutiveBelow256"], 3)
+                        self.assertEqual(sample["minCommitMiB"], 2340)
+                        worker.terminate.assert_not_called()
+                    server.terminate.assert_not_called()
+
     def test_low_memory_denies_loading_another_model(self):
         with patch.object(budget, "available", return_value=2047):
             with self.assertRaises(RuntimeError):

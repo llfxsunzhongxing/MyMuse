@@ -10,11 +10,13 @@ from pathlib import Path
 
 
 def run(client, log, memory_log=None, minimum=2048):
+    if minimum is None and not memory_log:
+        raise ValueError("Shared-host runs require a memory log")
     if memory_log:
-        from local_budget import admit, interpreter, track
+        from local_budget import interpreter, starting_memory, track
         if memory_log.exists():
             raise FileExistsError(memory_log)
-        start = admit(minimum)
+        start, commit = starting_memory(minimum)
     with closing(socket.socket()) as handle:
         handle.bind(("127.0.0.1", 0))
         port = handle.getsockname()[1]
@@ -47,7 +49,7 @@ def run(client, log, memory_log=None, minimum=2048):
                 return subprocess.call(command, env=child, stdout=output, stderr=subprocess.STDOUT)
             child["NODE_OPTIONS"] = "--max-old-space-size=256"
             with subprocess.Popen(command, env=child, stdout=output, stderr=subprocess.STDOUT) as worker:
-                return track(worker, server, memory_log, start)
+                return track(worker, server, memory_log, start, commit)
     finally:
         server.terminate()
         server.wait(timeout=20)
@@ -56,10 +58,13 @@ def run(client, log, memory_log=None, minimum=2048):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--memory-log", type=Path)
-    parser.add_argument("--min-free-mib", type=int, default=2048)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--min-free-mib", type=int, default=2048)
+    mode.add_argument("--shared-host", action="store_true")
     parser.add_argument("log", type=Path)
     parser.add_argument("client", nargs=argparse.REMAINDER)
     options = parser.parse_args()
     if not options.client:
         parser.error("A benchmark script is required")
-    sys.exit(run(options.client, options.log, options.memory_log, options.min_free_mib))
+    sys.exit(run(options.client, options.log, options.memory_log,
+                 None if options.shared_host else options.min_free_mib))

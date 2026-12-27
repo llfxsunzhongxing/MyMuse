@@ -25,14 +25,18 @@ class Counters(ctypes.Structure):
     ]
 
 
-def available():
+def windows_memory():
     if os.name != "nt":
         raise OSError("Local probe requires Windows memory counters")
     point = MemoryStatus()
     point.length = ctypes.sizeof(point)
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(point)):
         raise ctypes.WinError()
-    return point.free // (2**20)
+    return point.free // (2**20), point.free_page // (2**20)
+
+
+def available():
+    return windows_memory()[0]
 
 
 def admit(minimum):
@@ -42,6 +46,18 @@ def admit(minimum):
     if mib < minimum:
         raise RuntimeError(f"Host headroom {mib} MiB below {minimum} MiB, no new batch")
     return mib
+
+
+def starting_memory(minimum):
+    """None is the explicit shared-host policy, never a fallback on failure."""
+    if minimum is not None:
+        return admit(minimum), None
+    free, commit = windows_memory()
+    # ullAvailPageFile is the commit headroom available to this process.
+    # It is neither free physical memory nor the size of a swap file.
+    if free < 512 or commit < 3072:
+        raise RuntimeError(f"Shared host has {free} MiB available and {commit} MiB commit headroom")
+    return free, commit
 
 
 def interpreter(env):
@@ -68,21 +84,29 @@ def peak(child):
     return (info.peak + (2**20 - 1)) // (2**20)
 
 
-def track(client, server, path, start):
+def track(client, server, path, start, start_commit=None):
+    shared = start_commit is not None
+    low_commit, longest = start_commit, 0
     samples, low, model, node, pressured = 0, start, 0, 0, 0
     with path.open("x", encoding="utf8") as report:
         try:
             while True:
-                free = available()
+                if shared:
+                    free, commit = windows_memory()
+                    low_commit = min(low_commit, commit)
+                else:
+                    free = available()
                 low = min(low, free)
-                pressured = pressured + 1 if free < 768 else 0
+                pressured = pressured + 1 if free < (256 if shared else 768) else 0
+                longest = max(longest, pressured)
                 model = max(model, peak(server))
                 node = max(node, peak(client))
                 samples += 1
                 # Never suspend a timed request or turn a partial run into a pass.
                 # Only our two synthetic workers are terminated by the finally
                 # blocks. PostgreSQL and unrelated applications are untouched.
-                if free < 512 or pressured >= 4 or model + node > 768:
+                emergency = (free < 192 or low_commit < 1536) if shared else free < 512
+                if emergency or pressured >= 4 or model + node > 768:
                     raise MemoryError("Stopped synthetic batch under memory pressure")
                 try:
                     return client.wait(timeout=1)
@@ -92,7 +116,10 @@ def track(client, server, path, start):
             if client.poll() is None:
                 client.terminate()
                 client.wait(timeout=20)
-            json.dump(dict(samples=samples, startFreeMiB=start, minFreeMiB=low,
-                           bgePeakWorkingSetMiB=model, nodePeakWorkingSetMiB=node),
-                      report, allow_nan=False)
+            sample = dict(samples=samples, startFreeMiB=start, minFreeMiB=low,
+                          bgePeakWorkingSetMiB=model, nodePeakWorkingSetMiB=node)
+            if shared:
+                sample.update(profile="shared-host-v1", startCommitMiB=start_commit,
+                              minCommitMiB=low_commit, consecutiveBelow256=longest)
+            json.dump(sample, report, allow_nan=False)
             report.write("\n")
