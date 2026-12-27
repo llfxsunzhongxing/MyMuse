@@ -65,6 +65,33 @@ test("a large degraded suggestion caps candidate SQL without another heavy numer
   assert.equal(small.collected.length, 1);
 });
 
+test("large topic lookups plan the posting intersection independently of LIMIT", async () => {
+  const text = "请把读书会相关的记录列出来";
+  for (const mode of ["display", "retrieval"] as const) {
+    for (const revision of [99999, 100000, 1000000]) {
+      const f = scope(revision, []);
+      const page = await boundedCandidates(
+        f.db,
+        "u",
+        "a",
+        text,
+        undefined,
+        async () => text,
+        {},
+        mode,
+      );
+      assert.equal(page.constraints.topic, "读书会");
+      assert.equal(f.collected.length, 1);
+      const sql = f.collected[0];
+      assert(sql.includes("p.owner=$1 AND p.agent_id=$2 AND p.usable"));
+      assert(sql.includes("LIMIT 96"));
+      assert(!sql.includes("读书会"));
+      assert.equal(/p\.search_terms @> \(SELECT \$\d+::text\[\]\)/.test(sql), revision >= 100000);
+      if (revision >= 100000) assert.equal(f.inside[0][0], "SET LOCAL statement_timeout='3500ms'");
+    }
+  }
+});
+
 test("cancelled ordinary candidates return a safe 503 with no display retry", async () => {
   const f = scope(100000, ["57014"]);
   let called = 0;

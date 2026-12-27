@@ -447,11 +447,12 @@ export async function boundedCandidates(
       const parts = [...tokens(anchor)];
       if (parts.length) {
         const terms = bind(parts) + "::text[]";
-        // For popular labels PostgreSQL assumes a uniformly distributed
-        // layer and tries to filter a full B-tree in order to meet LIMIT.
-        // An uncorrelated array parameter lets the postings index supply
-        // the bounded subset even if these labels mostly occur in goals.
-        filter.push("p.search_terms @> " + (largeDisplay ? "(SELECT " + terms + ")" : terms));
+        // Popular topics cluster in part of the publication index. A
+        // constant array can lead PostgreSQL to filter hundreds of
+        // thousands of entries for a small LIMIT. Use the same initplan
+        // for ordinary retrieval and display. Authority and validity are
+        // still checked on the resulting revisions below.
+        filter.push("p.search_terms @> " + (largeScope ? "(SELECT " + terms + ")" : terms));
       }
     }
     if (largeDisplay && identifiers.length) filter.push("p.search_terms @> $5::text[]");
