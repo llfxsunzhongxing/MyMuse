@@ -103,7 +103,11 @@ def summarize(folder, journal):
     return row
 
 
-def verify(report, session, revision):
+def verify(report, session, revision, *, complete=()):
+    # A complete prefix of an interrupted run still belongs to that run.
+    # Do not recycle its measurements as part of the successful repeat.
+    seen = {digest(s) for s in complete}
+    check(len(seen) == len(complete), "Repeated completed measurement")
     rows = report["attempts"]
     check(report["kind"] == FORMAT and rows and len({r["stage"] for r in rows}) == len(rows)
           and len({digest(r["source"]) for r in rows}) == len(rows), "Wrong or repeated stop")
@@ -113,8 +117,14 @@ def verify(report, session, revision):
               "Wrong origin or outcome")
         digest(r["revision"], 40)
         prior = r["priorLogs"]
-        check(len({digest(s) for s in prior}) == len(prior) <= 5 and r["source"] not in prior,
-              "Repeated prefix log")
+        kind = r["stage"].rstrip("0123456789")
+        offsets = {"cues": (0,), "quality": (0, 1), "http": (2,),
+                   "dialogue": (3,), "clues": (4,), "occupied": (5,)}
+        check(len(prior) in offsets[kind], "Missing or unexpected prefix logs")
+        sources = {digest(s) for s in prior} | {r["source"]}
+        check(len(sources) == len(prior)+1 and seen.isdisjoint(sources),
+              "Repeated interrupted measurement or reused completed log")
+        seen.update(sources)
         numbers(r["postgres"], PG)
         if "docker" in r:
             numbers(r["docker"], ("limit", *HOST))

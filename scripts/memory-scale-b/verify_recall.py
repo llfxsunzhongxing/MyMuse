@@ -418,8 +418,8 @@ def verify(folder):
     resource_windows((folder/"million.json").read_bytes(),load("meters"))
     # Capacity score normalizes away these two already-checked flags.
     build = dict(main["capacity"]["build"], exact=False, allowWidening=True)
-    verify_stops(load("interrupted"), main["postgres"][0]["session"], build["revision"])
     raw = load("raw-1m")
+    complete = [r["sha256"] for r in main["postgres"]] + [raw["baseline"]["sha256"]]
     check(main["capacity"]["sourceDigests"][0] == raw["candidate"]["sha256"],
           "Changed primary run")
     check_counts(load("ambiguity"),raw)
@@ -438,7 +438,11 @@ def verify(folder):
           and canonical["requestsChecked"] == 2 * canonical["matchingPairs"] == 2 * SPEC["count"],
           "Offline serialization did not reproduce every development request")
     for part in PINS:
-        cues(load(part), part, build, panels)
+        panel = load(part)
+        cues(panel, part, build, panels)
+        complete.extend(t["sha256"] for t in panel["trials"])
+    verify_stops(load("interrupted"), main["postgres"][0]["session"], build["revision"],
+                 complete=complete)
     earlier = load("hot-writes")
     check_writes(earlier)
     background = load("background-writes")

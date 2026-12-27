@@ -117,6 +117,26 @@ class AggregateTests(TestCase):
         with self.assertRaises(ValueError):
             verify(row, row)
 
+    def test_partial_prefix_cannot_leak_into_a_successful_rerun(self):
+        session, rev = "a"*64, "b"*40
+        prefix = [c*64 for c in "def"]
+        fault = dict(revision=rev, session=session, stage="dialogue7237", completed=False,
+                     priorLogs=prefix, source="c"*64,
+                     postgres=dict(idx_blks_read=10, idx_blks_hit=0, deadlocks=0, temp_bytes=0),
+                     sql=[dict(index=101, path="live", ms=3531, cancelled=True)])
+        def verify(*attempts, complete=()):
+            verify_stops(dict(kind=FORMAT, attempts=attempts), session, rev, complete=complete)
+        verify(fault, complete=["1"*64])
+        for repeat in [*prefix, fault["source"]]:
+            with self.subTest(digest=repeat), self.assertRaisesRegex(ValueError, "reused"):
+                verify(fault, complete=[repeat])
+        with self.assertRaisesRegex(ValueError, "prefix"):
+            verify(dict(fault, priorLogs=prefix[:2]))
+        with self.assertRaisesRegex(ValueError, "Repeated interrupted"):
+            verify(fault, dict(fault, stage="quality7250", priorLogs=[], source=prefix[0]))
+        with self.assertRaisesRegex(ValueError, "Repeated completed"):
+            verify(fault, complete=["0"*64, "0"*64])
+
     def test_late_stop_uses_same_batch_and_redacts_raw_errors(self):
         session, rev = "a"*64, "b"*40
         before = dict(boot="same", at="2026-12-27T00:00:00+00:00",
