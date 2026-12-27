@@ -1,7 +1,10 @@
+from copy import deepcopy
+from datetime import datetime
 from unittest import TestCase
 from pathlib import Path
 
 from run_local_probe import stage, verify
+from verify_local_probe import validate_frames
 
 
 class LocalProbeTests(TestCase):
@@ -31,3 +34,32 @@ class LocalProbeTests(TestCase):
         with self.assertRaises(ValueError):
             stage("1m", "development", None)
         self.assertEqual(stage("1m", "development", Path("."))[0][2][-1], "development")
+
+    def test_only_accept_fresh_and_strictly_paired_pg_windows(self):
+        def point(i):
+            return dict(lists=1536, bytes=500, boot="2025-12-01T00:00:00Z",
+                        at=f"2026-01-01T00:00:{i:02d}Z", deadlocks=0,
+                        temp_bytes=i, idx_blks_read=i, idx_blks_hit=i)
+        hashes = [str(i)*64 for i in range(6)]
+        names = ["quality", "quality", "http", "dialogue", "clues", "occupied"]
+        frames = [dict(kind="pg-only-v1", session="a"*64, revision="b"*40, size="1m",
+                       stage=f"{name}{5200+i}", completed=True, before=point(i*2),
+                       sha256=hashes[i], after=point(i*2+1)) for i,name in enumerate(names)]
+        def expect(rows, tick=4):
+            validate_frames(rows,5200,"b"*40,hashes,datetime.fromisoformat(point(tick)["at"]))
+        expect(frames)
+        for k,v in dict(deadlocks=1, lists=512, boot="2024-01-01T00:00:00Z", extra="data",
+                        idx_blks_read=0, at=point(1)["at"]).items():
+            rows = deepcopy(frames)
+            rows[3]["after"][k] = v
+            with self.subTest(key=k), self.assertRaises(ValueError):
+                expect(rows)
+        for k,v in dict(revision="c"*40, completed=False, sha256=hashes[1], session="d"*64).items():
+            rows = deepcopy(frames)
+            rows[4][k] = v
+            with self.subTest(key=k), self.assertRaises(ValueError):
+                expect(rows)
+        with self.assertRaises(ValueError):
+            expect(frames, 8)
+        with self.assertRaises(ValueError):
+            expect(frames[:-1])

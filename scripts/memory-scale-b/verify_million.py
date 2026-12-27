@@ -160,9 +160,9 @@ def verify_retraction(timings, visible):
     )
 
 
-def collect(folder, first):
-    raw, outputs, journal = paths(folder, first)
-    records = [read_json(line) for line in journal.read_bytes().splitlines()]
+def collect_application(folder, first):
+    """Regrade six raw application streams. Server evidence is checked separately."""
+    raw, outputs, _ = paths(folder, first)
     sources = [log(f) for f in raw]
     triplet = grade(*(rows for rows, _ in sources[:3]))
     triplet["sourceDigests"] = [sha for _, sha in sources[:3]]
@@ -180,8 +180,6 @@ def collect(folder, first):
         capacity=triplet,
         panels=panels,
         sql=sql,
-        resources=window(records, triplet["build"]["revision"]),
-        journalDigest=hashlib.sha256(journal.read_bytes()).hexdigest(),
     )
     http_end = sources[2][0][-1]
     if "retraction" in http_end:
@@ -189,7 +187,17 @@ def collect(folder, first):
     return trial
 
 
-def validate(trial):
+def collect(folder, first):
+    journal = paths(folder, first)[2].read_bytes()
+    records = [read_json(line) for line in journal.splitlines()]
+    trial = collect_application(folder, first)
+    trial["resources"] = window(records, trial["capacity"]["build"]["revision"])
+    trial["journalDigest"] = hashlib.sha256(journal).hexdigest()
+    return trial
+
+
+def validate_application(trial):
+    """Original application gates; not an assertion about cgroup/OOM counters."""
     first = run_number(trial["first"])
     data = trial["capacity"]
     check(
@@ -266,8 +274,14 @@ def validate(trial):
                 "Unexpected date sample or unsafe suggestion",
             )
     check(len(set(digests)) == 6, "Duplicate measurement")
+    return digests
+
+
+def validate(trial):
+    digests = validate_application(trial)
+    data = trial["capacity"]
     digest(trial["journalDigest"])
-    clean = window(trial["resources"], build["revision"])
+    clean = window(trial["resources"], data["build"]["revision"])
     check(clean == trial["resources"], "Unexpected resource fields")
     measured = datetime.fromisoformat(data["http"]["at"])
     check(
