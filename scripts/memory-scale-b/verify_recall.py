@@ -63,11 +63,21 @@ def check_raw(report, size, build):
 def check_counts(probe, report):
     for analysis, name in zip(probe, ("baseline", "candidate"), strict=True):
         trial = report[name]
-        check(analysis["corpus"] == SOURCE and analysis["predictions"] == trial["sha256"]
+        check(analysis["kind"] == "source-multiplicity-v2" and analysis["corpus"] == SOURCE
+              and analysis["predictions"] == trial["sha256"]
               and analysis["panel"] == HASHES["1m"], "Different multiplicity probe")
         for g in (*POSITIVE, None):
             group = analysis["total"] if not g else analysis["groups"][g]
             reference = trial["total"] if not g else trial["groups"][g]
+            histogram = group["promptSizes"]
+            check(all(str(int(k)) == k and 1 <= int(k) <= group["n"] and
+                      type(v) is int and 1 <= v <= group["n"] for k,v in histogram.items()),
+                  "Invalid prompt histogram")
+            sizes = [int(k) for k,v in histogram.items() for _ in range(v)]
+            check(sum(sizes) == group["n"] and len(sizes) == group["distinctPrompts"]
+                  and sum(x > 1 for x in sizes) == group["promptsWithDifferentTargets"]
+                  and group["fixedListCeiling"] == dict(first=len(sizes), hit=sum(min(x,8) for x in sizes)),
+                  "Invalid fixed-list ceiling")
             bands = group["buckets"]
             check(set(bands) == set(BANDS) and sum(v["n"] for v in bands.values())
                   == group["n"] == (150 if g else 900), "Missing ambiguity band")
@@ -75,8 +85,11 @@ def check_counts(probe, report):
                 for key in ("first", "hit"):
                     check(sum(b[view][key] for b in bands.values()) == reference[view][key],
                           "Ambiguity totals differ")
-    check(all(probe[0]["total"]["buckets"][b]["n"] == probe[1]["total"]["buckets"][b]["n"]
-              for b in BANDS), "Ambiguity distribution changed")
+    for old, new in [(probe[0]["total"],probe[1]["total"]),
+                     *((probe[0]["groups"][g],probe[1]["groups"][g]) for g in POSITIVE)]:
+        check(old["promptSizes"] == new["promptSizes"] and
+              all(old["buckets"][b]["n"] == new["buckets"][b]["n"] for b in BANDS),
+              "Ambiguity distribution changed")
 
 
 def cues(report, part, build, panel):

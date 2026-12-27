@@ -1,11 +1,21 @@
 from unittest import TestCase
 
-from audit_raw_ambiguity import band, constraint, signatures
+from audit_raw_ambiguity import band, constraint, deterministic_limits, signatures
 from score_hot_writes import phases, pressure, process_trial, timings, warmup_failure
 import json
 
 
 class AmbiguityTests(TestCase):
+    def test_fixed_list_upper_limit_considers_every_dependency_key(self):
+        rows = [dict(answerable=True, query="同一问题" if i < 10 else "另一问题",
+                     allowedVersions=[dict(key=str(i)), dict(key="up-"+str(i))]) for i in range(11)]
+        limit = deterministic_limits(rows)
+        self.assertEqual(limit["promptSizes"], {"10":1,"1":1})
+        self.assertEqual(limit["fixedListCeiling"], dict(first=2, hit=9))
+        rows[0]["allowedVersions"][1]["key"] = "up-7"
+        with self.assertRaises(ValueError):
+            deterministic_limits(rows)
+
     def test_uses_only_the_prompt_not_the_label(self):
         q = dict(category="long-tail", query="出发地点另行通知……最后是什么？")
         q["allowedVersions"] = [dict(key="must not narrow the prompt")]

@@ -93,6 +93,28 @@ def band(n):
     return BANDS[0 if n == 1 else 1 if n <= 8 else 2]
 
 
+def deterministic_limits(rows):
+    """Idealized limits for a fixed list per identical input on this panel.
+
+    A hit may target ANY allowed key, so count every key, including dependency
+    alternatives. A key covering two occurrences invalidates the disjoint-set
+    shortcut. Fail closed if the frozen panel ever loses this property.
+    """
+    covered = defaultdict(set)
+    sizes = Counter()
+    for q in rows:
+        text = q["query"]
+        allowed = {item["key"] for item in q["allowedVersions"]}
+        require(q["answerable"] and allowed and not covered[text].intersection(allowed),
+                "Need disjoint target sets for repeated prompts")
+        covered[text].update(allowed)
+        sizes[text] += 1
+    counts = Counter(sizes.values())
+    return dict(distinctPrompts=len(sizes), promptsWithDifferentTargets=sum(v > 1 for v in sizes.values()),
+                promptSizes={str(m): counts[m] for m in sorted(counts)},
+                fixedListCeiling=dict(first=len(sizes), hit=sum(min(8, m) for m in sizes.values())))
+
+
 def summarize(queries, support, file):
     trial, ranks = read(file)
     require(trial["questions"] == PRIMARY and len(ranks) == len(queries) and
@@ -100,20 +122,15 @@ def summarize(queries, support, file):
             "Unpaired predictions")
 
     def group(index):
-        texts = defaultdict(set)
-        for i in index:
-            q = queries[i]
-            texts[q["query"]].add(q["allowedVersions"][0]["key"])
         buckets = {}
         for b in BANDS:
             entries = [ranks[i] for i in index if band(support[i]) == b]
             buckets[b] = dict(n=len(entries), clarify=sum(r["clarify"] for r in entries),
                               **counts(entries))
-        return dict(n=len(index), distinctPrompts=len(texts),
-                    promptsWithDifferentTargets=sum(len(s) > 1 for s in texts.values()),
+        return dict(n=len(index), **deterministic_limits(queries[i] for i in index),
                     minSupport=min(support[i] for i in index),
                     maxSupport=max(support[i] for i in index), buckets=buckets)
-    return dict(kind="source-multiplicity-v1", corpus=SOURCE, panel=PRIMARY,
+    return dict(kind="source-multiplicity-v2", corpus=SOURCE, panel=PRIMARY,
                 predictions=trial["sha256"], total=group(support),
                 groups={g: group([i for i in support if queries[i]["category"] == g])
                         for g in POSITIVE})
