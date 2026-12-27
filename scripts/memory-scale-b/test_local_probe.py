@@ -105,6 +105,27 @@ class LocalProbeTests(TestCase):
         with self.assertRaises(ValueError):
             expect(frames[:-1])
 
+    def test_docker_reads_enclose_the_pg_batch_and_match_the_index(self):
+        from verify_batches import paired, memory
+        pg = dict(stage="quality5200", revision="b"*40, completed=True)
+        frame = dict(**pg, before=dict(boot="X", deadlocks=0, bytes=45, lists=1536,
+                       idx_blks_hit=42, idx_blks_read=41, temp_bytes=43, at="2026-02-01T15:00:03Z"))
+        frame["after"] = dict(frame["before"], at="2026-02-01T15:00:04Z")
+        first = dict(boot="X", deadlocks=0, indexBytes=45, lists=1536, indexHits=40,
+                     indexReads=40, tempBytes=40, at="2026-02-01T15:00:02Z")
+        last = dict(first, indexHits=44, indexReads=44, tempBytes=44, at="2026-02-01T15:00:05Z")
+        paired(frame, dict(**pg, before=first, after=last))
+        for change in (dict(indexBytes=46), dict(boot="Y"), dict(deadlocks=1), dict(indexHits=41),
+                       dict(at="2026-02-01T15:00:03Z")):
+            with self.assertRaises(ValueError):
+                paired(frame, dict(**pg, before=first, after={**last,**change}))
+        stats = dict(samples=4, startFreeMiB=2300, minFreeMiB=1261,
+                     bgePeakWorkingSetMiB=148, nodePeakWorkingSetMiB=114)
+        self.assertEqual(memory(stats), stats)
+        for change in (dict(samples=0), dict(minFreeMiB=2400), dict(startFreeMiB=True)):
+            with self.assertRaises(ValueError):
+                memory({**stats,**change})
+
     def test_low_memory_denies_loading_another_model(self):
         with patch.object(budget, "available", return_value=2047):
             with self.assertRaises(RuntimeError):

@@ -101,7 +101,10 @@ def resource(row):
 
 
 def window(records, revision):
-    stages = ("capacity", *PANELS)
+    return checked_windows(records, revision, ("capacity", *PANELS))
+
+
+def checked_windows(records, revision, stages):
     check([r["stage"] for r in records] == list(stages), "Missing or reordered stage")
     previous = None
     clean = []

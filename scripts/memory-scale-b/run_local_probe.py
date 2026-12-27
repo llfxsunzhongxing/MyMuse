@@ -3,7 +3,8 @@
 For hosts where the client can talk to the dedicated loopback DB but has no
 Docker management access. This never creates, restarts or resizes a server.
 The PG and BGE clients, duration, SQL limits and scoring are unchanged. Mark
-these results separately: no live cgroup or block-device evidence is available.
+these results separately. Optionally --meter adds a separate Docker reading
+outside each complete batch, never inside the timed queries.
 """
 import argparse
 from datetime import datetime, timezone
@@ -186,6 +187,10 @@ def run(args):
     check(not any((DATA / "reports" / p.name).exists() for p in all_paths)
           and not any(p.exists() for p in future) and journal.exists() == bool(start),
           "Run number already used or previous journal missing")
+    meters = [p.with_suffix(".meter.json") for p in raw]
+    check(not args.meter or (args.mode == "six" and args.step), "Meter one complete step at a time")
+    check([p.exists() for p in meters] == [args.meter and i < start for i in range(len(raw))],
+          "Incomplete or mixed resource windows")
     previous = (boundary(journal, start, receipt, prior, rev, args.number, jobs, raw, outputs)
                 if start else None)
     env = make_env(DATA, MODEL, args.number, rev, args.size, PRESETS[args.size][1], True)
@@ -193,6 +198,13 @@ def run(args):
     continuation(previous, sample(env, rev, prior, args.size))
     free = admit(args.min_free_mib)
     print("Read-only preflight passed", args.mode, rev, "free MiB", free, flush=True)
+    if args.meter:
+        from million_fixture import snapshot
+        from verify_million import resource
+        opening = resource(snapshot())
+        check(opening["boot"] == prior["boot"] and not opening["oomKills"],
+              "Live resource counters do not match this fixture")
+        admit(args.min_free_mib)
     if args.check:
         return
     with journal.open("a" if start else "x", encoding="utf8") as ledger:
@@ -227,6 +239,14 @@ def run(args):
                     record["after"] = sample(env, rev, prior, args.size)
                 finally:
                     print(json.dumps(record, allow_nan=False), file=ledger, flush=True)
+                    if args.meter:
+                        # Sidecar only. An absent or failed window cannot be
+                        # used to claim host telemetry for a completed stage.
+                        with meters[index].open("x", encoding="utf8") as stream:
+                            json.dump(dict(stage=path.stem, revision=rev, before=opening,
+                                           after=resource(snapshot()), completed=record["completed"]),
+                                      stream, allow_nan=False)
+                            stream.write("\n")
             previous = record["after"]
             continuation(before, previous)
             print("Working sets", budgets[index].read_text(encoding="utf8").strip(), flush=True)
@@ -244,5 +264,7 @@ if __name__ == "__main__":
     parser.add_argument("--check",action="store_true")
     parser.add_argument("--step", type=int, choices=range(1, 7),
                         help="Run just this step in order, re-checking earlier evidence")
+    parser.add_argument("--meter", action="store_true",
+                        help="Inspect existing Docker counters at each boundary without resizing")
     parser.add_argument("--min-free-mib", type=int, default=2048)
     run(parser.parse_args())
