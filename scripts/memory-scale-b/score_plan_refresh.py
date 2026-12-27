@@ -1,4 +1,4 @@
-"""Check whether the background-only plan change affected any frozen raw rank.
+"""Check whether changes to background plans and watermark initialization affected any frozen raw rank.
 
 Compares per-question positions, abstentions, completeness and clarification.
 No questions, document IDs or single-request timings are published.
@@ -15,7 +15,7 @@ from verify_batches import memory
 from verify_million import ledger, read_json
 
 SIZES = ("10k", "100kv4", "1m")
-AFTER = "c1853fe282a3fb5c2ee864b277c35e339bcab1a3f25b0c6521f5496bd825f8d8"
+AFTER = "94b49a290e33bf9e6fbb8715bea9970f611f020365b1cd931cf4070bfccb3244"
 FORMAT = "mymuse.raw-background-plan-replay.v1"
 FIELDS = ("category", "positive", "direct", "strict", "choices", "clarify",
           "abstained", "withheld", "full")

@@ -455,14 +455,19 @@ def verify(folder):
     verify_process_pair(first, stopped["revision"])
     before.update([first["fault"]["raw"], *(p["sha256"] for p in first["trials"])])
     check(len(before) == 10 and used.isdisjoint(before), "Reused historical pressure probes")
+    retry = load("refresh-interrupted")
+    halted = check_prefix(retry)
+    after = check_processes(load("refresh-probes"), retry["revision"])
     report = load("refresh-writes")
-    write_pair(report, background=True)
-    after = check_processes(load("refresh-probes"), report["revision"])
+    write_pair(report, background=True, only_32=True)
     checks = {r["sha256"] for r in report["cells"]}
-    check(after.isdisjoint(checks) and (used | before).isdisjoint(after | checks)
-          and report["revision"] != stopped["revision"]
-          and report["environment"] == stopped["environment"] == earlier["environment"]
+    check(len(used | before | halted | after | checks) ==
+          sum(map(len, (used, before, halted, after, checks)))
+          and len({report["revision"], retry["revision"], stopped["revision"]}) == 3
+          and report["environment"] == retry["environment"] == stopped["environment"] == earlier["environment"]
           and datetime.fromisoformat(report["cells"][0]["firstAt"]) >=
+              datetime.fromisoformat(retry["prefix"][-1]["finishedAt"])
+          and datetime.fromisoformat(retry["prefix"][0]["firstAt"]) >=
               datetime.fromisoformat(stopped["prefix"][-1]["finishedAt"]),
           "Mixed pressure history, revision, intervals or environment")
     for cell in report["cells"]:

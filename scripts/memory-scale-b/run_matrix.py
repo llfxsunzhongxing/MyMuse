@@ -121,18 +121,24 @@ def source_paths(folder, n):
 WRITE_PAIR = ((8,False), (8,True), (32,True), (32,False))
 
 
-def jobs(folder, n, paired):
+def jobs(folder, n, paired, *, only_32=False):
+    need(not only_32 or paired, "Focused write comparison requires a pair")
     if paired:
+        schedule = WRITE_PAIR[2:] if only_32 else WRITE_PAIR
         return [(folder / f"writes{n}-{clients}-{'queued' if active else 'direct'}.json",
-                 "writeHeavy", clients, active) for clients, active in WRITE_PAIR]
+                 "writeHeavy", clients, active) for clients, active in schedule]
     return [(path, scene, c, False) for path, (scene, c) in zip(source_paths(folder,n), CELLS)]
 
 
-def compare_writes(parts, *, background=False):
-    need(len(parts) == len(WRITE_PAIR), "Incomplete write comparison")
+def compare_writes(parts, *, background=False, only_32=False):
+    # A focused retry is a separate protocol. Never accept a partial
+    # four-cell result, or combine 8-client cells across revisions.
+    need(not only_32 or background, "Only for transactional writers")
+    schedule = WRITE_PAIR[2:] if only_32 else WRITE_PAIR
+    need(len(parts) == len(schedule), "Incomplete write comparison")
     seen, rows = set(), []
     end = None
-    for raw, (clients, active) in zip(parts, WRITE_PAIR, strict=True):
+    for raw, (clients, active) in zip(parts, schedule, strict=True):
         report = json.loads(raw)
         start, finish = check_cell(report, "writeHeavy", clients, coordinated=active, background=background)
         if end is None:
@@ -160,7 +166,8 @@ def compare_writes(parts, *, background=False):
                          warmupMs=warm["sampledMs"], firstAt=warm["startedAt"], reconciled=True,
                          acceptedPerSecond=level["factsAccepted"] * 1000 / level["sampledMs"],
                          lostUpdates=level["assertions"]["lostUpdates"]))
-    return dict(kind="write-background-comparison" if background else "write-queue-comparison",
+    kind = "write-background-comparison" if background else "write-queue-comparison"
+    return dict(kind="write-background-32-comparison" if only_32 else kind,
                 revision=revision, environment=env, cells=rows,
                 ann="mock", external="none", consumerWorkers=CONFIG["consumerWorkers"])
 
@@ -208,13 +215,14 @@ def preflight(rev, container):
     need(identity == "mymuse_scale_b|mymuse_scale_b|t", "Wrong database identity")
 
 
-def collect(n, container, resume=False, check=False, paired=False, *, background=False):
+def collect(n, container, resume=False, check=False, paired=False, *, background=False, only_32=False):
+    need(not only_32 or background, "Only for transactional writers")
     need(not background or paired, "Use background admission only in a paired test")
     rev = capture("git", "rev-parse", "HEAD")
     preflight(rev, container)
     env = environment(DATA, MODEL, n, rev, 0, 0)
     env["DATABASE_URL"] = urlsplit(env.pop("MYMUSE_TEST_PG"))._replace(path="/mymuse_scale_b").geturl()
-    paths = jobs(DATA / "reports", n, paired)
+    paths = jobs(DATA / "reports", n, paired, only_32=only_32)
     prefix = 0
     for i, (path, scene, c, active) in enumerate(paths):
         need(not path.with_suffix(".tmp").exists(), "Preserve partial attempt; use a fresh number")
@@ -299,12 +307,16 @@ def main():
                    help="Independent fault probe plus six four-process admission trials")
     p.add_argument("--write-pair", action="store_true",
                    help="Separate direct/coordinated comparison at 8 and 32 clients")
+    p.add_argument("--only-32", action="store_true",
+                   help="Focused 32-client transactional/direct pair; distinct from a full comparison")
     p.add_argument("--background-writes", action="store_true",
                    help="Use the transactional background writer for the two coordinated cells")
     p.add_argument("--resume", action="store_true", help="Reuse a verified prefix only")
     p.add_argument("--rescore", type=Path, help="Offline only, folder containing raw cells")
     p.add_argument("--out", type=Path, help="New score file for offline rescore")
     args = p.parse_args()
+    if args.only_32 and not args.background_writes:
+        p.error("--only-32 requires --write-pair --background-writes")
     if args.background_writes and not args.write_pair:
         p.error("--background-writes requires --write-pair")
     if args.process_pair:
@@ -317,15 +329,17 @@ def main():
         if args.out:
             p.error("--out is for offline rescore only")
         folder = DATA / "reports"
-        tag = "writes" if args.write_pair else "matrix"
+        tag = "writes32" if args.only_32 else "writes" if args.write_pair else "matrix"
         output = folder / f"{tag}-score{args.number}.json"
         need(not output.exists(), "Existing report")
         collect(args.number, args.container, args.resume, args.check, args.write_pair,
-                background=args.background_writes)
+                background=args.background_writes, only_32=args.only_32)
         if args.check:
             return
-    parts = [j[0].read_bytes() for j in jobs(folder, args.number, args.write_pair)]
-    report = compare_writes(parts, background=args.background_writes) if args.write_pair else combine(parts)
+    paths = jobs(folder, args.number, args.write_pair, only_32=args.only_32)
+    parts = [j[0].read_bytes() for j in paths]
+    report = (compare_writes(parts, background=args.background_writes, only_32=args.only_32)
+              if args.write_pair else combine(parts))
     with output.open("x", encoding="utf8") as stream:
         json.dump(report, stream, allow_nan=False, indent=2)
         stream.write("\n")

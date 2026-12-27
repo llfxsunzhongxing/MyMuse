@@ -187,6 +187,20 @@ class ChildReports(unittest.TestCase):
             changed.append(json.dumps(block).encode())
         tx = compare_writes(changed, background=True)
         write_pair(tx, background=True)
+        focused = compare_writes(changed[2:], background=True, only_32=True)
+        write_pair(focused, background=True, only_32=True)
+        self.assertEqual([c["concurrency"] for c in focused["cells"]], [32,32])
+        self.assertEqual(focused["kind"], "write-background-32-comparison")
+        with self.assertRaisesRegex(ValueError, "Incomplete write comparison"):
+            compare_writes(changed[2:], background=True)
+        with self.assertRaisesRegex(ValueError, "Wrong write setup"):
+            write_pair(focused, background=True)
+        with self.assertRaisesRegex(ValueError, "Wrong write setup"):
+            write_pair(tx, background=True, only_32=True)
+        with self.assertRaisesRegex(ValueError, "Only for transactional"):
+            compare_writes(parts[2:], only_32=True)
+        with self.assertRaisesRegex(ValueError, "Wrong cell"):
+            compare_writes(changed[:2], background=True, only_32=True)
         with self.assertRaisesRegex(ValueError, "Wrong cell"):
             compare_writes(changed)
         with self.assertRaisesRegex(ValueError, "Wrong write setup"):

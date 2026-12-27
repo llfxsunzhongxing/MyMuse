@@ -167,16 +167,20 @@ def matrix(data):
     stability({"windows": [], "matrix": [run]})
 
 
-def write_pair(data, *, background=False):
+def write_pair(data, *, background=False, only_32=False):
     expected = "write-background-comparison" if background else "write-queue-comparison"
+    check(not only_32 or background, "Only for transactional writers")
+    if only_32:
+        expected = "write-background-32-comparison"
+    schedule = WRITE_PAIR[2:] if only_32 else WRITE_PAIR
     check(data["kind"] == expected and data["ann"] == "mock" and
           data["environment"]["storage"] == "postgresql:isolated-pgvector" and
           data["consumerWorkers"] == 4 and data["external"] == "none", "Wrong write setup")
     digest(data["revision"], 40)
     rows = data["cells"]
-    distinct(rows, "sha256", len(WRITE_PAIR))
+    distinct(rows, "sha256", len(schedule))
     last = None
-    for (clients, active), row in zip(WRITE_PAIR, rows, strict=True):
+    for (clients, active), row in zip(schedule, rows, strict=True):
         digest(row["sha256"])
         check(row["concurrency"] == clients and row["coordinated"] is active,
               "Missing matched write cell")
