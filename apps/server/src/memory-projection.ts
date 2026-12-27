@@ -229,10 +229,13 @@ async function computeBlocked(
   retired: (text: string) => boolean,
   cache: Map<string, ProjectionRow | null>,
 ) {
-  const data = await eventByRevision(db, owner, agentId, row.revision);
-  const stale =
-    (row.layer === "goal" || row.layer === "conclusion") &&
-    (retired(data?.value ?? "") || retired(data?.nextStep ?? ""));
+  // Only derived layers can go stale through a retired contact.
+  // Always check dependencies and suspensions, regardless of layer.
+  let stale = false;
+  if (row.layer === "goal" || row.layer === "conclusion") {
+    const data = await eventByRevision(db, owner, agentId, row.revision);
+    stale = retired(data?.value ?? "") || retired(data?.nextStep ?? "");
+  }
   const blockers = new Set<string>();
   const { rows: deps } = await db.query<{ upstream_key: string; upstream_revision: number }>(
     `SELECT upstream_key,upstream_revision FROM memory_dependencies
@@ -441,7 +444,10 @@ async function recheckRow(tx: Store, event: OutboxEvent) {
     [owner, agent, key],
   );
   if (!row) return;
-  const retired = await loadRetiredPolicy(tx, owner, agent, await dbNow(tx));
+  const retired =
+    row.layer === "goal" || row.layer === "conclusion"
+      ? await loadRetiredPolicy(tx, owner, agent, await dbNow(tx))
+      : () => false;
   const state = await computeBlocked(tx, owner, agent, row, retired, new Map());
   await updateBlocked(tx, row, state);
   if (row.usable === state.usable && row.stale === state.stale) return;
@@ -601,47 +607,54 @@ async function refreshKeys(
   ];
   try {
     // Address/mailbox usability must be known before computing retired predicates.
-    const preliminary = await cascadeBlocked(tx, owner, agentId, seeds, () => false);
+    let checkedText = false;
+    const preliminary = await cascadeBlocked(tx, owner, agentId, seeds, () => {
+      // Observe visits, not only changes. A seemingly unchanged descendant
+      // may still use a retired contact.
+      checkedText = true;
+      return false;
+    });
     for (const [key, change] of preliminary) {
       if (!changes.has(key)) changes.set(key, change);
     }
-    const retired = await loadRetiredPolicy(tx, owner, agentId, at);
-    // A text-only reference can go stale even when it has no dependency edge.
-    // Stream the relevant layers only for an actual contact change.
-    if (
-      [...seeds, ...preliminary.keys()].some(
-        (key) => addressKeys.includes(key) || /(邮箱|邮件地址)$/.test(key),
-      )
-    ) {
-      let cursor = "";
-      for (;;) {
-        const page = await tx.query<{
-          fact_key: string;
-          stale: boolean;
-          value: string;
-          step: string | null;
-        }>(
-          `
+    const changedContact = [...seeds, ...preliminary.keys()].some(
+      (key) => addressKeys.includes(key) || /(邮箱|邮件地址)$/.test(key),
+    );
+    // If the traversal never consulted a contact, another pass is identical.
+    // Changed contacts still force us to check unlinked goals and conclusions.
+    if (checkedText || changedContact) {
+      const retired = await loadRetiredPolicy(tx, owner, agentId, at);
+      if (changedContact) {
+        let cursor = "";
+        for (;;) {
+          const page = await tx.query<{
+            fact_key: string;
+            stale: boolean;
+            value: string;
+            step: string | null;
+          }>(
+            `
         SELECT p.fact_key,p.stale,e.data->>'value' AS value,e.data->>'nextStep' AS step
         FROM memory_projection p JOIN personal_events e USING(owner,agent_id,fact_key,revision)
         WHERE p.owner=$1 AND p.agent_id=$2 AND p.fact_key>$3 AND p.layer IN ('goal','conclusion')
         ORDER BY p.fact_key LIMIT 512`,
-          [owner, agentId, cursor],
-        );
-        for (const row of page.rows) {
-          if (row.stale !== (retired(row.value) || retired(row.step ?? "")))
-            seeds.push(row.fact_key);
-          cursor = row.fact_key;
+            [owner, agentId, cursor],
+          );
+          for (const row of page.rows) {
+            if (row.stale !== (retired(row.value) || retired(row.step ?? "")))
+              seeds.push(row.fact_key);
+            cursor = row.fact_key;
+          }
+          if (page.rows.length < 512) break;
         }
-        if (page.rows.length < 512) break;
       }
-    }
-    const final = await cascadeBlocked(tx, owner, agentId, seeds, retired);
-    for (const [key, change] of final) {
-      changes.set(key, {
-        ...change,
-        previous: changes.get(key)?.previous ?? change.previous,
-      });
+      const final = await cascadeBlocked(tx, owner, agentId, seeds, retired);
+      for (const [key, change] of final) {
+        changes.set(key, {
+          ...change,
+          previous: changes.get(key)?.previous ?? change.previous,
+        });
+      }
     }
   } catch (error) {
     if (!(error instanceof CascadeOverflow)) throw error;
