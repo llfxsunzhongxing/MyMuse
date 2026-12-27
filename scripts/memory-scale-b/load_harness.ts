@@ -1,8 +1,11 @@
 // Store-level concurrency, separate from pg-memory-live's real BGE/HTTP tests.
 // Each run gets new owners and never deletes the contents of an existing scope.
 import { randomUUID } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
 import { mkdir, writeFile } from "node:fs/promises";
+import { freemem } from "node:os";
 import { dirname, resolve } from "node:path";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { createStore, type Store } from "../../apps/server/src/db.ts";
 import { AppError } from "../../apps/server/src/errors.ts";
 import { processOutbox, reconcileProjection } from "../../apps/server/src/memory-projection.ts";
@@ -596,50 +599,89 @@ async function runLevel(
     }
   }
 
+  const appendStats = {
+    success: 0,
+    slow: 0,
+    peakMs: {
+      precheck: 0,
+      checkoutAndBegin: 0,
+      insert: 0,
+      projectionAndOutbox: 0,
+      commitAndNotify: 0,
+    },
+    loopDelayMaxMs: 0,
+    freeMiBMin: Math.floor(freemem() / 2 ** 20),
+  };
+  const peak = appendStats.peakMs;
+  const appendPhases = Object.keys(peak) as Array<keyof typeof peak>;
+  const onWrite = (message: unknown) => {
+    const record = message as typeof peak;
+    let total = 0;
+    for (const name of appendPhases) {
+      peak[name] = Math.max(peak[name], Math.ceil(record[name]));
+      total += record[name];
+    }
+    appendStats.success++;
+    if (total >= 250) appendStats.slow++;
+  };
+  const timer = monitorEventLoopDelay({ resolution: 50 });
+  const host = setInterval(() => {
+    appendStats.freeMiBMin = Math.min(appendStats.freeMiBMin, Math.floor(freemem() / 2 ** 20));
+  }, 1000);
+  const events = channel("mymuse.memory.append");
+  events.subscribe(onWrite);
+  timer.enable();
   const arrivals =
     rateLimit > 0 && !preset.burstEveryS ? Math.ceil((rateLimit * durationMs) / 1000) : undefined;
   let arrivalOverflow = false;
-  if (rateLimit > 0) {
-    const interval = 1000 / rateLimit;
-    let planned = began;
-    let inFlight = 0;
-    let index = 0;
-    const waiters: (() => void)[] = [];
-    while (arrivals === undefined ? planned < deadline : index < arrivals) {
-      while (inFlight >= concurrency) await new Promise<void>((resolve) => waiters.push(resolve));
-      if (performance.now() >= planned + 30000) {
-        arrivalOverflow = true;
-        break;
-      }
-      const now = performance.now();
-      if (planned > now) await new Promise((resolve) => setTimeout(resolve, planned - now));
-      const due = planned;
-      const seconds = (due - began) / 1000;
-      const burst =
-        preset.burstEveryS &&
-        seconds >= preset.burstEveryS &&
-        seconds % preset.burstEveryS < preset.burstS;
-      planned =
-        arrivals === undefined
-          ? planned + (burst ? interval / 1.5 : interval)
-          : began + ((index + 1) * 1000) / rateLimit;
-      inFlight++;
-      void oneRequest(index++, due).finally(() => {
-        inFlight--;
-        waiters.shift()?.();
-      });
-    }
-    while (inFlight > 0) await new Promise((resolve) => setTimeout(resolve, 10));
-  } else {
-    await Promise.all(
-      Array.from({ length: concurrency }, async (_, worker) => {
-        let index = worker;
-        while (performance.now() < deadline) {
-          await oneRequest(index, performance.now());
-          index += concurrency;
+  try {
+    if (rateLimit > 0) {
+      const interval = 1000 / rateLimit;
+      let planned = began;
+      let inFlight = 0;
+      let index = 0;
+      const waiters: (() => void)[] = [];
+      while (arrivals === undefined ? planned < deadline : index < arrivals) {
+        while (inFlight >= concurrency) await new Promise<void>((resolve) => waiters.push(resolve));
+        if (performance.now() >= planned + 30000) {
+          arrivalOverflow = true;
+          break;
         }
-      }),
-    );
+        const now = performance.now();
+        if (planned > now) await new Promise((resolve) => setTimeout(resolve, planned - now));
+        const due = planned;
+        const seconds = (due - began) / 1000;
+        const burst =
+          preset.burstEveryS &&
+          seconds >= preset.burstEveryS &&
+          seconds % preset.burstEveryS < preset.burstS;
+        planned =
+          arrivals === undefined
+            ? planned + (burst ? interval / 1.5 : interval)
+            : began + ((index + 1) * 1000) / rateLimit;
+        inFlight++;
+        void oneRequest(index++, due).finally(() => {
+          inFlight--;
+          waiters.shift()?.();
+        });
+      }
+      while (inFlight > 0) await new Promise((resolve) => setTimeout(resolve, 10));
+    } else {
+      await Promise.all(
+        Array.from({ length: concurrency }, async (_, worker) => {
+          let index = worker;
+          while (performance.now() < deadline) {
+            await oneRequest(index, performance.now());
+            index += concurrency;
+          }
+        }),
+      );
+    }
+  } finally {
+    events.unsubscribe(onWrite);
+    clearInterval(host);
+    timer.disable();
+    appendStats.loopDelayMaxMs = Math.ceil(timer.max / 1e6);
   }
   // Drain consumer and verify latest accepted values survived concurrency.
   const sampledMs = performance.now() - began;
@@ -738,6 +780,7 @@ async function runLevel(
       refresh: summarize(metrics.refreshTimes),
       append: summarize(metrics.commitTimes),
       failures: metrics.failedStages,
+      appendStats,
     },
     scopeDrainDelay: summarize(metrics.visibilityDelays),
     failureSummary: diagnostics.summary(),

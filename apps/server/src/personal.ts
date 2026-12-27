@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
 import { z } from "zod";
 import { addressKeys, addressPolicy, retiredMailboxPolicy } from "./address-policy.ts";
 import type { Store } from "./db.ts";
@@ -366,6 +367,10 @@ export async function advanceSnapshot(
     true,
   );
 }
+// Timing only. Nothing derived from the caller, stored values or SQL
+// arguments leaves the operation, even for an untrusted diagnostic sink.
+const appendTiming = channel("mymuse.memory.append");
+
 export async function remember(
   db: Store,
   owner: string,
@@ -373,6 +378,7 @@ export async function remember(
   review?: Fact["review"],
   completedFrom?: number,
 ) {
+  const start = appendTiming.hasSubscribers ? performance.now() : null;
   const { agentId, expected, depends, ...input } = change.parse(raw);
   // Without dependencies or a suspension, only the revision and DB clock
   // are needed. A competing append still loses on the unique revision.
@@ -412,7 +418,12 @@ export async function remember(
   for (const k of closure) for (const d of index.get(k)?.depends ?? []) closure.add(d.key);
   if (closure.has(input.key)) throw new AppError("发现循环依赖。", 409);
   const data = { ...input, review, completedFrom, revision: expected + 1, from, depends: refs };
+  const checked = start === null ? 0 : performance.now();
+  let begin = 0,
+    logged = 0,
+    projected = 0;
   const inserted = await db.transaction(async (tx) => {
+    if (start !== null) begin = performance.now();
     const result = await tx.query<{ data: Fact }>(
       `
  WITH tick AS (SELECT greatest(date_trunc('milliseconds',clock_timestamp()),
@@ -424,16 +435,26 @@ export async function remember(
       [owner, agentId, expected + 1, input.key, from, input.until ?? null, JSON.stringify(data)],
     );
     if (!result.rows.length) return null;
+    if (start !== null) logged = performance.now();
     await applyFactWrite(tx, owner, agentId, {
       key: input.key,
       revision: expected + 1,
       from,
       until: input.until,
     });
+    if (start !== null) projected = performance.now();
     return result.rows[0].data;
   });
   if (!inserted) throw conflict();
   notifyCommittedFact(db);
+  if (start !== null)
+    appendTiming.publish({
+      precheck: checked - start,
+      checkoutAndBegin: begin - checked,
+      insert: logged - begin,
+      projectionAndOutbox: projected - logged,
+      commitAndNotify: performance.now() - projected,
+    });
   return inserted;
 }
 export const reviewInput = z.discriminatedUnion("action", [

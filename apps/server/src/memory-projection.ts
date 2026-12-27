@@ -118,21 +118,46 @@ async function getProjection(db: Store, owner: string, agentId: string, key: str
   return rows[0] ?? null;
 }
 
-async function visibleEvent(
-  db: Store,
+// One consistent read for the event, previous row, edges and next time
+// boundary. Determine isolation in both directions, from the database.
+// Even a plain replacement can affect a child or be suspended by another key.
+async function projectionInputs(
+  tx: Store,
   owner: string,
   agentId: string,
   key: string,
   at: string,
-): Promise<VisibleEvent | null> {
-  const { rows } = await db.query<VisibleEvent>(
-    `SELECT revision,data,known_at,lower(valid_time) AS valid_from,upper(valid_time) AS valid_until
- FROM personal_events
- WHERE owner=$1 AND agent_id=$2 AND fact_key=$3 AND valid_time @> $4::timestamptz
- ORDER BY revision DESC LIMIT 1`,
+) {
+  const { rows } = await tx.query<{
+    previous: ProjectionRow | null;
+    event: VisibleEvent | null;
+    next: string | null;
+    suspended: string[];
+    linked: boolean;
+  }>(
+    `
+    SELECT
+      (SELECT to_jsonb(p) FROM memory_projection p
+       WHERE p.owner=$1 AND p.agent_id=$2 AND p.fact_key=$3) AS previous,
+      (SELECT to_jsonb(f) FROM (
+         SELECT revision,data,known_at,lower(valid_time) AS valid_from,upper(valid_time) AS valid_until
+         FROM personal_events
+         WHERE owner=$1 AND agent_id=$2 AND fact_key=$3 AND valid_time @> $4::timestamptz
+         ORDER BY revision DESC LIMIT 1
+      ) f) AS event,
+      (SELECT to_char(least(
+         min(lower(valid_time)) FILTER (WHERE lower(valid_time)>$4::timestamptz),
+         min(upper(valid_time)) FILTER (WHERE upper(valid_time)>$4::timestamptz)
+       ) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+       FROM personal_events WHERE owner=$1 AND agent_id=$2 AND fact_key=$3) AS next,
+      ARRAY(SELECT downstream_key FROM memory_dependencies
+            WHERE owner=$1 AND agent_id=$2 AND relation='suspends' AND upstream_key=$3) AS suspended,
+      (EXISTS(SELECT 1 FROM memory_dependencies WHERE owner=$1 AND agent_id=$2 AND downstream_key=$3)
+       OR EXISTS(SELECT 1 FROM memory_dependencies
+                 WHERE owner=$1 AND agent_id=$2 AND relation='depends' AND upstream_key=$3)) AS linked`,
     [owner, agentId, key, at],
   );
-  return rows[0] ?? null;
+  return rows[0];
 }
 
 async function eventByRevision(db: Store, owner: string, agentId: string, revision: number) {
@@ -141,21 +166,6 @@ async function eventByRevision(db: Store, owner: string, agentId: string, revisi
     [owner, agentId, revision],
   );
   return rows[0]?.data ?? null;
-}
-
-async function nextBoundaryFor(db: Store, owner: string, agentId: string, key: string, at: string) {
-  const { rows } = await db.query<{ next: string | null }>(
-    `SELECT to_char(min(edge) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS next
- FROM (
-   SELECT lower(valid_time) AS edge FROM personal_events
-   WHERE owner=$1 AND agent_id=$2 AND fact_key=$3
-   UNION ALL
-   SELECT upper(valid_time) FROM personal_events
-   WHERE owner=$1 AND agent_id=$2 AND fact_key=$3
- ) edges WHERE edge > $4::timestamptz`,
-    [owner, agentId, key, at],
-  );
-  return rows[0]?.next ?? null;
 }
 
 async function scopeBoundaries(db: Store, owner: string, agentId: string, at: string) {
@@ -298,14 +308,14 @@ async function projectKeyBase(
   agentId: string,
   key: string,
   at: string,
-): Promise<{ change: KeyChange; oldSuspendedTargets: string[] }> {
-  const previous = await getProjection(tx, owner, agentId, key);
-  const { rows: oldTargets } = await tx.query<{ downstream_key: string }>(
-    `SELECT downstream_key FROM memory_dependencies
- WHERE owner=$1 AND agent_id=$2 AND relation='suspends' AND upstream_key=$3`,
-    [owner, agentId, key],
+): Promise<{ change: KeyChange; oldSuspendedTargets: string[]; settled: boolean }> {
+  const { previous, event, next, suspended, linked } = await projectionInputs(
+    tx,
+    owner,
+    agentId,
+    key,
+    at,
   );
-  const event = await visibleEvent(tx, owner, agentId, key, at);
   if (!event) {
     await tx.query(
       `DELETE FROM memory_dependencies
@@ -321,7 +331,8 @@ async function projectKeyBase(
     ]);
     return {
       change: { fact_key: key, previous, current: null, deleted: true },
-      oldSuspendedTargets: oldTargets.map((row) => row.downstream_key),
+      oldSuspendedTargets: suspended,
+      settled: false,
     };
   }
   const data = event.data;
@@ -330,7 +341,6 @@ async function projectKeyBase(
   const source = data.source ?? "";
   const text = retrievalText({ key, value: data.value, nextStep: data.nextStep, due: data.due });
   const hash = contentHash(text);
-  const next = await nextBoundaryFor(tx, owner, agentId, key, at);
   const { rows } = await tx.query<ProjectionRow>(
     `INSERT INTO memory_projection(
  owner,agent_id,fact_key,revision,status,layer,valid_from,valid_until,known_at,source,
@@ -360,6 +370,23 @@ async function projectKeyBase(
     ],
   );
   const current = rows[0];
+  if (!linked && !suspended.length && !data.depends?.length && !data.suspends?.length) {
+    // The upsert preserves old blockers until a graph traversal recomputes
+    // them. Never bypass it for stale, quarantined or newly reactivated
+    // projections. Contact changes can still affect unlinked text.
+    const settled =
+      layer === "fact" &&
+      !addressKeys.includes(key) &&
+      !/(邮箱|邮件地址)$/.test(key) &&
+      !current.stale &&
+      !current.blocked_by.length &&
+      current.usable === (status === "active");
+    return {
+      change: { fact_key: key, previous, current, deleted: false },
+      oldSuspendedTargets: suspended,
+      settled,
+    };
+  }
   await tx.query(
     `UPDATE memory_dependencies SET downstream_revision=$4
  WHERE owner=$1 AND agent_id=$2 AND relation='suspends' AND downstream_key=$3`,
@@ -396,7 +423,8 @@ async function projectKeyBase(
   }
   return {
     change: { fact_key: key, previous, current, deleted: false },
-    oldSuspendedTargets: oldTargets.map((row) => row.downstream_key),
+    oldSuspendedTargets: suspended,
+    settled: false,
   };
 }
 
@@ -562,11 +590,12 @@ async function ensureIndexState(
   agentId: string,
   options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
 ) {
-  await db.query(
-    `INSERT INTO memory_index_state(
+  const { rows } = await db.query<{ at: string }>(
+    `WITH initialized AS (INSERT INTO memory_index_state(
  owner,agent_id,model_fingerprint,chunk_version,generation,consumed_through_revision)
  VALUES($1,$2,$3,$4,$5,0)
- ON CONFLICT(owner,agent_id,model_fingerprint,chunk_version,generation) DO NOTHING`,
+ ON CONFLICT(owner,agent_id,model_fingerprint,chunk_version,generation) DO NOTHING)
+ SELECT to_char(transaction_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at`,
     [
       owner,
       agentId,
@@ -575,6 +604,7 @@ async function ensureIndexState(
       options?.generation ?? 1,
     ],
   );
+  return rows[0].at;
 }
 
 async function refreshKeys(
@@ -589,81 +619,92 @@ async function refreshKeys(
   const primary = new Set(keys);
   const oldTargets = new Set<string>();
   const changes = new Map<string, KeyChange>();
+  let isolated = false;
   for (const key of primary) {
-    const { change, oldSuspendedTargets } = await projectKeyBase(tx, owner, agentId, key, at);
+    const { change, oldSuspendedTargets, settled } = await projectKeyBase(
+      tx,
+      owner,
+      agentId,
+      key,
+      at,
+    );
+    // A later key in a batch may create a relation to an earlier one.
+    isolated = primary.size === 1 && settled;
     changes.set(key, change);
     for (const target of oldSuspendedTargets) oldTargets.add(target);
   }
-  // A replacement may leave the parent usable while changing its revision.
-  // Re-evaluate direct dependents and newly suspended targets in either case.
-  const children = await tx.query<{ downstream_key: string }>(
-    `
+  if (!isolated) {
+    // A replacement may leave the parent usable while changing its revision.
+    // Re-evaluate direct dependents and newly suspended targets in either case.
+    const children = await tx.query<{ downstream_key: string }>(
+      `
     SELECT downstream_key FROM memory_dependencies
     WHERE owner=$1 AND agent_id=$2 AND upstream_key=ANY($3::text[])`,
-    [owner, agentId, [...primary]],
-  );
-  const seeds = [
-    ...new Set([...primary, ...oldTargets, ...children.rows.map((r) => r.downstream_key)]),
-  ];
-  try {
-    // Address/mailbox usability must be known before computing retired predicates.
-    let checkedText = false;
-    const preliminary = await cascadeBlocked(tx, owner, agentId, seeds, () => {
-      // Observe visits, not only changes. A seemingly unchanged descendant
-      // may still use a retired contact.
-      checkedText = true;
-      return false;
-    });
-    for (const [key, change] of preliminary) {
-      if (!changes.has(key)) changes.set(key, change);
-    }
-    const changedContact = [...seeds, ...preliminary.keys()].some(
-      (key) => addressKeys.includes(key) || /(邮箱|邮件地址)$/.test(key),
+      [owner, agentId, [...primary]],
     );
-    // If the traversal never consulted a contact, another pass is identical.
-    // Changed contacts still force us to check unlinked goals and conclusions.
-    if (checkedText || changedContact) {
-      const retired = await loadRetiredPolicy(tx, owner, agentId, at);
-      if (changedContact) {
-        let cursor = "";
-        for (;;) {
-          const page = await tx.query<{
-            fact_key: string;
-            stale: boolean;
-            value: string;
-            step: string | null;
-          }>(
-            `
+    const seeds = [
+      ...new Set([...primary, ...oldTargets, ...children.rows.map((r) => r.downstream_key)]),
+    ];
+    try {
+      // Address/mailbox usability must be known before computing retired predicates.
+      let checkedText = false;
+      const preliminary = await cascadeBlocked(tx, owner, agentId, seeds, () => {
+        // Observe visits, not only changes. A seemingly unchanged descendant
+        // may still use a retired contact.
+        checkedText = true;
+        return false;
+      });
+      for (const [key, change] of preliminary) {
+        if (!changes.has(key)) changes.set(key, change);
+      }
+      const changedContact = [...seeds, ...preliminary.keys()].some(
+        (key) => addressKeys.includes(key) || /(邮箱|邮件地址)$/.test(key),
+      );
+      // If the traversal never consulted a contact, another pass is identical.
+      // Changed contacts still force us to check unlinked goals and conclusions.
+      if (checkedText || changedContact) {
+        const retired = await loadRetiredPolicy(tx, owner, agentId, at);
+        if (changedContact) {
+          let cursor = "";
+          for (;;) {
+            const page = await tx.query<{
+              fact_key: string;
+              stale: boolean;
+              value: string;
+              step: string | null;
+            }>(
+              `
         SELECT p.fact_key,p.stale,e.data->>'value' AS value,e.data->>'nextStep' AS step
         FROM memory_projection p JOIN personal_events e USING(owner,agent_id,fact_key,revision)
         WHERE p.owner=$1 AND p.agent_id=$2 AND p.fact_key>$3 AND p.layer IN ('goal','conclusion')
         ORDER BY p.fact_key LIMIT 512`,
-            [owner, agentId, cursor],
-          );
-          for (const row of page.rows) {
-            if (row.stale !== (retired(row.value) || retired(row.step ?? "")))
-              seeds.push(row.fact_key);
-            cursor = row.fact_key;
+              [owner, agentId, cursor],
+            );
+            for (const row of page.rows) {
+              if (row.stale !== (retired(row.value) || retired(row.step ?? "")))
+                seeds.push(row.fact_key);
+              cursor = row.fact_key;
+            }
+            if (page.rows.length < 512) break;
           }
-          if (page.rows.length < 512) break;
+        }
+        // The first pass may already have settled an intermediate node.
+        // Traversing just the roots again would then stop before a descendant
+        // whose retired-contact blocker was temporarily cleared. Revisit every
+        // changed key, including deeper descendants, under the real policy.
+        seeds.push(...preliminary.keys());
+        const final = await cascadeBlocked(tx, owner, agentId, seeds, retired);
+        for (const [key, change] of final) {
+          changes.set(key, {
+            ...change,
+            previous: changes.get(key)?.previous ?? change.previous,
+          });
         }
       }
-      // The first pass may already have settled an intermediate node.
-      // Traversing just the roots again would then stop before a descendant
-      // whose retired-contact blocker was temporarily cleared. Revisit every
-      // changed key, including deeper descendants, under the real policy.
-      seeds.push(...preliminary.keys());
-      const final = await cascadeBlocked(tx, owner, agentId, seeds, retired);
-      for (const [key, change] of final) {
-        changes.set(key, {
-          ...change,
-          previous: changes.get(key)?.previous ?? change.previous,
-        });
-      }
+    } catch (error) {
+      if (!(error instanceof CascadeOverflow)) throw error;
+      await quarantineGraph(tx, owner, agentId, seeds, revision);
     }
-  } catch (error) {
-    if (!(error instanceof CascadeOverflow)) throw error;
-    await quarantineGraph(tx, owner, agentId, seeds, revision);
   }
   for (const [key, change] of changes) {
     if (change.deleted) {
@@ -707,7 +748,7 @@ async function refreshKeys(
     });
   }
   for (const key of primary) {
-    const row = await getProjection(tx, owner, agentId, key);
+    const row = isolated ? changes.get(key)?.current : await getProjection(tx, owner, agentId, key);
     if (!row?.next_boundary) continue;
     const boundary = iso(row.next_boundary) as string;
     if (Date.parse(boundary) <= Date.parse(at)) continue;
@@ -742,8 +783,7 @@ export async function applyFactWrite(
   agentId: string,
   input: { key: string; revision: number; from?: string; until?: string },
 ) {
-  const at = await dbNow(tx);
-  await ensureIndexState(tx, owner, agentId);
+  const at = await ensureIndexState(tx, owner, agentId);
   const schedule = input.from && Date.parse(input.from) > Date.parse(at) ? input.from : null;
   const changes = await refreshKeys(tx, owner, agentId, [input.key], at, input.revision, {
     operation: schedule ? "scheduled" : undefined,
