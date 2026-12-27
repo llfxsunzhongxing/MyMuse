@@ -1,0 +1,36 @@
+{
+  "kind": "pg-ivfflat-preparation-v1",
+  "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+  "revision": "16fb56760bc08e0bde0a29eb880e664d7b54da81",
+  "before": {
+    "boot": "2026-12-27T04:49:23.211565+00:00",
+    "at": "2026-12-27T14:48:53.493011+00:00",
+    "lists": 1536,
+    "bytes": 1661509632,
+    "deadlocks": 0,
+    "temp_bytes": 83648512,
+    "idx_blks_read": 262444674,
+    "idx_blks_hit": 18495395
+  },
+  "read": {
+    "blocks": 202821,
+    "total": 202821,
+    "windows": 100,
+    "paused": 0,
+    "lowMiB": 1673,
+    "rolledBack": true,
+    "ms": 47775,
+    "maxMs": 704
+  },
+  "after": {
+    "boot": "2026-12-27T04:49:23.211565+00:00",
+    "at": "2026-12-27T14:49:41.922200+00:00",
+    "lists": 1536,
+    "bytes": 1661509632,
+    "deadlocks": 0,
+    "temp_bytes": 83648512,
+    "idx_blks_read": 262444674,
+    "idx_blks_hit": 18495395
+  },
+  "completed": true
+}

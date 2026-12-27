@@ -15,6 +15,7 @@ from verify_million import read_json, resource
 
 FORMAT = "mymuse.interrupted-retrieval.v1"
 SIGNAL = b"Vector SQL failure "
+CANDIDATE_TIMEOUT = "AppError: 本次查阅超时，请补充编号、日期或更具体的关键词。".encode()
 PG = ("idx_blks_read", "idx_blks_hit", "deadlocks", "temp_bytes")
 HOST = ("refaults", "deviceReadBytes", "memoryMaxEvents", "oomKills")
 
@@ -91,6 +92,11 @@ def summarize(folder, journal):
                   "Invalid vector SQL failure signal")
             row["sql"].append(dict(path=event["path"], cancelled=event["cancelled"],
                                    **numbers(event, ("index", "ms"))))
+    # A candidate timeout is an application 503, not a vector SQL event.
+    # Classify only the static, typed failure in its own bounded lookup.
+    if (CANDIDATE_TIMEOUT in lines and b"  status: 503" in lines
+            and any(b"at async boundedCandidates (" in line for line in lines)):
+        row["lookup"] = {"phase":"candidates", "status":503}
     if stage.startswith("cues"):
         for line in lines:
             if line.startswith(b'{"stage":"incomplete",') or line.startswith(b'{"stage":"failed",'):
@@ -163,6 +169,8 @@ def verify(report, session, revision, *, complete=()):
                 check(key in ("visibility", "retired", "vector", "candidates") and
                       step["outcome"] in ("ok", "failed", "cancelled"), "Invalid phase")
                 numbers(step, ("ms",), allow_float=True)
+        if "lookup" in r:
+            check(r["lookup"] == dict(phase="candidates", status=503), "Unexpected lookup failure")
         for s in r["sql"]:
             numbers(s, ("index", "ms"))
             check(s["path"] in ("control", "live") and type(s["cancelled"]) is bool,

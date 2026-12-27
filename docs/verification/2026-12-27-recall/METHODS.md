@@ -56,6 +56,8 @@ foreach ($i in 1..$plan.total) {
 - `scripts/memory-scale-b/run_local_probe.py`
 - `scripts/memory-scale-b/test_local_probe.py`
 - `scripts/memory-scale-b/verify_batches.py`
+- `scripts/memory-scale-b/verify_worker_batches.py`
+- `scripts/memory-scale-b/prime_million.py`
 - `scripts/memory-scale-b/verify_local_probe.py`
 - `scripts/memory-scale-b/verify_million.py`
 
@@ -149,6 +151,17 @@ if ($LASTEXITCODE -ne 0) { throw '诊断重算不一致' }
 ```
 
 该命令使用同一档的能力报告核对应用版本、后端和检索计划。每套都须有独立的原始摘要与资源记录。与 12 月 26 日已封存面板比较输入摘要和分组可见性，逐项检查不可见目标、错答、漏答、跨会话续接、意外工具调用和 SQL 取消。日期正例中的保留答复要据实报告，不能自动当作检索成功。
+
+### 单独记录索引准备
+
+如果启动时需要把大量 WSL 页面同时换回物理内存，可在全新的六批测量前单独执行下述可选准备。只用于已经核对启动期的专用一百万条合成库。脚本使用发行包自带的 PostgreSQL `pg_prewarm 1.2`。要求库内原先未安装该扩展，且没有其他客户端。先在一个事务内加载它，按每次最多 2,048 页、每页 8 KiB 分段执行 `read`。段间间隔 250 毫秒，低于 640 MiB 时暂停，低于 384 MiB 时中止。到达两分钟或累计 80 次低余量等待也会停止。最后回滚事务，核对扩展仍未安装。不会改问句、事实、索引或容器配置，也不会把页面固定在内存里。
+
+```powershell
+& $python -B scripts/memory-scale-b/prime_million.py 4040 5870 --out "$private/prime5870.json"
+if ($LASTEXITCODE -ne 0) { throw '准备没有完整结束，请保留本次记录' }
+```
+
+准备只读取索引。操作系统仍可能回收已读页，因此不能宣称这些页一直驻留。若执行此步骤，报告里须单列准备时间，不能宣称覆盖了完全冷缓存启动。脚本不会自动重试失败题或续接残缺窗口。
 
 ### 百万条库的六批检查
 

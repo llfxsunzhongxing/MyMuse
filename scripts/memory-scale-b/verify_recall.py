@@ -31,6 +31,7 @@ from verify_batches import memory, verify as resource_windows
 from verify_worker_batches import verify as worker_windows
 from verify_followup import write_pair
 from check_watermark import verify as verify_watermark
+from prime_million import pair as check_preparation
 from verify_million import ledger, read_json
 
 
@@ -420,6 +421,7 @@ def verify(folder):
     def load(name):
         return read_json((folder/(name+".json")).read_bytes())
     main = load("million")
+    check_preparation(load("preparation"), main["postgres"][0])
     with_docker = (folder/"meters.json").exists()
     check(with_docker != (folder/"workers.json").exists(),
           "Require exactly one source of batch measurements")

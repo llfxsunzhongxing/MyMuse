@@ -177,6 +177,16 @@ class AggregateTests(TestCase):
             self.assertEqual(result["postgres"]["idx_blks_hit"], 6)
             self.assertEqual(len(result["priorLogs"]), 3)
             self.assertNotIn("private-error-detail", json.dumps(result))
+            self.assertNotIn("lookup",result)
+            from summarize_stops import CANDIDATE_TIMEOUT
+            error = CANDIDATE_TIMEOUT + b"\n  status: 503\n"
+            (root/"dialogue7237.log").write_bytes(error)
+            self.assertNotIn("lookup",summarize(root,journal))
+            (root/"dialogue7237.log").write_bytes(error+b"    at async boundedCandidates (private)\n")
+            separate = summarize(root,journal)
+            self.assertEqual(separate["lookup"],dict(phase="candidates", status=503))
+            self.assertFalse(separate["sql"])
+            self.assertNotIn("private",json.dumps(separate))
             (root/"quality7235.log").write_bytes(b"another run")
             with self.assertRaisesRegex(ValueError, "Modified prefix"):
                 summarize(root, journal)
