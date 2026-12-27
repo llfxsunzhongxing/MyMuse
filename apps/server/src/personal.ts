@@ -107,6 +107,50 @@ const provenance = new WeakMap<
   object,
   { db: Store; owner: string; agentId: string; addresses: string[]; mailboxes: string[] }
 >();
+// A hint selects a query plan only. Never cache values, fact keys, versions
+// or visibility. An old hint, another process writing, or a missing projection
+// must not change the result. Bound the number of opaque scope hashes per pool.
+const compactPlans = new WeakMap<Store, Set<string>>();
+const compactKeyLimit = 128;
+function markCompact(db: Store, token: string) {
+  let plans = compactPlans.get(db);
+  if (!plans) {
+    plans = new Set();
+    compactPlans.set(db, plans);
+  }
+  const oldest = plans.values().next();
+  if (plans.size >= 64 && !oldest.done) plans.delete(oldest.value);
+  plans.add(token);
+}
+
+// Seek the next distinct key using personal_history instead of visiting
+// every superseded revision. Include *all* keys, even with no current row.
+// A 129th key forces the regular complete query, never a partial stamp.
+const compactSelection = `
+ history_keys(fact_key,n) AS (
+   (SELECT fact_key,1 FROM visible ORDER BY fact_key LIMIT 1)
+   UNION ALL
+   SELECT k.fact_key,h.n+1 FROM history_keys h CROSS JOIN LATERAL
+     (SELECT fact_key FROM visible WHERE fact_key>h.fact_key ORDER BY fact_key LIMIT 1) k
+   WHERE h.n <= ${compactKeyLimit}
+ ),
+ oversized AS (SELECT EXISTS(SELECT 1 FROM history_keys WHERE n>${compactKeyLimit}) AS blocked),
+ selected AS (
+   SELECT f.data,f.revision FROM history_keys h CROSS JOIN moment CROSS JOIN LATERAL
+   (SELECT data,revision FROM visible WHERE fact_key=h.fact_key AND valid_time @> moment.at
+    ORDER BY revision DESC LIMIT 1) f
+ )
+`;
+const fullSelection = `
+ oversized AS (SELECT CASE
+   WHEN EXISTS (SELECT 1 FROM visible WHERE revision>${snapshotLimit}) THEN
+     EXISTS (SELECT 1 FROM visible,moment WHERE valid_time @> moment.at
+             GROUP BY fact_key ORDER BY fact_key OFFSET ${snapshotLimit} LIMIT 1)
+   ELSE false END AS blocked),
+ selected AS (SELECT DISTINCT ON (fact_key) data,revision FROM visible,moment
+ WHERE valid_time @> moment.at ORDER BY fact_key,revision DESC)
+`;
+
 export async function snapshot(
   db: Store,
   owner: string,
@@ -127,17 +171,28 @@ export async function snapshot(
     EXISTS(SELECT 1 FROM memory_projection WHERE owner=$1 AND agent_id=$2 ORDER BY revision OFFSET ${snapshotLimit} LIMIT 1)
     ELSE false END)`;
   const stream = trackValidity && !valid && !known && db.supportsTransaction;
-  const sql = `
- WITH moment AS MATERIALIZED (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at ${quickLimit}),
+  const token =
+    !valid && !known && !trackValidity
+      ? createHash("sha256")
+          .update(JSON.stringify([owner, agentId]))
+          .digest("hex")
+      : undefined;
+  const compact = token !== undefined && compactPlans.get(db)?.has(token) === true;
+  const statement = (narrow: boolean) => {
+    // Only skip a contact scan if no matching key has ever existed. Retired
+    // values (including expired rows) are still needed for behavior checks.
+    const includeHistory = (predicate: string, extra = "") => {
+      const query = `ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE ${predicate}
+        AND lower(valid_time)<=moment.at AND data->>'status'='active' ${extra})`;
+      return narrow
+        ? `CASE WHEN EXISTS(SELECT 1 FROM history_keys WHERE ${predicate}) THEN ${query} ELSE ARRAY[]::text[] END`
+        : query;
+    };
+    return `
+ WITH ${narrow ? "RECURSIVE" : ""} moment AS MATERIALIZED (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at ${quickLimit}),
  visible AS NOT MATERIALIZED (SELECT * FROM personal_events WHERE owner=$1 AND agent_id=$2
  AND ($4::timestamptz IS NULL OR known_at <= $4)),
- oversized AS (SELECT CASE
-   WHEN EXISTS (SELECT 1 FROM visible WHERE revision>${snapshotLimit}) THEN
-     EXISTS (SELECT 1 FROM visible,moment WHERE valid_time @> moment.at
-             GROUP BY fact_key ORDER BY fact_key OFFSET ${snapshotLimit} LIMIT 1)
-   ELSE false END AS blocked),
- selected AS (SELECT DISTINCT ON (fact_key) data,revision FROM visible,moment
- WHERE valid_time @> moment.at ORDER BY fact_key,revision DESC)
+ ${narrow ? compactSelection : fullSelection}
  SELECT coalesce((SELECT max(revision) FROM visible),0) AS revision,
  ${
    trackValidity
@@ -148,9 +203,12 @@ export async function snapshot(
      : ""
  }
  to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
- CASE WHEN (SELECT blocked FROM oversized) THEN NULL ELSE ${stream ? "'[]'::json" : "coalesce((SELECT json_agg(data ORDER BY revision DESC) FROM selected),'[]')"} END AS facts, ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key=ANY($5::text[]) AND lower(valid_time)<=moment.at AND data->>'status'='active') AS addresses,
- ARRAY(SELECT DISTINCT data->>'value' FROM visible WHERE fact_key ~ '(邮箱|邮件地址)$' AND lower(valid_time)<=moment.at AND data->>'status'='active' AND data->>'value' LIKE '%@%') AS mailboxes FROM moment`,
-    args = [owner, agentId, valid ?? null, known ?? null, addressKeys];
+ CASE WHEN (SELECT blocked FROM oversized) THEN NULL ELSE ${stream ? "'[]'::json" : "coalesce((SELECT json_agg(data ORDER BY revision DESC) FROM selected),'[]')"} END AS facts,
+ ${includeHistory("fact_key=ANY($5::text[])")} AS addresses,
+ ${includeHistory("fact_key ~ '(邮箱|邮件地址)$'", "AND data->>'value' LIKE '%@%'")} AS mailboxes FROM moment`;
+  };
+  const sql = statement(compact);
+  const args = [owner, agentId, valid ?? null, known ?? null, addressKeys];
   if (stream) {
     // Pin both the MVCC view and the exact database timestamp. Fetch
     // bounded batches rather than one large JSON value and its copies.
@@ -176,9 +234,15 @@ export async function snapshot(
     });
     return materialize(db, owner, agentId, row, true);
   }
-  const { rows } = await db.query<SnapshotRows>(sql, args);
-  if (!rows[0] || rows[0].facts === null) throw new SnapshotLimitError();
-  return materialize(db, owner, agentId, rows[0], trackValidity, !known && !valid);
+  let [row] = (await db.query<SnapshotRows>(sql, args)).rows;
+  if (compact && token && row?.facts === null) {
+    compactPlans.get(db)?.delete(token);
+    [row] = (await db.query<SnapshotRows>(statement(false), args)).rows;
+  }
+  if (!row || row.facts === null) throw new SnapshotLimitError();
+  if (token && !compact && row.revision >= 1024 && row.facts.length <= compactKeyLimit)
+    markCompact(db, token);
+  return materialize(db, owner, agentId, row, trackValidity, !known && !valid);
 }
 function materialize(
   db: Store,
