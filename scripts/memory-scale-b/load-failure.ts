@@ -1,9 +1,14 @@
 import { AppError } from "../../apps/server/src/errors.ts";
+import { BackgroundLockError } from "../../apps/server/src/memory-write-queue.ts";
 
 // Failed stream-mode cells have no completed report. Keep a bounded diagnostic
 // on stderr without recording the exception text, SQL, query or user scope.
 function category(error: unknown) {
+  if (error instanceof BackgroundLockError)
+    return error.phase === "scope" ? "scope-lock" : "transaction-lock";
   if (error instanceof AppError) {
+    if (error.status === 503 && error.message === "等待数据库连接超时，稍后重试。")
+      return "pool-wait";
     if (error.status === 503 && error.message === "等待记忆写入超时，稍后重试。")
       return "queue-wait";
     if (error.status === 503 && error.message === "后台记忆写入队列已满，稍后重试。")

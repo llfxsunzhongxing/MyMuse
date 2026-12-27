@@ -5,7 +5,11 @@ import { addressKeys, addressPolicy, retiredMailboxPolicy } from "./address-poli
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { applyFactWrite } from "./memory-projection.ts";
-import { coordinateMemoryWrite, memoryAdmissionMs } from "./memory-write-queue.ts";
+import {
+  BackgroundLockError,
+  coordinateMemoryWrite,
+  memoryAdmissionMs,
+} from "./memory-write-queue.ts";
 import { notifyCommittedFact } from "./outbox-wake.ts";
 import { suspensionPolicy } from "./suspension-policy.ts";
 
@@ -410,6 +414,7 @@ export function coordinateBackgroundMemory<T>(
           String(Math.min(left, settings.ms || left)),
         ]);
       };
+      let admitted = false;
       try {
         await limitLockWait();
         await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 19770502))", [
@@ -418,9 +423,18 @@ export function coordinateBackgroundMemory<T>(
         // Bound subsequent row-lock waits too (e.g. for the action receipt).
         await limitLockWait();
         if (performance.now() >= deadline) throw expired();
+        // The transaction gets a fresh Store on every checkout. Share only
+        // the pool's bounded plan hints so a hot stream does not rescan
+        // all superseded revisions on every refresh. Reads, locks and CAS
+        // stay on tx. A stale hint still runs the complete overflow check.
+        const hints = compactPlans.get(db) ?? new Set<string>();
+        compactPlans.set(db, hints);
+        compactPlans.set(tx, hints);
+        admitted = true;
         return await work(tx, (raw) => appendFact(tx, owner, raw, undefined, undefined, pending));
       } catch (error) {
-        if ((error as { code?: string } | null)?.code === "55P03") throw expired();
+        if ((error as { code?: string } | null)?.code === "55P03")
+          throw new BackgroundLockError(admitted ? "transaction" : "scope");
         throw error;
       }
     }, deadline);

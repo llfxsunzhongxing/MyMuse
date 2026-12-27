@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Store } from "../apps/server/src/db.ts";
+import { Store } from "../apps/server/src/db.ts";
 import { AppError } from "../apps/server/src/errors.ts";
 import { coordinateMemoryWrite } from "../apps/server/src/memory-write-queue.ts";
+import { coordinateBackgroundMemory } from "../apps/server/src/personal.ts";
 import { failureRecorder } from "../scripts/memory-scale-b/load-failure.ts";
 
 test("failed load cells only expose a fixed set of categories, counts and timing", () => {
@@ -64,4 +65,50 @@ test("queue limits stay failures and are distinguishable after a timed-out batch
   });
   await wait();
   assert.equal(calls, 1);
+});
+
+test("pool and PostgreSQL lock contention cannot be counted as an expired queue waiter", async () => {
+  const diag = failureRecorder();
+  const outside = async (): Promise<never> => {
+    throw Error("escaped transaction");
+  };
+  let calls = 0;
+  for (const block of ["pool", "scope", "transaction"]) {
+    const locked = () => Object.assign(Error("private database details"), { code: "55P03" });
+    const tx = new Store({
+      async query<T>(query: string) {
+        if (query.includes("pg_settings")) return { rows: [{ ms: 5 } as T] };
+        if (query.includes("pg_advisory") && block === "scope") throw locked();
+        return { rows: [] };
+      },
+      exec: outside,
+      close: outside,
+    });
+    const db = new Store(
+      { query: outside, exec: outside, close: outside },
+      async (fn) => {
+        if (block === "pool") throw new AppError("等待数据库连接超时，稍后重试。", 503);
+        return fn(tx);
+      },
+      true,
+    );
+    await assert.rejects(
+      coordinateBackgroundMemory(db, "private-user", "scope", async () => {
+        calls++;
+        throw locked();
+      }),
+      (err: unknown) => {
+        assert(err instanceof AppError && err.status === 503);
+        assert(!err.message.includes("private"));
+        diag.record("write", err, 100);
+        return true;
+      },
+    );
+  }
+  assert.equal(calls, 1);
+  assert.deepEqual(diag.summary(), {
+    "write/pool-wait": { count: 1, maxMs: 100 },
+    "write/scope-lock": { count: 1, maxMs: 100 },
+    "write/transaction-lock": { count: 1, maxMs: 100 },
+  });
 });

@@ -9,6 +9,14 @@ export const memoryAdmissionMs = 5_000;
 const maxWaiting = 63;
 const queueTimeout = () => new AppError("等待记忆写入超时，稍后重试。", 503);
 
+// Preserve the user-facing 503 while distinguishing a PostgreSQL lock
+// timeout from an expired waiter. Never expose SQL text or scope IDs.
+export class BackgroundLockError extends AppError {
+  constructor(readonly phase: "scope" | "transaction") {
+    super("等待记忆写入超时，稍后重试。", 503);
+  }
+}
+
 export async function coordinateMemoryWrite<T>(
   db: Store,
   owner: string,

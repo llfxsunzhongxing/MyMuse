@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createStore } from "../apps/server/src/db.ts";
+import { createStore, Store } from "../apps/server/src/db.ts";
 import { AppError } from "../apps/server/src/errors.ts";
-import { remember, snapshot, usable } from "../apps/server/src/personal.ts";
+import {
+  coordinateBackgroundMemory,
+  remember,
+  snapshot,
+  usable,
+} from "../apps/server/src/personal.ts";
 
 test("hot-scope snapshot seeks distinct keys but derives every state from the database", async (t) => {
   const db = await createStore();
@@ -90,4 +95,72 @@ test("hot-scope snapshot seeks distinct keys but derives every state from the da
   assert.equal(expanded.revision, revision + 130);
   assert.deepEqual((await snapshot(db, owner)).facts, expanded.facts);
   assert.equal(plans(), 3);
+});
+
+test("separate background transactions share only the hot-scope plan hint", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "transaction-plan";
+  const agentId = "receipts";
+  await db.query(
+    `INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
+    SELECT $1,$2,n,'状态',tstzrange('2000-01-01',null,'[)'),
+      '2000-01-01'::timestamptz+n*interval '1 second',
+      jsonb_build_object('key','状态','value',n::text,'revision',n,'status','active',
+        'layer','fact','depends','[]'::jsonb)
+    FROM generate_series(1,1024) AS n`,
+    [owner, agentId],
+  );
+  const plans: string[] = [];
+  const transactions = new Set<Store>();
+  // Exercise the PostgreSQL branch through separate embedded transactions.
+  // Any read that accidentally escapes the transaction must fail.
+  const outside = async (): Promise<never> => {
+    throw Error("escaped transaction");
+  };
+  function pool() {
+    return new Store(
+      { query: outside, exec: outside, close: outside },
+      (fn) =>
+        db.transaction(async (tx) => {
+          transactions.add(tx);
+          const log = t.mock.method(tx, "query");
+          try {
+            return await fn(tx);
+          } finally {
+            for (const call of log.mock.calls) {
+              const sql = String(call.arguments[0]);
+              if (sql.includes(" AS addresses,"))
+                plans.push(sql.includes("history_keys(") ? "compact" : "full");
+            }
+          }
+        }),
+      true,
+    );
+  }
+  const primary = pool();
+  const run = (store = primary, agent = agentId, known?: string) =>
+    coordinateBackgroundMemory(store, owner, agent, (tx) =>
+      snapshot(tx, owner, agent, undefined, known),
+    );
+  const first = await run();
+  assert.equal(first.revision, 1024);
+  // A second writer changes the underlying history between transactions.
+  await db.query(
+    `INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
+     SELECT owner,agent_id,revision+1,fact_key,valid_time,known_at+interval '1 second',
+            data||'{"revision":1025,"value":"新进展"}'::jsonb
+     FROM personal_events WHERE owner=$1 AND agent_id=$2 AND revision=1024`,
+    [owner, agentId],
+  );
+  const next = await run();
+  assert.equal(next.revision, 1025);
+  assert.equal(next.facts[0].value, "新进展");
+  assert.equal(first.facts[0].value, "1024");
+  assert.notEqual(first.stamp, next.stamp);
+  assert.equal((await run(primary, "other")).revision, 0);
+  assert.equal((await run(primary, agentId, "2000-01-01T00:00:20Z")).revision, 20);
+  assert.deepEqual((await run(pool())).facts, next.facts);
+  assert.equal(transactions.size, 5);
+  assert.deepEqual(plans, ["full", "compact", "full", "full", "full"]);
 });
