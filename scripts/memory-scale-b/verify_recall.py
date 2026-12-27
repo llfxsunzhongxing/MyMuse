@@ -216,8 +216,15 @@ def verify(folder):
         check_raw(result, size, build if size == "1m" else dict(build, probes=96))
     panels = load("conflict-panels")
     check_panels(panels)
-    check_order(load("order-development"), panels["external"]["blind1"]["judge"],
+    order = load("order-development")
+    check_order(order, panels["external"]["blind1"]["judge"],
                 {run["logSha256"] for run in panels["external"].values()})
+    canonical = load("order-transport")
+    check(canonical["format"] == "mymuse.canonical-requests.development.v1"
+          and canonical["baseline"] == order["logs"][0] and canonical["inputs"] == order["inputs"]
+          and canonical["searchHash"] == PERSONAL_SEARCH and canonical["externalCalls"] == 0
+          and canonical["requestsChecked"] == 2 * canonical["matchingPairs"] == 2 * SPEC["count"],
+          "Offline serialization did not reproduce every development request")
     for part in PINS:
         cues(load(part), part, build, panels)
     check_writes(load("hot-writes"))
