@@ -114,6 +114,36 @@ class LocalProbeTests(TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verify({**self.row, key: value}, self.prior, "1m")
 
+    def test_small_run_requires_both_reference_sets_then_http(self):
+        from run_local_probe import BGE, PRESETS
+        for size in ("10k", "100kv4"):
+            with self.subTest(size=size), TemporaryDirectory() as folder, patch(
+                    "run_local_probe.DATA", Path(folder)):
+                root = Path(folder) / "reports"
+                root.mkdir()
+                first = PRESETS[size][0]
+                def write(assisted):
+                    path = root / f"oracle{first+int(assisted)}.json"
+                    path.write_text(json.dumps(dict(scoped=True, assisted=assisted, scale=size,
+                                                    model=BGE, samples=1200)), encoding="utf8")
+                    return path
+                x = write(False)
+                with self.assertRaises(FileNotFoundError):
+                    stage(size, "small", None)
+                y = write(True)
+                self.assertEqual(stage(size, "small", None), [
+                    ("quality", "pg-quality.ts", [x, "--scoped"]),
+                    ("quality", "pg-quality.ts", [y, "--scoped", "--assisted"]),
+                    ("http", "pg-capacity-http.ts", ["--scoped"])])
+                y.write_bytes(x.read_bytes())
+                with self.assertRaisesRegex(ValueError, "oracle"):
+                    stage(size, "small", None)
+                self.assertEqual(len(stage(size, "raw", None)), 1)
+                with self.assertRaisesRegex(ValueError, "Six-stage"):
+                    stage(size, "six", None)
+        with self.assertRaisesRegex(ValueError, "six-stage"):
+            stage("1m", "small", None)
+
     def test_disjoint_inputs(self):
         with self.assertRaises(ValueError):
             stage("10k", "holdout", Path("."))

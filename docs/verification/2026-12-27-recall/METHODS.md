@@ -263,17 +263,15 @@ if ($LASTEXITCODE -ne 0) { throw '本次独立对照未完成' }
 
 ### 修复后台重读与消费进度锁后重放原问题
 
-`3de34bb` 调整了后台事务中的查询提示复用与超时分类，`681ed65` 又修改了第一版消费进度行的初始化。相对于留出测试冻结版，服务端文件差异限于 `personal.ts`、`memory-write-queue.ts` 和 `memory-projection.ts`。新摘要为 `94b49a290e33bf9e6fbb8715bea9970f611f020365b1cd931cf4070bfccb3244`。对修改后的版本再跑三档原问，核对每一题的类别、正负归属、三种名次、完整证据、澄清、保留与拒答。应用没有收到这些比较信号。没有在已打开的独立留出集上调参。
+`3de34bb` 调整了后台事务中的查询提示复用与超时分类，`681ed65` 又修改了第一版消费进度行的初始化。相对于留出测试冻结版，服务端文件差异限于 `personal.ts`、`memory-write-queue.ts` 和 `memory-projection.ts`。新摘要为 `94b49a290e33bf9e6fbb8715bea9970f611f020365b1cd931cf4070bfccb3244`。在该版本复跑万、十万两档原问，核对每一题的类别、正负归属、三种名次、完整证据、澄清、保留与拒答。应用没有收到这些比较信号。没有在已打开的独立留出集上调参。
 
-下例是当前同一专用数据库启动期下的复测步骤，需先完成上文的固定环境检查。另选三个没有使用过的编号，三个已完全成功的冻结版原问文件须保持原字节。假设已在前文设置 `$private`、`$python`、`$evidence`，并在独立干净检出上测试。先确认旧文件能对应 `raw-*.json` 中的候选摘要。新执行记录的版本号和时间会随检出变化，留在新的复核文件里。
+下例是当前同一专用数据库启动期下的复测步骤，需先完成上文的固定环境检查。另选两个没有使用过的编号，两个已完全成功的冻结版原问文件须保持原字节。假设已在前文设置 `$private`、`$python`、`$evidence`，并在 `681ed65` 的独立干净检出上执行复测，在当前版本上执行计分。先确认旧文件能对应 `raw-*.json` 中的候选摘要。新执行记录的版本号和时间会随检出变化，留在新的复核文件里。
 
 ```powershell
 $old = @("$private/quality5024.log","$private/quality5030.log")
-$id = (Get-Content -Raw -Encoding utf8 "$evidence/million.json" | ConvertFrom-Json).first
-$old += "$private/quality$id.log"
-$sizes = @('10k','100kv4','1m')
+$sizes = @('10k','100kv4')
 $fresh = @()
-foreach ($i in 0..2) {
+foreach ($i in 0..1) {
     $n = 5850 + $i
     $cli = @('-B','scripts/memory-scale-b/run_local_probe.py',4040,$sizes[$i],'raw',$n,$private,'--shared-host')
     & $python @cli --check
@@ -282,9 +280,11 @@ foreach ($i in 0..2) {
     if ($LASTEXITCODE -ne 0) { throw "未完成 $n，保留已有记录" }
     $fresh += "$private/quality$n.log"
 }
-& $python -B scripts/memory-scale-b/score_plan_refresh.py $evidence @old @fresh --out "$private/review-ranks5850.json"
+& $python -B scripts/memory-scale-b/score_plan_refresh.py $evidence @old @fresh --small-only --out "$private/review-ranks5850.json"
 if ($LASTEXITCODE -ne 0) { throw '请逐条检查变化与试验版本' }
 ```
+
+`--small-only` 的结果有独立的类型标识，默认三档校验器会拒收。百万库的完整测量另含候选 SQL 改动，不能充当这一轮写入修复的单变量对照。
 
 重新打分时，先按原问生成器的固定来源核对 1,200 条顺序和八个题组、版本摘要、模型、真实资源日志和 SQL 记录。程序再把每道题的九个公开类型字段按顺序编码，逐行比较并保存整组摘要。单条原文、标签和名次不随代码发布。公开材料能检查摘要是否一致、计数和来源是否互相对应，不能仅凭摘要复原每一道题。
 

@@ -98,17 +98,22 @@ def stage(size, mode, inputs):
         check(size == "1m" and inputs and inputs.is_dir(), "Need locked cue directory")
         return [("cues", "pg-cues.ts", [inputs.resolve(), mode])]
     check(not inputs, "Cue folder is only valid with the two cue partitions")
+    check(mode in ("raw", "small", "six"), "Unknown probe")
+    if mode == "small":
+        check(size in ("10k", "100kv4"), "Use the six-stage protocol for the million run")
+    if mode == "six":
+        check(size == "1m", "Six-stage verification is only defined for 1m")
     jobs = []
-    for k in range(2 if mode == "six" else 1):
+    for k in range(1 if mode == "raw" else 2):
         file = DATA / "reports" / f"oracle{oracle+k}.json"
         ref = json.loads(file.read_bytes())
         check(ref["scoped"] is True and ref["assisted"] is bool(k) and ref["scale"] == size
               and ref["model"] == BGE and ref["samples"] == 1200, "Unregistered oracle")
         jobs.append(("quality", "pg-quality.ts", [file, "--scoped"] + (["--assisted"] if k else [])))
+    if mode != "raw":
+        jobs.append(("http", "pg-capacity-http.ts", ["--scoped"]))
     if mode == "six":
-        check(size == "1m", "Six-stage verification is only defined for 1m")
-        jobs.extend([("http", "pg-capacity-http.ts", ["--scoped"]),
-                     ("dialogue", "pg-dialogue.ts", []),
+        jobs.extend([("dialogue", "pg-dialogue.ts", []),
                      ("clues", "pg-clues.ts", []),
                      ("occupied", "pg-clues.ts", ["--occupied"])])
     return jobs
@@ -222,6 +227,8 @@ def run(args):
     raw = [folder / f"{key}{run_number(args.number+i)}.log" for i,(key,*_) in enumerate(jobs)]
     journal = folder / f"local-{args.mode}{args.number}.jsonl"
     outputs = paths(folder, args.number)[1] if args.mode == "six" else []
+    if args.mode == "small":
+        outputs = [folder / f"accept{args.number+2}.json"]
     check(args.step is None or args.mode == "six", "Use --step only in the six-stage suite")
     start, stop = (args.step-1, args.step) if args.step else (0, len(jobs))
     budgets = [p.with_suffix(".memory.json") for p in raw]
@@ -297,7 +304,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("session", type=run_number, help="Original resource window on the same live server")
     parser.add_argument("size", choices=("1m","100kv4","10k"))
-    parser.add_argument("mode", choices=("raw","six","development","holdout"))
+    parser.add_argument("mode", choices=("raw","small","six","development","holdout"))
     parser.add_argument("number",type=run_number)
     parser.add_argument("output",type=Path,help="Existing private report directory")
     parser.add_argument("--cues",type=Path)
