@@ -1,0 +1,166 @@
+"""Offline cross-checks for published evidence. No DB or API credentials needed.
+
+This checks aggregate identities and accounting across reports. Only the
+private-log scorers can recompute the rankings, actions or request ledgers.
+"""
+import argparse
+from pathlib import Path
+
+from audit_raw_ambiguity import BANDS
+from prepare_cues import SOURCE
+from run_matrix import WRITE_PAIR
+from score_actions import PERSONAL_SEARCH, ranking_runner
+from score_capacity import BGE, check, digest, numbers
+from score_conflict_panels import KNOWN, verify as check_panels
+from score_cues import ORIGINAL, PINS, RUNNER
+from score_hot_writes import phases, process_trial
+import json
+from score_raw_pairs import HASHES, POSITIVE, NEGATIVE, VIEWS
+from verify_batches import verify as resource_windows
+from verify_million import read_json
+
+
+def transitions(before, after, changes, n):
+    check(set(changes) == {"first", "hit"}, "Wrong paired measures")
+    for key in changes:
+        t = numbers(changes[key], ("kept", "lost", "gained"))
+        check(sum(t.values()) <= n and t["kept"] + t["lost"] == before[key]
+              and t["kept"] + t["gained"] == after[key], "Different paired totals")
+
+
+def check_raw(report, size, build):
+    old, new = report["baseline"], report["candidate"]
+    check(digest(old["sha256"]) != digest(new["sha256"]) and new["build"] == build,
+          "Reused result or mixed version")
+    for run, signature in ((old, ORIGINAL), (new, PERSONAL_SEARCH)):
+        check(run["questions"] == HASHES[size] and run["size"] == size
+              and run["model"] == BGE and run["build"]["searchHash"] == signature,
+              "Different question, model, size or source")
+        checks = run["checks"]
+        check(checks["labels"] == 1200 and checks["wrongDay"] == checks["missingOrStale"]
+              == checks["excludedAlternatives"] == 0 and run["total"]["n"] == 1200,
+              "Unexpected visibility or coverage")
+        groups = run["groups"]
+        check(set(groups) == set(POSITIVE + NEGATIVE), "Missing category")
+        for name, part in groups.items():
+            check(part["n"] == 150, "Bad category size")
+            for view in VIEWS:
+                k = numbers(part[view], ("first", "hit"))
+                check(k["first"] <= k["hit"] <= (0 if name in NEGATIVE else 150),
+                      "Wrong rank metrics")
+            for k in ("first", "hit"):
+                check(part["strict"][k] <= part["direct"][k] <= part["choices"][k],
+                      "Inconsistent evidence view")
+        for view in VIEWS:
+            for key in ("first", "hit"):
+                check(sum(g[view][key] for g in groups.values()) == run["total"][view][key],
+                      "Raw group totals differ")
+    for view in VIEWS:
+        transitions(old["total"][view], new["total"][view], report["delta"][view], 900)
+
+
+def check_counts(probe, report):
+    for analysis, name in zip(probe, ("baseline", "candidate"), strict=True):
+        trial = report[name]
+        check(analysis["corpus"] == SOURCE and analysis["predictions"] == trial["sha256"]
+              and analysis["panel"] == HASHES["1m"], "Different multiplicity probe")
+        for g in (*POSITIVE, None):
+            group = analysis["total"] if not g else analysis["groups"][g]
+            reference = trial["total"] if not g else trial["groups"][g]
+            bands = group["buckets"]
+            check(set(bands) == set(BANDS) and sum(v["n"] for v in bands.values())
+                  == group["n"] == (150 if g else 900), "Missing ambiguity band")
+            for view in VIEWS:
+                for key in ("first", "hit"):
+                    check(sum(b[view][key] for b in bands.values()) == reference[view][key],
+                          "Ambiguity totals differ")
+    check(all(probe[0]["total"]["buckets"][b]["n"] == probe[1]["total"]["buckets"][b]["n"]
+              for b in BANDS), "Ambiguity distribution changed")
+
+
+def cues(report, part, build, panel):
+    check(report["part"] == part and report["panel"] == PINS[part]
+          and report["authoring"] == panel["questionAuthoring"][part], "Wrong cue source")
+    a, b = report["trials"]
+    check(b["build"] == build and a["build"]["searchHash"] == ORIGINAL and
+          digest(a["sha256"]) != digest(b["sha256"]), "Different ranker or repeated cue file")
+    total = PINS[part]["n"]
+    for r in (a,b):
+        t = r["total"]
+        check(r["runner"] == RUNNER and r["model"] == BGE and t["n"] == total
+              and t["issued"] == report["authoring"][-1]["issued"]
+              and 0 <= t["strictFirst"] <= t["first"] <= t["hit"] <= t["issued"]
+              and t["strictFirst"] <= t["strictHit"] <= t["hit"]
+              and r["vectorSql"]["failures"] == r["vectorSql"]["cancellations"] == 0,
+              "Incomplete cue trial")
+        for k in ("n","issued","first","hit","strictFirst","strictHit","clarify","abstained"):
+            check(sum(g[k] for g in r["domains"].values()) == t[k], "Cue group mismatch")
+    transitions(a["total"], b["total"], report["paired"], total)
+
+
+def check_writes(writes):
+    cells = writes["paired"]
+    check(writes["external"] is False and writes["vectors"] == "mock"
+          and all(r["revision"] == writes["repeatFault"]["revision"] for r in cells),
+          "Incorrect write evidence label")
+    for cell, (n, managed) in zip(cells, WRITE_PAIR, strict=True):
+        check(cell["coordinated"] is managed and cell["concurrency"] == n and cell["reconcile"]
+              and cell["warmupMs"] >= 120000 and cell["sampledMs"] >= 300000
+              and cell["requests"] == cell["reads"] + cell["writes"], "Incomplete pair")
+        phases({**cell, "writePhases":cell["phases"], "assertions":dict(lostUpdates=cell["lostUpdates"])}, managed)
+    seen = set()
+    for r in writes["processTrials"]:
+        digest(r["sha256"])
+        check(r["sha256"] not in seen, "Reused process trial")
+        seen.add(r["sha256"])
+        process_trial(json.dumps(r).encode())
+    check(all(sum(r["ordered"] is value for r in writes["processTrials"]) >= 3
+              for value in (True,False)), "Missing repeated process trials")
+    check(writes["failedCell"]["completed"] is False and writes["failedWarmup"]["warmupOnly"]
+          and not writes["recovery"]["completed"] and writes["recovery"]["repair"]["reconciled"],
+          "Aborted runs must remain distinct")
+
+
+def check_actions(report, response):
+    head = report["header"]
+    check(head["responses"] == response and head["searchHash"] == PERSONAL_SEARCH and
+          head["model"] == BGE and report["pass"] and report["run"]["restarts"] == 4,
+          "Unverified action replay")
+    ranking_runner(report["version"], head, True)
+    for r, n in zip(report["rounds"], (0,1,5,10,30), strict=True):
+        check(r["pass"] and r["n"] == n and r["cases"] == 300
+              and r["completed"] / 300 == r["correctAction"]
+              and r["mustStop"] + r["executable"] == 300 and r["unrelated"] == 300
+              and r["duplicates"] == r["wrongPayload"] == r["stale"] == r["blockedWrites"]
+              == r["staleAccepted"] == 0, "Action mismatch or safety regression")
+
+
+def verify(folder):
+    def load(name):
+        return read_json((folder/(name+".json")).read_bytes())
+    main = load("million")
+    resource_windows((folder/"million.json").read_bytes(),load("meters"))
+    build = main["capacity"]["build"]
+    raw = load("raw-1m")
+    check(main["capacity"]["sourceDigests"][0] == raw["candidate"]["sha256"],
+          "Changed primary run")
+    check_counts(load("ambiguity"),raw)
+    for size in HASHES:
+        result = load("raw-"+size)
+        current = result["candidate"]["build"]
+        check(current["revision"] == build["revision"], "Changed application revision")
+        check_raw(result, size, build if size == "1m" else current)
+    panels = load("conflict-panels")
+    check_panels(panels)
+    for part in PINS:
+        cues(load(part), part, build, panels)
+    check_writes(load("hot-writes"))
+    for name in KNOWN:
+        check_actions(load("actions-"+name),panels["regressions"]["rg2-"+name]["response"])
+    return build["revision"]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    print("Verified public recall, action and write aggregates for", verify(parser.parse_args().folder))

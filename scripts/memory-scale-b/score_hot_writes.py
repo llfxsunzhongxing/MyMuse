@@ -75,6 +75,44 @@ def warmup_failure(blob):
             "appendStats":t["appendStats"], "writeLatency":w["writeLatency"]}
 
 
+def recovery(blobs):
+    """Match the aborted direct run with its subsequent local repair.
+
+    The old logger didn't include a final backlog. Only report the later
+    snapshot, never claim it was an in-window success or the sole cause.
+    """
+    lines = blobs[0].splitlines()
+    entries = [json.loads(line) for line in lines if line.startswith(b"{")]
+    require(len(entries) == 1 and b"Error: Measurement failed in writeHeavy at concurrency 8"
+            in lines, "Need the actual failed measurement")
+    trial, observed, fixed = entries[0], json.loads(blobs[1]), json.loads(blobs[2])
+    statuses = trial["statuses"]
+    require(trial["scenario"] == "writeHeavy" and trial["c"] == 8
+            and statuses == dict(ok=trial["n"]-statuses["conflict409"],
+                                 conflict409=statuses["conflict409"], timeout=0,
+                                 serverError=0, degraded=0)
+            and 0 < statuses["conflict409"] < trial["n"] and trial["errors"] == 0
+            and trial["consumerErrors"] == trial["database"]["deadlocks"] == 0
+            and not trial["failureSummary"], "Unexpected request errors")
+    appends = trial["writePhases"]["appendStats"]
+    check_spans(appends, appends["success"])
+    require(fixed["kind"] == "aborted-load-recovery"
+            and re.fullmatch("[a-f0-9]{40}", fixed["revision"])
+            and 0 < fixed["pending"] == observed["pending"] < observed["total"]
+            and 0 < appends["success"] <= min(statuses["ok"], observed["total"])
+            and observed["total"] == fixed["watermark"] == fixed["total"]
+            == fixed["pending"] + fixed["before"]
+            and fixed["after"] == fixed["repeat"] == observed["errors"] == 0
+            and observed["attempts"] == 1 and fixed["reconciled"] is True
+            and 0 < observed["keys"] <= fixed["verifiedKeys"] and fixed["elapsedMs"] > 0,
+            "Incomplete or mismatched recovery")
+    return dict(completed=False, requests=trial["n"], accepted=appends["success"],
+                statuses=statuses, pendingKeys=observed["keys"], observedAfterRun=True,
+                raw=[sha256(b).hexdigest() for b in blobs],
+                repair={k: fixed[k] for k in ("revision","pending","total","before","after",
+                         "watermark","repeat","verifiedKeys","reconciled","elapsedMs")})
+
+
 def process_trial(raw):
     p = json.loads(raw)
     ordered = p.get("ordered", False)
@@ -90,7 +128,9 @@ def process_trial(raw):
             and 2 <= p["peakAttempts"] <= 32, "Incomplete process contention probe")
     if ordered:
         pressure = p["pressure"]
-        require(p["conflicts"] == 3 and p["peakAttempts"] == 2
+        pool = pressure["pool"]
+        require(pool["abandoned"] == 0 and pool["reacquired"] == 5 and 200 <= pool["waitMs"] < 2500
+                and p["conflicts"] == 3 and p["peakAttempts"] == 2
                 and pressure["recovered"] == 1 and pressure["expiredCalls"] == pressure["bad"] == 0
                 and pressure["n"] == 2 and 0 <= pressure["independentMs"] < 4500
                 and 4800 <= pressure["waitedMs"] < 9000, "Unsafe admission or lock failure")
@@ -142,7 +182,8 @@ def row(blob, clients, queued):
     phases(warm, queued)
     t = phases(m, queued)
     fields = ("concurrency", "sampledMs", "requests", "reads", "writes", "factsAccepted",
-              "statuses", "writeLatency", "readLatency", "consumerErrors", "retries409", "backlog")
+              "statuses", "writeLatency", "readLatency", "consumerErrors", "retries409", "backlog",
+              "failureSummary", "taskAttempts")
     out = {k: m[k] for k in fields}
     out.update(revision=data["revision"], raw=sha256(blob).hexdigest(), coordinated=queued,
                phases=t, acceptedPerSecond=1000*m["factsAccepted"]/m["sampledMs"],
@@ -196,6 +237,7 @@ if __name__ == "__main__":
     p.add_argument("--failure-log", type=Path)
     p.add_argument("--warmup-log", type=Path)
     p.add_argument("--process-trials", nargs="+", type=Path)
+    p.add_argument("--recovery", nargs=3, type=Path, metavar=("LOG", "LATER", "REPAIRED"))
     p.add_argument("--repeat-fault", type=Path)
     p.add_argument("--out", type=Path)
     a = p.parse_args()
@@ -206,6 +248,8 @@ if __name__ == "__main__":
         data["failedCell"] = admission_failure(a.failure_log.read_bytes())
     if a.warmup_log:
         data["failedWarmup"] = warmup_failure(a.warmup_log.read_bytes())
+    if a.recovery:
+        data["recovery"] = recovery([p.read_bytes() for p in a.recovery])
     if a.process_trials:
         data["processTrials"] = process_trials(a.process_trials)
     if a.repeat_fault:

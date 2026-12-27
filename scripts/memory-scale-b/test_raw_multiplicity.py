@@ -36,6 +36,28 @@ class WritesTests(TestCase):
             with self.assertRaises(ValueError):
                 pressure(json.dumps({**report,**diff}).encode())
 
+    def test_backlog_recovery_is_not_a_passing_load_result(self):
+        from score_hot_writes import recovery
+        stats = dict(success=16, slow=0, freeMiBMin=1337, loopDelayMaxMs=6,
+                     peakMs=dict(precheck=1,checkoutAndBegin=1,insert=2,
+                                 projectionAndOutbox=5,commitAndNotify=8))
+        header = dict(scenario="writeHeavy", c=8, n=43,
+                      statuses=dict(ok=36,conflict409=7,timeout=0,serverError=0,degraded=0),
+                      errors=0,consumerErrors=0,database=dict(deadlocks=0),failureSummary={},
+                      writePhases=dict(appendStats=stats))
+        log = json.dumps(header).encode()+b"\nError: Measurement failed in writeHeavy at concurrency 8\n"
+        current = dict(total=28,pending=4,errors=0,attempts=1,keys=3)
+        fixed = dict(kind="aborted-load-recovery",revision="a"*40,total=28,watermark=28,after=0,
+                     pending=4,before=24,repeat=0,verifiedKeys=5,reconciled=True,elapsedMs=21)
+        def parse(**edit):
+            return recovery([log,json.dumps(current).encode(),json.dumps({**fixed,**edit}).encode()])
+        result = parse()
+        self.assertFalse(result["completed"])
+        self.assertTrue(result["repair"]["reconciled"])
+        for mutation in (dict(reconciled=False),dict(watermark=27),dict(pending=3),dict(repeat=1)):
+            with self.assertRaises(ValueError):
+                parse(**mutation)
+
     def test_process_reports_require_correct_acks_and_a_real_stall(self):
         item = dict(kind="independent-writers-v1", workers=4, lanes=8, samples=16, total=512,
                     elapsedMs=8000, revision="1"*40, conflicts=3, initialRejected=3, peakAttempts=2,
@@ -43,11 +65,14 @@ class WritesTests(TestCase):
         def parse(**diff):
             return process_trial(json.dumps({**item,**diff}).encode())
         self.assertFalse(parse()["ordered"])
-        stall=dict(independentMs=23,waitedMs=5000,expiredCalls=0,recovered=1,n=2,bad=0)
+        stall=dict(independentMs=23,waitedMs=5000,expiredCalls=0,recovered=1,n=2,bad=0,
+                   pool=dict(waitMs=250,abandoned=0,reacquired=5))
         item.update(ordered=True,pressure=stall)
         self.assertTrue(parse()["ordered"])
         for mutation in (dict(conflicts=4), dict(watermark=511), dict(verifiedKeys=31),
                          dict(consumers=[512,0]), dict(replayed=1),dict(invalidAcks=1),
+                         dict(pressure={**stall,"pool":dict(waitMs=251,abandoned=1,reacquired=5)}),
+                         dict(pressure={**stall,"pool":dict(waitMs=251,abandoned=0,reacquired=4)}),
                          dict(pressure={**stall,"expiredCalls":1}), dict(pressure={**stall,"waitedMs":4})):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 parse(**mutation)
