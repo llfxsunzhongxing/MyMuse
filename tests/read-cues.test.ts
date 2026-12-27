@@ -23,6 +23,56 @@ test("body dates, prices and clocks are lexical evidence and do not set validity
   assert(price.score("培训费 320.00 元") > price.score("培训费 1320元"));
   assert.equal(price.score("培训费的记录 320"), 0);
 });
+test("prices keep signs, decimal places and grouping without matching a digit suffix", () => {
+  for (const text of ["培训费1,280.50元", "培训费￥１，２８０．５", "培训费人民币1280.50"]) {
+    const hint = bodyCues(text);
+    assert(hint);
+    assert(hint.spans.some((terms) => terms.includes("1280")));
+    assert(hint.score("培训费报销 1280.5 元") > 0);
+    for (const value of [
+      "280.50元",
+      "1280元",
+      "1280.05元",
+      "-1,280.50元",
+      "1,280.500元",
+      "1280美元",
+    ])
+      assert.equal(hint.score("培训费" + value), 0, value);
+  }
+  const debit = bodyCues("差旅冲销 -320元");
+  assert(debit);
+  assert(debit.score("差旅冲销￥−320.00") > 0);
+  assert(debit.score("差旅冲销负 320 元") > 0);
+  assert.equal(debit.score("差旅冲销320元"), 0);
+  assert.equal(debit.score("差旅冲销 +320元"), 0);
+  assert.equal(bodyCues("差旅冲销320.00元")?.score("差旅冲销-320元"), 0);
+  assert.deepEqual(bodyCues("培训费 1,280.00元")?.spans, [["1280"], ["1", "280"]]);
+  for (const text of [
+    "培训费 12,80元",
+    "票据 AB-2025-12345元",
+    "培训费 3.280元",
+    "人民币1200",
+    "培训费12,34,567元",
+  ])
+    assert.equal(bodyCues(text), undefined, text);
+});
+
+test("calendar numbers are padded for discovery without exceeding the posting budget", () => {
+  const q = bodyCues("西郊会场2026年3月7日时间：7点15分培训费1,260元");
+  assert(q);
+  assert(q.spans.length <= 3);
+  assert(q.spans[0].includes("07") && q.spans[0].includes("03"));
+  assert(
+    q.score("西郊会场 2026-03-07 07:15 培训费1260元") >
+      q.score("西郊会场 2026-03-07 17:15 培训费1260元"),
+  );
+  const raw = bodyCues("西郊2026年3月7日");
+  assert.deepEqual(raw?.spans, [
+    ["2026", "03", "07"],
+    ["2026", "3", "7"],
+  ]);
+});
+
 test("unsupported input cannot expand into large numeric pools", () => {
   for (const q of [
     "2025-02-29 预约",
@@ -75,4 +125,32 @@ test("a subject AFTER the numeric page boundary is found in scope; generic words
   const postings = numericPostings(params, cues);
   const { rows } = await db.query(postings.join(" UNION "), params);
   assert.deepEqual(rows, [{ revision: 905 }]);
+  const amounts = [
+    "培训费1280.50元",
+    "培训费280.50元",
+    "培训费-1280.50元",
+    "培训费1,280.50元",
+    "培训费1280.05元",
+  ];
+  for (const [index, value] of amounts.entries()) {
+    await db.query(
+      `INSERT INTO memory_projection
+        (owner,agent_id,fact_key,revision,status,layer,valid_from,known_at,source,usable,content_hash,search_terms)
+       VALUES ('price','work',$1,$2,'active','fact',now(),now(),'test',true,'hash',$3::text[])`,
+      ["bill" + index, index + 1, [...tokens(value)]],
+    );
+  }
+  // Integer postings deliberately over-recall. Verify signed cents against
+  // the authorized body before giving a candidate the amount bonus.
+  const price = bodyCues("培训费￥１，２８０．５");
+  assert(price);
+  const bindings: unknown[] = ["price", "work"];
+  const sql = numericPostings(bindings, price).join(" UNION ");
+  const result = await db.query<{ revision: number }>(sql, bindings);
+  const ids = result.rows.map((r) => r.revision).sort((a, b) => a - b);
+  assert.deepEqual(ids, [1, 3, 4, 5]);
+  assert.deepEqual(
+    ids.filter((id) => price.score(amounts[id - 1]) > 0),
+    [1, 4],
+  );
 });

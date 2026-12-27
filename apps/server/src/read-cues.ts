@@ -3,28 +3,49 @@
 import { tokens } from "./memory-rank.ts";
 import { isoDay } from "./read-constraints.ts";
 
-type Cue = { key: string; pieces: string[]; weight: number };
-function anchors(text: string) {
+type Cue = { key: string; pieces: string[]; variant?: string[]; weight: number };
+function anchors(text: string, wanted?: ReadonlyMap<string, Cue>) {
   const result = new Map<string, Cue>();
   const source = text.normalize("NFKC").toLowerCase();
-  function add(kind: string, label: string, raw: string, weight: number) {
+  function add(kind: string, label: string, raw: string, weight: number, alternative?: string) {
     const key = kind + ":" + label;
-    if (!result.has(key)) result.set(key, { key, pieces: [...tokens(raw)], weight });
+    // Only build search terms for the short question. Body verification
+    // merely checks the (up to four) requested normalized anchor values.
+    if (wanted) {
+      const cue = wanted.get(key);
+      if (cue) result.set(key, cue);
+    } else if (!result.has(key)) {
+      const variant = alternative && alternative !== raw ? [...tokens(alternative)] : undefined;
+      result.set(key, { key, pieces: [...tokens(raw)], weight, variant });
+    }
   }
   for (const [, y, m, d, cm, cd] of source.matchAll(
     /(?<![\da-z-])(\d{4})(?:-(\d{1,2})-(\d{1,2})|年(\d{1,2})月(\d{1,2})日)(?!\d)/gu,
   )) {
     const day = isoDay(y, m ?? cm, d ?? cd);
-    if (day) add("date", day, day, 1.9);
+    if (day) add("date", day, day, 1.9, y + "-" + (m ?? cm) + "-" + (d ?? cd));
   }
-  for (const [raw, h, m] of source.matchAll(
-    /(?<!\d)([01]?\d|2[0-3])(?:[:点时])([0-5]\d)分?(?!\d)/gu,
-  ))
-    add("clock", h.padStart(2, "0") + ":" + m, raw, 1.15);
-  for (const [raw, sum] of source.matchAll(
-    /(?<![\d.])(\d{2,8}(?:\.\d{1,2})?)\s*(?:元|块钱|人民币)/gu,
-  ))
-    add("amount", String(Number(sum)), raw, 2);
+  for (const [, h, m] of source.matchAll(
+    /(?<!\d)(?<!\d:)([01]?\d|2[0-3])(?:[:点时])([0-5]\d)分?(?!\d)/gu,
+  )) {
+    const clock = h.padStart(2, "0") + ":" + m;
+    add("clock", clock, clock, 1.15);
+  }
+  // Require a complete amount. Do not match the final digits of 1,280
+  // as 280, or treat a negative adjustment as a positive reimbursement.
+  for (const [, sign, unit, inner, integer, fraction, suffix] of source.matchAll(
+    /(?<![a-z\d.+−负-])(?<!\d,)(?:([+−负-])\s*)?(?:(¥|人民币)\s*(?:([+−负-])\s*)?)?(\d{1,2}(?:,\d{3}){2}|\d{1,3},\d{3}|\d{2,8})(?:\.(\d{1,2}))?(?!\d|[.,]\d)\s*(元|块钱|人民币)?/gu,
+  )) {
+    if ((!unit && !suffix) || (sign && inner)) continue;
+    const whole = integer.replaceAll(",", "").replace(/^0+(?=\d)/u, "");
+    const cents = (fraction ?? "").padEnd(2, "0");
+    const negative = /[-−负]/u.test(sign ?? inner ?? "");
+    const amount = (negative ? "-" : "") + whole + "." + cents;
+    const grouped = integer.includes(",") ? integer : undefined;
+    // Index tokens contain neither signs nor decimal separators. Use the
+    // integer for discovery only and verify the entire amount before scoring.
+    add("amount", amount, whole, 2, grouped);
+  }
   return result;
 }
 
@@ -56,7 +77,9 @@ export function bodyCues(question: string) {
   if (!observed.size || observed.size > 4) return;
   const strong = [...observed.values()].filter((r) => !r.key.startsWith("clock:"));
   if (!strong.length) return;
-  const lexical = [...tokens(question)].filter((t) => /^\p{Script=Han}{2}$/u.test(t)).slice(0, 32);
+  const lexical = [...tokens(question.replace(/人民币|块钱/gu, " "))]
+    .filter((t) => /^\p{Script=Han}{2}$/u.test(t))
+    .slice(0, 32);
   if (!lexical.length) return;
   const subjects = subjectTerms(lexical);
   const all = [...new Set([...observed.values()].flatMap((c) => c.pieces))];
@@ -67,12 +90,23 @@ export function bodyCues(question: string) {
     for (const c of strong.slice(0, 2)) {
       if (c.pieces.length !== all.length) spans.push(c.pieces);
     }
+  // Currency formatting or day padding can change indexed tokens. Only
+  // spend an unused slot and keep the same three-probe ceiling.
+  for (const c of strong) {
+    if (spans.length >= 3) break;
+    if (
+      c.variant &&
+      c.variant.length >= 2 &&
+      !spans.some((s) => s.length === c.variant?.length && s.every((v) => c.variant?.includes(v)))
+    )
+      spans.push(c.variant);
+  }
   return {
     spans,
     lexical,
     subjects,
     score(value: string) {
-      const actual = anchors(value);
+      const actual = anchors(value, observed);
       let bonus = 0;
       for (const cue of observed.values()) if (actual.has(cue.key)) bonus += cue.weight;
       if (!bonus) return 0;
