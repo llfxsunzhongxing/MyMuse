@@ -28,6 +28,7 @@ from summarize_stops import verify as verify_stops
 from summarize_write_stops import check_prefix, check_processes
 from verify_aggregates import capacity_trials
 from verify_batches import memory, verify as resource_windows
+from verify_worker_batches import verify as worker_windows
 from verify_followup import write_pair
 from check_watermark import verify as verify_watermark
 from verify_million import ledger, read_json
@@ -419,7 +420,14 @@ def verify(folder):
     def load(name):
         return read_json((folder/(name+".json")).read_bytes())
     main = load("million")
-    resource_windows((folder/"million.json").read_bytes(),load("meters"))
+    with_docker = (folder/"meters.json").exists()
+    check(with_docker != (folder/"workers.json").exists(),
+          "Require exactly one source of batch measurements")
+    application = (folder/"million.json").read_bytes()
+    if with_docker:
+        resource_windows(application,load("meters"))
+    else:
+        worker_windows(application,load("workers"))
     # Capacity score normalizes away these two already-checked flags.
     build = dict(main["capacity"]["build"], exact=False, allowWidening=True)
     raw = load("raw-1m")

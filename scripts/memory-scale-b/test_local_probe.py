@@ -19,6 +19,30 @@ spec.loader.exec_module(budget)
 
 
 class LocalProbeTests(TestCase):
+    def test_worker_receipts_explicitly_exclude_docker_and_do_not_accept_a_splice(self):
+        from verify_worker_batches import KIND, binding, verify_samples
+        sample = dict(samples=6,startFreeMiB=918,minFreeMiB=220,profile="shared-host-v1",
+                      startCommitMiB=8123,minCommitMiB=3780,consecutiveBelow256=2,
+                      bgePeakWorkingSetMiB=194,nodePeakWorkingSetMiB=183)
+        frames = [dict(stage=f"panel{i}",revision="7"*40,sha256=str(i)*64,completed=True)
+                  for i in range(6)]
+        certificate = "5"*64
+        result = dict(kind=KIND,dockerCounters=False,application=certificate,
+                      measurements=[dict(binding(x),worker=sample.copy()) for x in frames])
+        verify_samples(frames,result,certificate)
+        for change in (
+            lambda d:d.update(dockerCounters=True),
+            lambda d:d.update(docker=[]),
+            lambda d:d["measurements"].pop(),
+            lambda d:d["measurements"].reverse(),
+            lambda d:d["measurements"][0].update(sha256="9"*64),
+            lambda d:d["measurements"][1]["worker"].update(minFreeMiB=181),
+        ):
+            broken = deepcopy(result)
+            change(broken)
+            with self.assertRaises(ValueError):
+                verify_samples(frames, broken, certificate)
+
     def setUp(self):
         self.prior = dict(boot="2026-01-01T00:00:00+00:00", sharedBuffers=65536, lists=1536)
         self.row = dict(usr="mymuse_scale_b", db="mymuse_capacity1m", boot="2026-01-01 08:00:00+08",
