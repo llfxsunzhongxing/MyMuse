@@ -19,6 +19,24 @@ spec.loader.exec_module(budget)
 
 
 class LocalProbeTests(TestCase):
+    def test_page_preparation_is_distinct_and_partial_read_is_never_complete(self):
+        from prime_million import validate
+        point = dict(bytes=4097*8192, boot="s", lists=1536, deadlocks=0)
+        report = dict(kind="pg-ivfflat-preparation-v1",revision="a"*40,session="b"*64,
+                      completed=True,before=dict(point,at="2026-12-27T13:00:00+00:00"),
+                      after=dict(point,at="2026-12-27T13:00:05+00:00"),
+                      read=dict(rolledBack=True,blocks=4097,total=4097,windows=3,paused=0,
+                                ms=1134,maxMs=208,lowMiB=811))
+        validate(report)
+        for change in (dict(rolledBack=False),dict(windows=2),dict(blocks=4096),dict(paused=81)):
+            with self.assertRaises(ValueError):
+                validate(dict(report,read={**report["read"],**change}))
+        partial = dict(report,completed=False,read=dict(report["read"],blocks=4096,windows=2))
+        validate(partial)
+        self.assertNotIn("postgres",partial)
+        with self.assertRaises(ValueError):
+            validate(dict(partial,read=dict(partial["read"],blocks=4095)))
+
     def test_closing_error_never_replaces_worker_error_or_certifies_completion(self):
         from io import StringIO
         from contextlib import redirect_stderr
