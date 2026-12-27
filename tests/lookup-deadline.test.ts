@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { channel } from "node:diagnostics_channel";
 import { test } from "node:test";
 import type { Store } from "../apps/server/src/db.ts";
 import { AppError } from "../apps/server/src/errors.ts";
@@ -88,6 +89,33 @@ test("cancelled ordinary candidates return a safe 503 with no display retry", as
     boundedCandidates(broken.db, "u", "a", q, undefined, async () => q),
     { code: "42P01" },
   );
+});
+
+test("timing reports include failed attempts without the query, user or error", async (t) => {
+  const f = scope(100000, ["57014"]);
+  const events: unknown[] = [];
+  const observer = (item: unknown) => {
+    events.push(item);
+  };
+  const timings = channel("mymuse.memory.lookup");
+  timings.subscribe(observer);
+  t.after(() => {
+    timings.unsubscribe(observer);
+  });
+  await assert.rejects(
+    boundedCandidates(f.db, "private-owner", "private-agent", q, undefined, async () => q),
+  );
+  assert.equal(events.length, 3);
+  assert.deepEqual(
+    events.map((x) => {
+      const e = x as { phase: string; outcome: string; elapsedMs: number };
+      assert.deepEqual(Object.keys(e).sort(), ["elapsedMs", "outcome", "phase"]);
+      assert(Number.isFinite(e.elapsedMs) && e.elapsedMs >= 0);
+      return e.phase + "/" + e.outcome;
+    }),
+    ["visibility/ok", "retired/ok", "candidates/cancelled"],
+  );
+  assert(!/private|deliberate|预算|select|57014/i.test(JSON.stringify(events)));
 });
 
 test("a display retry still requires a new 3500 ms transaction", async () => {

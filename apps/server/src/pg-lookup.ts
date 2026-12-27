@@ -1,5 +1,6 @@
 // Only for live, read-only suggestions. Never pass this partial view to
 // the mutation, conflict, historical or action-authorisation paths.
+import { channel } from "node:diagnostics_channel";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { loadRetiredPolicy } from "./memory-projection.ts";
@@ -13,6 +14,28 @@ import { bodyCues } from "./read-cues.ts";
 import { asksForMatches, quoteRelevance, titleWeight } from "./read-order.ts";
 
 export { queryConstraints, requestedBusinessId } from "./read-constraints.ts";
+
+const phases = channel("mymuse.memory.lookup");
+
+type ReadPhase = "visibility" | "vector" | "direct" | "retired" | "candidates";
+function measured<T>(phase: ReadPhase, operation: () => Promise<T>) {
+  if (!phases.hasSubscribers) return operation();
+  const start = performance.now();
+  function finish(outcome: "ok" | "cancelled" | "failed") {
+    // Never publish text, error messages, labels, identities or row counts.
+    phases.publish({ phase, outcome, elapsedMs: performance.now() - start });
+  }
+  return operation().then(
+    (result) => {
+      finish("ok");
+      return result;
+    },
+    (error: unknown) => {
+      finish((error as { code?: string } | null)?.code === "57014" ? "cancelled" : "failed");
+      throw error;
+    },
+  );
+}
 
 type Window = {
   revision: number;
@@ -155,7 +178,7 @@ export async function boundedCandidates(
   audience: "retrieval" | "display" = "retrieval",
   retry?: DisplayRetry,
 ) {
-  const w = await readWindow(db, owner, agentId);
+  const w = await measured("visibility", () => readWindow(db, owner, agentId));
   const constraints = readConstraints(text, extra);
   const {
     ids: identifiers,
@@ -180,19 +203,21 @@ export async function boundedCandidates(
   const [found, retired] = await Promise.all([
     url
       ? (keyOnly
-          ? exactKeyCoverage(db, owner, agentId)
-          : pgSearch(
-              db,
-              url,
-              owner,
-              agentId,
-              query,
-              undefined,
-              audience === "display" ? retry : undefined,
+          ? measured("direct", () => exactKeyCoverage(db, owner, agentId))
+          : measured("vector", () =>
+              pgSearch(
+                db,
+                url,
+                owner,
+                agentId,
+                query,
+                undefined,
+                audience === "display" ? retry : undefined,
+              ),
             )
         ).catch(() => null)
       : null,
-    loadRetiredPolicy(db, owner, agentId, w.instant),
+    measured("retired", () => loadRetiredPolicy(db, owner, agentId, w.instant)),
   ]);
   const due = w.due || Boolean(found && "boundary" in found && found.boundary);
   const state = {
@@ -509,15 +534,17 @@ export async function boundedCandidates(
       params,
     );
   const collectPage = () =>
-    db.transaction(async (tx) => {
-      // A LIMIT on a high-frequency anchor can otherwise opt for a sequential
-      // scan even if another constraint has no matches. Keep planner settings
-      // local to this read and release the connection before the final check.
-      await tx.query("SET LOCAL statement_timeout='3500ms'");
-      await tx.query("SET LOCAL enable_seqscan=off");
-      await tx.query("SET LOCAL jit=off");
-      return collect(tx);
-    });
+    measured("candidates", () =>
+      db.transaction(async (tx) => {
+        // A LIMIT on a high-frequency anchor can otherwise opt for a sequential
+        // scan even if another constraint has no matches. Keep planner settings
+        // local to this read and release the connection before the final check.
+        await tx.query("SET LOCAL statement_timeout='3500ms'");
+        await tx.query("SET LOCAL enable_seqscan=off");
+        await tx.query("SET LOCAL jit=off");
+        return collect(tx);
+      }),
+    );
   // The non-display suggestion path used to issue a second, unbounded
   // candidate query even after a cancelled vector scan. Use the same
   // per-statement limit without opting suggestions into display retries.
@@ -532,7 +559,7 @@ export async function boundedCandidates(
             throw new AppError("本次查阅超时，请补充编号、日期或更具体的关键词。", 503);
           throw error;
         })
-    : await collect(db);
+    : await measured("candidates", () => collect(db));
   // An overflowing index window can contain only stale or suppressed
   // records. Preserve its separate marker even when no event survives.
   const quoteLimited = rows.some((r) => r.quote_limited);
