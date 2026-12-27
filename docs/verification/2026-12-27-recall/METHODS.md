@@ -1,0 +1,102 @@
+# 在 Windows 上分批复核方案 B
+
+[回到本轮结果](README.md) · [开发记录](../../MEMORY_SCALE_B_WORKLOG_zh.md)
+
+## 先看本机余量
+
+测试使用独立数据库和独立子进程。一次只启一组，进程退出后才启动下一组。以下数值针对这台约 16 GiB 内存的 Windows 笔记本和本轮隔离索引，不代表应用部署的最低配置。
+
+| 检查 | 触发条件 | 处理 |
+| --- | --- | --- |
+| 模型前的可用物理内存 | 一万低于 2,048 MiB、十万低于 2,560 MiB、百万低于 4,096 MiB | 不启动这一批。参数 `--min-free-mib` 只能提高门槛 |
+| 模型运行时的可用物理内存 | 采样低于 512 MiB，或连续四次低于 768 MiB | 终止本次合成测试的 Node 和 BGE，保留不完整记录 |
+| 本轮子进程的工作集 | 两个进程各自物理峰值之和超过 768 MiB | 同样中止，不按部分数据计分 |
+| 任务之间 | 上一进程未退出、资源计数回绕或数据库启动期改变 | 不把新旧结果拼在一起 |
+
+模型和 Node 的历史峰值可能出现在不同时刻。它们没有计入容器页缓存、WSL 驻留页或其他程序。计数约每秒采样，越过门槛后才能观察到压力，不能作为系统级硬上限。此前有一次开发批次运行到第 41 题时，BGE 和 Node 峰值仅为 154 和 145 MiB，Windows 可用量却降到了 424 MiB。这是后来提高启动余量的原因。旧版对照和中止的记录按当时的条件单列。
+
+无法满足余量时可以先做不启动模型的报告检查。不需要修改 Docker 的全局配置、关闭其他应用或清空系统缓存。
+
+## 复核方法与使用边界
+
+### 不连接数据库的检查
+
+在仓库根目录打开 PowerShell。开头三条 Python 命令只读公开报告或运行离线单元测试。分批类型检查使用工作区的 TypeScript 和根 tsconfig，每次加载目标模块、递归依赖及声明。检查全部批次应使用同一代码副本，累计目标数等于 `files`，每组 `source` 相同且 `errors` 为 0。根配置不包含手机或 worker 的独立工程。分组检查与一次性运行整仓编译器分开记录。
+
+```powershell
+$python = '.\.venv\Scripts\python.exe'
+$evidence = 'docs/verification/2026-12-27-recall'
+& $python -B scripts/memory-scale-b/verify_recall.py $evidence
+& $python -B scripts/memory-scale-b/verify_batches.py "$evidence/million.json" "$evidence/meters.json"
+& $python -B -m unittest discover -s scripts/memory-scale-b -p "test_*.py"
+
+$opts = @('--max-old-space-size=520','--experimental-transform-types','scripts/memory-scale-b/typecheck-batch.ts')
+$plan = node @opts list 12 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or !$plan.total) { throw '无法读取检查计划' }
+foreach ($i in 1..$plan.total) {
+    node @opts $i 12
+    if ($LASTEXITCODE -ne 0) { throw "第 $i 批未完成，先核对内存和错误" }
+}
+```
+
+离线复核检查数据摘要关联、计数和分母、版本、分组、成对得失、时间窗口、资源计数及故障证据。汇总报告本身无法重建逐条名次，独立重算还需要相应的原始输入和预测。仓库不含向量模型、数据库快照、连接信息或 API 密钥。历史基线另见[上轮容量记录](../2026-12-27-memory-scale/INDEXED.md)。
+
+### 复现实验的前提
+
+仅在已备好的 Windows 合成测试环境执行。需要干净的检出、已安装的项目依赖、隔离的 pgvector、固定版本的本地 BGE、同一套合成语料和精确参照。原实验的 PostgreSQL 16.15、pgvector 0.8.7、Node 24.16.0，回环端口 25489。万、十万、百万档分别用 532、582、548 号原问参照，百万补线索为 549。脚本核验用户、库名、索引、无其他客户端、固定版本和之前验收记录的 PostgreSQL 启动时间。端口相同不足以通过预检。不要用日常库或日常凭据。
+
+以下示例中的 4040 仅适用于本轮同一次数据库启动。新环境须先独立准备并验收专用库，使用本机真实的资源记录号。另选未使用的测试编号和只保存本次原始输出的目录。预检不会启动模型。六批按顺序单独启动，前一批的进程退出且内存恢复后再执行下一批。首轮预检之后可以只执行所需的下一步。`--meter` 仅读取专用容器已有计数，不调整资源。
+
+```powershell
+$reports = 'D:\MyMuse-work\memory-scale-b\reports-local-review'
+New-Item -Path $reports -ItemType Directory -ErrorAction Stop | Out-Null
+$start = 5600
+$probe = @('-B','scripts/memory-scale-b/run_local_probe.py',4040,'1m','six',$start,$reports,'--meter')
+& $python @probe --step 1 --check
+if ($LASTEXITCODE -ne 0) { throw '预检未通过，停止' }
+foreach ($i in 1..6) {
+    & $python @probe --step $i
+    if ($LASTEXITCODE -ne 0) { throw "停止在第 $i 批，保留原始输出" }
+}
+& $python -B scripts/memory-scale-b/verify_local_probe.py $reports --session 4040 --first $start --out "$reports/million.json"
+if ($LASTEXITCODE -ne 0) { throw '六批应用数据核验失败' }
+& $python -B scripts/memory-scale-b/verify_batches.py "$reports/million.json" "$reports/meters.json" --raw $reports
+```
+
+如果下一批尚未开始，只执行该批的 `--step` 即可。脚本先重算已有的完整结果，检查日志摘要、测量先后、PG 启动时间、索引大小、死锁与计数器是否连续。已经中断并产生部分记录的测试编号不能覆盖使用。保留失败输出并选新编号重新验证。不要拼接两份不完整的名次。
+
+| 要核对的内容 | 脚本与条件 |
+| --- | --- |
+| 三档原问 | `run_local_probe.py` 的 `raw` 模式或百万六批第一步。使用 `score_raw_pairs.py` 比较同一规模的两份原始日志，再用 `audit_raw_ambiguity.py` 顺序读取固定语料核对候选数量 |
+| 中文改写 | `prepare_cues.py` 从固定语料分区，`cue-author.ts` 只用于事先构造问题。预测时使用已封存的问题与 `--cues`，`score_cues.py` 仅在预测完成后配对 |
+| 公开语义对照 | `prepare_stale.py` 校验公开版本与文件摘要。用 `score_stale.py`、`score_conflict_panels.py` 和 `score_order.py` 读取已有日志。另用 `verify-review-order.ts` 对开发题拦截请求体，不访问网络 |
+| 记忆与行动 | `sealed-replay.ts` 只消费固定输入和已保存的模型结论。用 `score_actions.py --regression` 检查已开放的回归样本，必须使用专用测试数据库与模拟发送端 |
+| 直写与排队 | `run_matrix.py --write-pair` 运行隔离热点场景。用 `probe-writer-timeout.ts` 和 `probe-process-writers.ts` 注入准入等待、过期版本及回执竞争，由 `score_hot_writes.py` 单列中断、修复和通过的样本 |
+
+需要生成新模型输出时应另计费用，重新冻结新问题或新标签，禁止把已打开的留出集再作为独立盲测。遇到检索不完整、版本变化或条件不足时保持复核路径。此轮没有在真实账号执行外部动作，也没有进行手机真机验收。
+
+### 单独运行占内存较多的嵌入式库测试
+
+以下命令面向 Node 24.16。在现有环境中，内存增长主要出现在一个进程连续建立多个 PGlite 实例时。按用例结束进程可以释放其 WebAssembly 内存。下列参数只作用于当前测试，不写入 `NODE_OPTIONS`。每条命令都应确认实际执行数量，不能把名称未匹配视为通过。
+
+```powershell
+$small = @('--max-old-space-size=156','--optimize-for-size','--wasm-num-compilation-tasks=1',
+  '--wasm-lazy-compilation','--liftoff-only','--memory-reducer-favors-memory',
+  '--experimental-transform-types','--import','./tests/setup.ts','--test',
+  '--test-concurrency=1','--test-isolation=none','--test-reporter=tap')
+$cases = @('fact-only writes skip','a grandchild still','independent writes keep',
+  'suspension edges in','watermarks stop at','chunk batching preserves',
+  'a local chunk','a rolled-back local')
+foreach ($case in $cases) {
+    node -e 'process.exit(process.availableMemory() < 2048 * 2**20 ? 75 : 0)'
+    if ($LASTEXITCODE -ne 0) { throw '先等可用内存恢复到 2 GiB' }
+    $result = node @small "--test-name-pattern=^$case" tests/projection-churn.test.ts
+    if ($LASTEXITCODE -ne 0 -or $result -notcontains '# tests 1' -or $result -notcontains '# pass 1') {
+        $result
+        throw "未完整通过 $case"
+    }
+    Write-Output "通过 $case"
+}
+```
+
+命令展示分组和启动前检查。文中数值来自另外读取的 Windows 进程工作集计数。老生代限制无法约束 WebAssembly 和 PostgreSQL 的总内存。大型数据库实验另设独立的启动和中止条件，不能从这个例子推断百万档的占用。
