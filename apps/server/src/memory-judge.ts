@@ -560,11 +560,12 @@ function quoteOptions(text: string, prior: Candidate[]) {
 function restoreQuotations(raw: unknown, options: ReturnType<typeof quoteOptions>) {
   const result = answer.parse(raw);
   for (const item of result.decisions) {
-    if (item.relation !== "conflict") {
-      if (item.observation !== undefined || item.prior !== undefined)
-        throw Error("Extra reference");
+    // The primary verifier accepts an optional *verified pair* on a
+    // non-conflict. The numbered retry must enforce that same contract.
+    if (item.relation !== "conflict" && item.observation === undefined && item.prior === undefined)
       continue;
-    }
+    if (item.observation === undefined || item.prior === undefined)
+      throw Error("Incomplete reference");
     const candidates = options.prior[item.id];
     if (
       !candidates ||
@@ -750,7 +751,11 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
       signal.throwIfAborted();
-      const quotes = attempt ? quoteOptions(text, prior) : undefined;
+      // Long observations often get echoed verbatim, exceeding the allowed
+      // excerpt budget. Offer scoped range IDs on the first request as well
+      // when an observation is long, without sending any additional sources.
+      const useRanges = attempt > 0 || text.length > 120;
+      const quotes = useRanges ? quoteOptions(text, prior) : undefined;
       const r = await send("https://api.deepseek.com/chat/completions", {
         method: "POST",
         redirect: "error",
@@ -856,12 +861,13 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   },
                 ]
               : []),
-            ...(attempt
+            ...(useRanges
               ? [
                   {
                     role: "system",
                     content:
-                      "上次引文或结构校验失败。本次只用原文编号代替逐字抄写，其他判断标准不变。顶层与第一次示例完全一致，禁止附加 type 或其他键，不附理由。仅 conflict 必须附 observation 和 prior，分别填入 quotes.observation 和 quotes.prior[id] 中支持判断的键，示例为 observation 填 o0，id 为 2 的 prior 填 v2.0。不准引用其他 id，不得抄文字。uncertain 与 compatible 项严格只有 id 和 relation。所有 id 都要输出。",
+                      (attempt ? "上次结构或引文未通过校验，请重新核实候选与来源。" : "") +
+                      "本次提供了原文片段编号。必须用片段编号代替逐字抄写，其他判断标准不变。顶层与第一次示例完全一致，禁止附加 type 或其他键，不附理由。仅 conflict 必须附 observation 和 prior，分别填入 quotes.observation 和 quotes.prior[id] 中支持判断的键，示例为 observation 填 o0，id 为 2 的 prior 填 v2.0。不准引用其他 id，不得抄文字。uncertain 与 compatible 项严格只有 id 和 relation。所有 id 都要输出。",
                   },
                 ]
               : []),
