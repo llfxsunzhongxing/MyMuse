@@ -220,6 +220,15 @@ def timings(entries):
             for k, t in stats.items()} or None
 
 
+def check_order(trials):
+    """Chronological run numbers are not a safe proxy for the control."""
+    sources = [trial["build"]["searchHash"] for trial in trials]
+    require(sources, "Missing cue trials")
+    if ORIGINAL in sources and len(set(sources)) > 1:
+        require(sources[0] == ORIGINAL and ORIGINAL not in sources[1:],
+                "Supply the original control first, then candidate logs. Do not sort by run number.")
+
+
 def grade(folder, part, logs):
     validate_sets(folder)
     questions, authoring = author(folder, part)
@@ -243,6 +252,7 @@ def grade(folder, part, logs):
     def environment(trial):
         return [trial["runner"], trial["model"],
                 {k: v for k, v in trial["build"].items() if k not in ("revision", "searchHash")}]
+    check_order(trials)
     require(all(environment(t) == environment(trials[0]) for t in trials), "Different environment")
     changes = {}
     for metric, f in (("first", lambda x: x == 1), ("hit", lambda x: x > 0)):
@@ -257,7 +267,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("part", choices=PINS)
-    p.add_argument("logs", nargs="+", type=Path)
+    p.add_argument("logs", nargs="+", type=Path,
+                   help="Original control first for comparisons, or repeated logs of the same build")
     p.add_argument("--out", type=Path)
     a = p.parse_args()
     report = grade(a.folder, a.part, a.logs)

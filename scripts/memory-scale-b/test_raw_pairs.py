@@ -1,10 +1,21 @@
 from unittest import TestCase
 
-from score_cues import ORIGINAL, BASELINE, BGE, LEGACY, PINS, RUNNER, inspect, result, timings
+from score_cues import ORIGINAL, BASELINE, BGE, LEGACY, PINS, RUNNER, check_order, inspect, result, timings
 from score_raw_pairs import check_item, transitions
 
 
 class RawPairTests(TestCase):
+    def test_cue_comparison_does_not_reverse_an_original_run_measured_later(self):
+        def trial(source):
+            return dict(build=dict(searchHash=source))
+        old, new = trial(ORIGINAL), trial("f"*64)
+        check_order([old,new])
+        check_order([new,new,new])
+        check_order([old])
+        for invalid in ([new,old], [old,new,old], [new,old,new], []):
+            with self.assertRaises(ValueError):
+                check_order(invalid)
+
     def test_choices_are_not_direct_answers(self):
         sample = dict(category="long-tail", positive=True, abstained=True, clarify=True,
                       withheld=True, strict=0, direct=0, choices=2, full=True)
