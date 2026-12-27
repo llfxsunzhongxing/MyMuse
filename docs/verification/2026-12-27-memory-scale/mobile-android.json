@@ -1,0 +1,177 @@
+{
+  "date": "2026-12-27",
+  "sourceCommit": "f8d433b6ef5c12e4736532617f4f3b09c8a9ea2d",
+  "scope": "Synthetic 1M / loopback HTTP / local BGE / no real client, push or user data",
+  "corpus": "scoped-queries-capacity-1000000-s20261221",
+  "units": {
+    "latency": "milliseconds",
+    "responseSize": "bytes"
+  },
+  "cache": "No cache flush or DB restart between runs",
+  "metric": "A candidate click is checked against the selected key and revision, not the semantic target.",
+  "runs": [
+    {
+      "tag": "G",
+      "dataset": "1m",
+      "concurrency": 4,
+      "sample": 1200,
+      "staleVerified": true,
+      "entry": {
+        "n": 14,
+        "p50": 24.09,
+        "p95": 93.44,
+        "p99": 93.44,
+        "max": 93.44
+      },
+      "entryBytes": 69,
+      "lookup": {
+        "n": 1200,
+        "p50": 223.99,
+        "p95": 524.81,
+        "p99": 730.29,
+        "max": 1466.6
+      },
+      "selection": {
+        "n": 548,
+        "p50": 16.35,
+        "p95": 27.51,
+        "p99": 34.62,
+        "max": 44.18
+      },
+      "maxBytes": 1957,
+      "rows": 223,
+      "choices": 547,
+      "degraded": 0,
+      "refresh": 0,
+      "candidates": {
+        "n": 1050,
+        "p50": 49.33,
+        "p95": 118.39,
+        "p99": 167.55,
+        "max": 1140.83,
+        "failures": 0,
+        "cancellations": 0
+      },
+      "vectors": {
+        "count": 841,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 46.546,
+        "p95": 193.694,
+        "p99": 387.135,
+        "max": 1051.32
+      }
+    },
+    {
+      "tag": "H",
+      "dataset": "1m",
+      "concurrency": 4,
+      "sample": 1200,
+      "staleVerified": true,
+      "entry": {
+        "n": 14,
+        "p50": 20.3,
+        "p95": 56.11,
+        "p99": 56.11,
+        "max": 56.11
+      },
+      "entryBytes": 69,
+      "lookup": {
+        "n": 1200,
+        "p50": 159.02,
+        "p95": 237.24,
+        "p99": 276.62,
+        "max": 483.97
+      },
+      "selection": {
+        "n": 548,
+        "p50": 13.91,
+        "p95": 18.87,
+        "p99": 23.22,
+        "max": 25.28
+      },
+      "maxBytes": 1957,
+      "rows": 223,
+      "choices": 547,
+      "degraded": 0,
+      "refresh": 0,
+      "candidates": {
+        "n": 1050,
+        "p50": 37.32,
+        "p95": 61.34,
+        "p99": 72.65,
+        "max": 307.58,
+        "failures": 0,
+        "cancellations": 0
+      },
+      "vectors": {
+        "count": 841,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 29.753,
+        "p95": 47.998,
+        "p99": 58.266,
+        "max": 77.832
+      }
+    },
+    {
+      "tag": "I",
+      "overlap": "Android release bundle export (partial)",
+      "dataset": "1m",
+      "concurrency": 4,
+      "sample": 1200,
+      "staleVerified": true,
+      "entry": {
+        "n": 14,
+        "p50": 35.28,
+        "p95": 804.37,
+        "p99": 804.37,
+        "max": 804.37
+      },
+      "entryBytes": 69,
+      "lookup": {
+        "n": 1200,
+        "p50": 326.44,
+        "p95": 1013.64,
+        "p99": 2405.41,
+        "max": 4257.5
+      },
+      "selection": {
+        "n": 548,
+        "p50": 13.29,
+        "p95": 24.48,
+        "p99": 35.13,
+        "max": 80.79
+      },
+      "maxBytes": 1957,
+      "rows": 223,
+      "choices": 547,
+      "degraded": 0,
+      "refresh": 0,
+      "candidates": {
+        "n": 1050,
+        "p50": 61.24,
+        "p95": 184.14,
+        "p99": 336.15,
+        "max": 1736.36,
+        "failures": 0,
+        "cancellations": 0
+      },
+      "vectors": {
+        "count": 841,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 113.279,
+        "p95": 550.896,
+        "p99": 1122.174,
+        "max": 1950.308
+      }
+    }
+  ]
+}
