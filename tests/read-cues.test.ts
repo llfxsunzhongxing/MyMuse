@@ -39,6 +39,16 @@ test("prices keep signs, decimal places and grouping without matching a digit su
     ])
       assert.equal(hint.score("培训费" + value), 0, value);
   }
+  for (const price of ["培训费 1280.50元", "培训费 1,280.5元"]) {
+    assert.deepEqual(bodyCues(price)?.spans, [["1280"], ["1", "280"]]);
+  }
+  const ticket = bodyCues("公交补票 ９．５ 元");
+  assert(ticket);
+  assert(ticket.score("公交补票￥9.50") > 0);
+  assert.equal(ticket.score("公交补票 19.50元"), 0);
+  assert.equal(ticket.score("公交补票 9.05元"), 0);
+  assert.equal(ticket.score("公交补票 9.50美元"), 0);
+  assert.equal(bodyCues("公交补票 0.50 元")?.score("公交补票 0.05 元"), 0);
   const debit = bodyCues("差旅冲销 -320元");
   assert(debit);
   assert(debit.score("差旅冲销￥−320.00") > 0);
@@ -67,6 +77,7 @@ test("calendar numbers are padded for discovery without exceeding the posting bu
       q.score("西郊会场 2026-03-07 17:15 培训费1260元"),
   );
   const raw = bodyCues("西郊2026年3月7日");
+  assert.deepEqual(bodyCues("西郊2026-03-07")?.spans, raw?.spans);
   assert.deepEqual(raw?.spans, [
     ["2026", "03", "07"],
     ["2026", "3", "7"],
@@ -142,15 +153,17 @@ test("a subject AFTER the numeric page boundary is found in scope; generic words
   }
   // Integer postings deliberately over-recall. Verify signed cents against
   // the authorized body before giving a candidate the amount bonus.
-  const price = bodyCues("培训费￥１，２８０．５");
-  assert(price);
-  const bindings: unknown[] = ["price", "work"];
-  const sql = numericPostings(bindings, price).join(" UNION ");
-  const result = await db.query<{ revision: number }>(sql, bindings);
-  const ids = result.rows.map((r) => r.revision).sort((a, b) => a - b);
-  assert.deepEqual(ids, [1, 3, 4, 5]);
-  assert.deepEqual(
-    ids.filter((id) => price.score(amounts[id - 1]) > 0),
-    [1, 4],
-  );
+  for (const question of ["培训费￥１，２８０．５", "培训费1280.50元"]) {
+    const price = bodyCues(question);
+    assert(price);
+    const bindings: unknown[] = ["price", "work"];
+    const sql = numericPostings(bindings, price).join(" UNION ");
+    const result = await db.query<{ revision: number }>(sql, bindings);
+    const ids = result.rows.map((r) => r.revision).sort((a, b) => a - b);
+    assert.deepEqual(ids, [1, 3, 4, 5]);
+    assert.deepEqual(
+      ids.filter((id) => price.score(amounts[id - 1]) > 0),
+      [1, 4],
+    );
+  }
 });

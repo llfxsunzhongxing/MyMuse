@@ -23,7 +23,11 @@ function anchors(text: string, wanted?: ReadonlyMap<string, Cue>) {
     /(?<![\da-z-])(\d{4})(?:-(\d{1,2})-(\d{1,2})|年(\d{1,2})月(\d{1,2})日)(?!\d)/gu,
   )) {
     const day = isoDay(y, m ?? cm, d ?? cd);
-    if (day) add("date", day, day, 1.9, y + "-" + (m ?? cm) + "-" + (d ?? cd));
+    if (day) {
+      const raw = y + "-" + (m ?? cm) + "-" + (d ?? cd);
+      const compact = y + "-" + Number(m ?? cm) + "-" + Number(d ?? cd);
+      add("date", day, day, 1.9, raw === day ? compact : raw);
+    }
   }
   for (const [, h, m] of source.matchAll(
     /(?<!\d)(?<!\d:)([01]?\d|2[0-3])(?:[:点时])([0-5]\d)分?(?!\d)/gu,
@@ -34,14 +38,16 @@ function anchors(text: string, wanted?: ReadonlyMap<string, Cue>) {
   // Require a complete amount. Do not match the final digits of 1,280
   // as 280, or treat a negative adjustment as a positive reimbursement.
   for (const [, sign, unit, inner, integer, fraction, suffix] of source.matchAll(
-    /(?<![a-z\d.+−负-])(?<!\d,)(?:([+−负-])\s*)?(?:(¥|人民币)\s*(?:([+−负-])\s*)?)?(\d{1,2}(?:,\d{3}){2}|\d{1,3},\d{3}|\d{2,8})(?:\.(\d{1,2}))?(?!\d|[.,]\d)\s*(元|块钱|人民币)?/gu,
+    /(?<![a-z\d.+−负-])(?<!\d,)(?:([+−负-])\s*)?(?:(¥|人民币)\s*(?:([+−负-])\s*)?)?(\d{1,2}(?:,\d{3}){2}|\d{1,3},\d{3}|\d{1,8})(?:\.(\d{1,2}))?(?!\d|[.,]\d)\s*(元|块钱|人民币)?/gu,
   )) {
     if ((!unit && !suffix) || (sign && inner)) continue;
     const whole = integer.replaceAll(",", "").replace(/^0+(?=\d)/u, "");
     const cents = (fraction ?? "").padEnd(2, "0");
     const negative = /[-−负]/u.test(sign ?? inner ?? "");
     const amount = (negative ? "-" : "") + whole + "." + cents;
-    const grouped = integer.includes(",") ? integer : undefined;
+    // The stored notation is unknown, even when the question is canonical.
+    // Probe the grouped spelling in the reverse direction as well.
+    const grouped = whole.replace(/(\d)(?=(?:\d{3})+$)/gu, "$1,");
     // Index tokens contain neither signs nor decimal separators. Use the
     // integer for discovery only and verify the entire amount before scoring.
     add("amount", amount, whole, 2, grouped);
