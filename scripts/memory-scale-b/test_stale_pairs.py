@@ -34,6 +34,37 @@ class PairedBlindTests(TestCase):
                     usage=dict(prompt=10*n, cache=6*n, generation=3*n))
         self.log = [head, *reversed(rows), tail]
 
+    def test_order_check_separates_retries_and_maps_back_to_stable_slots(self):
+        from score_order import DESIGNS, evaluate
+
+        logs = [copy.deepcopy(self.log) for _ in DESIGNS]
+        for name, group in zip(DESIGNS, logs, strict=True):
+            group[0].update(orderCheck=name, jobs=1)
+        for row in logs[2][1:-1]:
+            row["attempts"][0]["request"] = "c"*64
+        logs[2][1:-1] = reversed(logs[2][1:-1])
+        logs[2][1]["decisions"][0] = "conflict"
+        logs[2][2]["decisions"][1] = "compatible"
+        result = evaluate(logs, self.labels)
+        self.assertEqual(result["repeat"]["exactPair"], 100)
+        self.assertEqual(result["reverse"]["exactPair"], 98)
+        self.assertEqual(result["reverse"]["bothPaired"], 99)
+        self.assertEqual(result["reverse"]["sameReviewDecision"], 99)
+        self.assertEqual(result["reverse"]["sameDecoyLabel"], 100)
+        for change in (
+            lambda x: x[2][0].update(split="holdout"),
+            lambda x: x[0][0].update(jobs=2),
+            lambda x: x[0][0].update(build="d"*40),
+            lambda x: x[2][1]["attempts"][0].update(request="b"*64),
+            lambda x: x[1][1]["attempts"][0].update(request="a"*64),
+            lambda x: x.reverse(),
+            lambda x: x.pop(0),
+        ):
+            wrong = copy.deepcopy(logs)
+            change(wrong)
+            with self.assertRaises(ValueError):
+                evaluate(wrong, self.labels)
+
     def test_notices_do_not_imply_confirmed_conflict(self):
         self.log[2]["decisions"] = ["conflict", "uncertain"]
         total = inspect(self.log, self.labels, self.spec)["total"]

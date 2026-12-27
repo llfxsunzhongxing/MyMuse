@@ -63,6 +63,8 @@ def aggregate(pairs):
 def inspect(log_rows, labels, spec):
     header, *rows, tail = log_rows
     n = spec["count"]
+    require("orderCheck" not in header or (header.get("split") == "development" and
+            header["orderCheck"] in ("initial", "repeat", "reverse")), "Unregistered diagnostic")
     require(header.get("split") in PANELS and PANELS[header["split"]] == spec,
             "Wrong split commitment")
     require(len(labels) == n == len(rows) == header["n"] == tail["done"] and
@@ -128,6 +130,7 @@ def inspect(log_rows, labels, spec):
 def grade(path):
     raw = path.read_bytes()
     log = [json.loads(line) for line in raw.splitlines()]
+    require("orderCheck" not in log[0], "Use the paired order diagnostic scorer")
     panel = log[0]["split"]
     spec = PANELS[panel]
     labels = read_pinned(path.parent / f"labels-{panel}.jsonl", spec["labels"])

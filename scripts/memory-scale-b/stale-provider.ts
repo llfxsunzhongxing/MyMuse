@@ -21,7 +21,7 @@ const allowed = {
     inputs: "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
   },
 } as const;
-const [directory, split, output, request, parallel = "4", amount] = process.argv.slice(2);
+const [directory, split, output, request, parallel = "4", amount, design] = process.argv.slice(2);
 assert(directory && output && Object.hasOwn(allowed, split), "Expected a pinned STALE panel");
 const spec = allowed[split as keyof typeof allowed];
 const sha = (raw: string | Buffer) => createHash("sha256").update(raw).digest("hex");
@@ -53,6 +53,15 @@ assert(Number.isInteger(jobs) && jobs >= 1 && jobs <= 6);
 assert(
   Number.isInteger(n) && n >= 1 && n <= spec.count && (n === spec.count || split === "development"),
 );
+// A separate diagnostic repeats the known development panel, then reverses
+// only presentation order. Stable keys and output slots remain unchanged.
+assert(
+  design === undefined ||
+    (split === "development" &&
+      n === spec.count &&
+      jobs === 1 &&
+      ["initial", "repeat", "reverse"].includes(design)),
+);
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const version = () => {
   assert.equal(
@@ -74,6 +83,7 @@ const header = {
   jobs,
   build,
   inputs: spec.inputs,
+  ...(design ? { orderCheck: design } : {}),
   provider: sha(await readFile("scripts/memory-scale-b/stale-provider.ts")),
   judge: sha(await readFile("apps/server/src/memory-judge.ts")),
   model: "deepseek-chat",
@@ -146,7 +156,11 @@ async function work() {
         throw e;
       }
     };
-    const result = await judgeMemory(input.observation, prior, transport);
+    const result = await judgeMemory(
+      input.observation,
+      design === "reverse" ? [...prior].reverse() : prior,
+      transport,
+    );
     const last = attempts.at(-1);
     assert(last);
     if (result) last.status = "verified";
