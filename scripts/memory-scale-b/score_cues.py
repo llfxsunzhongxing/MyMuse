@@ -179,6 +179,45 @@ def inspect(log, questions, targets, part):
     return outcomes
 
 
+# Accept the first instrumented development runner for historic evidence only.
+RUNNER = "4cc2e546a4ba453597d4481d28297ec6fa62cb25cfd845bcef4cc97d30c21012"
+LEGACY = "8cafe2d69bc0d44be4b16c542b9f15673f681e0ed09f9acc2b710139d1ea79c8"
+BASELINE = "70dea6864922e52906a525c45853d3bd1a12d1a501a8f937b5bb33e2d0fe0694"
+BGE = "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd"
+
+
+def timings(entries):
+    head = entries[0]
+    require(head["model"] == BGE and head["build"]["backend"] == "ivfflat"
+            and head["build"]["probes"] == 48 and head["build"]["candidates"] == 128
+            and head["build"]["exact"] is False, "Different database plan")
+    if head["runner"] == LEGACY:
+        require(head["part"] == "development", "Only the fixed runner may see holdout")
+        return None
+    require(head["runner"] == RUNNER, "Unknown cue trial protocol")
+    original = head["build"]["searchHash"] == BASELINE
+    stats = {}
+    for row in entries[1:-1]:
+        if row["stage"] != "prediction":
+            continue
+        events = row["phases"]
+        if original:
+            require(events == [], "Unexpected baseline diagnostics")
+            continue
+        # The live corpus has no identifier in these raw questions.
+        require(sorted(e["phase"] for e in events) ==
+                ["candidates", "retired", "vector", "visibility"], "Missing or repeated phase")
+        for event in events:
+            x = event["ms"]
+            require(event["outcome"] == "ok" and set(event) == {"phase", "outcome", "ms"}
+                    and type(x) in (float, int) and math.isfinite(x)
+                    and 0 <= x <= row["elapsed"] + .001, "Invalid timing")
+            stats.setdefault(event["phase"], []).append(x)
+    return {k: dict(n=len(t), p50=sorted(t)[math.ceil(len(t)*.5)-1],
+                    p95=sorted(t)[math.ceil(len(t)*.95)-1], max=max(t))
+            for k, t in stats.items()} or None
+
+
 def grade(folder, part, logs):
     validate_sets(folder)
     questions, authoring = author(folder, part)
@@ -195,7 +234,7 @@ def grade(folder, part, logs):
         all_results.append(rows)
         trials.append(dict(build=head["build"], model=head["model"], sha256=digest,
                            runner=head["runner"], verified=entries[-1]["verified"],
-                           vectorSql=entries[-1]["vectorSql"],
+                           vectorSql=entries[-1]["vectorSql"], timing=timings(entries),
                            minFreeMiB=min(v["freeMiB"] for v in entries if v["stage"] == "prediction"),
                            total=result(rows),
                            domains={d: result([r for r in rows if r["domain"] == d]) for d in DOMAINS}))

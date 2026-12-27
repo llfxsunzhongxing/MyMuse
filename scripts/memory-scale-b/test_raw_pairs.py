@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from score_cues import inspect, PINS, result
+from score_cues import BASELINE, BGE, LEGACY, PINS, RUNNER, inspect, result, timings
 from score_raw_pairs import check_item, transitions
 
 
@@ -18,6 +18,30 @@ class RawPairTests(TestCase):
                      dict(category="no-answer", positive=False)):
             with self.assertRaises(ValueError):
                 check_item({**sample, **diff})
+
+    def test_no_alternative_is_eligible_for_a_negative_query(self):
+        sample = dict(category="no-answer", positive=False, abstained=True, clarify=True,
+                      withheld=True, strict=0, direct=0, choices=0, full=False)
+        with self.assertRaises(ValueError):
+            check_item(sample)
+
+    def test_latency_failures_cannot_be_hidden_by_valid_predictions(self):
+        head = dict(model=BGE, part="holdout", runner=RUNNER, build=dict(
+            backend="ivfflat", probes=48, candidates=128, exact=False, searchHash="b"*64))
+        events = [dict(outcome="ok", ms=2, phase=p)
+                  for p in ("visibility", "retired", "vector", "candidates")]
+        row = dict(stage="prediction", elapsed=8, phases=events)
+        self.assertEqual(timings([head,row,{}])["candidates"]["max"],2)
+        for bad in (dict(ms=float("inf")),dict(ms=12),dict(outcome="cancelled"),
+                    dict(phase="vector"),dict(error="private")):
+            with self.assertRaises(ValueError):
+                timings([head,dict(row, phases=[*events[:-1],{**events[-1], **bad}]),{}])
+        with self.assertRaises(ValueError):
+            timings([dict(head,runner=LEGACY),row,{}])
+        with self.assertRaises(ValueError):
+            timings([head,dict(row,phases=[]),{}])
+        head["build"]["searchHash"] = BASELINE
+        self.assertIsNone(timings([head,dict(row,phases=[]),{}]))
 
     def test_author_failure_and_hidden_confirmation(self):
         part = "development"

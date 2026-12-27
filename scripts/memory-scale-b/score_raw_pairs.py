@@ -27,7 +27,8 @@ def check_item(r):
     require(r["direct"] == 0 if r["abstained"] else not r["withheld"], "Abstention mismatch")
     require(r["withheld"] or r["direct"] == r["choices"], "Mixed alternative ranks")
     require(not r["full"] or r["choices"] > 0, "Evidence without an answer")
-    require(r["positive"] or (not any(r[k] for k in VIEWS) and r["abstained"]),
+    require(r["positive"] or (not any(r[k] for k in VIEWS) and r["abstained"]
+                                    and not r["withheld"]),
             "A negative was suggested")
 
 

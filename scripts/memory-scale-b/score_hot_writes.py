@@ -75,7 +75,7 @@ def pressure(blob):
     return dict(**trial, raw=sha256(blob).hexdigest())
 
 
-def grade(root, trend, fault, pair=None):
+def grade(root, trend, fault, pair=None, pair_root=None):
     rows, env, prev = [], None, None
     for n in trend:
         raw = (root / f"writes{n}-32-queued.json").read_bytes()
@@ -89,7 +89,7 @@ def grade(root, trend, fault, pair=None):
                   external=False, phases=rows,
                   fault=pressure((root / f"queue-probe{fault}.json").read_bytes()))
     if pair is not None:
-        blobs = [j[0].read_bytes() for j in jobs(root, pair, True)]
+        blobs = [j[0].read_bytes() for j in jobs(pair_root or root, pair, True)]
         check = compare_writes(blobs)
         require(check["environment"] == env, "Different host")
         cells = [row(blob, c, flag)[0]
@@ -104,9 +104,12 @@ if __name__ == "__main__":
     p.add_argument("fault", type=int)
     p.add_argument("trend", type=int, nargs="+")
     p.add_argument("--pair", type=int)
+    p.add_argument("--pair-root", type=Path, help="Optional separate folder for the four original cells")
     p.add_argument("--out", type=Path)
     a = p.parse_args()
-    data = grade(a.root, a.trend, a.fault, a.pair)
+    if a.pair_root is not None and a.pair is None:
+        p.error("--pair-root requires --pair")
+    data = grade(a.root, a.trend, a.fault, a.pair, a.pair_root)
     if a.out:
         with a.out.open("x", encoding="utf8") as f:
             json.dump(data, f, indent=2, allow_nan=False)
