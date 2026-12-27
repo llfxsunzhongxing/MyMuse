@@ -65,3 +65,36 @@ test("fact-only writes skip retired contact history, even on a pool shared with 
   await compare("开票", true);
   await compare("回访", false); // its pinned prerequisite changed as well
 });
+
+test("a grandchild still sees an old contact after a changed parent settles on the first pass", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "contact-depth";
+  let rev = 0;
+  async function add(key: string, value: string, options: Record<string, unknown> = {}) {
+    rev = (await remember(db, owner, { key, value, expected: rev, ...options })).revision;
+  }
+  await add("工作邮箱", "first@example.invalid");
+  await add("行程", "行程已预订");
+  await add("付款", "酒店已付款", { depends: ["行程"] });
+  await add("回执", "发送到 first@example.invalid", { depends: ["付款"], layer: "goal" });
+  await add("工作邮箱", "second@example.invalid");
+  async function check(expected: boolean) {
+    const {
+      rows: [p],
+    } = await db.query<{ stale: boolean; usable: boolean; blocked_by: string[] }>(
+      "SELECT stale,usable,blocked_by FROM memory_projection WHERE owner=$1 AND fact_key='回执'",
+      [owner],
+    );
+    const fact = (await snapshot(db, owner)).facts.find((f) => f.key === "回执");
+    assert(fact);
+    assert.equal(p.stale, expected);
+    assert.equal(p.usable, usable(fact));
+    assert.deepEqual([...p.blocked_by].sort(), [...(fact.blocked ?? [])].sort());
+  }
+  await check(true);
+  await add("行程", "重新安排");
+  await check(true);
+  await add("工作邮箱", "first@example.invalid");
+  await check(false);
+});

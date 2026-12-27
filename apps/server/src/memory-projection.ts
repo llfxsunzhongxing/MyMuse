@@ -648,6 +648,11 @@ async function refreshKeys(
           if (page.rows.length < 512) break;
         }
       }
+      // The first pass may already have settled an intermediate node.
+      // Traversing just the roots again would then stop before a descendant
+      // whose retired-contact blocker was temporarily cleared. Revisit every
+      // changed key, including deeper descendants, under the real policy.
+      seeds.push(...preliminary.keys());
       const final = await cascadeBlocked(tx, owner, agentId, seeds, retired);
       for (const [key, change] of final) {
         changes.set(key, {
