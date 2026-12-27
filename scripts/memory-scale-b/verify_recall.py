@@ -29,6 +29,7 @@ from summarize_write_stops import check_prefix, check_processes
 from verify_aggregates import capacity_trials
 from verify_batches import memory, verify as resource_windows
 from verify_followup import write_pair
+from check_watermark import verify as verify_watermark
 from verify_million import ledger, read_json
 
 
@@ -460,6 +461,7 @@ def verify(folder):
     after = check_processes(load("refresh-probes"), retry["revision"])
     report = load("refresh-writes")
     write_pair(report, background=True, only_32=True)
+    verify_watermark(load("watermark"), retry["revision"], report["revision"])
     checks = {r["sha256"] for r in report["cells"]}
     check(len(used | before | halted | after | checks) ==
           sum(map(len, (used, before, halted, after, checks)))

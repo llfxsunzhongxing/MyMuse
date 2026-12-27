@@ -257,6 +257,27 @@ class AggregateTests(TestCase):
             with self.assertRaises(ValueError):
                 check_prefix(bad)
 
+    def test_watermark_comparison_requires_both_outcomes_and_no_overlap(self):
+        from check_watermark import ROUNDS, KIND, verify, script
+        versions = ["1"*40,"2"*40]
+        tests = [dict(startMs=i*10,endMs=i*10+9,action="ok" if i%2 else "blocked",
+                      stage="other" if i%2 else "init",committed=i%2,verified=1,watermark=2,
+                      revision=versions[i%2]) for i in range(2*ROUNDS)]
+        result = dict(kind=KIND,trials=tests,script=sha256(script().encode()).hexdigest())
+        verify(result,*versions)
+        for change in (
+            lambda t:t["trials"].pop(),
+            lambda t:t["trials"][0].update(stage="append"),
+            lambda t:t["trials"][1].update(startMs=8),
+            lambda t:t["trials"][1].update(committed=0),
+            lambda t:t["trials"][1].update(watermark=1),
+            lambda t:t.update(script="f"*64),
+        ):
+            bad = deepcopy(result)
+            change(bad)
+            with self.assertRaises(ValueError):
+                verify(bad,*versions)
+
     def test_incomplete_direct_probes_never_count_as_completed_measurements(self):
         from summarize_write_stops import check_processes
         folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
