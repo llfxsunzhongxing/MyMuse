@@ -288,6 +288,10 @@ async function runLevel(
     >,
     readLatencies: [] as number[],
     writeLatencies: [] as number[],
+    admittedWait: [] as number[],
+    refreshTimes: [] as number[],
+    commitTimes: [] as number[],
+    failedStages: { admission: 0, refresh: 0, append: 0 },
     visibilityDelays: [] as number[],
     endToEnd: [] as number[],
     retries409: 0,
@@ -515,19 +519,38 @@ async function runLevel(
               ok = true;
               continue;
             }
+            // Time admission separately from service. Include each attempt
+            // (including CAS conflicts) without reclassifying the request.
+            const waitingSince = performance.now();
+            let phase: keyof typeof metrics.failedStages = "admission";
             const append = async () => {
+              const before = performance.now();
+              if (coordinated) metrics.admittedWait.push(before - waitingSince);
+              phase = "refresh";
               const state = await snapshot(db, scope.owner, scope.agentId);
-              return remember(db, scope.owner, {
-                agentId: scope.agentId,
-                key,
-                value,
-                expected: state.revision,
-                source: "load-harness",
-              });
+              const ready = performance.now();
+              metrics.refreshTimes.push(ready - before);
+              phase = "append";
+              try {
+                return await remember(db, scope.owner, {
+                  agentId: scope.agentId,
+                  key,
+                  value,
+                  expected: state.revision,
+                  source: "load-harness",
+                });
+              } finally {
+                metrics.commitTimes.push(performance.now() - ready);
+              }
             };
-            const written = coordinated
-              ? await coordinateMemoryWrite(db, scope.owner, scope.agentId, append)
-              : await append();
+            const written = await (coordinated
+              ? coordinateMemoryWrite(db, scope.owner, scope.agentId, append)
+              : append()
+            ).catch((error: unknown) => {
+              if (!(error instanceof AppError && error.status === 409))
+                metrics.failedStages[phase]++;
+              throw error;
+            });
             metrics.factsAccepted++;
             ok = true;
             const logKey = `${scope.owner}|${scope.agentId}|${key}`;
@@ -710,6 +733,12 @@ async function runLevel(
     statuses: metrics.statuses,
     readLatency: summarize(metrics.readLatencies),
     writeLatency: summarize(metrics.writeLatencies),
+    writePhases: {
+      admittedWait: summarize(metrics.admittedWait),
+      refresh: summarize(metrics.refreshTimes),
+      append: summarize(metrics.commitTimes),
+      failures: metrics.failedStages,
+    },
     scopeDrainDelay: summarize(metrics.visibilityDelays),
     failureSummary: diagnostics.summary(),
     plannedVsCompleted: metrics.plannedVsCompleted,
@@ -867,6 +896,9 @@ async function main() {
                   statuses: level.statuses,
                   consumerErrors: level.consumerErrors,
                   failureSummary: level.failureSummary,
+                  writePhases: level.writePhases,
+                  maxSampleGapMs: level.maxGapMs,
+                  database: level.database,
                 }
               : {}),
           }),
