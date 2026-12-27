@@ -110,7 +110,7 @@ OPENAI_CHAT_COMPLETIONS=true
 
 ### 记忆检索与行为验证
 
-[百万条记忆的数据库超时排查与复验](docs/verification/2026-12-27-memory-scale/README.md)记录了专用库内存调整、同题 SQL 对照和完整应用检索。可以按[复核说明](docs/verification/2026-12-27-memory-scale/METHODS.md)离线核对汇总，无需数据库、模型密钥或真实账号。
+[百万条记忆检索最终复验](docs/verification/2026-12-27-memory-scale/INDEXED.md)记录了专用库内存调整、事实键索引、完整应用检索和撤回耗时。[内存与 I/O 对照](docs/verification/2026-12-27-memory-scale/README.md)保留定位长等待时的原始结果。可以按[复核说明](docs/verification/2026-12-27-memory-scale/METHODS.md)离线核对汇总，无需数据库、模型密钥或真实账号。
 
 [方案 B 综合验收](docs/verification/2026-12-26-memory-scale/README.md)分别统计十万和百万条合成记忆的直接命中、补充线索后的效果、动作回放与并发写入，保留了历史中断记录。语料建库与故障窗口见[首轮验收](docs/verification/2026-12-25-memory-scale/README.md)。
 

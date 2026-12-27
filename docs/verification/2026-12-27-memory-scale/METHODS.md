@@ -1,12 +1,15 @@
 # 百万条记忆的复核方法
 
-适用范围是本机的方案 B 合成库。先读[本轮报告](README.md)了解结果。只用标准库就能复核已发布的汇总。若要根据私有日志重新计分，则还需要 D 盘测试资料。
+适用范围是本机的方案 B 合成库。先读[最终版本](INDEXED.md)和[调整内存后的结果](README.md)。只用标准库就能复核已发布的汇总。若要根据私有日志重新计分，则还需要 D 盘测试资料。
 
 ## 一、仅复核已提交的统计
 
-在仓库根目录运行，建议使用 Python 3.13。
+在仓库根目录运行，建议使用 Python 3.13。`indexed.json` 对应增加撤回索引后的最终版本，`million.json` 对应调整内存后的两轮，`comparison.json` 对应原配置和固定查询对照。两个版本的检索源码摘要不同，禁止拼接。
 
 ```powershell
+$indexed = 'docs/verification/2026-12-27-memory-scale/indexed.json'
+python -B scripts/memory-scale-b/verify_million.py $indexed
+if ($LASTEXITCODE) { throw '带撤回索引的验收复核失败' }
 $report = 'docs/verification/2026-12-27-memory-scale/million.json'
 python -B scripts/memory-scale-b/verify_million.py $report
 if ($LASTEXITCODE) { throw '汇总复核失败' }
@@ -23,6 +26,8 @@ if ($LASTEXITCODE) { throw '复验脚本单测失败' }
 
 ```powershell
 $private = 'D:\MyMuse-work\memory-scale-b\reports'
+python -B scripts/memory-scale-b/verify_million.py $indexed --raw $private
+if ($LASTEXITCODE) { throw '带撤回索引的日志重算与报告不一致' }
 python -B scripts/memory-scale-b/verify_million.py $report --raw $private
 if ($LASTEXITCODE) { throw '逐日志重算与报告不一致' }
 python -B scripts/memory-scale-b/verify_million_comparison.py $compare --million $report --raw $private
@@ -101,7 +106,31 @@ $control = Join-Path $private 'comparison-4000-4110-4111.json'
 if ($LASTEXITCODE) { throw '对照数据不完整或目标文件已存在' }
 ```
 
-## 四、从第 1 题开始整套复验
+## 四、核对分块撤回的访问路径
+
+`d7542fc` 起，[建表代码](../../../apps/server/src/db.ts)对新库和已有库使用 `CREATE INDEX IF NOT EXISTS memory_chunks_fact_scope ON memory_chunks(owner, agent_id, fact_key)`。启用前确认是专用测试实例。已有大表首次运行会在初始化事务中建索引，消耗空间和 I/O，并可能阻塞写入。此处先确认无客户端，再让应用初始化。若已有对外服务，应先在副本验证，在维护窗口切换。需要不停写时可在事务外提前用 PostgreSQL 的 `CREATE INDEX CONCURRENTLY` 按相同名称和列顺序建好，并核对定义、`indisvalid` 和 `indisready`。仅使用 `IF NOT EXISTS` 无法修复同名的无效索引。
+
+可在目标测试库用以下只读事务复查访问路径。不使用 `EXPLAIN ANALYZE DELETE`，后者会真实执行语句。计划里的估算成本没有毫秒单位。
+
+```sql
+BEGIN READ ONLY;
+EXPLAIN (FORMAT JSON)
+DELETE FROM public.memory_chunks
+WHERE owner = 'local-user' AND agent_id = 'default'
+  AND fact_key = 'mymuse-diagnostic-absent-4132';
+SELECT pg_get_indexdef(i.indexrelid), i.indisvalid, i.indisready,
+       pg_relation_size(i.indexrelid) AS bytes
+FROM pg_index AS i
+WHERE i.indexrelid = to_regclass('public.memory_chunks_fact_scope')
+  AND i.indrelid = 'public.memory_chunks'::regclass;
+ROLLBACK;
+```
+
+[HTTP 基准](../../../benchmarks/memory-scale-b/pg-capacity-http.ts)还会用每轮实际生成的测试键检查计划。要求选用该索引，记录体积和优化器估算成本，丢弃包含参数的计划正文。时间拆成前 24 次写入和最后 1 次撤回。新版复核程序把这 25 个实测值一同排序，按从 1 起算的第 13、24、25 个样本核对 P50、P95 和最大值。旧格式没有逐次写入数据，不能还原当时最慢的具体请求。
+
+独立观察窗口在相同构建的完整质量组通过后，使用 `run_capacity.py 1m <原问编号> <新 HTTP 编号> --http-only`。另开只读连接，约每 130 毫秒采样读阶段，在八并发窗口完结后改为约每 45 毫秒采样写阶段。只对本测试库的其他活跃客户端做统计，在库内用 `CASE` 分类。依据 `pg_stat_activity.query_start` 计算采样时已运行时长，汇总等待类型，同时查看到期未完成的发件箱记录是否已获取租约。采样可能完全错过短 SQL，最大采样年龄是已观察到的下界。不能用它代替 HTTP 端到端耗时。
+
+## 五、从第 1 题开始整套复验
 
 选取连续六个没有用过的运行号。检索源码、基准和复核脚本保持 Git 提交状态。每组任务使用独立进程，串行执行以避免各组互相抢占缓存。确认测试库没有其他客户端。
 
@@ -131,7 +160,9 @@ if ($LASTEXITCODE) { throw '证据或验收条件未满足' }
 
 如需复核数据库进程重启后的表现，先确认容器仍是原来的专用实例、所有阶段都已退出、没有其他客户端使用。只重启这一个容器并等待就绪，换新运行号从第一组重跑。重启数据库不等于清空 Linux 文件缓存。两轮完成后设置 `--pack 6200 6210` 可以合并两个不同运行号的完整记录，目标文件必须是新文件。不要拼接中断时的部分成绩。
 
-## 五、停止与回退
+## 六、停止与回退
+
+如果回退应用，附加的 B 树索引可以保留，旧代码仍能读写同一张表。只有在回退到旧版本且确认不再依赖该索引时，才考虑在维护窗口单独移除这一个索引。删除表、清空分块、重建向量索引都不属于这次回退。
 
 结束后若该实例原本停止且没有其他人使用，可停止专用容器。内存上限不会在容器停止时占用同等物理内存。若要再次复验，可以保留调整后的上限。
 
