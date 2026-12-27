@@ -6,10 +6,28 @@ from prepare_cues import DOMAINS
 from score_actions import PERSONAL_SEARCH
 from score_capacity import BGE
 from score_cues import ORIGINAL, PINS, RUNNER
+from summarize_stops import FORMAT, verify as verify_stops
 from verify_recall import action_rounds, cues, transitions
 
 
 class AggregateTests(TestCase):
+    def test_cancelled_requests_stay_outside_completed_results(self):
+        session, rev = "a"*64, "b"*40
+        sql = dict(index=101, path="live", ms=3610, cancelled=True)
+        row = dict(revision=rev, session=session, stage="quality1234", completed=False,
+                   postgres=dict(idx_blks_read=321, idx_blks_hit=7, deadlocks=0, temp_bytes=0),
+                   sql=[sql], source="c"*64)
+        def verify(*rows):
+            verify_stops(dict(kind=FORMAT, attempts=list(rows)), session, rev)
+        verify(row)
+        for changed in (dict(revision="d"*40), dict(completed=True), dict(session="e"*64),
+                        dict(sql=[]), dict(sql=[dict(sql, cancelled=1)]),
+                        dict(sql=[dict(sql, index=-1)]), dict(stage="../quality1234")):
+            with self.subTest(change=changed), self.assertRaises(ValueError):
+                verify({**row, **changed})
+        with self.assertRaises(ValueError):
+            verify(row, row)
+
     def test_recompute_each_action_horizon_and_the_total_receipts(self):
         rounds = [
             dict(n=n, cases=300, executable=100, correctDispatch=100, mustStop=200,

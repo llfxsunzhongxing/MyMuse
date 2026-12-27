@@ -45,6 +45,26 @@ foreach ($i in 1..$plan.total) {
 
 离线复核检查数据摘要关联、计数和分母、版本、分组、成对得失、时间窗口、资源计数及故障证据。汇总报告本身无法重建逐条名次，独立重算还需要相应的原始输入和预测。仓库不含向量模型、数据库快照、连接信息或 API 密钥。历史基线另见[上轮容量记录](../2026-12-27-memory-scale/INDEXED.md)。
 
+### 怎样核对两个对照版本
+
+以 `16167141bada9ded82a2b8b946edd15c54cf8de5` 为应用基线。原问对照 `fb0b487` 可在仓库历史中直接查看，它只改动 `benchmarks/memory-scale-b/pg-quality.ts`。中文改写试验使用本地对照提交 `732a7014140d23795ce2fdec6d6b734418b2cc2f`，未向远端推送独立测试分支。要重建这份源码树，在独立的基线副本上只采用 `d2dd64b` 中以下文件的内容，其余文件保持基线版本。
+
+- `benchmarks/memory-scale-b/live_service.py`
+- `benchmarks/memory-scale-b/local_budget.py`
+- `benchmarks/memory-scale-b/pg-cues.ts`
+- `scripts/memory-scale-b/probe-writer-timeout.ts`
+- `scripts/memory-scale-b/run_local_probe.py`
+- `scripts/memory-scale-b/test_local_probe.py`
+- `scripts/memory-scale-b/verify_batches.py`
+- `scripts/memory-scale-b/verify_local_probe.py`
+- `scripts/memory-scale-b/verify_million.py`
+
+9 个文件的 Git blob ID 已逐一核对。按原有路径与索引模式组合后的 Git 树应为 `45938c8ac4b9e05c67aa2c150909170ae2107f4b`。用 `git rev-parse 'HEAD^{tree}'` 查看已经提交的独立副本即可。不要覆盖自己的主工作区。时间和提交者不同会改变提交号，树和检索摘要仍应相同。
+
+- 对照应用检索摘要为 `0087f2941c845bd6e29448e842131be1c02674c0a5a5659e41addeca991c7c3b`。
+- 候选应用检索摘要为 `ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861`。
+- BGE 模型摘要为 `d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd`。
+
 ### 复现实验的前提
 
 仅在已备好的 Windows 合成测试环境执行。需要干净的检出、已安装的项目依赖、隔离的 pgvector、固定版本的本地 BGE、同一套合成语料和精确参照。原实验的 PostgreSQL 16.15、pgvector 0.8.7、Node 24.16.0，回环端口 25489。万、十万、百万档分别用 532、582、548 号原问参照，百万补线索为 549。脚本核验用户、库名、索引、无其他客户端、固定版本和之前验收记录的 PostgreSQL 启动时间。端口相同不足以通过预检。不要用日常库或日常凭据。

@@ -19,6 +19,7 @@ from score_cues import ORIGINAL, PINS, RUNNER
 from score_hot_writes import phases, process_trial
 import json
 from score_raw_pairs import HASHES, POSITIVE, NEGATIVE, VIEWS
+from summarize_stops import verify as verify_stops
 from verify_batches import verify as resource_windows
 from verify_million import read_json
 
@@ -274,6 +275,7 @@ def verify(folder):
     resource_windows((folder/"million.json").read_bytes(),load("meters"))
     # Capacity score normalizes away these two already-checked flags.
     build = dict(main["capacity"]["build"], exact=False, allowWidening=True)
+    verify_stops(load("interrupted"), main["postgres"][0]["session"], build["revision"])
     raw = load("raw-1m")
     check(main["capacity"]["sourceDigests"][0] == raw["candidate"]["sha256"],
           "Changed primary run")

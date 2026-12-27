@@ -1,0 +1,128 @@
+"""Summarize aborted local probes without exposing text or exception details.
+
+Only partial journals can enter this report. Never combine unfinished ranks
+with a complete run. Database cancellation is a signal, not a root cause.
+"""
+import argparse
+from datetime import datetime
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+
+from score_capacity import BGE, check, digest, numbers
+from verify_million import read_json, resource
+
+FORMAT = "mymuse.interrupted-retrieval.v1"
+SIGNAL = b"Vector SQL failure "
+PG = ("idx_blks_read", "idx_blks_hit", "deadlocks", "temp_bytes")
+HOST = ("refaults", "deviceReadBytes", "memoryMaxEvents", "oomKills")
+
+
+def difference(a, b, fields):
+    check(a["boot"] == b["boot"] and datetime.fromisoformat(a["at"]) < datetime.fromisoformat(b["at"]),
+          "Counters across different lifetimes")
+    return numbers({k: b[k] - a[k] for k in fields}, fields)
+
+
+def summarize(folder, journal):
+    frames = [read_json(line) for line in journal.read_bytes().splitlines()]
+    check(frames and frames[-1]["completed"] is False and all(r["completed"] is True for r in frames[:-1]),
+          "Only accept a stopped batch")
+    frame = frames[-1]
+    stage = frame["stage"]
+    check(frame["kind"] == "pg-only-v1" and frame["size"] == "1m"
+          and re.fullmatch(r"(cues|quality|http|dialogue|clues|occupied)[0-9]{1,8}", stage),
+          "Unexpected stage")
+    raw = (folder / (stage+".log")).read_bytes()
+    lines = raw.splitlines()
+    intro = read_json(lines[0])
+    check(intro["stage"] == "start" and intro["build"]["revision"] == frame["revision"]
+          and intro["model"] == BGE and intro["build"]["probes"] == 48
+          and intro["build"]["candidates"] == 128, "Unregistered probe")
+    row = dict(stage=stage, revision=digest(frame["revision"], 40), completed=False,
+               source=sha256(raw).hexdigest(), session=digest(frame["session"]),
+               postgres=difference(frame["before"], frame["after"], PG), sql=[])
+    for line in lines:
+        if line.startswith(SIGNAL):
+            event = read_json(line[len(SIGNAL):])
+            check(event["path"] in ("control", "live") and type(event["cancelled"]) is bool,
+                  "Invalid vector SQL failure signal")
+            row["sql"].append(dict(path=event["path"], cancelled=event["cancelled"],
+                                   **numbers(event, ("index", "ms"))))
+    if stage.startswith("cues"):
+        for line in lines:
+            if line.startswith(b'{"stage":"incomplete",') or line.startswith(b'{"stage":"failed",'):
+                event = read_json(line)
+                phases = {}
+                for step in event["phases"]:
+                    k, state = step["phase"], step["outcome"]
+                    check(k in ("visibility", "retired", "vector", "candidates") and k not in phases
+                          and state in ("ok", "cancelled", "failed"), "Unrecognized phase")
+                    phases[k] = dict(outcome=state, **numbers(step, ("ms",), allow_float=True))
+                row.update(outcome=event["stage"], phases=phases)
+    worker = folder / (stage+".memory.json")
+    if worker.exists() and worker.stat().st_size:
+        sample = read_json(worker.read_bytes())
+        row["workers"] = numbers(sample, ("samples", "startFreeMiB", "minFreeMiB",
+                                         "bgePeakWorkingSetMiB", "nodePeakWorkingSetMiB"))
+        if sample.get("profile") == "shared-host-v1":
+            row["workers"].update(numbers(sample, ("startCommitMiB", "minCommitMiB",
+                                                   "consecutiveBelow256")))
+    meter = folder / (stage+".meter.json")
+    if meter.exists():
+        data = read_json(meter.read_bytes())
+        check(data["completed"] is False and data["stage"] == stage
+              and data["revision"] == row["revision"], "Unexpected completed resource record")
+        a, b = resource(data["before"]), resource(data["after"])
+        check(a["boot"] == frame["before"]["boot"] and
+              datetime.fromisoformat(a["at"]) <= datetime.fromisoformat(frame["before"]["at"]) and
+              datetime.fromisoformat(frame["after"]["at"]) <= datetime.fromisoformat(b["at"]),
+              "Host window mismatch")
+        row["docker"] = difference(a, b, HOST)
+    return row
+
+
+def verify(report, session, revision):
+    rows = report["attempts"]
+    check(report["kind"] == FORMAT and rows and len({r["stage"] for r in rows}) == len(rows)
+          and len({digest(r["source"]) for r in rows}) == len(rows), "Wrong or repeated stop")
+    for r in rows:
+        check(r["completed"] is False and r["session"] == session
+              and re.fullmatch(r"(cues|quality|http|dialogue|clues|occupied)[0-9]{1,8}", r["stage"]),
+              "Wrong origin or outcome")
+        digest(r["revision"], 40)
+        numbers(r["postgres"], PG)
+        if "docker" in r:
+            numbers(r["docker"], HOST)
+        if "phases" in r:
+            check(r["outcome"] in ("incomplete", "failed"), "Completion in partial journal")
+            for key, step in r["phases"].items():
+                check(key in ("visibility", "retired", "vector", "candidates") and
+                      step["outcome"] in ("ok", "failed", "cancelled"), "Invalid phase")
+                numbers(step, ("ms",), allow_float=True)
+        for s in r["sql"]:
+            numbers(s, ("index", "ms"))
+            check(s["path"] in ("control", "live") and type(s["cancelled"]) is bool,
+                  "Invalid failure event")
+    check(any(r["revision"] == revision and any(s["cancelled"] for s in r["sql"]) for r in rows),
+          "Missing cancelled candidate probe")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("folder", type=Path)
+    p.add_argument("journals", nargs="+", help="Basenames of the incomplete journals")
+    p.add_argument("--out", type=Path, required=True)
+    args = p.parse_args()
+    check(all(re.fullmatch(r"local-(?:development|holdout|six|raw)[0-9]{1,8}\.jsonl", f)
+              for f in args.journals), "Use journal basenames only")
+    attempts = [summarize(args.folder, args.folder / f) for f in args.journals]
+    result = dict(kind=FORMAT, attempts=attempts)
+    if args.out.exists():
+        check(result == read_json(args.out.read_bytes()), "Aborted probe log changed")
+    else:
+        with args.out.open("x", encoding="utf8") as f:
+            json.dump(result, f, indent=2, allow_nan=False)
+            f.write("\n")
+    print("Recorded incomplete probes", len(attempts))
