@@ -8,10 +8,14 @@
 
 | 检查 | 触发条件 | 处理 |
 | --- | --- | --- |
-| 模型前的可用物理内存 | 一万低于 2,048 MiB、十万低于 2,560 MiB、百万低于 4,096 MiB | 不启动这一批。参数 `--min-free-mib` 只能提高门槛 |
-| 模型运行时的可用物理内存 | 采样低于 512 MiB，或连续四次低于 768 MiB | 终止本次合成测试的 Node 和 BGE，保留不完整记录 |
-| 本轮子进程的工作集 | 两个进程各自物理峰值之和超过 768 MiB | 同样中止，不按部分数据计分 |
+| 默认模式启动前的可用物理内存 | 一万低于 2,048 MiB、十万低于 2,560 MiB、百万低于 4,096 MiB | 不启动这一批。参数 `--min-free-mib` 只能提高门槛 |
+| 默认模式运行时的可用物理内存 | 采样低于 512 MiB，或连续四次低于 768 MiB | 终止本次合成测试的 Node 和 BGE，保留不完整记录 |
+| 共享主机模式启动前 | 可用物理内存低于 512 MiB，或当前进程可提交余量低于 3,072 MiB | 不启动这一批 |
+| 共享主机模式运行中 | 物理量低于 192 MiB、连续四次低于 256 MiB 或可提交余量低于 1,536 MiB | 终止这一批并保留记录 |
+| 两种模式的子进程工作集 | 两个进程各自物理峰值之和超过 768 MiB | 同样中止，不按部分数据计分 |
 | 任务之间 | 上一进程未退出、资源计数回绕或数据库启动期改变 | 不把新旧结果拼在一起 |
+
+本轮最终测试均显式使用 `--shared-host`。它允许系统利用分页，在可用物理内存偏低时继续，并保留紧急中止条件。Windows 的可提交余量取自 `GlobalMemoryStatusEx.ullAvailPageFile`，不能把这个数理解为可用内存条容量。两种模式互斥，不能在同一组的中途切换。默认门槛没有降低，单独认证这套结果时应按 `shared-host-v1` 核对。
 
 模型和 Node 的历史峰值可能出现在不同时刻。它们没有计入容器页缓存、WSL 驻留页或其他程序。计数约每秒采样，越过门槛后才能观察到压力，不能作为系统级硬上限。此前有一次开发批次运行到第 41 题时，BGE 和 Node 峰值仅为 154 和 145 MiB，Windows 可用量却降到了 424 MiB。这是后来提高启动余量的原因。旧版对照和中止的记录按当时的条件单列。
 
@@ -51,7 +55,7 @@ foreach ($i in 1..$plan.total) {
 $reports = 'D:\MyMuse-work\memory-scale-b\reports-local-review'
 New-Item -Path $reports -ItemType Directory -ErrorAction Stop | Out-Null
 $start = 5600
-$probe = @('-B','scripts/memory-scale-b/run_local_probe.py',4040,'1m','six',$start,$reports,'--meter')
+$probe = @('-B','scripts/memory-scale-b/run_local_probe.py',4040,'1m','six',$start,$reports,'--meter','--shared-host')
 & $python @probe --step 1 --check
 if ($LASTEXITCODE -ne 0) { throw '预检未通过，停止' }
 foreach ($i in 1..6) {
@@ -63,7 +67,7 @@ if ($LASTEXITCODE -ne 0) { throw '六批应用数据核验失败' }
 & $python -B scripts/memory-scale-b/verify_batches.py "$reports/million.json" "$reports/meters.json" --raw $reports
 ```
 
-如果下一批尚未开始，只执行该批的 `--step` 即可。脚本先重算已有的完整结果，检查日志摘要、测量先后、PG 启动时间、索引大小、死锁与计数器是否连续。已经中断并产生部分记录的测试编号不能覆盖使用。保留失败输出并选新编号重新验证。不要拼接两份不完整的名次。
+如果下一批尚未开始，只执行该批的 `--step` 即可。复核默认模式时去掉 `--shared-host`，换用尚未使用的一整组编号。脚本先重算已有的完整结果，检查日志摘要、测量先后、PG 启动时间、索引大小、死锁与计数器是否连续。已经中断并产生部分记录的测试编号不能覆盖使用。保留失败输出并选新编号重新验证。不要拼接两份不完整的名次。
 
 | 要核对的内容 | 脚本与条件 |
 | --- | --- |

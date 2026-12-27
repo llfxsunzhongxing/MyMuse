@@ -2,6 +2,7 @@
 from copy import deepcopy
 from unittest import TestCase
 
+from prepare_cues import DOMAINS
 from score_actions import PERSONAL_SEARCH
 from score_capacity import BGE
 from score_cues import ORIGINAL, PINS, RUNNER
@@ -48,14 +49,19 @@ class AggregateTests(TestCase):
     def test_cue_reports_require_the_intended_model_and_keep_failed_questions(self):
         part = "holdout"
         fixture = dict(questionAuthoring={part:[dict(issued=248)]})
-        score = dict(n=256, issued=248, first=202, hit=237, strictFirst=200, strictHit=231,
-                     clarify=6, abstained=4)
+        domain = dict(n=32, issued=31, first=25, hit=30, strictFirst=24, strictHit=29,
+                      clarify=1, abstained=1)
+        score = {k: v*len(DOMAINS) for k, v in domain.items()}
+        for summary in (domain, score):
+            summary.update(p50Ms=100, p95Ms=200, p99Ms=400)
+
         def leg(k, marker):
             return dict(sha256=marker*64, model=BGE, runner=RUNNER,
-                        build=dict(revision=marker*40, searchHash=k),
-                        vectorSql=dict(failures=0, cancellations=0), total=deepcopy(score),
-                        domains=dict(sample=deepcopy(score)))
-        report = dict(part=part, panel=PINS[part], authoring=fixture["questionAuthoring"][part],
+                        build=dict(revision=marker*40, searchHash=k, probes=48, candidates=128),
+                        vectorSql=dict(count=248, failures=0, cancellations=0, controls=0, unbudgeted=0),
+                        total=deepcopy(score), domains={d: deepcopy(domain) for d in DOMAINS})
+        report = dict(kind="synthetic-cues-v1", part=part, panel=PINS[part],
+                      authoring=fixture["questionAuthoring"][part],
                       trials=[leg(ORIGINAL, "0"), leg(PERSONAL_SEARCH, "1")],
                       paired={k:dict(kept=score[k],gained=0,lost=0) for k in ("first","hit")})
         model = report["trials"][1]["build"]
@@ -63,7 +69,14 @@ class AggregateTests(TestCase):
         for update in (
             lambda t:t["trials"].reverse(),
             lambda t:t["trials"][1]["total"].update(n=248),
-            lambda t:t["trials"][1]["domains"]["sample"].update(issued=256),
+            lambda t:t["trials"][1]["domains"]["expense"].update(issued=256),
+            lambda t:t["trials"][1]["domains"].pop("expense"),
+            lambda t:t["trials"][0]["build"].update(probes=96),
+            lambda t:t["trials"][1]["domains"]["health"].update(strictHit=31),
+            lambda t:t["trials"][1]["total"].update(p95Ms=401),
+            lambda t:t["trials"][1]["vectorSql"].update(unbudgeted=1),
+            lambda t:t["trials"][1]["vectorSql"].update(count=0),
+            lambda t:t["paired"]["hit"].update(kept=230, gained=10, lost=10),
             lambda t:t["trials"][0].update(model="unknown"),
             lambda t:t["trials"][1]["vectorSql"].update(failures=1),
             lambda t:t["trials"][1].update(sha256="0"*64),

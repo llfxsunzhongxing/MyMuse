@@ -9,7 +9,7 @@ from pathlib import Path
 from audit_raw_ambiguity import BANDS
 from audit_sealed import LIMITS
 from score_sealed import grade_kind
-from prepare_cues import SOURCE
+from prepare_cues import DOMAINS, SIZES, SOURCE
 from run_matrix import WRITE_PAIR
 from score_actions import PERSONAL_SEARCH, ranking_runner
 from score_capacity import BGE, check, digest, numbers
@@ -35,6 +35,7 @@ def check_raw(report, size, build):
     old, new = report["baseline"], report["candidate"]
     check(digest(old["sha256"]) != digest(new["sha256"]) and new["build"] == build,
           "Reused result or mixed version")
+    paired_plan(old["build"], build)
     for run, signature in ((old, ORIGINAL), (new, PERSONAL_SEARCH)):
         check(run["questions"] == HASHES[size] and run["size"] == size
               and run["model"] == BGE and run["build"]["searchHash"] == signature,
@@ -94,24 +95,54 @@ def check_counts(probe, report):
               "Ambiguity distribution changed")
 
 
+def paired_plan(control, candidate):
+    # Keep the ANN budget, database runtime and consumer mode identical.
+    def settings(r):
+        digest(r["revision"], 40)
+        return {k: v for k, v in r.items() if k not in ("revision", "searchHash")}
+    check(settings(control) == settings(candidate), "Different control query budget or runtime")
+
+
+def cue_tallies(t, n):
+    keys = ("n", "issued", "first", "hit", "strictFirst", "strictHit", "clarify", "abstained")
+    numbers(t, keys)
+    numbers(t, ("p50Ms", "p95Ms", "p99Ms"), allow_float=True)
+    # A result needing confirmation cannot become an unambiguous answer.
+    # Invalid questions are misses, never requests with zero response time.
+    check(t["n"] == n and t["issued"] <= n and t["clarify"] <= t["issued"]
+          and t["strictFirst"] <= t["first"] <= t["hit"] <= t["issued"] - t["abstained"]
+          and t["strictFirst"] <= t["strictHit"] <= t["issued"] - t["clarify"]
+          and t["first"] - t["strictFirst"] <= t["hit"] - t["strictHit"] <= t["clarify"]
+          and t["p50Ms"] <= t["p95Ms"] <= t["p99Ms"], "Inconsistent cue counts or timings")
+    return keys
+
+
 def cues(report, part, build, panel):
-    check(report["part"] == part and report["panel"] == PINS[part]
+    check(report["kind"] == "synthetic-cues-v1" and report["part"] == part
+          and report["panel"] == PINS[part]
           and report["authoring"] == panel["questionAuthoring"][part], "Wrong cue source")
     a, b = report["trials"]
     check(b["build"] == build and a["build"]["searchHash"] == ORIGINAL and
           digest(a["sha256"]) != digest(b["sha256"]), "Different ranker or repeated cue file")
+    paired_plan(a["build"], build)
     total = PINS[part]["n"]
-    for r in (a,b):
+    issued = report["authoring"][-1]["issued"]
+    for r in (a, b):
         t = r["total"]
-        check(r["runner"] == RUNNER and r["model"] == BGE and t["n"] == total
-              and t["issued"] == report["authoring"][-1]["issued"]
-              and 0 <= t["strictFirst"] <= t["first"] <= t["hit"] <= t["issued"]
-              and t["strictFirst"] <= t["strictHit"] <= t["hit"]
-              and r["vectorSql"]["failures"] == r["vectorSql"]["cancellations"] == 0,
-              "Incomplete cue trial")
-        for k in ("n","issued","first","hit","strictFirst","strictHit","clarify","abstained"):
+        keys = cue_tallies(t, total)
+        sql = r["vectorSql"]
+        numbers(sql, ("count", "failures", "cancellations", "unbudgeted", "controls"))
+        check(r["runner"] == RUNNER and r["model"] == BGE and t["issued"] == issued
+              and 0 < sql["count"] <= 2 * issued and sql["failures"] == sql["cancellations"]
+              == sql["unbudgeted"] == sql["controls"] == 0, "Incomplete cue trial")
+        check(set(r["domains"]) == set(DOMAINS), "Missing cue domain")
+        for g in r["domains"].values():
+            cue_tallies(g, SIZES[part])
+        for k in keys:
             check(sum(g[k] for g in r["domains"].values()) == t[k], "Cue group mismatch")
-    transitions(a["total"], b["total"], report["paired"], total)
+    check(all(a["domains"][k]["issued"] == b["domains"][k]["issued"] for k in DOMAINS),
+          "Different valid questions by domain")
+    transitions(a["total"], b["total"], report["paired"], issued)
 
 
 def check_order(report, judge, earlier):
