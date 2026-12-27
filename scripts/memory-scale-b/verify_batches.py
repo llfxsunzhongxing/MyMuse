@@ -19,6 +19,12 @@ MEMORY = ("samples", "startFreeMiB", "minFreeMiB", "bgePeakWorkingSetMiB", "node
 COUNTERS = {"indexHits": "idx_blks_hit", "indexReads": "idx_blks_read", "tempBytes": "temp_bytes"}
 
 
+def application_digest(blob):
+    # Public JSON is checked out with eol=lf. Private trial digests remain
+    # byte-exact, but a Windows text-mode save must survive a clean checkout.
+    return sha256(blob.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def memory(sample):
     values = numbers(sample, MEMORY)
     check(values == sample and min(values.values()) > 0 and values["startFreeMiB"] >= 1024
@@ -47,7 +53,7 @@ def paired(frame, meter):
 def verify(blob, report):
     doc = read_json(blob)
     validate(doc)
-    check(report["kind"] == KIND and report["application"] == sha256(blob).hexdigest(),
+    check(report["kind"] == KIND and report["application"] == application_digest(blob),
           "Wrong application report")
     frames = doc["postgres"]
     windows = report["docker"]
@@ -63,7 +69,7 @@ def collect(folder, blob):
     doc = read_json(blob)
     raw = paths(folder, doc["first"])[0]
     read = lambda suffix: [read_json(path.with_suffix(suffix).read_bytes()) for path in raw]
-    report = dict(kind=KIND, application=sha256(blob).hexdigest(), docker=read(".meter.json"),
+    report = dict(kind=KIND, application=application_digest(blob), docker=read(".meter.json"),
                   windows=read(".memory.json"))
     verify(blob, report)
     return report

@@ -109,7 +109,9 @@ class LocalProbeTests(TestCase):
             expect(frames[:-1])
 
     def test_docker_reads_enclose_the_pg_batch_and_match_the_index(self):
-        from verify_batches import paired, memory
+        from verify_batches import application_digest, paired, memory
+        self.assertEqual(application_digest(b"{\r\n}\r\n"), application_digest(b"{\n}\n"))
+        self.assertNotEqual(application_digest(b"{\n}\n"), application_digest(b"{}\n"))
         pg = dict(stage="quality5200", revision="b"*40, completed=True)
         frame = dict(**pg, before=dict(boot="X", deadlocks=0, bytes=45, lists=1536,
                        idx_blks_hit=42, idx_blks_read=41, temp_bytes=43, at="2026-02-01T15:00:03Z"))
