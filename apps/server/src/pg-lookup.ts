@@ -9,6 +9,7 @@ import { directTerms, valueTerm } from "./pg-bounded.ts";
 import { type DisplayRetry, exactKeyCoverage, pgSearch } from "./pg-memory.ts";
 
 import { type ReadFilters, readConstraints } from "./read-constraints.ts";
+import { bodyCues } from "./read-cues.ts";
 import { quoteRelevance, titleWeight } from "./read-order.ts";
 
 export { queryConstraints, requestedBusinessId } from "./read-constraints.ts";
@@ -271,6 +272,33 @@ export async function boundedCandidates(
   // A clipped edge must not hide a second exact match after the first
   // indexed page. Carry one sentinel row and withhold a unique answer
   // if we cannot exhaust the scoped evidence within this budget.
+  const cues =
+    !key &&
+    !issue &&
+    !topic &&
+    !day &&
+    !dependencies &&
+    !numbered &&
+    !identifiers.length &&
+    !literals.length &&
+    !businessId
+      ? bodyCues(text)
+      : undefined;
+  if (cues) {
+    const words = "$" + params.push(cues.lexical) + "::text[]";
+    // Bounded numeric postings first. A very broad OR across all body
+    // words could visit most of the table to find a few authorized rows.
+    for (const span of cues.spans) {
+      const number = "$" + params.push(span) + "::text[]";
+      pools.push(`(SELECT x.revision FROM (
+        SELECT revision,search_terms FROM memory_projection
+        WHERE owner=$1 AND agent_id=$2 AND usable AND search_terms @> ${number}
+        LIMIT 768
+      ) x WHERE x.search_terms && ${words}
+      ORDER BY (SELECT count(*) FROM unnest(${words}) AS q(term)
+                WHERE q.term=ANY(x.search_terms)) DESC,x.revision DESC LIMIT 96)`);
+    }
+  }
   const quoteBudget = 128;
   let quoted: string | undefined;
   if (!key && !identifiers.length && literals.length) {
@@ -538,6 +566,11 @@ export async function boundedCandidates(
       priority.set(f.revision, title + (weighQuote?.(f.value) ?? 0));
     }
   }
+  if (cues)
+    for (const f of relevant) {
+      const score = cues.score(f.value);
+      if (score) priority.set(f.revision, score);
+    }
   const quoteLimited = Boolean(rows[0]?.quote_limited);
   const ambiguous = quoteLimited || (Boolean(strict) && relevant.length > 1);
   return { state, found, priority, ambiguous, roots, constraints, quoteLimited };
