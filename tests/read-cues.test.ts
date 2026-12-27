@@ -84,6 +84,17 @@ test("calendar numbers are padded for discovery without exceeding the posting bu
   ]);
 });
 
+test("longer questions retain evidence after a shared date, title and opening phrase", () => {
+  const common = "2027-01-12 青松工作坊初次培训，办理入场手续";
+  const clue = bodyCues(common + "前是否还要检查防护面罩？");
+  assert(clue);
+  const generic = common + "，随身携带证件";
+  const specific = common + "前需检查防护面罩";
+  assert(clue.score(specific) > clue.score(generic));
+  assert.equal(clue.score(specific), clue.score(specific + "，检查防护面罩".repeat(5)));
+  assert.equal(clue.score(specific.replace("01-12", "01-13")), 0);
+});
+
 test("unsupported input cannot expand into large numeric pools", () => {
   for (const q of [
     "2025-02-29 预约",
@@ -136,6 +147,32 @@ test("a subject AFTER the numeric page boundary is found in scope; generic words
   const postings = numericPostings(params, cues);
   const { rows } = await db.query(postings.join(" UNION "), params);
   assert.deepEqual(rows, [{ revision: 905 }]);
+  // The first term now matches every decoy. A broad OR page alone
+  // cannot recover an exact subject beyond it, even with local reranking.
+  const crowded = bodyCues("2026-09-17复查电机轴承磨损的详情");
+  assert(crowded);
+  const topic = [...tokens("2026年09月17日复查电机轴承磨损")];
+  await db.query(
+    `INSERT INTO memory_projection
+      (owner,agent_id,fact_key,revision,status,layer,valid_from,known_at,source,usable,content_hash,search_terms)
+     SELECT CASE WHEN i=901 THEN 'other' ELSE 'shop' END,
+            CASE WHEN i=902 THEN 'other' ELSE 'desk' END,'inspect'||i,i,'active','fact',
+            now(),now(),'test',i<>903,'hash',CASE WHEN i<=900 THEN $1::text[] ELSE $2::text[] END
+     FROM generate_series(1,904) AS i`,
+    [[...tokens("2026-09-17复查报名情况")], topic],
+  );
+  const args: unknown[] = ["shop", "desk"];
+  const focused = numericPostings(args, crowded);
+  assert(focused[0].includes("cue_page"));
+  const page = await db.query<{ revision: number }>(focused.join(" UNION "), args);
+  const keys = new Set(page.rows.map((r) => r.revision));
+  assert(keys.has(904));
+  assert(!keys.has(901) && !keys.has(902) && !keys.has(903));
+  assert(page.rows.length <= 3 * 96);
+  const full = bodyCues("复查电机轴承2026-09-17培训费150元，10:00开始");
+  assert(full && full.spans.length === 3);
+  assert(!numericPostings(["shop", "desk"], full).join(" ").includes("cue_page"));
+
   const amounts = [
     "培训费1280.50元",
     "培训费280.50元",

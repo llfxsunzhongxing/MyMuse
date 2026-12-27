@@ -121,7 +121,10 @@ export function bodyCues(question: string) {
       // A number in a footer or key is not enough to outrank a relevant event.
       const shared = subjects.filter((t) => terms.has(t)).length;
       if (!support || !shared) return 0;
-      return Math.min(5, bonus) + Math.min(8, support) * 0.19 + Math.min(3, shared) * 0.38;
+      // A shared date and a generic prefix can tie long passages. Keep
+      // counting distinct evidence for the later part of the question,
+      // including a second place, topic or condition. Repeats count once.
+      return Math.min(5, bonus) + Math.min(18, support) * 0.25 + shared * 0.5;
     },
   };
 }

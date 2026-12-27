@@ -177,16 +177,29 @@ export function numericPostings(params: unknown[], cues: NonNullable<ReturnType<
   // remainder only ranks the bounded page; an unselective OR can itself
   // dominate the query. Filter before LIMIT to avoid insertion-order bias.
   const subjects = "$" + params.push(cues.subjects) + "::text[]";
-  for (const span of cues.spans) {
+  for (const [index, span] of cues.spans.entries()) {
     const number = "$" + params.push(span) + "::text[]";
-    pools.push(`(SELECT x.revision FROM (
-        SELECT revision,search_terms FROM memory_projection
+    const page = `SELECT revision,search_terms FROM memory_projection
         WHERE owner=$1 AND agent_id=$2 AND usable AND search_terms @> ${number}
           AND search_terms && ${subjects}
-        LIMIT 768
-      ) x
-      ORDER BY (SELECT count(*) FROM unnest(${words}) AS q(term)
-                WHERE q.term=ANY(x.search_terms)) DESC,x.revision DESC LIMIT 96)`);
+        LIMIT 768`;
+    const order = `ORDER BY (SELECT count(*) FROM unnest(${words}) AS q(term)
+                WHERE q.term=ANY(x.search_terms)) DESC,x.revision DESC LIMIT 96`;
+    if (!index && cues.spans.length < 3 && cues.subjects.length >= 3) {
+      // A common word can fill the page before a more specific topic is
+      // seen. Spend one otherwise unused probe only if this page is full.
+      // Keep the original hits for queries with an imperfect paraphrase.
+      const focused = "$" + params.push([...span, ...cues.subjects.slice(0, 3)]) + "::text[]";
+      pools.push(`(WITH cue_page AS MATERIALIZED (${page})
+        (SELECT x.revision FROM cue_page x ${order})
+        UNION
+        (SELECT revision FROM memory_projection
+         WHERE owner=$1 AND agent_id=$2 AND usable AND search_terms @> ${focused}
+           AND EXISTS (SELECT 1 FROM cue_page OFFSET 767 LIMIT 1)
+         LIMIT 96))`);
+    } else {
+      pools.push(`(SELECT x.revision FROM (${page}) x ${order})`);
+    }
   }
   return pools;
 }
