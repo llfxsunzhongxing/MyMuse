@@ -593,7 +593,16 @@ async function ensureIndexState(
   const { rows } = await db.query<{ at: string }>(
     `WITH initialized AS (INSERT INTO memory_index_state(
  owner,agent_id,model_fingerprint,chunk_version,generation,consumed_through_revision)
- VALUES($1,$2,$3,$4,$5,0)
+ SELECT $1,$2,$3,$4,$5,0
+ -- The event projection never retires a v1 state. A consumer can hold a
+ -- non-key UPDATE here while a writer appends the next event. Probing a
+ -- visible row under MVCC avoids waiting on that UPDATE in the unique
+ -- check. Still arbitrate concurrent first inserts, and always check the
+ -- unique index for generations subject to retirement (v2).
+ WHERE $4::integer <> 1 OR NOT EXISTS (
+   SELECT 1 FROM memory_index_state
+   WHERE owner=$1 AND agent_id=$2 AND model_fingerprint=$3 AND chunk_version=$4 AND generation=$5
+ )
  ON CONFLICT(owner,agent_id,model_fingerprint,chunk_version,generation) DO NOTHING)
  -- An ordered writer may have waited for a scope lock after BEGIN. Its
  -- newly read effective time must not be treated as a scheduled change.
