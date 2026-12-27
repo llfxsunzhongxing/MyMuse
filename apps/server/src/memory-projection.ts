@@ -1231,11 +1231,7 @@ export async function advanceWatermark(
   return updated[0]?.consumed_through_revision ?? 0;
 }
 
-export async function completeOutbox(
-  db: Store,
-  event: Pick<OutboxEvent, "event_id" | "owner" | "agent_id" | "lease_token">,
-  options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
-) {
+async function acknowledgeOutbox(db: Store, event: Pick<OutboxEvent, "event_id" | "lease_token">) {
   const { rows } = await db.query<{ event_id: string | number }>(
     `UPDATE memory_outbox
  SET processed_at=now(),lease_token=NULL,lease_until=NULL,last_error=NULL
@@ -1243,7 +1239,15 @@ export async function completeOutbox(
  RETURNING event_id`,
     [event.event_id, event.lease_token],
   );
-  if (!rows.length) return { completed: false as const, watermark: null };
+  return rows.length > 0;
+}
+
+export async function completeOutbox(
+  db: Store,
+  event: Pick<OutboxEvent, "event_id" | "owner" | "agent_id" | "lease_token">,
+  options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
+) {
+  if (!(await acknowledgeOutbox(db, event))) return { completed: false as const, watermark: null };
   const watermark = await advanceWatermark(db, event.owner, event.agent_id, options);
   return { completed: true as const, watermark };
 }
@@ -1352,6 +1356,55 @@ async function handleOutboxEvent(
   }
 }
 
+// Local chunking has no external side effect. A claim, its SQL writes and
+// its acknowledgement can share a durable commit. Do not batch callbacks,
+// embedding I/O or custom lease protocols. A boundary/recheck is handed
+// back with a committed lease so its graph locks retain the old ordering.
+async function localOutboxBatch(
+  db: Store,
+  owner: string,
+  agentId: string,
+  remaining: number,
+  options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
+) {
+  return db.transaction(async (tx) => {
+    let processed = 0;
+    let empty = false;
+    let leased: OutboxEvent | null = null;
+    let failure: string | null = null;
+    const started = performance.now();
+    // Don't delay visibility waiting for a batch to fill. Respect the
+    // ordered head, including leases and retry times, on every claim.
+    while (processed < Math.min(4, remaining)) {
+      if (processed && performance.now() - started >= 40) break;
+      const event = await claimOutbox(tx, owner, agentId);
+      if (!event) {
+        empty = true;
+        break;
+      }
+      if (event.operation !== "upsert" && event.operation !== "metadata") {
+        leased = event;
+        break;
+      }
+      await tx.query("SAVEPOINT local_chunk");
+      try {
+        await handleOutboxEvent(tx, undefined, event, options);
+        if (!(await acknowledgeOutbox(tx, event))) throw Error("Lost lease");
+      } catch (error) {
+        // Keep the claim and retry count, never partially publish chunks.
+        // A broken connection rolls back the whole batch instead.
+        await tx.query("ROLLBACK TO SAVEPOINT local_chunk");
+        failure = (await failOutbox(tx, event, error)).error;
+        break;
+      }
+      await tx.query("RELEASE SAVEPOINT local_chunk");
+      processed++;
+    }
+    const watermark = processed ? await advanceWatermark(tx, owner, agentId, options) : 0;
+    return { processed, watermark, leased, empty, failure };
+  });
+}
+
 export async function processOutbox(
   db: Store,
   owner: string,
@@ -1372,9 +1425,25 @@ export async function processOutbox(
   let lastError: string | null = null;
   let watermark = 0;
   await refreshDueProjections(db, owner, agentId, options);
-  for (let i = 0; i < limit; i++) {
-    const event = await claimOutbox(db, owner, agentId, { leaseMs: options?.leaseMs });
-    if (!event) break;
+  const local = !options?.embeddingUrl && !options?.onEvent && options?.leaseMs === undefined;
+  while (processed < limit) {
+    let event: OutboxEvent | null;
+    if (local) {
+      const batch = await localOutboxBatch(db, owner, agentId, limit - processed, options);
+      processed += batch.processed;
+      if (batch.processed) watermark = batch.watermark;
+      if (batch.failure !== null) {
+        failed++;
+        lastError = batch.failure;
+        break;
+      }
+      if (batch.empty) break;
+      if (!batch.leased) continue;
+      event = batch.leased;
+    } else {
+      event = await claimOutbox(db, owner, agentId, { leaseMs: options?.leaseMs });
+      if (!event) break;
+    }
     try {
       await options?.onEvent?.(event);
       const result = await db.transaction(async (tx) => {

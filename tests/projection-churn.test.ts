@@ -302,3 +302,93 @@ test("chunk batching preserves repeated ordinals and reuses IDs only for the sam
     ["saved", "saved"],
   );
 });
+
+test("a local chunk failure keeps earlier acknowledgements and blocks later revisions until retry", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "chunk-rollback";
+  const agent = "default";
+  for (let i = 0; i < 4; i++)
+    await remember(db, owner, { key: "数据" + i, value: "正文" + i, expected: i });
+  // Inject an actual SQL failure after the second insert, not a JS exception
+  // before any changes, to exercise recovery from a failed PG transaction.
+  await db.query(`CREATE FUNCTION reject_chunk() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN IF NEW.fact_key='数据1' THEN RAISE EXCEPTION 'synthetic insert rejection'; END IF; RETURN NEW; END $$`);
+  await db.query(
+    "CREATE TRIGGER reject_after_insert AFTER INSERT ON memory_chunks FOR EACH ROW EXECUTE FUNCTION reject_chunk()",
+  );
+  const run = await processOutbox(db, owner, agent);
+  assert.equal(run.processed, 1);
+  assert.equal(run.failed, 1);
+  assert.equal(run.watermark, 1);
+  assert.match(run.lastError ?? "", /synthetic insert rejection/);
+  const state = async () =>
+    (
+      await db.query<{
+        revision: number;
+        attempts: number;
+        ok: boolean;
+        retry: boolean;
+        leased: boolean;
+      }>(
+        "SELECT revision,attempts,processed_at IS NOT NULL ok,last_error IS NOT NULL retry,lease_token IS NOT NULL leased FROM memory_outbox WHERE owner=$1 ORDER BY revision",
+        [owner],
+      )
+    ).rows;
+  const rows = await state();
+  assert.deepEqual(
+    rows.map((v) => v.attempts),
+    [1, 1, 0, 0],
+  );
+  assert.deepEqual(
+    rows.map((v) => v.retry),
+    [false, true, false, false],
+  );
+  assert(rows.every((v) => !v.leased));
+  assert.deepEqual(
+    (await projectionChunks(db, owner, agent)).map((v) => v.revision),
+    [1],
+  );
+  await db.query("DROP TRIGGER reject_after_insert ON memory_chunks");
+  await db.query("UPDATE memory_outbox SET next_attempt_at=now() WHERE owner=$1 AND revision=2", [
+    owner,
+  ]);
+  const limited = await processOutbox(db, owner, agent, { maxEvents: 2 });
+  assert.equal(limited.processed, 2);
+  assert.equal(limited.watermark, 3);
+  assert.equal((await processOutbox(db, owner, agent)).watermark, 4);
+  const final = await state();
+  assert(final.every((v) => v.ok && !v.leased && !v.retry));
+  assert.deepEqual(
+    final.map((v) => v.attempts),
+    [1, 2, 1, 1],
+  );
+  assert.equal((await projectionChunks(db, owner, agent)).length, 4);
+});
+
+test("a rolled-back local transaction publishes neither a claim nor a chunk", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "chunk-crash";
+  await remember(db, owner, { key: "样本", value: "A", expected: 0 });
+  await remember(db, owner, { key: "后续", value: "B", expected: 1 });
+  const transact = db.transaction.bind(db);
+  db.transaction = async (work) =>
+    transact(async (tx) => {
+      await work(tx);
+      throw Error("abort before commit");
+    });
+  await assert.rejects(processOutbox(db, owner, "default"), /abort before commit/);
+  db.transaction = transact;
+  assert.equal((await projectionChunks(db, owner, "default")).length, 0);
+  const rows = await db.query(
+    "SELECT attempts FROM memory_outbox WHERE owner=$1 AND lease_token IS NULL AND processed_at IS NULL",
+    [owner],
+  );
+  assert.deepEqual(rows.rows, [{ attempts: 0 }, { attempts: 0 }]);
+  const drain = await processOutbox(db, owner, "default");
+  assert.equal(drain.processed, 2);
+  assert.equal(drain.failed, 0);
+  assert.equal(drain.watermark, 2);
+  assert.equal((await processOutbox(db, owner, "default")).processed, 0);
+});
