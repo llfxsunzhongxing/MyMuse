@@ -461,7 +461,8 @@ def verify(folder):
     after = check_processes(load("refresh-probes"), retry["revision"])
     report = load("refresh-writes")
     write_pair(report, background=True, only_32=True)
-    verify_watermark(load("watermark"), retry["revision"], report["revision"])
+    verify_watermark(load("watermark"), retry["revision"], report["revision"],
+                     main["postgres"][0]["session"])
     checks = {r["sha256"] for r in report["cells"]}
     check(len(used | before | halted | after | checks) ==
           sum(map(len, (used, before, halted, after, checks)))

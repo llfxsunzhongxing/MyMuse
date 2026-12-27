@@ -263,8 +263,8 @@ class AggregateTests(TestCase):
         tests = [dict(startMs=i*10,endMs=i*10+9,action="ok" if i%2 else "blocked",
                       stage="other" if i%2 else "init",committed=i%2,verified=1,watermark=2,
                       revision=versions[i%2]) for i in range(2*ROUNDS)]
-        result = dict(kind=KIND,trials=tests,script=sha256(script().encode()).hexdigest())
-        verify(result,*versions)
+        result = dict(kind=KIND,trials=tests,session="b"*64,script=sha256(script().encode()).hexdigest())
+        verify(result,*versions,result["session"])
         for change in (
             lambda t:t["trials"].pop(),
             lambda t:t["trials"][0].update(stage="append"),
@@ -276,7 +276,20 @@ class AggregateTests(TestCase):
             bad = deepcopy(result)
             change(bad)
             with self.assertRaises(ValueError):
-                verify(bad,*versions)
+                verify(bad,*versions,result["session"])
+        with self.assertRaisesRegex(ValueError, "Different PG session"):
+            verify(result,*versions,"c"*64)
+
+    def test_frozen_probe_rejects_another_database_or_boot(self):
+        from check_watermark import fixture
+        prior = dict(boot="2026-12-27T00:00:00.123456+00:00", sharedBuffers=2048)
+        info = dict(db="mymuse_scale_b", usr="mymuse_scale_b", version="160015",
+                    vector="0.8.7", peers=0, boot="2026-12-27 08:00:00.123456+08", buffers="2048")
+        fixture(info, prior)
+        for change in (dict(peers=1),dict(db="personal"),dict(usr="other"),
+                       dict(boot="2026-12-27 00:00:00.123457+00"),dict(buffers=1024)):
+            with self.assertRaisesRegex(ValueError, "Expected idle"):
+                fixture({**info,**change}, prior)
 
     def test_incomplete_direct_probes_never_count_as_completed_measurements(self):
         from summarize_write_stops import check_processes
