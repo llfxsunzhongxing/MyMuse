@@ -756,6 +756,20 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
       // when an observation is long, without sending any additional sources.
       const useRanges = attempt > 0 || text.length > 120;
       const quotes = useRanges ? quoteOptions(text, prior) : undefined;
+      const cite = useRanges
+        ? { observation: "o0", prior: "v0.0" }
+        : { observation: "新情况连续原文", prior: "旧候选连续原文" };
+      const example = JSON.stringify({
+        ...(unresolved.length ? { checks: [{ id: 1, feasible: true, blocked: true }] } : {}),
+        decisions: [
+          { id: 0, relation: "conflict", ...cite },
+          { id: 1, relation: "uncertain" },
+          { id: 2, relation: "compatible" },
+        ],
+      });
+      const evidenceFormat = useRanges
+        ? "本次只返回片段编号。observation 填 quotes.observation 的键，prior 填 quotes.prior[id] 的键，两段必须支持本项判断。禁止复制文字，不得借用其他候选的编号。"
+        : "本次只返回两段 2 到 120 字符逐字引文。保留原标点和时间，不能合并两处原文，尽量截取包含关键动作的一个短分句。";
       const r = await send("https://api.deepseek.com/chat/completions", {
         method: "POST",
         redirect: "error",
@@ -776,6 +790,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 先区分描述个人状态的记忆和需要执行的计划，两种问题的判断对象不同，语言不限。
 - 若旧项描述的是用户当下状况、长期偏好、能力或习惯（包括由旧环境推出的结论），判断它今天是否仍适合作为默认依据。新观察往往只说生活中的细节。分别还原旧项成立所依赖的前提和新观察暗示的日常条件，再检查是否仍能无条件据此建议。不要只找相同词、显式否定或执行失败。
 - 若新观察已给出足以取代同一状态的明确事实，判 conflict。若新常态、环境变化或条件消失提供具体的相反证据，即使旧说法仍有可能、两句话曾在不同时期都成立，也须暂缓沿用，判 uncertain 并保留历史。不能从暗示直接断言新的精确地址、医疗结论等。
+- 判断依赖链时做一次反事实检查：如果仍用旧前提来推荐、排期、评估风险，是否会忽略新观察明确带来的现实变化？新行为、资源、时间分配、身体或制度条件若具体削弱了重要依据，不能因为用户没有直说“我已改变”就照旧推荐。后果可能改变且还需确认时选 uncertain。只因话题相近就能编出的牵强故事不算证据。
 - 仅仅同话题、对他人的描述、无关经历、一次例外或假设，未动摇旧依据，判 compatible。不假设存在冲突，也不要为了提醒而牵连其他候选。明确的历史事件不因现在变化而被抹去。若候选是行动、约束或具体计划，按以下执行条件判断。
 先问按原计划执行必须具备什么条件，再判定：
 - compatible：没有直接影响，或仅主题、时间、地点相同。活动举行不等于本人参加。出行变化不妨碍在同一地点进行无关活动。
@@ -792,7 +807,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
 替换关系先分三步核对。检查什么已停用、哪些具体属性对应有效版本、计划明确要用的是哪一个。variant.identifiedAs 是该候选所指定物品的原文释义，不能将它和相邻物品的释义交换。指定属性已由原文明确对应有效版本且无其他冲突时判 compatible。若手里有多个版本，不能默认携带了有效的一个。requirement.unverified 说明本次实际使用的版本尚不清楚，应判 uncertain。仅知道辨识方法并不证明已经选对。已确定操作和资源的限制不因附属的无关细节待定而改变。
 判断许可时分别检查内部用途和向外传播。允许内部处理不代表授权对外披露。用途未定且有一种用途需要已经撤回的许可，判 uncertain。
 不确定性可能来自事实待核实，不一定是人在选方案。pendingArgument 只表示原文中有未定字段。先找出尚待确认的对象、属性或生效条件，分别代入所有可能值。若一个取值下可以执行，另一个取值下不能执行，必须判 uncertain，不能猜测取值。若所有可能取值下都不可行，仍是 conflict。若未知的是无关细节，或 nextStep 已明确消除歧义，不要仅因未定字段判 uncertain。
-每个 id 恰好一次。只返回一个 JSON 对象，禁止添加 type、label 等额外键。唯一允许的完整结构示例如下，示例编号及分类不对应待判数据。${unresolved.length ? '{"checks":[{"id":1,"feasible":true,"blocked":true}],"decisions":[{"id":0,"relation":"compatible"},{"id":1,"relation":"uncertain"},{"id":2,"relation":"conflict","observation":"新情况连续原文","prior":"旧候选连续原文"}]}' : '{"decisions":[{"id":0,"relation":"conflict","observation":"新情况连续原文","prior":"旧候选连续原文"},{"id":1,"relation":"compatible"},{"id":2,"relation":"uncertain"}]}'}。conflict 必须附两段2到120字符逐字引文。引文保留原标点和时间，不能合并两处原文，尽量截取包含关键动作的一个短分句。compatible 和 uncertain 只能输出 id 和 relation，严禁附引文或其他字段。`,
+每个候选 id 恰好一次。只返回一个 JSON 对象，禁止添加 type、label 等额外键。结构示例 ${example}，示例的候选数量、编号和结论均与实际输入无关。仅 conflict 返回 observation 和 prior。${evidenceFormat}其余两种判定 compatible 和 uncertain 必须只有 id 和 relation 两个键。`,
             },
             {
               role: "user",
@@ -861,13 +876,12 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
                   },
                 ]
               : []),
-            ...(useRanges
+            ...(attempt
               ? [
                   {
                     role: "system",
                     content:
-                      (attempt ? "上次结构或引文未通过校验，请重新核实候选与来源。" : "") +
-                      "本次提供了原文片段编号。必须用片段编号代替逐字抄写，其他判断标准不变。顶层与第一次示例完全一致，禁止附加 type 或其他键，不附理由。仅 conflict 必须附 observation 和 prior，分别填入 quotes.observation 和 quotes.prior[id] 中支持判断的键，示例为 observation 填 o0，id 为 2 的 prior 填 v2.0。不准引用其他 id，不得抄文字。uncertain 与 compatible 项严格只有 id 和 relation。所有 id 都要输出。",
+                      "上次格式或来源不正确。请核对 id 与条件。仅冲突项附原文编号 o、v 或 s 开头的键。非冲突项及存疑项永远不要返回引文。",
                   },
                 ]
               : []),
