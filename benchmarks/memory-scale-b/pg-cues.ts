@@ -16,8 +16,13 @@ import { databaseUrl } from "./pg-sandbox.ts";
 
 const digest = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const [base, part] = process.argv.slice(2);
-assert(part === "development" || part === "holdout");
+assert(part === "development" || part === "holdout" || part === "dated");
 const split = {
+  dated: {
+    n: 256,
+    questions: "e1b37830980e5e2fc034d6e1ebdac7b59b0ed25acca3ab17fdbd9e202a7248d4",
+    labels: "d8128b268cd8f7d548b7c07a89bb24997c37635bd854934a4d3e230e7e182730",
+  },
   development: {
     n: 128,
     questions: "1f8ccaf93c3e44ec05376eea7c54417399cb65638ee7f3477163981a21f1934c",
@@ -34,7 +39,9 @@ assert(
   new URL(databaseUrl).pathname === "/mymuse_capacity1m" && new URL(url).hostname === "127.0.0.1",
 );
 assert(!process.env.MYMUSE_MEMORY_API_KEY);
-const blob = await readFile(join(base, "final-" + part, "questions.jsonl"));
+const blob = await readFile(
+  join(base, (part === "dated" ? "repaired-" : "final-") + part, "questions.jsonl"),
+);
 assert.equal(digest(blob), split.questions);
 const items = blob
   .toString("utf8")

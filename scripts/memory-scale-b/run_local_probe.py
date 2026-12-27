@@ -94,10 +94,10 @@ def sample(env, revision, prior, size):
 
 def stage(size, mode, inputs):
     oracle, _ = PRESETS[size]
-    if mode in ("development", "holdout"):
+    if mode in ("development", "holdout", "dated"):
         check(size == "1m" and inputs and inputs.is_dir(), "Need locked cue directory")
         return [("cues", "pg-cues.ts", [inputs.resolve(), mode])]
-    check(not inputs, "Cue folder is only valid with the two cue partitions")
+    check(not inputs, "Cue folder is only valid with a cue partition")
     check(mode in ("raw", "small", "six"), "Unknown probe")
     if mode == "small":
         check(size in ("10k", "100kv4"), "Use the six-stage protocol for the million run")
@@ -304,7 +304,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("session", type=run_number, help="Original resource window on the same live server")
     parser.add_argument("size", choices=("1m","100kv4","10k"))
-    parser.add_argument("mode", choices=("raw","small","six","development","holdout"))
+    parser.add_argument("mode", choices=("raw","small","six","development","holdout","dated"))
     parser.add_argument("number",type=run_number)
     parser.add_argument("output",type=Path,help="Existing private report directory")
     parser.add_argument("--cues",type=Path)
