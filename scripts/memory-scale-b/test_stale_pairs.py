@@ -1,0 +1,67 @@
+import copy
+from unittest import TestCase
+
+from prepare_stale import text_groups
+from score_stale import inspect, PANELS
+
+
+class PairedBlindTests(TestCase):
+    def test_groups_merge_transitive_cross_field_near_copies(self):
+        base = "A quiet summer morning in a mountain town with an old barn"
+        rows = [
+            dict(uid="a", M_old=base, M_new="Basket weaving"),
+            dict(uid="b", M_old="a trip to the observatory", M_new=base+"!"),
+            dict(uid="c", M_old="A trip to the observatory.", M_new="Windy spring"),
+            dict(uid="d", M_old="autumn sales", M_new="Winter market"),
+        ]
+        groups = text_groups(rows)
+        self.assertEqual(groups["a"], groups["c"])
+        self.assertNotEqual(groups["a"], groups["d"])
+
+    def setUp(self):
+        spec = self.spec = PANELS["development"]
+        n = spec["count"]
+        self.labels = [dict(uidHash=f"{i:064x}", slot=i % 2, family=i // 2,
+                            stratum="T1" if i < n // 2 else "T2") for i in range(n)]
+        head = dict(split="development", n=n, model="deepseek-chat", inputs=spec["inputs"],
+                    build="0"*40, provider="1"*64, judge="2"*64)
+        attempts = [dict(status="verified", request="b"*64, model="deepseek-flash",
+                         usage=dict(prompt=10, cache=6, generation=3))]
+        rows = [dict(id=i, elapsed=123, attempts=copy.deepcopy(attempts),
+                     decisions=["uncertain","compatible"][::(-1)**(i % 2)])
+                for i in range(n)]
+        tail = dict(done=n, failed=0, completed=n, calls=n, statuses={"verified": n},
+                    usage=dict(prompt=10*n, cache=6*n, generation=3*n))
+        self.log = [head, *reversed(rows), tail]
+
+    def test_notices_do_not_imply_confirmed_conflict(self):
+        self.log[2]["decisions"] = ["conflict", "uncertain"]
+        total = inspect(self.log, self.labels, self.spec)["total"]
+        self.assertEqual((total["flagged"], total["paired"], total["pairedFamilies"]),
+                         (100, 99, 49))
+        self.assertEqual(total["changed"]["conflict"], 1)
+
+    def test_unavailable_never_counts_as_correct(self):
+        row = self.log[1]
+        row["attempts"][0]["status"] = "invalid"
+        row["decisions"] = ["unavailable", "unavailable"]
+        self.log[-1].update(failed=1, statuses=dict(invalid=1, verified=99))
+        total = inspect(self.log, self.labels, self.spec)["total"]
+        self.assertEqual(total["n"], 100)
+        self.assertEqual(total["flagged"], 99)
+        self.assertEqual(total["decoy"]["compatible"], 99)
+
+    def test_substitution_and_rescoring_tampering_fail(self):
+        for action in (
+            lambda log: log[0].update(split="validation"),
+            lambda log: log[1].update(id=log[2]["id"]),
+            lambda log: log[1].update(decisions=["compatible", "unavailable"]),
+            lambda log: log[-1].update(calls=102),
+            lambda log: log[1]["attempts"][0]["usage"].update(cache=11),
+            lambda log: log[1]["attempts"].append(log[1]["attempts"][0]),
+            lambda log: log.pop(1),
+        ):
+            rows = copy.deepcopy(self.log)
+            action(rows)
+            with self.assertRaises(ValueError):
+                inspect(rows, self.labels, self.spec)

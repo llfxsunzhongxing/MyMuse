@@ -63,6 +63,8 @@ def aggregate(pairs):
 def inspect(log_rows, labels, spec):
     header, *rows, tail = log_rows
     n = spec["count"]
+    require(header.get("split") in PANELS and PANELS[header["split"]] == spec,
+            "Wrong split commitment")
     require(len(labels) == n == len(rows) == header["n"] == tail["done"] and
             header["inputs"] == spec["inputs"] and header["model"] == "deepseek-chat",
             "Incomplete or substituted panel")
@@ -71,6 +73,9 @@ def inspect(log_rows, labels, spec):
             "Expected fixed source version")
     require(all(checked_int(r["id"]) for r in rows) and
             sorted(r["id"] for r in rows) == list(range(n)), "Duplicate or missing decision")
+    require(len({r["uidHash"] for r in labels}) == n and all(
+        type(r["slot"]) is int and checked_int(r["family"])
+        and re.fullmatch("[a-f0-9]{64}", r["uidHash"]) for r in labels), "Broken label identity")
     require(Counter(r["slot"] for r in labels) == {0: n // 2, 1: n // 2} and
             Counter(r["stratum"] for r in labels) == {"T1": n // 2, "T2": n // 2},
             "Unbalanced panel")
@@ -80,7 +85,14 @@ def inspect(log_rows, labels, spec):
         label, attempts, d = labels[r["id"]], r["attempts"], r["decisions"]
         require(1 <= len(attempts) <= 2 and len(d) == 2 and
                 all(a in DECISIONS for a in d), "Unexpected answer format")
-        for attempt in attempts:
+        require(checked_int(r["elapsed"]), "Invalid elapsed time")
+        for j, attempt in enumerate(attempts):
+            require(re.fullmatch(r"verified|transport|timeout|invalid|metadata|http-\d{3}",
+                                 attempt["status"]), "Bad provider status")
+            require(j == len(attempts)-1 or attempt["status"] != "verified",
+                    "A verified result cannot be retried")
+            require(attempt["status"] not in ("verified", "invalid") or "usage" in attempt,
+                    "Dropped provider usage")
             require(re.fullmatch("[0-9a-f]{64}", attempt["request"]), "Missing request digest")
             calls += 1
             if "usage" in attempt:
@@ -92,8 +104,6 @@ def inspect(log_rows, labels, spec):
                 models[attempt["model"]] += 1
                 bill.update(u)
         last = attempts[-1]["status"]
-        require(re.fullmatch(r"verified|transport|timeout|invalid|metadata|http-\d{3}", last),
-                "Bad provider status")
         require((last == "verified" and "usage" in attempts[-1] and "unavailable" not in d) or
                 (last != "verified" and d == ["unavailable", "unavailable"]),
                 "Unavailable requests must not count as a safe decision")
