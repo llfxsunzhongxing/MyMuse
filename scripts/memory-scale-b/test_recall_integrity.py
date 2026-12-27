@@ -335,7 +335,7 @@ class AggregateTests(TestCase):
                 check_processes(bad, revision)
 
     def test_writes_must_not_shift_an_individual_rank_or_clarification(self):
-        from score_plan_refresh import (AFTER, FORMAT as mode, SIZES, HASHES, positions,
+        from score_plan_refresh import (AFTER, FORMAT as mode, SMALL_FORMAT, SIZES, HASHES, positions,
                                         stamp, verify as repeat)
         case = dict(category="paraphrase", positive=True, direct=1, strict=1, choices=1,
                     clarify=False, abstained=False, withheld=False, full=True)
@@ -360,7 +360,14 @@ class AggregateTests(TestCase):
                                 bgePeakWorkingSetMiB=150, nodePeakWorkingSetMiB=200,
                                 profile="shared-host-v1", startCommitMiB=4000, minCommitMiB=3000,
                                 consecutiveBelow256=0))
-        repeat(dict(kind=mode,tests=tests), old, rev)
+        complete = dict(kind=mode, tests=tests)
+        repeat(complete, old, rev)
+        small = dict(kind=SMALL_FORMAT, tests={k: tests[k] for k in SIZES[:2]})
+        repeat(small, old, rev, small_only=True)
+        for mix, two in [(small, False), (complete, True), (dict(small, kind=mode), False),
+                         (dict(small, tests=tests), True), (dict(small, kind=mode), True)]:
+            with self.subTest(small_only=two, kind=mix["kind"]), self.assertRaises(ValueError):
+                repeat(mix, old, rev, small_only=two)
         for update in (dict(changed=1), dict(currentRanks="1"*64),
                        dict(build=dict(tests["1m"]["build"], probes=96)), dict(controls=0),
                        dict(after=tests["10k"]["before"]), dict(widened=0)):

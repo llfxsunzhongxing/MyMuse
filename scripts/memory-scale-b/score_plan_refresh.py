@@ -17,6 +17,7 @@ from verify_million import ledger, read_json
 SIZES = ("10k", "100kv4", "1m")
 AFTER = "94b49a290e33bf9e6fbb8715bea9970f611f020365b1cd931cf4070bfccb3244"
 FORMAT = "mymuse.raw-background-plan-replay.v1"
+SMALL_FORMAT = "mymuse.small-background-plan-replay.v1"
 FIELDS = ("category", "positive", "direct", "strict", "choices", "clarify",
           "abstained", "withheld", "full")
 
@@ -48,12 +49,14 @@ def compare(left, right, size):
                 workers=memory(read_json(right.with_suffix(".memory.json").read_bytes()), True))
 
 
-def verify(result, original, revision):
+def verify(result, original, revision, *, small_only=False):
     digest(revision, 40)
-    check(set(result) == {"kind", "tests"} and result["kind"] == FORMAT and
-          set(result["tests"]) == set(SIZES), "Require all three sizes")
+    requested = SIZES[:2] if small_only else SIZES
+    check(set(result) == {"kind", "tests"} and result["kind"] == (SMALL_FORMAT if small_only else FORMAT)
+          and set(result["tests"]) == set(requested),
+          "Require two small scopes" if small_only else "Require all three sizes")
     seen = set()
-    for size in SIZES:
+    for size in requested:
         row = result["tests"][size]
         earlier = original[size]["candidate"]
         plan = earlier["build"]
@@ -80,16 +83,21 @@ def verify(result, original, revision):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("evidence", type=Path)
-    p.add_argument("baseline", type=Path, nargs=3, help="Frozen 10k, 100k and 1m raw logs")
-    p.add_argument("repeat", type=Path, nargs=3, help="New 10k, 100k and 1m raw logs")
+    p.add_argument("inputs",type=Path,nargs="+",help="Frozen logs then repeat logs in scale order")
+    p.add_argument("--small-only",action="store_true",
+                   help="Check only the two small sizes under a separate report identifier")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
-    old = {k: read_json((args.evidence / f"raw-{k}.json").read_bytes()) for k in SIZES}
-    rows = {k: compare(a,b,k) for k,a,b in zip(SIZES,args.baseline,args.repeat,strict=True)}
-    result = dict(kind=FORMAT, tests=rows)
+    sizes = SIZES[:2] if args.small_only else SIZES
+    n = len(sizes)
+    if len(args.inputs) != 2*n:
+        p.error(f"Expected {n} original and {n} repeat logs")
+    old = {k: read_json((args.evidence / f"raw-{k}.json").read_bytes()) for k in sizes}
+    rows = {k: compare(a,b,k) for k,a,b in zip(sizes,args.inputs[:n],args.inputs[n:],strict=True)}
+    result = dict(kind=SMALL_FORMAT if args.small_only else FORMAT, tests=rows)
     for k, row in rows.items():
         print(k, "changed", row["changed"], "seconds", round(row["seconds"],2))
-    verify(result, old, rows["10k"]["build"]["revision"])
+    verify(result, old, rows["10k"]["build"]["revision"], small_only=args.small_only)
     if args.out.exists():
         check(read_json(args.out.read_bytes()) == result, "Different repeat evidence")
     else:
