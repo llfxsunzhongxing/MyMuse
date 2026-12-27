@@ -11,6 +11,7 @@ import { boundedMode, directTerms } from "../../apps/server/src/pg-bounded.ts";
 import { preparePg } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
 import { provenance } from "./pg-provenance.ts";
+import { trackVectorSql } from "./pg-query-stats.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
 
 const url = process.env.MYMUSE_BENCH_URL!;
@@ -176,6 +177,7 @@ function prompt(f: Row, i: number, day: string) {
 const group = () => ({ n: 0, first: 0, hit8: 0, abstained: 0, clarification: 0, unrelated: 0 });
 const groups = { iso: group(), chinese: group(), trailing: group(), wrongDate: group() };
 const db = await createStore({ databaseUrl });
+const vectorSql = trackVectorSql(db);
 try {
   const model = await preparePg(db, url);
   const build = await provenance(db, owner, scope, model);
@@ -220,6 +222,7 @@ try {
       probes: digest.digest("hex"),
       groups,
       requests: ms.length,
+      vectorSql: vectorSql(),
       p95Ms: ms[Math.ceil(ms.length * 0.95) - 1],
     }),
   );

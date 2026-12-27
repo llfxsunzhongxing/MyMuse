@@ -10,6 +10,7 @@ import { boundedMode, directTerms } from "../../apps/server/src/pg-bounded.ts";
 import { boundedQuery, pgSearch, preparePg } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
 import { provenance } from "./pg-provenance.ts";
+import { trackVectorSql } from "./pg-query-stats.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
 
 const url = process.env.MYMUSE_BENCH_URL!;
@@ -204,6 +205,8 @@ let widened = 0;
 let cancelled = false;
 const retries = { live: 0, control: 0 };
 const inspect = { missed: [] as number[], wrongFirst: [] as number[], absent: [] as number[] };
+let checkingControl = false;
+const vectorSql = trackVectorSql(db, () => ({ index: count, control: checkingControl }));
 const original = db.transaction.bind(db);
 db.transaction = <T>(fn: (tx: Store) => Promise<T>) =>
   original((tx) => {
@@ -293,6 +296,7 @@ try {
     // Still compare the dense ANN and exact top 10 on *every* probe.
     if (!only && directTerms(q.query).length) {
       assert.equal(captured.length, 0);
+      checkingControl = true;
       cancelled = false;
       try {
         await pgSearch(db, url, owner, scope, q.query);
@@ -303,6 +307,8 @@ try {
         captured = [];
         cancelled = false;
         await pgSearch(db, url, owner, scope, q.query);
+      } finally {
+        checkingControl = false;
       }
       directChecks++;
     }
@@ -380,6 +386,7 @@ try {
     n,
     stage: "end",
     ...(diagnostic ? { retries } : {}),
+    vectorSql: vectorSql(diagnostic),
     evidence,
     method: control.method,
     queryHash: control.probes,

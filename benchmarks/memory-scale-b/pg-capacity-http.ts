@@ -13,6 +13,7 @@ import { remember } from "../../apps/server/src/personal.ts";
 import { boundedMode } from "../../apps/server/src/pg-bounded.ts";
 import { boundedQuery, pgSearch, startPgWorker } from "../../apps/server/src/pg-memory.ts";
 import { provenance } from "./pg-provenance.ts";
+import { trackVectorSql } from "./pg-query-stats.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
 
 const agentCoreUrl = process.env.MYMUSE_BENCH_URL!;
@@ -103,6 +104,7 @@ const dataDir = await mkdtemp(join(tmpdir(), "muse-capacity-"));
 process.chdir(dataDir);
 const start = performance.now();
 const db = await createStore({ databaseUrl });
+const vectorSql = trackVectorSql(db);
 const { app, agent, auth } = await createApp(db, {
   mode: "sample",
   host: "127.0.0.1",
@@ -353,6 +355,7 @@ try {
       stage: "end",
       size,
       issued,
+      vectorSql: vectorSql(),
       errors,
       degraded,
       paused,

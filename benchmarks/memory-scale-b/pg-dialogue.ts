@@ -20,6 +20,7 @@ import type { Fact } from "../../apps/server/src/personal.ts";
 import { boundedMode } from "../../apps/server/src/pg-bounded.ts";
 import { preparePg } from "../../apps/server/src/pg-memory.ts";
 import { provenance } from "./pg-provenance.ts";
+import { trackVectorSql } from "./pg-query-stats.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
 
 const url = process.env.MYMUSE_BENCH_URL!;
@@ -106,6 +107,8 @@ const show = (f: Fact) => f.key + "（版本 " + f.revision + "）\n" + f.value;
 const display = (f: Fact) => f.layer === "fact" && !f.key.startsWith("交通发票:");
 async function run() {
   const db = await createStore({ databaseUrl });
+  let position: number | undefined;
+  const vectorSql = trackVectorSql(db, () => ({ index: position }));
   try {
     const model = await preparePg(db, url);
     assert(await needsBoundedRead(db, owner, scope));
@@ -173,7 +176,7 @@ async function run() {
         const result = await ask(replay.thread, replay.messages);
         assert.equal(sha(result.content), replay.digest);
         assert.deepEqual(await counts(), before);
-        console.log(JSON.stringify({ restart: true, size }));
+        console.log(JSON.stringify({ restart: true, size, vectorSql: vectorSql() }));
         return;
       }
       const raw = await readFile(file, "utf8");
@@ -209,6 +212,7 @@ async function run() {
       const count = diagnostic ? repetitions : selected.length;
       for (let step = 0; step < count; step++) {
         const i = diagnostic ? focus : selected[step];
+        position = i;
         const q = probes[i];
         assert(q.owner === "scale-user" && q.agentId === scope);
         if (!diagnostic && step > 0 && step % 100 === 0)
@@ -382,6 +386,7 @@ async function run() {
       return {
         restart,
         result: {
+          vectorSql: vectorSql(),
           suite: focused ? "B-entity-panel-20261226-v1" : "B-dialogue-20261226-v2",
           ...(focused ? { selection: sha(selected.join(",")) } : {}),
           size,
@@ -428,8 +433,9 @@ try {
       },
     );
     assert.equal(result.status, 0, "restart failed: " + result.stderr.slice(-800));
-    assert(result.stdout.includes('"restart":true'));
-    console.log(JSON.stringify({ ...response.result, restarted: 1 }));
+    const receipt = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)!);
+    assert(receipt.restart === true && receipt.size === size && receipt.vectorSql.failures === 0);
+    console.log(JSON.stringify({ ...response.result, restarted: 1, resumeSql: receipt.vectorSql }));
   }
 } finally {
   process.chdir(root);
