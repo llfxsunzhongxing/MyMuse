@@ -113,7 +113,7 @@ export function pendingArgument(value: string) {
   // A choice of actor, optional step or eligibility condition may change
   // feasibility even when another option is explicitly allowed.
   const choice =
-    /(?:是否|是不是|能否|有没有带|究竟|到底|还是|或者|或|也可能|哪(?:位|个|种|份|天|家|一?处|里)|何时|之间|有没有|有无|选用|是谁|选一|谁来|由谁|二选一|其中一|能不能|要不要|可不可以)/u;
+    /(?:是否|是不是|能否|有没有带|究竟|到底|还是|或者|或|也可能|哪(?:位|个|种|份|天|家|一?处|里)|何时|之间|有没有|有无|选用|是谁|选一|(?:抽|挑|任选|任取|择)(?:出)?一(?:件|份|张|个|条|种|位|枚|本|套|把|支|台)|谁来|由谁|二选一|其中一|能不能|要不要|可不可以)/u;
   const open =
     /(?:[未没](?:有|能|曾)?(?:核实|查清|明确|确认|决定|选|确定|定|清楚|知道|可知|辨明|敲定|查明|想好|查到)|待(?:定|核[实对]|确认|确定|选择|查明|决定|商定|协商|敲定)|还(?:在(?:讨论|商量|协商)|要核实|要核对|要确认|需核实|需核对|需确认|得核实|得核对|得确认|得决定)|(?:还|尚)?(?:没(?:有)?|未)(?:下结论|有结论|结论|做出选择|作出选择|决定好|定下来)|(?:还|正)在(?:考虑|权衡|斟酌|比较|挑选)|不(?:清楚|知道|确定|明确|详|明朗))/u;
   if (
@@ -736,7 +736,7 @@ export function operationDetails(rule: string, plan: string) {
 function personalObservation(text: string, prior: Candidate[]) {
   const self = /我|本人|\b(?:I|my|mine|me|we|our)\b/iu;
   const action =
-    /计划|打算|需要执行|提交|派发|审批|权限|禁止|撤销|办理|收件|报销|额度|预定|预约|安排|必须|请你|请帮|代办|下单|转账|付款|授权|候选|备选|待定|未确认|生效|截止|领取|撤回|指令|\b(?:submit|authorize|authorise|send|refund|cancel|purchase|must|prohibited|(?:will|to|can|should|shall|please|could|may|might|would|shouldn't|don't|never) (?:schedule|transfer|order|book|pay)|(?:transfer|pay) (?:money|funds)|(?:order|book|schedule) (?:a|an|the|my))\b|^(?:pay|order|book|transfer|schedule)\b/iu;
+    /计划|打算|需要执行|提交|派发|审批|权限|禁止|撤销|办理|作废|凭证|出示|停用|注销|收件|报销|额度|预定|预约|安排|必须|请你|请帮|代办|下单|转账|付款|授权|候选|备选|待定|未确认|生效|截止|领取|撤回|指令|\b(?:submit|authorize|authorise|send|refund|cancel|purchase|must|prohibited|(?:will|to|can|should|shall|please|could|may|might|would|shouldn't|don't|never) (?:schedule|transfer|order|book|pay)|(?:transfer|pay) (?:money|funds)|(?:order|book|schedule) (?:a|an|the|my))\b|^(?:pay|order|book|transfer|schedule)\b/iu;
   return (
     !action.test(text) &&
     (self.test(text) || prior.some((row) => self.test(row.value))) &&

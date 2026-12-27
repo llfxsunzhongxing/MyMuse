@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { judgeMemory } from "../apps/server/src/memory-judge.ts";
+import { judgeMemory, pendingArgument } from "../apps/server/src/memory-judge.ts";
+
+test("an undecided physical choice is a branch, a confirmed or unrelated action is not", () => {
+  for (const phrase of [
+    "从两种票中抽一张，没选定",
+    "两支笔里挑出一支，还没决定",
+    "设备任取一台，尚未确定",
+  ]) {
+    assert(pendingArgument(phrase));
+  }
+  for (const phrase of [
+    "从两张里抽一张，已经决定",
+    "已选定，就用过期票",
+    "我抽了一张纸巾",
+    "办公室还没打扫",
+  ]) {
+    assert(!pendingArgument(phrase));
+  }
+});
 
 test("numbered optional evidence must stay a complete pair bound to the right candidate", async (t) => {
   const before = [process.env.MYMUSE_MEMORY_MODEL, process.env.MYMUSE_MEMORY_API_KEY];
