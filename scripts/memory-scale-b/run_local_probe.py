@@ -7,6 +7,7 @@ these results separately. Optionally --meter adds a separate Docker reading
 outside each complete batch, never inside the timed queries.
 """
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -162,6 +163,33 @@ def continuation(previous, point):
               "Server or PostgreSQL counters changed between batches")
 
 
+@contextmanager
+def record_stage(record, ledger, closing, observe=None):
+    # A killed benchmark can still have a connection draining at the end.
+    # Do not let a failed idle check replace the original worker failure.
+    ran = False
+    try:
+        yield
+        ran = True
+    finally:
+        try:
+            point = closing()
+            continuation(record["before"], point)
+            record["after"] = point
+            if observe is not None:
+                observe(ran)
+            # Even a successful client is incomplete without the closing
+            # sample and (if requested) matching Docker observation.
+            record["completed"] = ran
+        except Exception:
+            record["completed"] = False
+            if ran:
+                raise
+            print("Closing sample unavailable for failed batch", file=sys.stderr)
+        finally:
+            print(json.dumps(record, allow_nan=False), file=ledger, flush=True)
+
+
 def reserve(size, override=None):
     # The container's Linux page count can stay constant while Windows
     # pages the WSL working set back in. A cold million-row read therefore
@@ -237,7 +265,15 @@ def run(args):
             record = dict(kind="pg-only-v1", session=receipt, revision=rev, size=args.size,
                           stage=path.stem, completed=False, before=before)
             print("Starting", path.name, rev, flush=True)
-            try:
+            def observe(completed):
+                meter = dict(stage=path.stem, revision=rev, before=opening,
+                             after=resource(snapshot()), completed=completed)
+                with meters[index].open("x", encoding="utf8") as stream:
+                    json.dump(meter, stream, allow_nan=False)
+                    stream.write("\n")
+
+            with record_stage(record, ledger, lambda: sample(env, rev, prior, args.size),
+                              observe if args.meter else None):
                 child = env.copy()
                 if key in ("quality", "http"):
                     child.update(MYMUSE_BENCH_SAMPLES="144" if key == "http" else "1200",
@@ -252,22 +288,7 @@ def run(args):
                         out.write("\n")
                     if key == "http":
                         print("Capacity gates", report["gates"], flush=True)
-                record["completed"] = True
-            finally:
-                try:
-                    record["after"] = sample(env, rev, prior, args.size)
-                finally:
-                    print(json.dumps(record, allow_nan=False), file=ledger, flush=True)
-                    if args.meter:
-                        # Sidecar only. An absent or failed window cannot be
-                        # used to claim host telemetry for a completed stage.
-                        with meters[index].open("x", encoding="utf8") as stream:
-                            json.dump(dict(stage=path.stem, revision=rev, before=opening,
-                                           after=resource(snapshot()), completed=record["completed"]),
-                                      stream, allow_nan=False)
-                            stream.write("\n")
             previous = record["after"]
-            continuation(before, previous)
             print("Working sets", budgets[index].read_text(encoding="utf8").strip(), flush=True)
     print("Completed PG-only probes", stop-start, "through step", stop, flush=True)
 

@@ -19,6 +19,33 @@ spec.loader.exec_module(budget)
 
 
 class LocalProbeTests(TestCase):
+    def test_closing_error_never_replaces_worker_error_or_certifies_completion(self):
+        from io import StringIO
+        from contextlib import redirect_stderr
+        from run_local_probe import record_stage
+        before = dict(boot="A",at="2026-01-01T00:00:00Z",deadlocks=0,
+                      temp_bytes=0,idx_blks_hit=0,idx_blks_read=1)
+        after = dict(before,at="2026-01-01T00:00:01Z")
+        frame = dict(completed=False,before=before)
+        ledger = StringIO()
+        busy = Mock(side_effect=ValueError("not idle"))
+        with redirect_stderr(StringIO()), self.assertRaisesRegex(MemoryError,"stopped"):
+            with record_stage(frame.copy(),ledger,busy):
+                raise MemoryError("stopped")
+        self.assertEqual(json.loads(ledger.getvalue()),frame)
+        for close, meter in [(busy,None),(lambda:after,busy)]:
+            ledger = StringIO()
+            with self.assertRaisesRegex(ValueError,"not idle"):
+                with record_stage(frame.copy(),ledger,close,meter):
+                    pass
+            self.assertIs(json.loads(ledger.getvalue())["completed"],False)
+        ledger = StringIO()
+        meter = Mock()
+        with record_stage(frame.copy(),ledger,lambda:after,meter):
+            pass
+        meter.assert_called_once_with(True)
+        self.assertEqual(json.loads(ledger.getvalue()),dict(frame,after=after,completed=True))
+
     def test_worker_receipts_explicitly_exclude_docker_and_do_not_accept_a_splice(self):
         from verify_worker_batches import KIND, binding, verify_samples
         sample = dict(samples=6,startFreeMiB=918,minFreeMiB=220,profile="shared-host-v1",

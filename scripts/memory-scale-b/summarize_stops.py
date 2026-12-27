@@ -25,6 +25,27 @@ def difference(a, b, fields):
     return numbers({k: b[k] - a[k] for k in fields}, fields)
 
 
+def check_missing_tail(row):
+    # Killing the synthetic worker can leave a connection in PostgreSQL
+    # just long enough to fail the final idle check. No delta is available.
+    check(row.get("outcome") == "pressure-no-pg-tail" and row["postgres"] is None
+          and "docker" not in row and "phases" not in row and "workers" in row,
+          "Incomplete closing sample is not a measured interval")
+    s = row["workers"]
+    numbers(s, ("samples", "startFreeMiB", "minFreeMiB", "startCommitMiB",
+                "minCommitMiB", "consecutiveBelow256", "nodePeakWorkingSetMiB",
+                "bgePeakWorkingSetMiB"))
+    check(s["samples"] > 0 and s["startFreeMiB"] >= 512 and s["startCommitMiB"] >= 3072
+          and s["startFreeMiB"] >= s["minFreeMiB"]
+          and s["startCommitMiB"] >= s["minCommitMiB"]
+          and s["consecutiveBelow256"] <= s["samples"]
+          and (s["minFreeMiB"] < 256) == (s["consecutiveBelow256"] > 0)
+          and (s["minFreeMiB"] < 192 or s["minCommitMiB"] < 1536
+               or s["consecutiveBelow256"] >= 4
+               or s["nodePeakWorkingSetMiB"] + s["bgePeakWorkingSetMiB"] > 768),
+          "Missing stop signal for unmeasured PG tail")
+
+
 def summarize(folder, journal):
     frames = [read_json(line) for line in journal.read_bytes().splitlines()]
     check(frames and frames[-1]["completed"] is False and all(r["completed"] is True for r in frames[:-1]),
@@ -61,7 +82,8 @@ def summarize(folder, journal):
           and intro["build"]["candidates"] == 128, "Unregistered probe")
     row = dict(stage=stage, priorLogs=prefix, revision=digest(frame["revision"], 40), completed=False,
                source=sha256(raw).hexdigest(), session=digest(frame["session"]),
-               postgres=difference(frame["before"], frame["after"], PG), sql=[])
+               postgres=difference(frame["before"], frame["after"], PG) if "after" in frame else None,
+               sql=[])
     for line in lines:
         if line.startswith(SIGNAL):
             event = read_json(line[len(SIGNAL):])
@@ -89,6 +111,10 @@ def summarize(folder, journal):
             row["workers"].update(numbers(sample, ("startCommitMiB", "minCommitMiB",
                                                    "consecutiveBelow256")))
     meter = folder / (stage+".meter.json")
+    if "after" not in frame:
+        check(not meter.exists() and not row.get("outcome"), "Conflicting interruption records")
+        row["outcome"] = "pressure-no-pg-tail"
+        check_missing_tail(row)
     if meter.exists():
         data = read_json(meter.read_bytes())
         check(data["completed"] is False and data["stage"] == stage
@@ -125,7 +151,10 @@ def verify(report, session, revision, *, complete=()):
         check(len(sources) == len(prior)+1 and seen.isdisjoint(sources),
               "Repeated interrupted measurement or reused completed log")
         seen.update(sources)
-        numbers(r["postgres"], PG)
+        if r["postgres"] is None or r.get("outcome") == "pressure-no-pg-tail":
+            check_missing_tail(r)
+        else:
+            numbers(r["postgres"], PG)
         if "docker" in r:
             numbers(r["docker"], ("limit", *HOST))
         if "phases" in r:

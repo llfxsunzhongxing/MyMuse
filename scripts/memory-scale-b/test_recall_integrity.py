@@ -117,6 +117,19 @@ class AggregateTests(TestCase):
         with self.assertRaises(ValueError):
             verify(row, row)
 
+    def test_pressure_abort_without_final_pg_sample_has_no_counter_credit(self):
+        from summarize_stops import check_missing_tail
+        sample = dict(samples=46,startFreeMiB=2343,minFreeMiB=158,startCommitMiB=5790,
+                      minCommitMiB=5011,consecutiveBelow256=1,nodePeakWorkingSetMiB=96,
+                      bgePeakWorkingSetMiB=154)
+        result = dict(outcome="pressure-no-pg-tail", workers=sample, postgres=None)
+        check_missing_tail(result)
+        for patch in (dict(postgres={}), dict(docker={}), dict(phases={}),
+                      dict(workers=dict(sample,minFreeMiB=211)),
+                      dict(workers=dict(sample,consecutiveBelow256=0))):
+            with self.assertRaises(ValueError):
+                check_missing_tail({**result,**patch})
+
     def test_partial_prefix_cannot_leak_into_a_successful_rerun(self):
         session, rev = "a"*64, "b"*40
         prefix = [c*64 for c in "def"]
