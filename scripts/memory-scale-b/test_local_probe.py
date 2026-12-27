@@ -10,7 +10,7 @@ import json
 from unittest import TestCase
 from pathlib import Path
 
-from run_local_probe import BENCH, REPO, boundary, continuation, stage, verify
+from run_local_probe import BENCH, REPO, boundary, continuation, reserve, stage, verify
 from verify_local_probe import validate_frames, validate_prefix
 
 spec = spec_from_file_location("budget", REPO / BENCH / "local_budget.py")
@@ -127,7 +127,7 @@ class LocalProbeTests(TestCase):
         stats = dict(samples=4, startFreeMiB=2300, minFreeMiB=1261,
                      bgePeakWorkingSetMiB=148, nodePeakWorkingSetMiB=114)
         self.assertEqual(memory(stats), stats)
-        for change in (dict(samples=0), dict(minFreeMiB=2400), dict(startFreeMiB=True),
+        for change in (dict(samples=0), dict(minFreeMiB=511), dict(minFreeMiB=2400), dict(startFreeMiB=True),
                        dict(bgePeakWorkingSetMiB=4)):
             with self.assertRaises(ValueError):
                 memory({**stats,**change})
@@ -143,9 +143,17 @@ class LocalProbeTests(TestCase):
             self.assertEqual(prefix, sys.prefix)
             self.assertEqual(target, sys.executable)
 
+    def test_reserve_starts_with_the_cold_database_not_just_the_model(self):
+        self.assertEqual([reserve(size) for size in ("10k","100kv4","1m")], [2048,2560,4096])
+        self.assertEqual(reserve("1m",5120),5120)
+        with patch.object(budget,"available",return_value=3000):
+            with self.assertRaises(RuntimeError):
+                budget.admit(reserve("1m"))
+            self.assertEqual(budget.admit(reserve("100kv4")),3000)
+
     def test_pressure_aborts_own_batch_without_pausing_a_timed_request(self):
-        for points, working, fails in [([240], 60, True), ([450]*4, 60, True),
-                                      ([2000], 400, True), ([430,800,460,500], 100, False)]:
+        for points, working, fails in [([490], 60, True), ([720]*4, 60, True),
+                                      ([2000], 400, True), ([530,800,560,570], 100, False)]:
             with self.subTest(points=points), TemporaryDirectory() as directory:
                 worker, server = Mock(), Mock()
                 worker.poll.return_value = None if fails else 0

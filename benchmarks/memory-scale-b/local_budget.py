@@ -75,14 +75,14 @@ def track(client, server, path, start):
             while True:
                 free = available()
                 low = min(low, free)
-                pressured = pressured + 1 if free < 512 else 0
+                pressured = pressured + 1 if free < 768 else 0
                 model = max(model, peak(server))
                 node = max(node, peak(client))
                 samples += 1
                 # Never suspend a timed request or turn a partial run into a pass.
                 # Only our two synthetic workers are terminated by the finally
                 # blocks. PostgreSQL and unrelated applications are untouched.
-                if free < 256 or pressured >= 4 or model + node > 768:
+                if free < 512 or pressured >= 4 or model + node > 768:
                     raise MemoryError("Stopped synthetic batch under memory pressure")
                 try:
                     return client.wait(timeout=1)

@@ -162,6 +162,14 @@ def continuation(previous, point):
               "Server or PostgreSQL counters changed between batches")
 
 
+def reserve(size, override=None):
+    # The container's Linux page count can stay constant while Windows
+    # pages the WSL working set back in. A cold million-row read therefore
+    # needs more headroom than the combined BGE and Node resident sizes.
+    defaults = {"1m":4096, "100kv4":2560, "10k":2048}
+    return defaults[size] if override is None else override
+
+
 def run(args):
     # Local module next to live_service.py. No additional packages or services.
     sys.path.insert(0, str(REPO / BENCH))
@@ -170,6 +178,8 @@ def run(args):
     finally:
         sys.path.pop(0)
     check(os.name == "nt" and shutil.disk_usage(DATA).free >= 16*2**30, "Fixture unavailable")
+    minimum = reserve(args.size, args.min_free_mib)
+    admit(minimum)
     rev = capture("git", "rev-parse", "HEAD")
     check(re.fullmatch("[a-f0-9]{40}", rev), "Missing source identity")
     prior, receipt = origin(args.session)
@@ -196,7 +206,7 @@ def run(args):
     env = make_env(DATA, MODEL, args.number, rev, args.size, PRESETS[args.size][1], True)
     env.update(TEMP=str(folder), TMP=str(folder))
     continuation(previous, sample(env, rev, prior, args.size))
-    free = admit(args.min_free_mib)
+    free = admit(minimum)
     print("Read-only preflight passed", args.mode, rev, "free MiB", free, flush=True)
     if args.meter:
         from million_fixture import snapshot
@@ -204,7 +214,7 @@ def run(args):
         opening = resource(snapshot())
         check(opening["boot"] == prior["boot"] and not opening["oomKills"],
               "Live resource counters do not match this fixture")
-        admit(args.min_free_mib)
+        admit(minimum)
     if args.check:
         return
     with journal.open("a" if start else "x", encoding="utf8") as ledger:
@@ -213,8 +223,7 @@ def run(args):
             key, script, flags = jobs[index]
             before = sample(env, rev, prior, args.size)
             continuation(previous, before)
-            if index != start:
-                admit(args.min_free_mib)
+            admit(minimum)
             record = dict(kind="pg-only-v1", session=receipt, revision=rev, size=args.size,
                           stage=path.stem, completed=False, before=before)
             print("Starting", path.name, rev, flush=True)
@@ -224,7 +233,7 @@ def run(args):
                     child.update(MYMUSE_BENCH_SAMPLES="144" if key == "http" else "1200",
                                  MYMUSE_BENCH_WRITES="24")
                 subprocess.run([sys.executable, "-B", "-u", BENCH/"live_service.py",
-                                "--memory-log", budgets[index], "--min-free-mib", str(args.min_free_mib),
+                                "--memory-log", budgets[index], "--min-free-mib", str(minimum),
                                 path, BENCH/script, *flags], cwd=REPO, env=child, check=True)
                 record["sha256"], report = inspect_result(index, key, raw, args.size, rev)
                 if report is not None:
@@ -266,5 +275,6 @@ if __name__ == "__main__":
                         help="Run just this step in order, re-checking earlier evidence")
     parser.add_argument("--meter", action="store_true",
                         help="Inspect existing Docker counters at each boundary without resizing")
-    parser.add_argument("--min-free-mib", type=int, default=2048)
+    parser.add_argument("--min-free-mib", type=int,
+                        help="Host reserve before boot; defaults to 4096/2560/2048 for 1m/100kv4/10k")
     run(parser.parse_args())
