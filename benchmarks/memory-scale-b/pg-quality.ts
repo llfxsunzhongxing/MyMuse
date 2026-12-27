@@ -92,6 +92,19 @@ const owner = "local-user",
 // business key. rNNN is imported as scoped event revision NNN.
 type Evidence = { key: string; revision: number; value: string; businessId: string; from: string };
 const observed: { probe: Probe; related: string[]; exact: string[]; uncertain: string[] }[] = [];
+// The original panel grades only "related". Audit the alternative list
+// independently. Never fill a short list with labels or with another ranking.
+const trace: Array<{
+  category: string;
+  positive: boolean;
+  abstained: boolean;
+  clarify: boolean;
+  direct: number;
+  strict: number;
+  choices: number;
+  full: boolean;
+  withheld: boolean;
+}> = [];
 async function recheck() {
   const names = [
     ...new Set(
@@ -333,6 +346,22 @@ try {
         if (pos === -1) inspect.missed.push(count);
         if (pos > 0) inspect.wrongFirst.push(count);
       }
+      const clarify = Boolean(live.retrieval?.clarificationRequired || live.uncertain.length);
+      const position = (keys: string[]) =>
+        keys.findIndex((key) => q.allowedVersions.some((v) => v.key === key)) + 1;
+      const alternatives = live.uncertain.slice(0, 8);
+      const ordered = live.related.length ? live.related : alternatives;
+      trace.push({
+        category: q.category,
+        positive: q.answerable,
+        abstained: live.related.length === 0,
+        clarify,
+        direct: position(live.related),
+        strict: clarify ? 0 : position(live.related),
+        choices: position(ordered),
+        full: q.answerable && q.allowedVersions.every((v) => ordered.includes(v.key)),
+        withheld: !live.related.length && alternatives.length > 0,
+      });
       observed.push({
         probe: q,
         related: live.related,
@@ -380,7 +409,10 @@ try {
   if (!only) assert.equal(controlSQL + directChecks, count);
   const evidence = only ? undefined : await recheck();
   if (evidence) assert.equal(evidence.complete, total.completeEvidence);
-  if (!only) log({ stage: "issues", zeroBased: true, ...inspect });
+  if (!only) {
+    log({ stage: "ranks", version: 1, trace });
+    log({ stage: "issues", zeroBased: true, ...inspect });
+  }
   log({
     size,
     n,
