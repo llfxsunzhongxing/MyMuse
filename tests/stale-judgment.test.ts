@@ -24,8 +24,11 @@ test("numbered optional evidence must stay a complete pair bound to the right ca
       attempts++;
       const request = JSON.parse(String(init?.body));
       const msg = JSON.parse(request.messages[1].content);
-      if (attempts > 1 || observation === long) assert.equal(msg.quotes.observation.o0, short);
-      else assert(!msg.quotes);
+      if (attempts > 1 || observation === long) {
+        assert.equal(msg.quotes.observation.o0, short);
+        assert.equal(msg.prior[0].topic, prior[0].key);
+        assert(!("key" in msg.prior[0]));
+      } else assert(!msg.quotes);
       const a =
         attempts === 1 && observation === short
           ? { observation: "不支持的引文", prior: "每周写读书心得" }
@@ -50,6 +53,7 @@ test("numbered optional evidence must stay a complete pair bound to the right ca
     { prior: "v0.0" },
     { observation: "o0", prior: "v1.0" },
     { observation: "o0", prior: "__proto__" },
+    { observation: "o0", prior: prior[0].key },
     { observation: "o9", prior: "v0.0" },
     { observation: "o0", prior: "v0.0", reason: "unknown" },
   ]) {

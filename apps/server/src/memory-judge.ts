@@ -814,7 +814,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
         ],
       });
       const evidenceFormat = useRanges
-        ? "本次只返回片段编号。observation 填 quotes.observation 的键，prior 填 quotes.prior[id] 的键，两段必须支持本项判断。禁止复制文字，不得借用其他候选的编号。"
+        ? "本次只返回片段编号。observation 必须是 quotes.observation 中的 o 加数字，prior 必须是 quotes.prior[id] 中的 v 或 s 加候选 id、点号和片段序号。例如候选 1 的首个片段是 v1.0。两段必须支持本项判断。禁止填写名称、复制文字或借用其他候选的编号。"
         : "本次只返回两段 2 到 120 字符逐字引文。保留原标点和时间，不能合并两处原文，尽量截取包含关键动作的一个短分句。";
       const r = await send("https://api.deepseek.com/chat/completions", {
         method: "POST",
@@ -842,7 +842,8 @@ ${policy}每个候选 id 恰好一次。只返回一个 JSON 对象，禁止添�
                 quotes,
                 prior: prior.map(({ key, value, nextStep }, id) => ({
                   id,
-                  key,
+                  // A record name is context, never a quotation identifier.
+                  ...(useRanges ? { topic: key } : { key }),
                   value,
                   nextStep,
                   sharedHours: sharedHours(text, value),
