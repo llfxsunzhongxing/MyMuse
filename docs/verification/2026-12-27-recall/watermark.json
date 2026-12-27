@@ -1,0 +1,107 @@
+{
+  "kind": "projection-watermark-row-v1",
+  "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+  "script": "f0d3040403c3bd38cf0bd1184316a502a0944e469b84966327bc74e70b26ba67",
+  "trials": [
+    {
+      "action": "blocked",
+      "stage": "init",
+      "committed": 0,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "startMs": 1798382268376,
+      "endMs": 1798382269322
+    },
+    {
+      "action": "ok",
+      "stage": "other",
+      "committed": 1,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "681ed655761aaf9b2c21f55ee882134679c73057",
+      "startMs": 1798382269765,
+      "endMs": 1798382270498
+    },
+    {
+      "action": "blocked",
+      "stage": "init",
+      "committed": 0,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "startMs": 1798382270773,
+      "endMs": 1798382271602
+    },
+    {
+      "action": "ok",
+      "stage": "other",
+      "committed": 1,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "681ed655761aaf9b2c21f55ee882134679c73057",
+      "startMs": 1798382271883,
+      "endMs": 1798382272492
+    },
+    {
+      "action": "blocked",
+      "stage": "init",
+      "committed": 0,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "startMs": 1798382272750,
+      "endMs": 1798382273623
+    },
+    {
+      "action": "ok",
+      "stage": "other",
+      "committed": 1,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "681ed655761aaf9b2c21f55ee882134679c73057",
+      "startMs": 1798382273904,
+      "endMs": 1798382274506
+    },
+    {
+      "action": "blocked",
+      "stage": "init",
+      "committed": 0,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "startMs": 1798382274773,
+      "endMs": 1798382275647
+    },
+    {
+      "action": "ok",
+      "stage": "other",
+      "committed": 1,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "681ed655761aaf9b2c21f55ee882134679c73057",
+      "startMs": 1798382275916,
+      "endMs": 1798382276502
+    },
+    {
+      "action": "blocked",
+      "stage": "init",
+      "committed": 0,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "startMs": 1798382276757,
+      "endMs": 1798382277588
+    },
+    {
+      "action": "ok",
+      "stage": "other",
+      "committed": 1,
+      "watermark": 2,
+      "verified": 1,
+      "revision": "681ed655761aaf9b2c21f55ee882134679c73057",
+      "startMs": 1798382277846,
+      "endMs": 1798382278425
+    }
+  ]
+}

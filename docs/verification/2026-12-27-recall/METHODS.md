@@ -31,7 +31,7 @@
 $python = '.\.venv\Scripts\python.exe'
 $evidence = 'docs/verification/2026-12-27-recall'
 & $python -B scripts/memory-scale-b/verify_recall.py $evidence
-& $python -B scripts/memory-scale-b/verify_batches.py "$evidence/million.json" "$evidence/meters.json"
+& $python -B scripts/memory-scale-b/verify_worker_batches.py "$evidence/million.json" "$evidence/workers.json"
 & $python -B -m unittest discover -s scripts/memory-scale-b -p "test_*.py"
 
 $opts = @('--max-old-space-size=520','--experimental-transform-types','scripts/memory-scale-b/typecheck-batch.ts')
@@ -152,13 +152,13 @@ if ($LASTEXITCODE -ne 0) { throw '诊断重算不一致' }
 
 ### 百万条库的六批检查
 
-以下示例中的 4040 仅适用于本轮同一次数据库启动。新环境须先独立准备并验收专用库，使用本机真实的资源记录号。另选未使用的测试编号和只保存本次原始输出的目录。预检不会启动模型。六批按顺序单独启动，前一批的进程退出且内存恢复后再执行下一批。首轮预检之后可以只执行所需的下一步。`--meter` 仅读取专用容器已有计数，不调整资源。
+以下示例中的 4040 仅适用于本轮同一次数据库启动。新环境须先独立准备并验收专用库，使用本机真实的资源记录号。另选未使用的测试编号和只保存本次原始输出的目录。预检不会启动模型。六批按顺序单独启动，前一批的进程退出且内存恢复后再执行下一批。首轮预检之后可以只执行所需的下一步。本轮只通过 PostgreSQL 验证既有的容器启动记录，再绑定六份 Windows 工作集日志。需要单独观测容器时，换全新编号，为每一步增加 `--meter`，改用 `verify_batches.py` 生成 `meters.json`。两种证据不能混合，进程记录不能推断容器的 I/O 和 OOM。
 
 ```powershell
 $reports = 'D:\MyMuse-work\memory-scale-b\reports-local-review'
 New-Item -Path $reports -ItemType Directory -ErrorAction Stop | Out-Null
 $start = 5600
-$probe = @('-B','scripts/memory-scale-b/run_local_probe.py',4040,'1m','six',$start,$reports,'--meter','--shared-host')
+$probe = @('-B','scripts/memory-scale-b/run_local_probe.py',4040,'1m','six',$start,$reports,'--shared-host')
 & $python @probe --step 1 --check
 if ($LASTEXITCODE -ne 0) { throw '预检未通过，停止' }
 foreach ($i in 1..6) {
@@ -167,7 +167,7 @@ foreach ($i in 1..6) {
 }
 & $python -B scripts/memory-scale-b/verify_local_probe.py $reports --session 4040 --first $start --out "$reports/million.json"
 if ($LASTEXITCODE -ne 0) { throw '六批应用数据核验失败' }
-& $python -B scripts/memory-scale-b/verify_batches.py "$reports/million.json" "$reports/meters.json" --raw $reports
+& $python -B scripts/memory-scale-b/verify_worker_batches.py "$reports/million.json" "$reports/workers.json" --raw $reports
 ```
 
 如果下一批尚未开始，只执行该批的 `--step` 即可。复核默认模式时去掉 `--shared-host`，换用尚未使用的一整组编号。脚本先重算已有的完整结果，检查日志摘要、测量先后、PG 启动时间、索引大小、死锁与计数器是否连续。已经中断并产生部分记录的测试编号不能覆盖使用。保留失败输出并选新编号重新验证。不要拼接两份不完整的名次。
@@ -224,15 +224,33 @@ $stopped = @('-B','scripts/memory-scale-b/summarize_write_stops.py',$private)
 if ($LASTEXITCODE -ne 0) { throw '核对早期两个完整窗口及第三个失败窗口' }
 & $python @stopped --probes 5192 5183 5193 5194 5196 5197 5198 --out "$private/review-probes5192.json"
 if ($LASTEXITCODE -ne 0) { throw '核对三次直写尝试与事务协调记录' }
-& $python @matrix 5190 --write-pair --background-writes --rescore $private --out "$private/review-writes5190.json"
-if ($LASTEXITCODE -ne 0) { throw '核对修复后的四个完整窗口' }
+& $python @stopped --prefix 5190 --out "$private/review-interrupted5190.json"
+if ($LASTEXITCODE -ne 0) { throw '核对分别计数的 48 次失败' }
+& $python @matrix 5500 --write-pair --background-writes --only-32 --rescore $private --out "$private/review-writes5500.json"
+if ($LASTEXITCODE -ne 0) { throw '核对单独的三十二路事务协调和直写对照' }
 ```
 
 两个退出进程产生了相同的错误摘要。记录它们的本机运行编号和 Windows 原始文件创建、写入时间，禁止重复计入同一窗口。复制日志会改变创建时间，这部分须用原件核对。汇总不含异常堆栈或内部作用域。主机时间戳是定位信息，不能替代数据库审计。
 
-### 修复后台重读后重放原问题
+### 在已有进度行上复现锁等待
 
-`3de34bb` 只调整后台事务中的查询提示复用与超时分类。与留出测试冻结版对比，服务端源码差异限于 `personal.ts`、`memory-write-queue.ts` 两处。检索源摘要变为 `c1853fe282a3fb5c2ee864b277c35e339bcab1a3f25b0c6521f5496bd825f8d8`。对修改后的版本再跑三档原问，核对每一题的类别、正负归属、三种名次、完整证据、澄清、保留与拒答。应用没有收到这些比较信号。没有在已打开的独立留出集上调参。
+`check_watermark.py` 用同一个测试脚本分别加载两个干净目录的应用源码。准备两份带本机依赖的独立检出，将它们的绝对目录分别放在 `$beforeTree` 和 `$afterTree`。这里的两版是 `3de34bb` 和 `681ed65`。运行检查的当前检出需要同时具备两个版本的 Git 对象。用 `--session` 指定上文同一启动期的专用库记录，读库核对地址、账户、库名、版本、启动时间、连接和共享缓冲区，不需要访问 Docker 控制接口。测试会在本地合成库中写入十组随机作用域。锁等待 250 毫秒只在探针自身的写入事务中生效。
+
+```powershell
+if (-not $beforeTree -or -not $afterTree) { throw '先指定两份独立检出的目录' }
+& $python -B scripts/memory-scale-b/check_watermark.py $beforeTree $afterTree 5860 --session 4040 --out "$private/review-row5860.json"
+if ($LASTEXITCODE -ne 0) { throw '确认旧版受阻且新版成功，再检查两边最终状态' }
+& $python @matrix 5862 --write-pair --background-writes --only-32 --check
+if ($LASTEXITCODE -ne 0) { throw '三十二路单独对照预检未通过' }
+& $python @matrix 5862 --write-pair --background-writes --only-32
+if ($LASTEXITCODE -ne 0) { throw '本次独立对照未完成' }
+```
+
+三十二路独立对照使用单独的结果类型，不能当作八路和三十二路都通过。若要验证完整四个窗口，执行前文未带 `--only-32` 的命令。上述脚本还会比较两次运行的分支版本、时间先后、消费进度和回滚结果。
+
+### 修复后台重读与消费进度锁后重放原问题
+
+`3de34bb` 调整了后台事务中的查询提示复用与超时分类，`681ed65` 又修改了第一版消费进度行的初始化。相对于留出测试冻结版，服务端文件差异限于 `personal.ts`、`memory-write-queue.ts` 和 `memory-projection.ts`。新摘要为 `94b49a290e33bf9e6fbb8715bea9970f611f020365b1cd931cf4070bfccb3244`。对修改后的版本再跑三档原问，核对每一题的类别、正负归属、三种名次、完整证据、澄清、保留与拒答。应用没有收到这些比较信号。没有在已打开的独立留出集上调参。
 
 下例是当前同一专用数据库启动期下的复测步骤，需先完成上文的固定环境检查。另选三个没有使用过的编号，三个已完全成功的冻结版原问文件须保持原字节。假设已在前文设置 `$private`、`$python`、`$evidence`，并在独立干净检出上测试。先确认旧文件能对应 `raw-*.json` 中的候选摘要。新执行记录的版本号和时间会随检出变化，留在新的复核文件里。
 
