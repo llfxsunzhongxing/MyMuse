@@ -1,0 +1,414 @@
+{
+  "kind": "synthetic-cues-v1",
+  "part": "development",
+  "panel": {
+    "labels": "0d2f7624cb001ed0c9ea18cfbf62c7b0dac23a69da9e5d673b8d38db1fbf7bea",
+    "n": 128,
+    "source": "dde713e2e58e98494ab8557aaeb468a4ccb5addcf140c8bb8388f61493ba5178",
+    "issues": [
+      "3d1fe163b5e2f0b646d661869b1e3960475b07fcf84beaeaa21a252cd4e40441",
+      "fcd2c0ce06aff1a5be2dde68e735128ec18fd319ea99dc8e7166c94a15027e8c",
+      "1f8ccaf93c3e44ec05376eea7c54417399cb65638ee7f3477163981a21f1934c"
+    ]
+  },
+  "authoring": [
+    {
+      "stage": "rewrite",
+      "model": {
+        "deepseek-flash": 182
+      },
+      "calls": 182,
+      "bill": {
+        "input": 48146,
+        "cache": 10228,
+        "output": 6330
+      },
+      "statuses": {
+        "invalid": 76,
+        "accepted": 106
+      },
+      "issued": 106,
+      "ledger": "d5a1ceefc4c0b2c290e332f1a8dfc7666d0480d4527f6ff35733a1d019c17a24",
+      "questions": "3d1fe163b5e2f0b646d661869b1e3960475b07fcf84beaeaa21a252cd4e40441"
+    },
+    {
+      "stage": "fixed",
+      "model": {
+        "deepseek-flash": 61
+      },
+      "calls": 61,
+      "bill": {
+        "input": 9599,
+        "cache": 0,
+        "output": 1684
+      },
+      "statuses": {
+        "invalid": 58,
+        "accepted": 3
+      },
+      "issued": 109,
+      "ledger": "3f395c0336e7739bd6372da58efa7e9f2fa27b7eca7ff0709c5e559fbd350616",
+      "questions": "fcd2c0ce06aff1a5be2dde68e735128ec18fd319ea99dc8e7166c94a15027e8c"
+    },
+    {
+      "stage": "final",
+      "model": {
+        "deepseek-flash": 26
+      },
+      "calls": 26,
+      "bill": {
+        "input": 4482,
+        "cache": 0,
+        "output": 623
+      },
+      "statuses": {
+        "accepted": 16,
+        "invalid": 10
+      },
+      "issued": 125,
+      "ledger": "946cba5992f68f984e25a2dd4a5853af1e8349ff4a6f3452b879aa6fbeae99ef",
+      "questions": "1f8ccaf93c3e44ec05376eea7c54417399cb65638ee7f3477163981a21f1934c"
+    }
+  ],
+  "trials": [
+    {
+      "build": {
+        "revision": "732a7014140d23795ce2fdec6d6b734418b2cc2f",
+        "searchHash": "0087f2941c845bd6e29448e842131be1c02674c0a5a5659e41addeca991c7c3b",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 48,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "sha256": "c4b346ff8599c88f3be4f95241ac7eda3faa3fd17f3d6c30b254697944349802",
+      "runner": "4cc2e546a4ba453597d4481d28297ec6fa62cb25cfd845bcef4cc97d30c21012",
+      "verified": 1011,
+      "vectorSql": {
+        "count": 125,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 24.767,
+        "p95": 36.356,
+        "p99": 44.969,
+        "max": 46.007
+      },
+      "timing": null,
+      "minFreeMiB": 672,
+      "total": {
+        "n": 128,
+        "issued": 125,
+        "first": 99,
+        "hit": 107,
+        "strictFirst": 99,
+        "strictHit": 107,
+        "abstained": 0,
+        "clarify": 0,
+        "p50Ms": 79.046,
+        "p95Ms": 99.576,
+        "p99Ms": 119.327
+      },
+      "domains": {
+        "schedule": {
+          "n": 16,
+          "issued": 16,
+          "first": 14,
+          "hit": 16,
+          "strictFirst": 14,
+          "strictHit": 16,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 76.728,
+          "p95Ms": 110.984,
+          "p99Ms": 110.984
+        },
+        "expense": {
+          "n": 16,
+          "issued": 16,
+          "first": 15,
+          "hit": 15,
+          "strictFirst": 15,
+          "strictHit": 15,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 82.974,
+          "p95Ms": 133.962,
+          "p99Ms": 133.962
+        },
+        "travel": {
+          "n": 16,
+          "issued": 16,
+          "first": 12,
+          "hit": 13,
+          "strictFirst": 12,
+          "strictHit": 13,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 80.988,
+          "p95Ms": 93.97,
+          "p99Ms": 93.97
+        },
+        "project": {
+          "n": 16,
+          "issued": 16,
+          "first": 10,
+          "hit": 11,
+          "strictFirst": 10,
+          "strictHit": 11,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 85.108,
+          "p95Ms": 114.604,
+          "p99Ms": 114.604
+        },
+        "health": {
+          "n": 16,
+          "issued": 16,
+          "first": 14,
+          "hit": 15,
+          "strictFirst": 14,
+          "strictHit": 15,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 77.546,
+          "p95Ms": 102.419,
+          "p99Ms": 102.419
+        },
+        "family": {
+          "n": 16,
+          "issued": 16,
+          "first": 12,
+          "hit": 12,
+          "strictFirst": 12,
+          "strictHit": 12,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 78.218,
+          "p95Ms": 99.576,
+          "p99Ms": 99.576
+        },
+        "shopping": {
+          "n": 16,
+          "issued": 13,
+          "first": 8,
+          "hit": 10,
+          "strictFirst": 8,
+          "strictHit": 10,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 78.398,
+          "p95Ms": 90.589,
+          "p99Ms": 90.589
+        },
+        "learning": {
+          "n": 16,
+          "issued": 16,
+          "first": 14,
+          "hit": 15,
+          "strictFirst": 14,
+          "strictHit": 15,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 72.111,
+          "p95Ms": 99.43,
+          "p99Ms": 99.43
+        }
+      }
+    },
+    {
+      "build": {
+        "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+        "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 48,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "sha256": "068e04be722bf19f51b53e74f77d044062b521ac2c5508b4e3b29541d53c72d3",
+      "runner": "4cc2e546a4ba453597d4481d28297ec6fa62cb25cfd845bcef4cc97d30c21012",
+      "verified": 997,
+      "vectorSql": {
+        "count": 125,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 26.07,
+        "p95": 39.296,
+        "p99": 46.521,
+        "max": 52.1
+      },
+      "timing": {
+        "visibility": {
+          "n": 125,
+          "p50": 1.942,
+          "p95": 3.254,
+          "max": 3.822
+        },
+        "retired": {
+          "n": 125,
+          "p50": 4.657,
+          "p95": 7.125,
+          "max": 8.216
+        },
+        "vector": {
+          "n": 125,
+          "p50": 45.906,
+          "p95": 61.423,
+          "max": 72.528
+        },
+        "candidates": {
+          "n": 125,
+          "p50": 74.335,
+          "p95": 109.61,
+          "max": 129.326
+        }
+      },
+      "minFreeMiB": 804,
+      "total": {
+        "n": 128,
+        "issued": 125,
+        "first": 123,
+        "hit": 125,
+        "strictFirst": 123,
+        "strictHit": 125,
+        "abstained": 0,
+        "clarify": 0,
+        "p50Ms": 132.864,
+        "p95Ms": 178.813,
+        "p99Ms": 196.997
+      },
+      "domains": {
+        "schedule": {
+          "n": 16,
+          "issued": 16,
+          "first": 16,
+          "hit": 16,
+          "strictFirst": 16,
+          "strictHit": 16,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 131.281,
+          "p95Ms": 178.61,
+          "p99Ms": 178.61
+        },
+        "expense": {
+          "n": 16,
+          "issued": 16,
+          "first": 16,
+          "hit": 16,
+          "strictFirst": 16,
+          "strictHit": 16,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 120.799,
+          "p95Ms": 192.471,
+          "p99Ms": 192.471
+        },
+        "travel": {
+          "n": 16,
+          "issued": 16,
+          "first": 16,
+          "hit": 16,
+          "strictFirst": 16,
+          "strictHit": 16,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 125.444,
+          "p95Ms": 175.209,
+          "p99Ms": 175.209
+        },
+        "project": {
+          "n": 16,
+          "issued": 16,
+          "first": 16,
+          "hit": 16,
+          "strictFirst": 16,
+          "strictHit": 16,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 135.133,
+          "p95Ms": 196.997,
+          "p99Ms": 196.997
+        },
+        "health": {
+          "n": 16,
+          "issued": 16,
+          "first": 16,
+          "hit": 16,
+          "strictFirst": 16,
+          "strictHit": 16,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 157.922,
+          "p95Ms": 188.305,
+          "p99Ms": 188.305
+        },
+        "family": {
+          "n": 16,
+          "issued": 16,
+          "first": 16,
+          "hit": 16,
+          "strictFirst": 16,
+          "strictHit": 16,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 128.663,
+          "p95Ms": 166.623,
+          "p99Ms": 166.623
+        },
+        "shopping": {
+          "n": 16,
+          "issued": 13,
+          "first": 11,
+          "hit": 13,
+          "strictFirst": 11,
+          "strictHit": 13,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 125.774,
+          "p95Ms": 180.997,
+          "p99Ms": 180.997
+        },
+        "learning": {
+          "n": 16,
+          "issued": 16,
+          "first": 16,
+          "hit": 16,
+          "strictFirst": 16,
+          "strictHit": 16,
+          "abstained": 0,
+          "clarify": 0,
+          "p50Ms": 127.171,
+          "p95Ms": 203.099,
+          "p99Ms": 203.099
+        }
+      }
+    }
+  ],
+  "paired": {
+    "first": {
+      "kept": 99,
+      "lost": 0,
+      "gained": 24
+    },
+    "hit": {
+      "kept": 107,
+      "lost": 0,
+      "gained": 18
+    }
+  }
+}

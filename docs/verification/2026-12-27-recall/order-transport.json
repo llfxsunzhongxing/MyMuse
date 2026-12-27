@@ -1,0 +1,9 @@
+{
+  "format": "mymuse.canonical-requests.development.v1",
+  "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+  "baseline": "fd35aaabc9e54b7be2a97edcc2cf40bb295923000fb314c1aea996c25ed1d5f4",
+  "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+  "requestsChecked": 200,
+  "matchingPairs": 100,
+  "externalCalls": 0
+}
