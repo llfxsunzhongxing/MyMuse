@@ -105,6 +105,32 @@ process.chdir(dataDir);
 const start = performance.now();
 const db = await createStore({ databaseUrl });
 const vectorSql = trackVectorSql(db);
+// EXPLAIN only: no ANALYZE and no deletion. Never export the plan, which
+// contains the actual tenant, agent and probe identifier.
+type DeletePlan = {
+  "Index Name"?: string;
+  "Total Cost": number;
+  Plans?: DeletePlan[];
+};
+function usesScopeKey(node: DeletePlan): boolean {
+  return node["Index Name"] === "memory_chunks_fact_scope" || !!node.Plans?.some(usesScopeKey);
+}
+async function checkRetractionPlan(key: string) {
+  const { rows } = await db.query<{ "QUERY PLAN": { Plan: DeletePlan }[] }>(
+    "EXPLAIN (FORMAT JSON) DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=$3",
+    [owner, scope, key],
+  );
+  const plan = rows[0]["QUERY PLAN"][0].Plan;
+  assert(usesScopeKey(plan), "Retraction must seek by tenant, agent and fact across generations");
+  const meta = await db.query<{ bytes: string }>(
+    "SELECT pg_relation_size('memory_chunks_fact_scope'::regclass)::text AS bytes",
+  );
+  return {
+    index: "memory_chunks_fact_scope",
+    bytes: Number(meta.rows[0].bytes),
+    estimatedCost: plan["Total Cost"],
+  };
+}
 const { app, agent, auth } = await createApp(db, {
   mode: "sample",
   host: "127.0.0.1",
@@ -313,6 +339,8 @@ try {
     const probe = "校验" + randomBytes(7).toString("hex");
     const visible: number[] = [];
     const accepted: number[] = [];
+    const retraction =
+      size === "1m" && !replica && writes === 24 ? await checkRetractionPlan(probe) : null;
     let revision = cold.result.revision;
     for (let i = 0; i <= writes && writes; i++) {
       const value = "暂存专用编号" + probe + "变更" + i + "号本次核验";
@@ -363,6 +391,17 @@ try {
       peak,
       ...(replica ? { processPeakKiB: process.resourceUsage().maxRSS } : {}),
       visible: summary(visible),
+      // Keep all 25 observations in the gate. Separate the last retraction
+      // so it cannot disappear behind an otherwise fast P95.
+      ...(retraction
+        ? {
+            retraction: {
+              ...retraction,
+              updatesMs: visible.slice(0, -1).map((ms) => Number(ms.toFixed(2))),
+              retractMs: Number(visible.at(-1)!.toFixed(2)),
+            },
+          }
+        : {}),
       accepted: summary(accepted),
       crossScope: 0,
       ...reconciled,

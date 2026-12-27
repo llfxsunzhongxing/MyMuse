@@ -18,6 +18,7 @@ from score_capacity import BGE, check, digest, grade, log, numbers, version
 from verify_aggregates import capacity_trials
 
 SCHEMA = "mymuse.million.v1"
+INDEXED = "mymuse.million.v2"
 INPUTS = {
     "plain": SOURCE["1m"],
     "assisted": "f86eeedadff374fbb74f241f21db8561f5ba97d0516ba814bf8c7ceb2a171976",
@@ -137,6 +138,28 @@ def window(records, revision):
     return clean
 
 
+def verify_retraction(timings, visible):
+    check(
+        set(timings) == {"index", "bytes", "estimatedCost", "updatesMs", "retractMs"}
+        and timings["index"] == "memory_chunks_fact_scope",
+        "Retraction did not use the scope index",
+    )
+    numbers(timings, ("bytes",))
+    numbers(timings, ("estimatedCost", "retractMs"), True)
+    check(timings["bytes"] > 0 and timings["estimatedCost"] > 0, "Invalid index statistics")
+    updates = timings["updatesMs"]
+    check(type(updates) is list and len(updates) == 24, "Incomplete update window")
+    for ms in updates:
+        numbers({"ms": ms}, ("ms",), True)
+    ordered = sorted([*updates, timings["retractMs"]])
+    check(
+        ordered[0] > 0
+        and visible["n"] == 25
+        and [visible[k] for k in ("p50", "p95", "max")] == [ordered[i] for i in (12, 23, 24)],
+        "Write visibility must include the final retraction",
+    )
+
+
 def collect(folder, first):
     raw, outputs, journal = paths(folder, first)
     records = [read_json(line) for line in journal.read_bytes().splitlines()]
@@ -152,7 +175,7 @@ def collect(folder, first):
         panels[kind] = outcome
     sql = {key: ledger(rows[-1]["vectorSql"]) for key, (rows, _) in zip(WORK, sources, strict=True)}
     sql["resume"] = ledger(sources[3][0][-1]["resumeSql"], empty=True)
-    return dict(
+    trial = dict(
         first=first,
         capacity=triplet,
         panels=panels,
@@ -160,6 +183,10 @@ def collect(folder, first):
         resources=window(records, triplet["build"]["revision"]),
         journalDigest=hashlib.sha256(journal.read_bytes()).hexdigest(),
     )
+    http_end = sources[2][0][-1]
+    if "retraction" in http_end:
+        trial["retraction"] = http_end["retraction"]
+    return trial
 
 
 def validate(trial):
@@ -253,13 +280,17 @@ def validate(trial):
 
 
 def verify(document):
-    check(document["format"] == SCHEMA and document["runs"], "No complete runs")
+    check(document["format"] in (SCHEMA, INDEXED) and document["runs"], "No complete runs")
+    indexed = document["format"] == INDEXED
     seen = set()
     sequences = set()
     build = None
     end = None
     for trial in document["runs"]:
         values = validate(trial)
+        check(("retraction" in trial) == indexed, "Missing or mixed retraction measurements")
+        if indexed:
+            verify_retraction(trial["retraction"], trial["capacity"]["http"]["visible"])
         frames = trial["resources"]
         start = datetime.fromisoformat(frames[0]["before"]["at"])
         check(end is None or end < start, "Overlapping or out-of-order trial windows")
@@ -292,7 +323,9 @@ def main():
     if a.pack and not a.raw:
         p.error("--pack requires --raw")
     if a.pack:
-        doc = {"format": SCHEMA, "runs": [collect(a.raw, n) for n in a.pack]}
+        runs = [collect(a.raw, n) for n in a.pack]
+        schema = INDEXED if "retraction" in runs[0] else SCHEMA
+        doc = {"format": schema, "runs": runs}
         result = verify(doc)
         with a.report.open("x", encoding="utf8") as f:
             json.dump(doc, f, indent=2, allow_nan=False)

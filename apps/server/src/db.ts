@@ -563,6 +563,10 @@ export async function createStore(
     END $$;
     CREATE INDEX IF NOT EXISTS memory_chunks_generation_index_id
       ON memory_chunks(owner, agent_id, model_fingerprint, generation, index_id);
+    -- Retraction and erasure cover every model and generation for a fact.
+    -- The primary key puts those two unconstrained columns before fact_key.
+    CREATE INDEX IF NOT EXISTS memory_chunks_fact_scope
+      ON memory_chunks(owner, agent_id, fact_key);
   `);
   return new Store(database, runTransaction);
 }

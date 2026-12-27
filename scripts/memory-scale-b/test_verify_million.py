@@ -7,7 +7,7 @@ from unittest import TestCase
 
 from million_fixture import MIB
 from run_million import PANELS, commands, paths
-from verify_million import SCHEMA, WORK, ledger, read_json, verify
+from verify_million import INDEXED, SCHEMA, WORK, ledger, read_json, verify
 
 
 def fixture():
@@ -112,6 +112,40 @@ class MillionVerification(TestCase):
         for payload in ('{"count":4,"count":2}', '{"x":NaN}'):
             with self.assertRaises(ValueError):
                 read_json(payload)
+
+    def test_indexed_report_keeps_slow_retraction_in_all_25_observations(self):
+        doc = fixture()
+        doc["format"] = INDEXED
+        trial = doc["runs"][0]
+        visible = trial["capacity"]["http"]["visible"]
+        # A slow final observation is not itself a failed P95. Preserve it.
+        visible.update(n=25, p50=13, p95=24, max=5300)
+        with self.assertRaises(ValueError):
+            verify(doc)
+        trial["retraction"] = dict(
+            index="memory_chunks_fact_scope",
+            bytes=65536,
+            estimatedCost=8.45,
+            updatesMs=list(range(1, 25)),
+            retractMs=5300,
+        )
+        self.assertTrue(verify(doc)["accepted"])
+        for field, value in (
+            ("index", "memory_chunks_pkey"),
+            ("bytes", 0),
+            ("estimatedCost", float("inf")),
+            ("retractMs", 1),
+            ("updatesMs", [2] * 24),
+            ("updatesMs", [1] * 23),
+            ("extra", "private"),
+        ):
+            altered = deepcopy(doc)
+            altered["runs"][0]["retraction"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify(altered)
+        doc["format"] = SCHEMA
+        with self.assertRaises(ValueError):
+            verify(doc)
 
     def test_reject_impossible_timestamps_requests_and_counter_gaps(self):
         for field, value in (("issued", 345), ("paused", 1000), ("issued", True)):
