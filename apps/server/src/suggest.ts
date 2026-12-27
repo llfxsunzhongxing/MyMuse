@@ -1,6 +1,6 @@
 import { channel } from "node:diagnostics_channel";
 import { AppError } from "./errors.ts";
-import { judgeConfigured, judgeMemory } from "./memory-judge.ts";
+import { type Candidate, judgeConfigured, judgeMemory } from "./memory-judge.ts";
 import {
   denseOrder,
   expandedOrder,
@@ -36,6 +36,26 @@ import {
   usable,
 } from "./personal.ts";
 import { internalJson, runtimeSpiffeId } from "./service-client.ts";
+
+// Ranking decides which facts enter review, not their numeric IDs in the
+// model prompt. Equal sets must send identical bytes even if ANN ties move.
+// Only sort a copy, then map verified quotes back by key in retrieval order.
+export async function judgeRetrievedMemory(
+  text: string,
+  candidates: readonly Candidate[],
+  send: typeof fetch = fetch,
+) {
+  if (!candidates.length || candidates.length > 8) return;
+  const positions = new Map(candidates.map(({ key }, i) => [key, i]));
+  if (positions.size !== candidates.length) return;
+  const ordered = [...candidates].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const result = await judgeMemory(text, ordered, send);
+  if (!result) return;
+  const order = (a: string, b: string) => positions.get(a)! - positions.get(b)!;
+  result.evidence.sort((a, b) => order(a.key, b.key));
+  result.uncertain.sort(order);
+  return result;
+}
 
 // A negative instruction about summaries is not a request for a derivative.
 // Limit negation to the immediate verb phrase; a later positive request or
@@ -673,7 +693,7 @@ async function attemptSuggest(
   }
   const conflicts = new Set(candidates.filter((c) => c.implicit).map((c) => c.key));
   const priorCandidates = top.filter((c) => c.key !== fact?.key);
-  const verdict = semantic ? await judgeMemory(text, priorCandidates) : undefined;
+  const verdict = semantic ? await judgeRetrievedMemory(text, priorCandidates) : undefined;
   const judged = !!verdict;
   const semanticStatus = !semantic
     ? "off"

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { judgeMemory, pendingArgument } from "../apps/server/src/memory-judge.ts";
+import { judgeRetrievedMemory } from "../apps/server/src/suggest.ts";
 
 test("an undecided physical choice is a branch, a confirmed or unrelated action is not", () => {
   for (const phrase of [
@@ -79,4 +80,66 @@ test("numbered optional evidence must stay a complete pair bound to the right ca
     assert.equal(result, undefined);
     assert.equal(attempts, 2);
   }
+});
+
+test("ANN order does not change model IDs, quotes, uncertainty or user ranking", async (t) => {
+  const keys = ["MYMUSE_MEMORY_MODEL", "MYMUSE_MEMORY_API_KEY"];
+  for (const name of keys) {
+    const prior = process.env[name];
+    t.after(() => {
+      if (prior === undefined) delete process.env[name];
+      else process.env[name] = prior;
+    });
+    process.env[name] = "local";
+  }
+  const observation = "巷口封路，桥梁关闭";
+  const items = [
+    { key: "A", value: "绕行东门", nextStep: "经过巷口" },
+    { key: "B", value: "沿河到桥梁" },
+    { key: "a", value: "寻找公交线路" },
+    { key: "x", value: "考虑步行" },
+  ];
+  const calls: string[] = [];
+  const send = async (_target: unknown, init?: RequestInit) => {
+    calls.push(String(init?.body));
+    const content = JSON.stringify({
+      decisions: [
+        { id: 2, relation: "uncertain" },
+        { id: 1, relation: "conflict", observation: "桥梁关闭", prior: "沿河到桥梁" },
+        { id: 0, relation: "conflict", observation: "巷口封路", prior: "经过巷口" },
+        { id: 3, relation: "uncertain" },
+      ],
+    });
+    return Response.json({ choices: [{ message: { content } }] });
+  };
+  for (const order of [
+    [0, 1, 2, 3],
+    [3, 2, 1, 0],
+    [1, 3, 0, 2],
+    [0, 3, 2, 1],
+  ]) {
+    const input = Object.freeze(order.map((n) => Object.freeze(items[n])));
+    const result = await judgeRetrievedMemory(observation, input, send);
+    assert(result);
+    assert.deepEqual(
+      result.evidence.map((e) => e.key),
+      input.filter((c) => c.key < "a").map((c) => c.key),
+    );
+    assert.deepEqual(
+      result.uncertain,
+      input.filter((c) => c.key >= "a").map((c) => c.key),
+    );
+    for (const e of result.evidence) {
+      const row = input.find((c) => c.key === e.key);
+      assert(row && (row.nextStep ?? row.value).includes(e.prior));
+      assert(observation.includes(e.observation));
+    }
+  }
+  assert.equal(calls.length, 4);
+  assert.equal(new Set(calls).size, 1);
+  assert.equal(
+    await judgeRetrievedMemory(observation, [items[1], { ...items[3], key: "B" }], send),
+    undefined,
+  );
+  assert.equal(calls.length, 4);
 });

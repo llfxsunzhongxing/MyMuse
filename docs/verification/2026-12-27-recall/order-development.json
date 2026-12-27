@@ -1,0 +1,151 @@
+{
+  "format": "mymuse.order.development.v1",
+  "build": "ab4d96d72134292195044872fb288c7092ba160f",
+  "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+  "judge": "080a7818b10afe8725692764a4bb18f3dba0b034400f2304a963d06aade738be",
+  "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+  "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+  "runs": {
+    "initial": {
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 35,
+          "uncertain": 56,
+          "compatible": 8,
+          "unavailable": 1
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 6,
+          "compatible": 92,
+          "unavailable": 1
+        },
+        "flagged": 91,
+        "paired": 84,
+        "pairedFamilies": 75
+      },
+      "diagnostics": {
+        "calls": 101,
+        "completed": 101,
+        "usage": {
+          "prompt": 101994,
+          "cache": 81898,
+          "generation": 4098
+        },
+        "models": {
+          "deepseek-flash": 101
+        },
+        "status": {
+          "verified": 99,
+          "invalid": 1
+        }
+      }
+    },
+    "repeat": {
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 35,
+          "uncertain": 56,
+          "compatible": 9,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 7,
+          "compatible": 92,
+          "unavailable": 0
+        },
+        "flagged": 91,
+        "paired": 83,
+        "pairedFamilies": 74
+      },
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 100950,
+          "cache": 81002,
+          "generation": 4051
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      }
+    },
+    "reverse": {
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 43,
+          "uncertain": 52,
+          "compatible": 5,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 6,
+          "compatible": 93,
+          "unavailable": 0
+        },
+        "flagged": 95,
+        "paired": 88,
+        "pairedFamilies": 79
+      },
+      "diagnostics": {
+        "calls": 101,
+        "completed": 101,
+        "usage": {
+          "prompt": 101962,
+          "cache": 66304,
+          "generation": 4019
+        },
+        "models": {
+          "deepseek-flash": 101
+        },
+        "status": {
+          "verified": 100
+        }
+      }
+    }
+  },
+  "repeat": {
+    "requested": 100,
+    "comparable": 99,
+    "exactPair": 90,
+    "sameChangedLabel": 91,
+    "sameDecoyLabel": 98,
+    "sameReviewDecision": 96,
+    "bothPaired": 81
+  },
+  "reverse": {
+    "requested": 100,
+    "comparable": 99,
+    "exactPair": 80,
+    "sameChangedLabel": 82,
+    "sameDecoyLabel": 97,
+    "sameReviewDecision": 94,
+    "bothPaired": 82
+  },
+  "repeatVsReverse": {
+    "requested": 100,
+    "comparable": 100,
+    "exactPair": 84,
+    "sameChangedLabel": 87,
+    "sameDecoyLabel": 97,
+    "sameReviewDecision": 96,
+    "bothPaired": 82
+  },
+  "logs": [
+    "fd35aaabc9e54b7be2a97edcc2cf40bb295923000fb314c1aea996c25ed1d5f4",
+    "4f048aa8d91975b29461a966056c69e4ab6d0683d19134c1934d39de6daae0d7",
+    "dfc1fbfe41696b04d9ac714c252e6d6a1e138aea8b0e7f821b849fda67fedb58"
+  ]
+}
