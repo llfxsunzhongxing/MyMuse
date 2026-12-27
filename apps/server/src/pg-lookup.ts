@@ -167,6 +167,30 @@ function orderedRoots(rows: Fact[], topic?: string) {
   }
   return [...order];
 }
+// Params 1 and 2 are always the authenticated scope. The probe returns
+// revision numbers only. Source, visibility, and authorization are rechecked
+// by the same candidate join as the independent vector and lexical pools.
+export function numericPostings(params: unknown[], cues: NonNullable<ReturnType<typeof bodyCues>>) {
+  const pools: string[] = [];
+  const words = "$" + params.push(cues.lexical) + "::text[]";
+  // Include at most five subject bigrams in the GIN intersection. The
+  // remainder only ranks the bounded page; an unselective OR can itself
+  // dominate the query. Filter before LIMIT to avoid insertion-order bias.
+  const subjects = "$" + params.push(cues.subjects) + "::text[]";
+  for (const span of cues.spans) {
+    const number = "$" + params.push(span) + "::text[]";
+    pools.push(`(SELECT x.revision FROM (
+        SELECT revision,search_terms FROM memory_projection
+        WHERE owner=$1 AND agent_id=$2 AND usable AND search_terms @> ${number}
+          AND search_terms && ${subjects}
+        LIMIT 768
+      ) x
+      ORDER BY (SELECT count(*) FROM unnest(${words}) AS q(term)
+                WHERE q.term=ANY(x.search_terms)) DESC,x.revision DESC LIMIT 96)`);
+  }
+  return pools;
+}
+
 export async function boundedCandidates(
   db: Store,
   owner: string,
@@ -313,19 +337,7 @@ export async function boundedCandidates(
   // When the live vector path has already failed, keep the ordinary
   // lexical fallback. Do not compound an outage with extra numeric scans.
   if (cues && found && !found.incomplete) {
-    const words = "$" + params.push(cues.lexical) + "::text[]";
-    // Bounded numeric postings first. A very broad OR across all body
-    // words could visit most of the table to find a few authorized rows.
-    for (const span of cues.spans) {
-      const number = "$" + params.push(span) + "::text[]";
-      pools.push(`(SELECT x.revision FROM (
-        SELECT revision,search_terms FROM memory_projection
-        WHERE owner=$1 AND agent_id=$2 AND usable AND search_terms @> ${number}
-        LIMIT 768
-      ) x WHERE x.search_terms && ${words}
-      ORDER BY (SELECT count(*) FROM unnest(${words}) AS q(term)
-                WHERE q.term=ANY(x.search_terms)) DESC,x.revision DESC LIMIT 96)`);
-    }
+    pools.push(...numericPostings(params, cues));
   }
   const quoteBudget = 128;
   let quoted: string | undefined;

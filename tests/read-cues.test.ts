@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createStore } from "../apps/server/src/db.ts";
+import { tokens } from "../apps/server/src/memory-rank.ts";
+import { numericPostings } from "../apps/server/src/pg-lookup.ts";
 import { readConstraints } from "../apps/server/src/read-constraints.ts";
 import { bodyCues } from "../apps/server/src/read-cues.ts";
 import { acceptableCue } from "../scripts/memory-scale-b/cue-guard.ts";
@@ -45,4 +48,31 @@ test("question author cannot expose identifiers or join an adjacent day and hour
   ]) {
     assert(!acceptableCue(body, q));
   }
+});
+
+test("a subject AFTER the numeric page boundary is found in scope; generic words do not rank it", async (t) => {
+  const cues = bodyCues("请帮我看看2026-05-21的工坊定金已经退回了吗？");
+  assert(cues);
+  assert(cues.subjects.length <= 5 && cues.subjects.includes("工坊"));
+  assert.equal(cues.score("大家已经收到2026-05-21的通知了吗？"), 0);
+  assert(cues.score("工坊定金将在2026-05-21退回") > cues.score("工坊将在2026-05-21开门"));
+  const db = await createStore();
+  t.after(() => db.close());
+  await db.query("ALTER TABLE memory_projection ADD COLUMN search_terms text[]");
+  const story = [...tokens("工坊定金将在2026-05-21退回")];
+  await db.query(
+    `
+    INSERT INTO memory_projection
+      (owner,agent_id,fact_key,revision,status,layer,valid_from,known_at,source,usable,content_hash,search_terms)
+    SELECT CASE WHEN i=901 THEN 'other' ELSE 'one' END,
+           CASE WHEN i=902 THEN 'other' ELSE 'work' END, 'item'||i,i,
+           'active','fact',now(),now(),'test',i<>903,'hash',
+           CASE WHEN i<=900 THEN $1::text[] WHEN i=904 THEN $2::text[] ELSE $3::text[] END
+      FROM generate_series(1,905) i`,
+    [[...tokens("2026-05-21放学去看绘画展")], [...tokens("工坊定金将在2026-06-21退回")], story],
+  );
+  const params: unknown[] = ["one", "work"];
+  const postings = numericPostings(params, cues);
+  const { rows } = await db.query(postings.join(" UNION "), params);
+  assert.deepEqual(rows, [{ revision: 905 }]);
 });

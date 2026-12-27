@@ -28,6 +28,26 @@ function anchors(text: string) {
   return result;
 }
 
+// Intersect numeric postings with a few subject terms BEFORE the row cap.
+// Otherwise a busy day can fill the entire page with the earliest imported
+// topic. Prefer independent word pairs near clause starts, skipping filler.
+// These are recall probes only: the vector pool remains independent.
+function subjectTerms(lexical: string[]) {
+  const selected: string[] = [];
+  for (const term of lexical) {
+    if (
+      /^(?:我|的|是|在|与|和|把|从|于|要|帮|查|请|这|那|能|有|还|再|到|去|了|吗|呢|没|想|日|年|月)|[的了是否要我吗呢在与]$|^(?:什么|时候|哪里|哪个|哪次|需要|确认|可以|记录|知道|帮忙|一下|怎么|为何|相关|之前|之后|不是|当时|情况|原来|事情|已经|现在|当初|还有|原定)$/u.test(
+        term,
+      )
+    )
+      continue;
+    if (selected.at(-1)?.[1] === term[0]) continue;
+    selected.push(term);
+    if (selected.length === 5) break;
+  }
+  return selected.length ? selected : lexical.slice(0, 3);
+}
+
 // Keep candidate work independent of the number of numbers in pasted text.
 // A question containing many incompatible anchors needs more context.
 export function bodyCues(question: string) {
@@ -36,8 +56,9 @@ export function bodyCues(question: string) {
   if (!observed.size || observed.size > 4) return;
   const strong = [...observed.values()].filter((r) => !r.key.startsWith("clock:"));
   if (!strong.length) return;
-  const lexical = [...tokens(question)].filter((t) => /^\p{Script=Han}{2}$/u.test(t));
+  const lexical = [...tokens(question)].filter((t) => /^\p{Script=Han}{2}$/u.test(t)).slice(0, 32);
   if (!lexical.length) return;
+  const subjects = subjectTerms(lexical);
   const all = [...new Set([...observed.values()].flatMap((c) => c.pieces))];
   const spans = [all];
   // A short cue in the middle often disappears from the first/last span.
@@ -48,7 +69,8 @@ export function bodyCues(question: string) {
     }
   return {
     spans,
-    lexical: lexical.slice(0, 32),
+    lexical,
+    subjects,
     score(value: string) {
       const actual = anchors(value);
       let bonus = 0;
@@ -57,7 +79,9 @@ export function bodyCues(question: string) {
       const terms = tokens(value);
       const support = lexical.filter((t) => terms.has(t)).length;
       // A number in a footer or key is not enough to outrank a relevant event.
-      return support ? Math.min(5, bonus) + Math.min(8, support) * 0.19 : 0;
+      const shared = subjects.filter((t) => terms.has(t)).length;
+      if (!support || !shared) return 0;
+      return Math.min(5, bonus) + Math.min(8, support) * 0.19 + Math.min(3, shared) * 0.38;
     },
   };
 }
