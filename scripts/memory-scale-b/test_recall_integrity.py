@@ -240,6 +240,23 @@ class AggregateTests(TestCase):
         with self.assertRaises(ValueError):
             failed_window(blob+b"\n"+blob)
 
+    def test_distinguish_timeouts_in_transaction_from_admission_failures(self):
+        from summarize_write_stops import check_prefix
+        folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
+        result = json.loads((folder/"refresh-interrupted.json").read_bytes())
+        check_prefix(result)
+        for change in (
+            lambda t:t["reasons"]["write/transaction-lock"].update(count=22),
+            lambda t:t["failures"].update(append=24, admission=24),
+            lambda t:t.update(legacyErrors=t["errors"]),
+            lambda t:t.update(maxErrorMs=t["maxErrorMs"]+1),
+            lambda t:t["reasons"].update({"write/unexpected":dict(count=0, maxMs=0)}),
+        ):
+            bad = deepcopy(result)
+            change(bad["failed"])
+            with self.assertRaises(ValueError):
+                check_prefix(bad)
+
     def test_incomplete_direct_probes_never_count_as_completed_measurements(self):
         from summarize_write_stops import check_processes
         folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"

@@ -21,35 +21,57 @@ STOPPED = "background-write-interrupted-v1"
 CONTENDED = "background-contention-attempts-v1"
 
 
+def check_failures(reasons, failures, count, maximum):
+    allowed = {"write/queue-wait", "write/pool-wait", "write/scope-lock", "write/transaction-lock"}
+    check(reasons and set(reasons) <= allowed, "Unknown background failure")
+    for part in reasons.values():
+        check(numbers(part, ("count", "maxMs")) == part and part["count"] > 0,
+              "Invalid failure bucket")
+    check(sum(p["count"] for p in reasons.values()) == count and
+          max(p["maxMs"] for p in reasons.values()) == maximum and
+          reasons.get("write/transaction-lock", {}).get("count",0) ==
+              failures["refresh"] + failures["append"], "Failure classification differs")
+
+
 def failed_window(raw):
     events = [read_json(line) for line in raw.splitlines() if line.startswith(b"{")]
     check(len(events) == 1, "Require a single stopped write window")
     r = events[0]
     check(r["scenario"] == "writeHeavy" and r["c"] == 32 and not r["arrivalsOverloaded"]
           and r["scheduled"] == r["n"] and r["consumerErrors"] == 0
-          and r["database"]["deadlocks"] == r["backlog"]["end"] == 0
-          and set(r["failureSummary"]) == {"write/queue-wait"},
+          and r["database"]["deadlocks"] == r["backlog"]["end"] == 0,
           "Mixed or unrelated cause")
     status = dict(ok=r["accepted"]+r["reads"], conflict409=0,
                   timeout=0, serverError=r["errors"], degraded=0)
     check(r["statuses"] == status and sum(status.values()) == r["n"], "Wrong error ledger")
-    category = r["failureSummary"]["write/queue-wait"]
-    check(category["count"] == r["errors"], "Missing failure categories")
+    reasons = r["failureSummary"]
     limits = r["writePhases"]
+    if set(reasons) == {"write/queue-wait"}:
+        check(reasons["write/queue-wait"]["count"] == r["errors"], "Missing failure categories")
+        summary = dict(legacyErrors=r["errors"])
+    else:
+        check_failures(reasons,limits["failures"],r["errors"],max(v["maxMs"] for v in reasons.values()))
+        summary = dict(errors=r["errors"], reasons=reasons)
     return dict(completed=False, concurrency=32, requests=r["n"], reads=r["reads"],
-                writes=r["writes"], accepted=r["accepted"], legacyErrors=r["errors"],
-                maxErrorMs=category["maxMs"], failures=limits["failures"],
+                writes=r["writes"], accepted=r["accepted"], **summary,
+                maxErrorMs=max(v["maxMs"] for v in reasons.values()), failures=limits["failures"],
                 timings={k: limits[k] for k in ("admittedWait", "refresh", "append")},
                 sha256=sha256(raw).hexdigest())
 
 
 def check_stop(item):
-    numbers(item, ("requests", "reads", "writes", "accepted", "legacyErrors", "maxErrorMs"))
+    split = "reasons" in item
+    check(split == ("errors" in item) and split != ("legacyErrors" in item),
+          "Mixed failure protocols")
+    field = "errors" if split else "legacyErrors"
+    numbers(item, ("requests", "reads", "writes", "accepted", field, "maxErrorMs"))
+    if split:
+        check_failures(item["reasons"],item["failures"],item[field],item["maxErrorMs"])
     failures = numbers(item["failures"], ("admission", "refresh", "append"))
     check(item["completed"] is False and item["concurrency"] == 32
           and item["requests"] == item["reads"] + item["writes"]
-          and item["accepted"] > 0 and item["legacyErrors"] > 0
-          and item["writes"] - item["accepted"] == item["legacyErrors"] == sum(failures.values())
+          and item["accepted"] > 0 and item[field] > 0
+          and item["writes"] - item["accepted"] == item[field] == sum(failures.values())
           and failures == item["failures"] and item["maxErrorMs"] > 0,
           "Incorrect failure phases or completion credit")
     admitted = item["writes"] - failures["admission"]
