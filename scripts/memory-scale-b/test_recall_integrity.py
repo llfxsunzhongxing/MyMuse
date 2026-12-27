@@ -12,10 +12,19 @@ from score_capacity import BGE
 from score_cues import ORIGINAL, PINS, RUNNER
 from score_small_dialogue import references, verify as verify_small_dialogue
 from summarize_stops import FORMAT, summarize, verify as verify_stops
-from verify_recall import action_rounds, check_counts, cues, distinct_small_runs, transitions
+from verify_recall import (action_rounds, check_counts, check_replay_ranks, cues,
+                           distinct_small_runs, transitions)
 
 
 class AggregateTests(TestCase):
+    def test_reciprocal_rank_is_possible_for_the_top_eight(self):
+        ranks = {name:dict(first=1,hit=2,hitRate=0.5,mrr=0.3)
+                 for name in ("rules","lexical","exact","ann","natural","hybrid")}
+        check_replay_ranks(ranks,4)
+        for update in (dict(first=3),dict(mrr=0.26),dict(mrr=0.42),dict(hitRate=1)):
+            with self.assertRaises(ValueError):
+                check_replay_ranks(dict(ranks,hybrid=dict(ranks["hybrid"],**update)),4)
+
     def test_small_dialogue_pins_prior_questions_not_answers(self):
         # Fixture copies historical aggregate counts, not evidence of a live run.
         originals = references()

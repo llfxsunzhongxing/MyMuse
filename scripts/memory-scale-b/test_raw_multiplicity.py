@@ -2,6 +2,7 @@ from unittest import TestCase
 
 from audit_raw_ambiguity import band, constraint, deterministic_limits, first_occurrence, layout_summary, signatures
 from score_hot_writes import phases, pressure, process_trial, timings, warmup_failure
+from score_process_pair import verify as verify_process_pair
 import json
 
 
@@ -99,8 +100,22 @@ class WritesTests(TestCase):
         stall=dict(independentMs=23,waitedMs=5000,expiredCalls=0,recovered=1,n=2,bad=0,
                    repair=dict(callers=8, completedOnce=1, preservedEdit=1, replayed=0),
                    pool=dict(waitMs=250,abandoned=0,reacquired=5))
+        trials = [parse(ordered=False, conflicts=1234, elapsedMs=8000+i) for i in range(3)]
         item.update(ordered=True,pressure=stall)
         self.assertTrue(parse()["ordered"])
+        trials.extend(parse(elapsedMs=8000+i) for i in range(3))
+        fault = dict(kind="queue-wait-injection", concurrency=32, abandoned=0, wrong=0,
+                     recoveredRevision=2, events=3, outbox=3, parallelMs=123, revision="1"*40,
+                     failures={"write/queue-wait":dict(count=31,maxMs=5001)})
+        paired = dict(kind="background-admission-v1",fault=pressure(json.dumps(fault).encode()),
+                      trials=trials)
+        verify_process_pair(paired, "1"*40)
+        for bad in (trials[:5], [trials[1],*trials[1:]], [dict(trials[0],elapsedMs=8888),*trials[1:]],
+                    [parse(ordered=False,debug="private"), *trials[1:]]):
+            with self.assertRaises(ValueError):
+                verify_process_pair(dict(paired,trials=bad), "1"*40)
+        with self.assertRaises(ValueError):
+            verify_process_pair(paired, "2"*40)
         for mutation in (dict(conflicts=4), dict(watermark=511), dict(verifiedKeys=31),
                          dict(consumers=[512,0]), dict(replayed=1),dict(invalidAcks=1),
                          dict(pressure={**stall,"repair":{**stall["repair"],"preservedEdit":0}}),

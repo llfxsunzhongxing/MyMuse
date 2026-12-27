@@ -306,6 +306,19 @@ def action_rounds(rounds, receipts):
     check(type(receipts) is int and sent == receipts, "Receipt count drift")
 
 
+def check_replay_ranks(rows, cases):
+    check(set(rows) == {"rules","lexical","exact","ann","natural","hybrid"}, "Missing comparison")
+    for row in rows.values():
+        scores = numbers(row, ("first","hit"))
+        first, hit = scores["first"], scores["hit"]
+        # Non-leading retrievals have a reciprocal rank from 1/8 to 1/2.
+        rest = hit - first
+        mrr = numbers(row, ("mrr",), True)["mrr"]
+        check(first <= hit <= cases and row["hitRate"] == hit/cases and
+              first + rest/8 - 1e-8 <= mrr*cases <= first + rest/2 + 1e-8,
+              "Impossible comparison ranks")
+
+
 def check_actions(report, source):
     head, run = report["header"], report["run"]
     check(report["version"] == source["version"] and report["thresholds"] == LIMITS
@@ -318,6 +331,13 @@ def check_actions(report, source):
           and run["comparisonIndex"] is True, "Unverified action replay")
     ranking_runner(report["version"], head, True)
     action_rounds(report["rounds"], run["receipts"])
+    check(run["corpus"] == 600 and type(run["usedIndex"]) is bool and source["families"] == 150
+          and numbers(run, ("seconds",), True)["seconds"] > 0, "Wrong recovery scope or index label")
+    for value in (report["digest"],report["scorer"],head["inputs"]):
+        digest(value)
+    check_replay_ranks(report["retrieval"], run["cases"])
+    check(all(r["verified"] <= report["retrieval"]["hybrid"]["first"] for r in report["rounds"]),
+          "Action not supported by the top hybrid evidence")
 
 
 def distinct_small_runs(runs):
