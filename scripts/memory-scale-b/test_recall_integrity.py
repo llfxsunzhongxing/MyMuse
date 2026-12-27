@@ -10,11 +10,42 @@ from prepare_cues import DOMAINS
 from score_actions import PERSONAL_SEARCH
 from score_capacity import BGE
 from score_cues import ORIGINAL, PINS, RUNNER
+from score_small_dialogue import references, verify as verify_small_dialogue
 from summarize_stops import FORMAT, summarize, verify as verify_stops
 from verify_recall import action_rounds, check_counts, cues, distinct_small_runs, transitions
 
 
 class AggregateTests(TestCase):
+    def test_small_dialogue_pins_prior_questions_not_answers(self):
+        # Fixture copies historical aggregate counts, not evidence of a live run.
+        originals = references()
+        trial = dict(size="100kv4",build=originals["dialogue"]["build"],passed=True,
+                     qualityRuns=[501,502],httpRun=503,sourceDigests=[c*64 for c in "abc"])
+        sql = dict(count=10,controls=0,failures=0,cancellations=0,unbudgeted=0,p50=1,p95=2,p99=3,max=4)
+        worker = dict(samples=2,profile="shared-host-v1",startFreeMiB=640,minFreeMiB=512,
+                      startCommitMiB=4096,minCommitMiB=3072,bgePeakWorkingSetMiB=150,
+                      nodePeakWorkingSetMiB=256,consecutiveBelow256=0)
+        record = dict(kind="mymuse.small-dialogue.v1",panels={},ids={},workers={},sql={"resume":sql})
+        for i,(k,row) in enumerate(originals.items()):
+            record["panels"][k] = {f:v for f,v in row.items() if f not in ("id","phase")}
+            record["panels"][k]["sha256"] = str(i)*64
+            record["ids"][k] = 600+i
+            record["workers"][k] = worker.copy()
+            record["sql"][k] = sql.copy()
+        verify_small_dialogue(record,trial)
+        for mutate in (
+            lambda t:t["ids"].update(clues=600),
+            lambda t:t["panels"]["dialogue"].update(requests=1200),
+            lambda t:t["panels"]["clues"].update(probes="f"*64),
+            lambda t:t["panels"]["occupied"]["groups"]["wrongDate"].update(unrelated=1),
+            lambda t:t["sql"]["resume"].update(cancellations=1),
+            lambda t:t["workers"]["occupied"].update(minCommitMiB=1024),
+        ):
+            copy = deepcopy(record)
+            mutate(copy)
+            with self.assertRaises(ValueError):
+                verify_small_dialogue(copy,trial)
+
     def test_archived_small_histogram_rejects_wrong_weights_scores_and_inputs(self):
         folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
         panel = json.loads((folder/"ambiguity-10k.json").read_bytes())

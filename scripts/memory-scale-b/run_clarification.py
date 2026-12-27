@@ -168,6 +168,8 @@ def main():
     p.add_argument("--rescore",type=Path,help="Directory of private logs, no services launched")
     p.add_argument("--out",type=Path,help="New output file for offline rescore")
     p.add_argument("--check",action="store_true")
+    p.add_argument("--shared-host",action="store_true",
+                   help="Enable guarded live 100kv4 follow-up trials with worker logs")
     p.add_argument("--repeat-known", type=int, metavar="INDEX",
                    help="Repeat an unresolved or incorrect question in 32 fresh threads")
     p.add_argument("--parent", type=run_number, help="Earlier complete dialogue run ID")
@@ -178,6 +180,8 @@ def main():
     if diagnostic != (a.parent is not None) or (diagnostic and
             (a.suite != "dialogue" or not 0 <= a.repeat_known < 1200 or a.parent == a.number)):
         p.error("Use --repeat-known 0..1199 and --parent ID on a separate dialogue run")
+    if a.shared_host and (a.size != "100kv4" or diagnostic or a.rescore):
+        p.error("Use --shared-host only for live 100kv4 clarification trials")
     if bool(a.rescore)!=bool(a.out) or (a.rescore and a.check):
         p.error("Use --rescore with --out, separately from --check")
     folder=a.rescore or DATA/"reports"
@@ -196,6 +200,9 @@ def main():
         check(not capture("git","status","--porcelain","--","scripts/memory-scale-b/run_clarification.py"),
               "Changed protocol")
         env=make_env(DATA,MODEL,a.number,rev,a.size,PRESETS[a.size][1],True)
+        record = raw.with_suffix(".memory.json")
+        if a.shared_host:
+            check(not record.exists(), "Keep earlier memory records")
         if a.check:
             print(a.size,a.suite,"preflight OK")
             return
@@ -205,7 +212,8 @@ def main():
             flags = ["--entity-panel"]
         if diagnostic:
             flags = ["--repeat-known", str(a.repeat_known)]
-        subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",raw,
+        guard = ["--shared-host","--memory-log",record] if a.shared_host else []
+        subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",*guard,raw,
                         BENCH/("pg-"+bench+".ts"),*flags],cwd=REPO,env=env,check=True)
         verify_source(rev)
     if diagnostic:
@@ -215,6 +223,10 @@ def main():
         report = grade(raw, a.suite, a.size)
     if not a.rescore:
         check(report["build"]["revision"]==rev, "Revision drift")
+        if a.shared_host:
+            from verify_batches import memory
+            from verify_million import read_json
+            memory(read_json(record.read_bytes()), shared=True)
     with public.open("x",encoding="utf8") as f:
         json.dump(report,f,indent=2,allow_nan=False)
         f.write("\n")
