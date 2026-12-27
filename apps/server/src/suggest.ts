@@ -540,6 +540,7 @@ async function attemptSuggest(
             bounded: true,
             candidates: candidates.length,
             clarificationRequired: batch.ambiguous,
+            ...(batch.cancelled ? { reason: "vector_cancelled" } : {}),
             ...(batch.constraints.issue ? { clarificationReason: batch.constraints.issue } : {}),
           }
         : {}),
@@ -560,7 +561,7 @@ async function attemptSuggest(
   }
   mark("vector");
   const literal =
-    !fact && !semantic && !candidates.some((c) => c.implicit)
+    !batch?.cancelled && !fact && !semantic && !candidates.some((c) => c.implicit)
       ? (batch?.constraints.literals[0] ?? literalLookup(text))
       : undefined;
   if (literal && !batch?.constraints.dependencies) {

@@ -224,6 +224,8 @@ export async function boundedCandidates(
   const query = keyOnly || dependencies || literals.length ? text : await expand();
   // For a complete business ID the old path already discarded every vector
   // candidate. Keep authorization and freshness checks, avoid a useless scan.
+  const largeScope = w.revision >= 100000 && db.supportsTransaction;
+  let cancelled = false;
   const [found, retired] = await Promise.all([
     url
       ? (keyOnly
@@ -239,7 +241,18 @@ export async function boundedCandidates(
                 audience === "display" ? retry : undefined,
               ),
             )
-        ).catch(() => null)
+        ).catch((error: unknown) => {
+          // Continuing a broad read after a cancelled database statement
+          // can spend a second entire time budget on an already overloaded
+          // server. Preserve lexical fallback for an unavailable encoder
+          // and leave the separately budgeted display flow unchanged.
+          cancelled =
+            largeScope &&
+            audience === "retrieval" &&
+            !keyOnly &&
+            (error as { code?: string } | null)?.code === "57014";
+          return null;
+        })
       : null,
     measured("retired", () => loadRetiredPolicy(db, owner, agentId, w.instant)),
   ]);
@@ -253,9 +266,10 @@ export async function boundedCandidates(
   };
   const priority = new Map<number, number>();
   const roots = new Set<number>();
-  if (due || !w.visible || issue)
+  if (cancelled || due || !w.visible || issue)
     return {
       state,
+      cancelled,
       priority,
       roots,
       constraints,
@@ -279,7 +293,6 @@ export async function boundedCandidates(
     ")";
   // A display query with a broad topic may match tens of thousands of rows.
   // Bound its work without changing the pools used for mutation analysis.
-  const largeScope = w.revision >= 100000 && db.supportsTransaction;
   const largeDisplay = audience === "display" && largeScope;
   const pools = [
     select("fact_key=$4", 1),
@@ -635,5 +648,5 @@ export async function boundedCandidates(
       if (score) priority.set(f.revision, score);
     }
   const ambiguous = quoteLimited || (Boolean(strict) && relevant.length > 1);
-  return { state, found, priority, ambiguous, roots, constraints, quoteLimited };
+  return { state, found, priority, ambiguous, roots, constraints, quoteLimited, cancelled };
 }

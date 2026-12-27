@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
+import http from "node:http";
 import { test } from "node:test";
 import type { Store } from "../apps/server/src/db.ts";
 import { AppError } from "../apps/server/src/errors.ts";
 import { boundedCandidates } from "../apps/server/src/pg-lookup.ts";
+import { suggest } from "../apps/server/src/suggest.ts";
 
 function scope(revision: number, errors: string[]) {
   const collected: string[] = [];
   const outside: string[] = [];
   const inside: string[][] = [];
   function run<T>(sql: string) {
+    if (sql.includes(" AS ok")) return { rows: [{ ok: true }] as T[] };
     if (sql.includes("AS visible,"))
       return {
         rows: [
@@ -134,4 +137,65 @@ test("a display retry still requires a new 3500 ms transaction", async () => {
   assert.deepEqual(result.state.facts, []);
   assert.equal(f.inside.length, 2);
   assert(f.inside.every((cmds) => cmds[0] === "SET LOCAL statement_timeout='3500ms'"));
+});
+
+test("a cancelled vector phase cannot start a second large candidate read", async (t) => {
+  // Inject at the embedding boundary to exercise the complete error path
+  // without making any HTTP calls or using a live database.
+  let code = "57014";
+  t.mock.method(http, "request", () => {
+    throw Object.assign(new Error("private cause"), { code });
+  });
+  const lookup = async (audience: "retrieval" | "display", limit = 1000000) => {
+    const f = scope(limit, []);
+    const r = await boundedCandidates(
+      f.db,
+      "test",
+      "default",
+      q,
+      "http://127.0.0.1:1",
+      async () => q,
+      {},
+      audience,
+    );
+    assert.equal(r.found, null);
+    return { reads: f.collected.length, cancelled: r.cancelled };
+  };
+  assert.deepEqual(await lookup("retrieval"), { reads: 0, cancelled: true });
+  assert.deepEqual(await lookup("display"), { reads: 1, cancelled: false });
+  assert.deepEqual(await lookup("retrieval", 99999), { reads: 1, cancelled: false });
+  code = "ECONNRESET";
+  assert.deepEqual(await lookup("retrieval"), { reads: 1, cancelled: false });
+});
+
+test("cancelled lookups mark actions paused without asserting a missing quotation", async (t) => {
+  for (const [k, v] of Object.entries({
+    MYMUSE_RETRIEVAL_BACKEND: "pgvector",
+    MYMUSE_PG_BOUNDED: "on",
+    MYMUSE_RETRIEVAL_DISABLED: "false",
+  })) {
+    const previous = process.env[k];
+    process.env[k] = v;
+    t.after(() => {
+      if (previous === undefined) delete process.env[k];
+      else process.env[k] = previous;
+    });
+  }
+  t.mock.method(http, "request", () => {
+    throw Object.assign(new Error("untrusted cause"), { code: "57014" });
+  });
+  for (const text of [q, "查找「会务准备材料全部齐全」相关的记录。"]) {
+    const f = scope(1000000, []);
+    const s = await suggest(f.db, "test", { text }, "http://127.0.0.1:1");
+    assert.equal(s.retrieval?.actionsPaused, true);
+    assert.equal(s.retrieval?.reason, "vector_cancelled");
+    assert.equal(s.retrieval?.degraded, true);
+    assert.equal(s.retrieval?.incomplete, true);
+    assert.equal(s.literalStatus, undefined);
+    assert.deepEqual(s.related, []);
+    assert.deepEqual(s.conflicts, []);
+    assert.deepEqual(s.affected, []);
+    assert.equal(f.collected.length, 0);
+    assert(!JSON.stringify(s).includes("untrusted cause"));
+  }
 });
