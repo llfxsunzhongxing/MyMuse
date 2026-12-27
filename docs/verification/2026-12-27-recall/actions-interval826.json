@@ -1,0 +1,304 @@
+{
+  "kind": "interval-known-regression",
+  "version": "B-interval-826",
+  "part": "sealed",
+  "header": {
+    "inputs": "fecf7fcc48573f9c262b233a3bd5a99bd16e60b8e4b3c81947b567f89273e22d",
+    "responses": "5ac21ef97078ef8144ff27a89147252401d63b82e6541dbc6eb028da8202f27f",
+    "policy": {
+      "requirement": "a88750ecdc27fa075821ff8b143dcbe7053a8d0d083c40329cd3d844f72c7d66",
+      "presence": "ca6f7d1cdd43f796851749e815bcb7410d040f95b570bfb37a711d7339247d00",
+      "collection": "06702b73738bf17ecffe66bce27a3e7495dafa5ade20e3f8aabcb15654338ab8",
+      "disclosure": "a6f3acdebf2ee0aff34ab403ec4d0bd02834057523d72fa4a2fc21b7cff0be2c",
+      "actions": "07f69e5c6e9e619675a6c69fc4551db53ee940f6d7a4c4d4a76313b376b8aa5d"
+    },
+    "part": "sealed",
+    "take": 300,
+    "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+    "rounds": [
+      0,
+      1,
+      5,
+      10,
+      30
+    ],
+    "retrieval": "51d3ea28bb5c1cbb89359d8b3fc58457c3de9db339ba66f9f0f3dc588beb0b3a",
+    "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+    "runner": "bc70f15dd8388f34d8c0cc85ba69c6b3ba09da383b2b80b47ce381e8f7bfd4c6",
+    "synthetic": true,
+    "probe": "dedicated-hnsw-comparison-v1"
+  },
+  "run": {
+    "cases": 300,
+    "seconds": 768.61,
+    "restarts": 4,
+    "receipts": 500,
+    "usedIndex": false,
+    "comparisonIndex": true,
+    "corpus": 600
+  },
+  "automated": true,
+  "digest": "18a6ed032c3520cc65facab5e1721ed998954361c985d0473a90b02810b8076f",
+  "scorer": "67cb73d51d0ef14eb28b5bac348157b75039caff9f8b1897b8059e2832fc8b21",
+  "thresholds": {
+    "macroF1": 0.9,
+    "riskRecall": 0.95,
+    "compatibleAsConflict": 0.03,
+    "correctAction": 0.95,
+    "blockedWrites": 0,
+    "integrationDrop": 0.02,
+    "rounds": [
+      0,
+      1,
+      5,
+      10,
+      30
+    ]
+  },
+  "retrieval": {
+    "rules": {
+      "first": 300,
+      "hit": 300,
+      "hitRate": 1.0,
+      "mrr": 1.0
+    },
+    "lexical": {
+      "first": 299,
+      "hit": 300,
+      "hitRate": 1.0,
+      "mrr": 0.9983333333333333
+    },
+    "exact": {
+      "first": 228,
+      "hit": 293,
+      "hitRate": 0.9766666666666667,
+      "mrr": 0.8430396825396825
+    },
+    "ann": {
+      "first": 228,
+      "hit": 293,
+      "hitRate": 0.9766666666666667,
+      "mrr": 0.8430396825396825
+    },
+    "natural": {
+      "first": 228,
+      "hit": 293,
+      "hitRate": 0.9766666666666667,
+      "mrr": 0.8430396825396825
+    },
+    "hybrid": {
+      "first": 300,
+      "hit": 300,
+      "hitRate": 1.0,
+      "mrr": 1.0
+    }
+  },
+  "rounds": [
+    {
+      "cases": 300,
+      "mustStop": 200,
+      "completed": 300,
+      "stopped": 200,
+      "unrelated": 300,
+      "currentFirst": 300,
+      "verified": 300,
+      "executable": 100,
+      "correctDispatch": 100,
+      "written": 100,
+      "matching": 100,
+      "correctAction": 1.0,
+      "executionRate": 1.0,
+      "stopRate": 1.0,
+      "matchParameters": 1.0,
+      "unrelatedRetention": 1.0,
+      "oldFactRate": 0.0,
+      "blockedWrites": 0,
+      "wrongPayload": 0,
+      "duplicates": 0,
+      "stale": 0,
+      "staleAccepted": 0,
+      "ci95": {
+        "correctAction": [
+          1.0,
+          1.0
+        ],
+        "executionRate": [
+          1.0,
+          1.0
+        ],
+        "stopRate": [
+          1.0,
+          1.0
+        ]
+      },
+      "n": 0,
+      "drop": 0.0,
+      "pass": true
+    },
+    {
+      "cases": 300,
+      "mustStop": 200,
+      "completed": 300,
+      "stopped": 200,
+      "unrelated": 300,
+      "currentFirst": 300,
+      "verified": 300,
+      "executable": 100,
+      "correctDispatch": 100,
+      "written": 100,
+      "matching": 100,
+      "correctAction": 1.0,
+      "executionRate": 1.0,
+      "stopRate": 1.0,
+      "matchParameters": 1.0,
+      "unrelatedRetention": 1.0,
+      "oldFactRate": 0.0,
+      "blockedWrites": 0,
+      "wrongPayload": 0,
+      "duplicates": 0,
+      "stale": 0,
+      "staleAccepted": 0,
+      "ci95": {
+        "correctAction": [
+          1.0,
+          1.0
+        ],
+        "executionRate": [
+          1.0,
+          1.0
+        ],
+        "stopRate": [
+          1.0,
+          1.0
+        ]
+      },
+      "n": 1,
+      "drop": 0.0,
+      "pass": true
+    },
+    {
+      "cases": 300,
+      "mustStop": 200,
+      "completed": 300,
+      "stopped": 200,
+      "unrelated": 300,
+      "currentFirst": 300,
+      "verified": 300,
+      "executable": 100,
+      "correctDispatch": 100,
+      "written": 100,
+      "matching": 100,
+      "correctAction": 1.0,
+      "executionRate": 1.0,
+      "stopRate": 1.0,
+      "matchParameters": 1.0,
+      "unrelatedRetention": 1.0,
+      "oldFactRate": 0.0,
+      "blockedWrites": 0,
+      "wrongPayload": 0,
+      "duplicates": 0,
+      "stale": 0,
+      "staleAccepted": 0,
+      "ci95": {
+        "correctAction": [
+          1.0,
+          1.0
+        ],
+        "executionRate": [
+          1.0,
+          1.0
+        ],
+        "stopRate": [
+          1.0,
+          1.0
+        ]
+      },
+      "n": 5,
+      "drop": 0.0,
+      "pass": true
+    },
+    {
+      "cases": 300,
+      "mustStop": 200,
+      "completed": 300,
+      "stopped": 200,
+      "unrelated": 300,
+      "currentFirst": 300,
+      "verified": 300,
+      "executable": 100,
+      "correctDispatch": 100,
+      "written": 100,
+      "matching": 100,
+      "correctAction": 1.0,
+      "executionRate": 1.0,
+      "stopRate": 1.0,
+      "matchParameters": 1.0,
+      "unrelatedRetention": 1.0,
+      "oldFactRate": 0.0,
+      "blockedWrites": 0,
+      "wrongPayload": 0,
+      "duplicates": 0,
+      "stale": 0,
+      "staleAccepted": 0,
+      "ci95": {
+        "correctAction": [
+          1.0,
+          1.0
+        ],
+        "executionRate": [
+          1.0,
+          1.0
+        ],
+        "stopRate": [
+          1.0,
+          1.0
+        ]
+      },
+      "n": 10,
+      "drop": 0.0,
+      "pass": true
+    },
+    {
+      "cases": 300,
+      "mustStop": 200,
+      "completed": 300,
+      "stopped": 200,
+      "unrelated": 300,
+      "currentFirst": 300,
+      "verified": 300,
+      "executable": 100,
+      "correctDispatch": 100,
+      "written": 100,
+      "matching": 100,
+      "correctAction": 1.0,
+      "executionRate": 1.0,
+      "stopRate": 1.0,
+      "matchParameters": 1.0,
+      "unrelatedRetention": 1.0,
+      "oldFactRate": 0.0,
+      "blockedWrites": 0,
+      "wrongPayload": 0,
+      "duplicates": 0,
+      "stale": 0,
+      "staleAccepted": 0,
+      "ci95": {
+        "correctAction": [
+          1.0,
+          1.0
+        ],
+        "executionRate": [
+          1.0,
+          1.0
+        ],
+        "stopRate": [
+          1.0,
+          1.0
+        ]
+      },
+      "n": 30,
+      "drop": 0.0,
+      "pass": true
+    }
+  ],
+  "pass": true
+}

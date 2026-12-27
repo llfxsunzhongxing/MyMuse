@@ -1,0 +1,212 @@
+{
+  "kind": "background-admission-v1",
+  "fault": {
+    "kind": "queue-wait-injection",
+    "concurrency": 32,
+    "abandoned": 0,
+    "failures": {
+      "write/queue-wait": {
+        "count": 31,
+        "maxMs": 5003
+      }
+    },
+    "recoveredRevision": 2,
+    "parallelMs": 101.55839999999995,
+    "events": 3,
+    "outbox": 3,
+    "wrong": 0,
+    "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+    "raw": "a444d60a8166565cb321d106a8bb4cf41e1a896ab39faa87f19b49cc1a474e94"
+  },
+  "trials": [
+    {
+      "kind": "independent-writers-v1",
+      "ordered": false,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 7451,
+      "conflicts": 1262,
+      "initialRejected": 3,
+      "peakAttempts": 28,
+      "consumers": [
+        288,
+        224
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+      "sha256": "cf3bba21c9e96c7bae01077b1c21616c957a58d353ee0fc7cf582f2d168278f9"
+    },
+    {
+      "kind": "independent-writers-v1",
+      "ordered": false,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 7525,
+      "conflicts": 1139,
+      "initialRejected": 3,
+      "peakAttempts": 32,
+      "consumers": [
+        258,
+        254
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+      "sha256": "67ee72b735dc07fbc1db18fff6c342f2805f35ba9e6639d2d22bc5a65fde27f2"
+    },
+    {
+      "kind": "independent-writers-v1",
+      "ordered": false,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 8331,
+      "conflicts": 1255,
+      "initialRejected": 3,
+      "peakAttempts": 28,
+      "consumers": [
+        269,
+        243
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+      "sha256": "211644592637d6f8ff3ff6e047a7cb3b3b441b1feb11449446f1ad74bfa65714"
+    },
+    {
+      "kind": "independent-writers-v1",
+      "ordered": true,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 8916,
+      "conflicts": 3,
+      "initialRejected": 3,
+      "peakAttempts": 2,
+      "consumers": [
+        252,
+        260
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "pressure": {
+        "independentMs": 80,
+        "waitedMs": 5007,
+        "expiredCalls": 0,
+        "recovered": 1,
+        "n": 2,
+        "bad": 0,
+        "pool": {
+          "waitMs": 259,
+          "abandoned": 0,
+          "reacquired": 5
+        },
+        "repair": {
+          "callers": 8,
+          "completedOnce": 1,
+          "preservedEdit": 1,
+          "replayed": 0
+        }
+      },
+      "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+      "sha256": "d36b90af2807920a90ebf17ae9ece521461f497279f36736bfb3b0f3ecc51c62"
+    },
+    {
+      "kind": "independent-writers-v1",
+      "ordered": true,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 7578,
+      "conflicts": 3,
+      "initialRejected": 3,
+      "peakAttempts": 2,
+      "consumers": [
+        231,
+        281
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "pressure": {
+        "independentMs": 42,
+        "waitedMs": 5007,
+        "expiredCalls": 0,
+        "recovered": 1,
+        "n": 2,
+        "bad": 0,
+        "pool": {
+          "waitMs": 261,
+          "abandoned": 0,
+          "reacquired": 5
+        },
+        "repair": {
+          "callers": 8,
+          "completedOnce": 1,
+          "preservedEdit": 1,
+          "replayed": 0
+        }
+      },
+      "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+      "sha256": "c24b48cbff648e8ee6af136e5102bd53460b06d1203929d3230c9db789996570"
+    },
+    {
+      "kind": "independent-writers-v1",
+      "ordered": true,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 7188,
+      "conflicts": 3,
+      "initialRejected": 3,
+      "peakAttempts": 2,
+      "consumers": [
+        250,
+        262
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "pressure": {
+        "independentMs": 42,
+        "waitedMs": 5005,
+        "expiredCalls": 0,
+        "recovered": 1,
+        "n": 2,
+        "bad": 0,
+        "pool": {
+          "waitMs": 259,
+          "abandoned": 0,
+          "reacquired": 5
+        },
+        "repair": {
+          "callers": 8,
+          "completedOnce": 1,
+          "preservedEdit": 1,
+          "replayed": 0
+        }
+      },
+      "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+      "sha256": "e8e64123692d52cee056b891311e32222ad505c532dd297f854a60003ad5bad5"
+    }
+  ]
+}

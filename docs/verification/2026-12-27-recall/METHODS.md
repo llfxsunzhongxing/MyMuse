@@ -137,6 +137,17 @@ foreach ($i in 0..2) {
 if ($LASTEXITCODE -ne 0) { throw '对话与日期反例未通过' }
 ```
 
+若要额外核验两道正确日期仍需确认的题，在同一份检出上另外运行两个面板。只给本机的限定读取方法依次传入确有匹配的编号和一个已确认不存在的编号。诊断发生在原有 300 个请求的计时结束后。原问和日期题只计第一次试验，复跑不增加命中数。
+
+```powershell
+& $python -B scripts/memory-scale-b/run_clarification.py 100kv4 clues 5723 --shared-host --review-abstentions
+if ($LASTEXITCODE -ne 0) { throw '空日对照核查失败' }
+& $python -B scripts/memory-scale-b/run_clarification.py 100kv4 occupied 5724 --shared-host --review-abstentions
+if ($LASTEXITCODE -ne 0) { throw '同主题错日核查失败' }
+& $python -B scripts/memory-scale-b/score_small_dialogue.py $folder "$folder/accept5712.json" 5720 5721 5722 --reviews 5723 5724 --out "$folder/with-review5720.json"
+if ($LASTEXITCODE -ne 0) { throw '诊断重算不一致' }
+```
+
 该命令使用同一档的能力报告核对应用版本、后端和检索计划。每套都须有独立的原始摘要与资源记录。与 12 月 26 日已封存面板比较输入摘要和分组可见性，逐项检查不可见目标、错答、漏答、跨会话续接、意外工具调用和 SQL 取消。日期正例中的保留答复要据实报告，不能自动当作检索成功。
 
 ### 百万条库的六批检查
@@ -170,6 +181,37 @@ if ($LASTEXITCODE -ne 0) { throw '六批应用数据核验失败' }
 | 直写与排队 | `run_matrix.py --write-pair` 运行隔离热点场景。用 `probe-writer-timeout.ts` 和 `probe-process-writers.ts` 注入准入等待、过期版本及回执竞争，由 `score_hot_writes.py` 单列中断、修复和通过的样本 |
 
 需要生成新模型输出时应另计费用，重新冻结新问题或新标签，禁止把已打开的留出集再作为独立盲测。遇到检索不完整、版本变化或条件不足时保持复核路径。此轮没有在真实账号执行外部动作，也没有进行手机真机验收。
+
+### 后台写入的四进程与持续窗口
+
+`--process-pair` 在专用 PostgreSQL 中先注入一次队列阻塞，再执行三轮直接写入和三轮后台事务协调，每轮都是四个独立进程。使用同一版本记录四个热写窗口时，加上 `--write-pair --background-writes`。只用 `--write-pair` 会测到早期的进程内排队方案。两种准入路径分开打分。
+
+以下命令只对固定的本地测试容器有效。运行前确认没有其他基准测试连接它，专用盘至少留 16 GiB，应用和脚本没有未提交改动。示例假定编号尚未使用。按顺序运行，这些脚本会给合成库追加数据，不会连接第三方服务。原始输出和错误日志都保留在本机。
+
+```powershell
+$matrix = @('-B','scripts/memory-scale-b/run_matrix.py')
+& $python @matrix 5802 --process-pair --check
+if ($LASTEXITCODE -ne 0) { throw '进程对照预检未通过' }
+& $python @matrix 5802 --process-pair
+if ($LASTEXITCODE -ne 0) { throw '停止在进程对照，保留记录' }
+& $python @matrix 5800 --write-pair --background-writes --check
+if ($LASTEXITCODE -ne 0) { throw '持续写入预检未通过' }
+& $python @matrix 5800 --write-pair --background-writes
+if ($LASTEXITCODE -ne 0) { throw '停止在写入窗口，保留部分输出' }
+```
+
+各自的原始日志都存在时，可以仅作离线复核。下面使用上一步的编号。首个文件是故障注入，其余六个前半为直写，后半为事务协调。持续窗口占用同一组编号下的四个不同文件，须为同一版本、同一环境、预热和测量时间足够、窗口不重叠。发生中断时不可补齐残缺窗口或覆盖中断记录，另选编号复验。
+
+```powershell
+$files = @('bg-fault5802','bg-direct5803','bg-direct5804','bg-direct5805','bg-parallel5806','bg-parallel5807','bg-parallel5808') |
+    ForEach-Object { Join-Path $folder "$_.json" }
+& $python -B scripts/memory-scale-b/score_process_pair.py @files --out "$folder/check-process5802.json"
+if ($LASTEXITCODE -ne 0) { throw '独立写入和超时探针核对失败' }
+& $python @matrix 5800 --write-pair --background-writes --rescore $folder --out "$folder/check-writes5800.json"
+if ($LASTEXITCODE -ne 0) { throw '持续写入重算失败' }
+```
+
+预热、连接等待、事务锁、版本冲突与作用域隔离分开核对。单项写入的总耗时包含失败请求。P95 无法相加，没有用三个阶段的 P95 之和代替实测的整体 P95。工作负载使用模拟向量响应，不能把这里的吞吐量当成真实 BGE 端到端能力。
 
 ### 单独运行占内存较多的嵌入式库测试
 

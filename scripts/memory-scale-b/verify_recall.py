@@ -21,6 +21,7 @@ from score_hot_writes import phases, process_trial
 import json
 from score_raw_pairs import HASHES, POSITIVE, NEGATIVE, VIEWS
 from score_small_dialogue import verify as verify_small_dialogue
+from score_process_pair import verify as verify_process_pair
 from summarize_stops import verify as verify_stops
 from verify_aggregates import capacity_trials
 from verify_batches import memory, verify as resource_windows
@@ -405,6 +406,7 @@ def verify_small(folder):
     distinct_small_runs(runs)
     capacity_trials(dict(datasets=prior["datasets"],trials=runs))
     conversation = read_json((folder / "small-dialogue.json").read_bytes())
+    check("reviews" in conversation, "Missing date ambiguity checks")
     verify_small_dialogue(conversation, runs[-1])
     return build
 
@@ -441,6 +443,12 @@ def verify(folder):
     check_writes(earlier)
     background = load("background-writes")
     write_pair(background, background=True)
+    processes = load("background-probes")
+    verify_process_pair(processes, background["revision"])
+    check({p["sha256"] for p in processes["trials"]}.isdisjoint(
+              p["sha256"] for p in earlier["processTrials"]) and
+          processes["fault"]["raw"] not in (earlier["fault"]["raw"], earlier["repeatFault"]["raw"]),
+          "Repeated the historical pressure probes")
     check(background["environment"] == earlier["environment"] and
           {r["sha256"] for r in background["cells"]}.isdisjoint(r["raw"] for r in earlier["paired"]),
           "Changed write environment or reused measurements")

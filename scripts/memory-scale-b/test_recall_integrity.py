@@ -55,6 +55,23 @@ class AggregateTests(TestCase):
             with self.assertRaises(ValueError):
                 verify_small_dialogue(copy,trial)
 
+    def test_date_review_requires_following_each_number_and_rejecting_absent_numbers(self):
+        folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
+        record = json.loads((folder/"small-dialogue.json").read_bytes())
+        trial = json.loads((folder/"small-100kv4.json").read_bytes())
+        verify_small_dialogue(record,trial)
+        for mutate in (
+            lambda t:t["reviews"]["clues"]["diagnosis"].update(chosen=1),
+            lambda t:t["reviews"]["occupied"]["diagnosis"].update(absentRejected=0),
+            lambda t:t["reviewIds"].update(occupied=t["ids"]["dialogue"]),
+            lambda t:t["reviews"]["clues"]["build"].update(revision="0"*40),
+            lambda t:t["reviews"]["clues"]["cumulativeSql"].update(cancellations=1),
+        ):
+            changed = deepcopy(record)
+            mutate(changed)
+            with self.assertRaises(ValueError):
+                verify_small_dialogue(changed,trial)
+
     def test_archived_small_histogram_rejects_wrong_weights_scores_and_inputs(self):
         folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
         panel = json.loads((folder/"ambiguity-10k.json").read_bytes())

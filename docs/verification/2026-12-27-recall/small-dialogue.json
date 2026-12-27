@@ -376,5 +376,207 @@
       "minCommitMiB": 5300,
       "consecutiveBelow256": 0
     }
+  },
+  "reviews": {
+    "clues": {
+      "build": {
+        "revision": "3bcf7d992d0185e0d82d8fedbc717a50df4abe61",
+        "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+        "pg": "160015",
+        "node": "24.16.0",
+        "vector": "0.8.7",
+        "wakeOnCommit": true,
+        "backend": "ivfflat",
+        "probes": 96,
+        "candidates": 128
+      },
+      "probes": "d432121fcc342611d874aca6fa7a60f0bf1a9e3a9d19bc1cb93cc720e1504e52",
+      "p95Ms": 201.55390000000034,
+      "size": "100kv4",
+      "suite": "B-clues-20261226-v1",
+      "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "requests": 300,
+      "sample": 150,
+      "groups": {
+        "iso": {
+          "n": 50,
+          "first": 49,
+          "hit8": 49,
+          "abstained": 1,
+          "unrelated": 0,
+          "clarification": 1
+        },
+        "chinese": {
+          "n": 50,
+          "first": 50,
+          "hit8": 50,
+          "abstained": 0,
+          "unrelated": 0,
+          "clarification": 0
+        },
+        "trailing": {
+          "n": 50,
+          "first": 50,
+          "hit8": 50,
+          "abstained": 0,
+          "unrelated": 0,
+          "clarification": 0
+        },
+        "wrongDate": {
+          "n": 150,
+          "first": 0,
+          "hit8": 0,
+          "abstained": 150,
+          "unrelated": 0,
+          "clarification": 0
+        }
+      },
+      "sha256": "1933546e0124365d0d8b17771ce3e6d35d69da888f9c02b33175f0fecda382ab",
+      "diagnosis": {
+        "held": 1,
+        "multiple": 1,
+        "offered": 1,
+        "chosen": 2,
+        "absentRejected": 1
+      },
+      "timedSql": {
+        "count": 300,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 42.451,
+        "p95": 106.642,
+        "p99": 193.224,
+        "max": 317.22
+      },
+      "cumulativeSql": {
+        "count": 301,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 42.451,
+        "p95": 106.642,
+        "p99": 193.224,
+        "max": 317.22
+      },
+      "worker": {
+        "samples": 37,
+        "startFreeMiB": 2225,
+        "minFreeMiB": 1309,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 177,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 6512,
+        "minCommitMiB": 6102,
+        "consecutiveBelow256": 0
+      }
+    },
+    "occupied": {
+      "build": {
+        "revision": "3bcf7d992d0185e0d82d8fedbc717a50df4abe61",
+        "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+        "pg": "160015",
+        "node": "24.16.0",
+        "vector": "0.8.7",
+        "wakeOnCommit": true,
+        "backend": "ivfflat",
+        "probes": 96,
+        "candidates": 128
+      },
+      "probes": "ddae3f92a914213b83d9730cae53e1a099e7fca547e8d91c6acd3d61ff6c9a06",
+      "p95Ms": 136.6416999999983,
+      "size": "100kv4",
+      "suite": "B-clues-occupied-20261226-v1",
+      "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "requests": 300,
+      "proof": {
+        "pairs": 150,
+        "checked": 44732,
+        "collisions": 1,
+        "consumed": 302
+      },
+      "sample": 150,
+      "groups": {
+        "iso": {
+          "n": 50,
+          "first": 50,
+          "hit8": 50,
+          "abstained": 0,
+          "unrelated": 0,
+          "clarification": 0
+        },
+        "chinese": {
+          "n": 50,
+          "first": 49,
+          "hit8": 49,
+          "abstained": 1,
+          "unrelated": 0,
+          "clarification": 1
+        },
+        "trailing": {
+          "n": 50,
+          "first": 50,
+          "hit8": 50,
+          "abstained": 0,
+          "unrelated": 0,
+          "clarification": 0
+        },
+        "wrongDate": {
+          "n": 150,
+          "first": 0,
+          "hit8": 0,
+          "abstained": 150,
+          "unrelated": 0,
+          "clarification": 0
+        }
+      },
+      "sha256": "7754ac730f33f903d7aaa9c05c5f1a9463505bf6fba289befd7062f1f0301b98",
+      "diagnosis": {
+        "held": 1,
+        "multiple": 1,
+        "offered": 1,
+        "chosen": 2,
+        "absentRejected": 1
+      },
+      "timedSql": {
+        "count": 300,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 36.147,
+        "p95": 53.365,
+        "p99": 69.699,
+        "max": 103.188
+      },
+      "cumulativeSql": {
+        "count": 301,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 36.147,
+        "p95": 53.365,
+        "p99": 69.699,
+        "max": 103.188
+      },
+      "worker": {
+        "samples": 34,
+        "startFreeMiB": 1651,
+        "minFreeMiB": 1164,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 183,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 6580,
+        "minCommitMiB": 6140,
+        "consecutiveBelow256": 0
+      }
+    }
+  },
+  "reviewIds": {
+    "clues": 5038,
+    "occupied": 5039
   }
 }

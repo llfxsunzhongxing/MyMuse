@@ -35,6 +35,10 @@ def verify(data, trial):
     old = references()
     if "reviews" in data:
         check_dates(data["reviews"],data)
+        check(set(data["reviewIds"]) == set(data["reviews"]) and
+              len({*trial["qualityRuns"],trial["httpRun"],*data["ids"].values(),
+                   *(run_number(n) for n in data["reviewIds"].values())}) == 8,
+              "Wrong date panel IDs")
     ids = {*trial["qualityRuns"], trial["httpRun"]}
     hashes = set(trial["sourceDigests"])
     cols = ("panels","ids","workers")
@@ -99,12 +103,13 @@ def check_dates(review, original):
         builds.add(entry["build"]["revision"])
         memory(entry["worker"], shared=True)
         timed, cumulative = (ledger(entry[k]) for k in ("timedSql","cumulativeSql"))
-        proof = entry["diagnosis"]
+        proof = numbers(entry["diagnosis"], ("held","multiple","offered","chosen","absentRejected"))
+        check(proof == entry["diagnosis"], "Unexpected diagnostic fields")
         stops = sum(g["abstained"] for k,g in ref["groups"].items() if k != "wrongDate")
         check(timed["count"] == original["sql"][key]["count"] and timed["controls"] ==
-              cumulative["controls"] == 0 and cumulative["count"] >= timed["count"] and
+              cumulative["controls"] == 0 and cumulative["count"] >= timed["count"] + stops and
               stops == proof["held"] == proof["multiple"] == proof["offered"] ==
-              proof["absentRejected"] and proof["chosen"] >= 2 * stops,
+              proof["absentRejected"] and 2 * stops <= proof["chosen"] <= 8 * stops,
               "Missing ambiguity, missing follow-up or wrong identifier")
     check(len(builds) == 1, "Different code in the date diagnostics")
 
@@ -142,7 +147,8 @@ if __name__ == "__main__":
         check(len(set([*data["ids"].values(),*args.reviews])) == 5, "Reuse of measured IDs")
         data["reviews"] = {k: date_review(args.folder/f"{k}{n}.log",k)
                            for k,n in zip(("clues","occupied"),args.reviews,strict=True)}
-        check_dates(data["reviews"],data)
+        data["reviewIds"] = dict(zip(("clues","occupied"),args.reviews,strict=True))
+        verify(data,trial)
     with args.out.open("x", encoding="utf8") as target:
         json.dump(data, target, indent=2, allow_nan=False)
         target.write("\n")
