@@ -11,6 +11,7 @@ from verify_million import (collect_application, read_json, validate_application
                             verify_retraction)
 
 FORMAT = "mymuse.million.pg-only.v1"
+MINIMUM_FREE_MIB = {"1m": 4096, "100kv4": 2560, "10k": 2048}
 COUNTERS = ("temp_bytes", "idx_blks_read", "idx_blks_hit")
 SAMPLE = {"lists", "bytes", "boot", "at", "deadlocks", *COUNTERS}
 

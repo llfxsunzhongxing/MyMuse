@@ -11,7 +11,7 @@ from pathlib import Path
 
 from run_million import paths
 from score_capacity import check, numbers
-from verify_local_probe import validate
+from verify_local_probe import MINIMUM_FREE_MIB, validate
 from verify_million import checked_windows, read_json
 
 KIND = "mymuse.million.batch-meters.v1"
@@ -27,7 +27,7 @@ def application_digest(blob):
 
 def memory(sample):
     values = numbers(sample, MEMORY)
-    check(values == sample and min(values.values()) > 0 and values["startFreeMiB"] >= 1024
+    check(values == sample and min(values.values()) > 0 and values["startFreeMiB"] >= MINIMUM_FREE_MIB["1m"]
           and values["startFreeMiB"] >= values["minFreeMiB"] >= 512
           and min(values["bgePeakWorkingSetMiB"],values["nodePeakWorkingSetMiB"]) >= 16
           and values["bgePeakWorkingSetMiB"] + values["nodePeakWorkingSetMiB"] <= 768,

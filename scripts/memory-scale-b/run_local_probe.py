@@ -23,7 +23,7 @@ from run_clarification import grade as grade_panel
 from run_million import paths
 from score_capacity import BGE, check, grade, log, suite
 from verify_million import read_json, window
-from verify_local_probe import COUNTERS, validate_prefix
+from verify_local_probe import COUNTERS, MINIMUM_FREE_MIB, validate_prefix
 
 # Query the peer, not a user-supplied socket or a DATABASE_URL from the shell.
 # The client has no application imports. All preflight statements are read-only.
@@ -166,8 +166,12 @@ def reserve(size, override=None):
     # The container's Linux page count can stay constant while Windows
     # pages the WSL working set back in. A cold million-row read therefore
     # needs more headroom than the combined BGE and Node resident sizes.
-    defaults = {"1m":4096, "100kv4":2560, "10k":2048}
-    return defaults[size] if override is None else override
+    floor = MINIMUM_FREE_MIB[size]
+    if override is None:
+        return floor
+    check(type(override) is int and override >= floor,
+          f"Minimum free memory for {size} is {floor} MiB, increase it or omit --min-free-mib")
+    return override
 
 
 def run(args):
@@ -276,5 +280,5 @@ if __name__ == "__main__":
     parser.add_argument("--meter", action="store_true",
                         help="Inspect existing Docker counters at each boundary without resizing")
     parser.add_argument("--min-free-mib", type=int,
-                        help="Host reserve before boot; defaults to 4096/2560/2048 for 1m/100kv4/10k")
+                        help="Only increase the startup reserve above 4096/2560/2048 MiB for 1m/100kv4/10k")
     run(parser.parse_args())

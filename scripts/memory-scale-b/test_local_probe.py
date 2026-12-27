@@ -124,11 +124,12 @@ class LocalProbeTests(TestCase):
                        dict(at="2026-02-01T15:00:03Z")):
             with self.assertRaises(ValueError):
                 paired(frame, dict(**pg, before=first, after={**last,**change}))
-        stats = dict(samples=4, startFreeMiB=2300, minFreeMiB=1261,
+        stats = dict(samples=4, startFreeMiB=4096, minFreeMiB=1261,
                      bgePeakWorkingSetMiB=148, nodePeakWorkingSetMiB=114)
         self.assertEqual(memory(stats), stats)
-        for change in (dict(samples=0), dict(minFreeMiB=511), dict(minFreeMiB=2400), dict(startFreeMiB=True),
-                       dict(bgePeakWorkingSetMiB=4)):
+        for change in (dict(samples=0), dict(minFreeMiB=511), dict(minFreeMiB=4097),
+                       dict(startFreeMiB=4095), dict(startFreeMiB=True),
+                       dict(nodePeakWorkingSetMiB=621), dict(bgePeakWorkingSetMiB=4)):
             with self.assertRaises(ValueError):
                 memory({**stats,**change})
 
@@ -150,6 +151,14 @@ class LocalProbeTests(TestCase):
             with self.assertRaises(RuntimeError):
                 budget.admit(reserve("1m"))
             self.assertEqual(budget.admit(reserve("100kv4")),3000)
+
+    def test_minimum_free_option_cannot_lower_the_cold_start_reserve(self):
+        for size in ("1m", "100kv4", "10k"):
+            floor = reserve(size)
+            self.assertEqual(reserve(size, floor), floor)
+            for bad in (floor-1, 0, False, float(floor), str(floor)):
+                with self.subTest(size=size, bad=bad), self.assertRaises(ValueError):
+                    reserve(size, bad)
 
     def test_pressure_aborts_own_batch_without_pausing_a_timed_request(self):
         for points, working, fails in [([490], 60, True), ([720]*4, 60, True),
