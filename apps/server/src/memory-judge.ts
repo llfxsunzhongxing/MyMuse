@@ -736,7 +736,7 @@ export function operationDetails(rule: string, plan: string) {
 function personalObservation(text: string, prior: Candidate[]) {
   const self = /我|本人|\b(?:I|my|mine|me|we|our)\b/iu;
   const action =
-    /计划|打算|需要执行|提交|派发|审批|权限|禁止|撤销|办理|收件|报销|额度|预定|预约|安排|必须|请你|请帮|代办|下单|转账|付款|授权|候选|备选|待定|未确认|生效|截止|领取|撤回|指令|\b(?:submit|authorize|authorise|schedule|send|refund|cancel|purchase|must|prohibited|planning to|intend to|going to|will need to|have to|please|(?:will|to|can|should|shall|could|may|might|would|shouldn't|don't|never) (?:transfer|order|book|pay)|(?:transfer|pay) (?:money|funds)|(?:order|book) (?:a|an|the|my))\b|^(?:pay|order|book|transfer)\b/iu;
+    /计划|打算|需要执行|提交|派发|审批|权限|禁止|撤销|办理|收件|报销|额度|预定|预约|安排|必须|请你|请帮|代办|下单|转账|付款|授权|候选|备选|待定|未确认|生效|截止|领取|撤回|指令|\b(?:submit|authorize|authorise|send|refund|cancel|purchase|must|prohibited|(?:will|to|can|should|shall|please|could|may|might|would|shouldn't|don't|never) (?:schedule|transfer|order|book|pay)|(?:transfer|pay) (?:money|funds)|(?:order|book|schedule) (?:a|an|the|my))\b|^(?:pay|order|book|transfer|schedule)\b/iu;
   return (
     !action.test(text) &&
     (self.test(text) || prior.some((row) => self.test(row.value))) &&
