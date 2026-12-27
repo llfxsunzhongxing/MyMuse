@@ -1,0 +1,189 @@
+{
+  "kind": "background-contention-attempts-v1",
+  "directComplete": false,
+  "fault": {
+    "kind": "queue-wait-injection",
+    "concurrency": 32,
+    "abandoned": 0,
+    "failures": {
+      "write/queue-wait": {
+        "count": 31,
+        "maxMs": 5005
+      }
+    },
+    "recoveredRevision": 2,
+    "parallelMs": 28.690999999999974,
+    "events": 3,
+    "outbox": 3,
+    "wrong": 0,
+    "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+    "raw": "31808b9007a2f4eb40bf57641c920b4d4c6592b28571662b07895c26a83b1549"
+  },
+  "stopped": [
+    {
+      "attempt": 5183,
+      "completed": false,
+      "status": 409,
+      "openedMs": 1798379085140,
+      "exitedMs": 1798379091951,
+      "errorLog": "73212b9a3670445d97652524176edbb42f94d230fda23af297760c3aa0320797"
+    },
+    {
+      "attempt": 5194,
+      "completed": false,
+      "status": 409,
+      "openedMs": 1798379150683,
+      "exitedMs": 1798379158037,
+      "errorLog": "73212b9a3670445d97652524176edbb42f94d230fda23af297760c3aa0320797"
+    }
+  ],
+  "direct": [
+    {
+      "kind": "independent-writers-v1",
+      "ordered": false,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 8044,
+      "conflicts": 1320,
+      "initialRejected": 3,
+      "peakAttempts": 25,
+      "consumers": [
+        221,
+        291
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "sha256": "53c6100ddb24867691c08573f0d6d4db1563a2329ea0e8f791540841e128b465"
+    }
+  ],
+  "ordered": [
+    {
+      "kind": "independent-writers-v1",
+      "ordered": true,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 7565,
+      "conflicts": 3,
+      "initialRejected": 3,
+      "peakAttempts": 2,
+      "consumers": [
+        301,
+        211
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "pressure": {
+        "independentMs": 39,
+        "waitedMs": 5004,
+        "expiredCalls": 0,
+        "recovered": 1,
+        "n": 2,
+        "bad": 0,
+        "pool": {
+          "waitMs": 263,
+          "abandoned": 0,
+          "reacquired": 5
+        },
+        "repair": {
+          "callers": 8,
+          "completedOnce": 1,
+          "preservedEdit": 1,
+          "replayed": 0
+        }
+      },
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "sha256": "941c67020e88c2a47f6308e7fb3886df891c7c36f3d08b6369757f7fe4bd24cb"
+    },
+    {
+      "kind": "independent-writers-v1",
+      "ordered": true,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 7064,
+      "conflicts": 3,
+      "initialRejected": 3,
+      "peakAttempts": 2,
+      "consumers": [
+        210,
+        302
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "pressure": {
+        "independentMs": 36,
+        "waitedMs": 5005,
+        "expiredCalls": 0,
+        "recovered": 1,
+        "n": 2,
+        "bad": 0,
+        "pool": {
+          "waitMs": 260,
+          "abandoned": 0,
+          "reacquired": 5
+        },
+        "repair": {
+          "callers": 8,
+          "completedOnce": 1,
+          "preservedEdit": 1,
+          "replayed": 0
+        }
+      },
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "sha256": "5d0a61f92ea0d504084573e96d93b42c6b6c8e5ddf0260a9ee6292032881bd5f"
+    },
+    {
+      "kind": "independent-writers-v1",
+      "ordered": true,
+      "workers": 4,
+      "lanes": 8,
+      "samples": 16,
+      "total": 512,
+      "elapsedMs": 7235,
+      "conflicts": 3,
+      "initialRejected": 3,
+      "peakAttempts": 2,
+      "consumers": [
+        258,
+        254
+      ],
+      "watermark": 512,
+      "replayed": 0,
+      "verifiedKeys": 32,
+      "invalidAcks": 0,
+      "pressure": {
+        "independentMs": 43,
+        "waitedMs": 5006,
+        "expiredCalls": 0,
+        "recovered": 1,
+        "n": 2,
+        "bad": 0,
+        "pool": {
+          "waitMs": 263,
+          "abandoned": 0,
+          "reacquired": 5
+        },
+        "repair": {
+          "callers": 8,
+          "completedOnce": 1,
+          "preservedEdit": 1,
+          "replayed": 0
+        }
+      },
+      "revision": "3de34bbedc69c87a9c974884a7d35e24f52e681d",
+      "sha256": "72af2a5d4006b81544672252abe8bc0fcf9a2bd0ac554fbe2f8168b131073451"
+    }
+  ]
+}

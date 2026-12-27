@@ -175,9 +175,9 @@ def phases(m, queued):
     return t
 
 
-def row(blob, clients, queued):
+def row(blob, clients, queued, *, background=False):
     data = json.loads(blob)
-    start, end = check_cell(data, "writeHeavy", clients, coordinated=queued)
+    start, end = check_cell(data, "writeHeavy", clients, coordinated=queued, background=background)
     panel = data["results"]["writeHeavy"]
     warm, m = panel["warmups"][0], panel["levels"][0]
     phases(warm, queued)

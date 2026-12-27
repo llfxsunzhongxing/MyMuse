@@ -1,0 +1,242 @@
+{
+  "kind": "background-write-interrupted-v1",
+  "completed": false,
+  "prefix": [
+    {
+      "concurrency": 8,
+      "sampledMs": 300047,
+      "requests": 88445,
+      "reads": 44138,
+      "writes": 44307,
+      "factsAccepted": 13345,
+      "statuses": {
+        "ok": 57483,
+        "conflict409": 30962,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0
+      },
+      "writeLatency": {
+        "count": 44307,
+        "meanMs": 38.221,
+        "p50Ms": 38.662,
+        "p95Ms": 57.228,
+        "p99Ms": 75.404,
+        "maxMs": 154.158
+      },
+      "readLatency": {
+        "count": 44138,
+        "meanMs": 16,
+        "p50Ms": 15.094,
+        "p95Ms": 23.41,
+        "p99Ms": 30.906,
+        "maxMs": 65.852
+      },
+      "consumerErrors": 0,
+      "retries409": 33914,
+      "backlog": {
+        "max": 1,
+        "end": 0
+      },
+      "failureSummary": {},
+      "taskAttempts": 0,
+      "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+      "raw": "0aeee5392f182ba6d9b00628a26345002b1469f91cad81469b72b286f0204fa2",
+      "coordinated": false,
+      "phases": {
+        "admittedWait": {
+          "count": 0,
+          "meanMs": null,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        },
+        "refresh": {
+          "count": 78221,
+          "meanMs": 7.309,
+          "p50Ms": 6.828,
+          "p95Ms": 11.894,
+          "p99Ms": 16.036,
+          "maxMs": 50.164
+        },
+        "append": {
+          "count": 78221,
+          "meanMs": 14.318,
+          "p50Ms": 14.117,
+          "p95Ms": 22.8,
+          "p99Ms": 31.239,
+          "maxMs": 87.61
+        },
+        "failures": {
+          "admission": 0,
+          "refresh": 0,
+          "append": 0
+        },
+        "appendStats": {
+          "success": 13345,
+          "slow": 0,
+          "peakMs": {
+            "precheck": 18,
+            "checkoutAndBegin": 18,
+            "insert": 11,
+            "projectionAndOutbox": 78,
+            "commitAndNotify": 45
+          },
+          "loopDelayMaxMs": 63,
+          "freeMiBMin": 1089
+        }
+      },
+      "acceptedPerSecond": 44.47636536942546,
+      "warmupRequests": 29391,
+      "lostUpdates": 0,
+      "reconcile": true,
+      "warmupMs": 120021,
+      "firstAt": "2026-12-27T13:21:28.999000+00:00",
+      "finishedAt": "2026-12-27T13:28:29.368000+00:00"
+    },
+    {
+      "concurrency": 8,
+      "sampledMs": 300410,
+      "requests": 12388,
+      "reads": 6188,
+      "writes": 6200,
+      "factsAccepted": 6200,
+      "statuses": {
+        "ok": 12388,
+        "conflict409": 0,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0
+      },
+      "writeLatency": {
+        "count": 6200,
+        "meanMs": 376.719,
+        "p50Ms": 367.685,
+        "p95Ms": 513.496,
+        "p99Ms": 612.826,
+        "maxMs": 1038.47
+      },
+      "readLatency": {
+        "count": 6188,
+        "meanMs": 10.654,
+        "p50Ms": 9.723,
+        "p95Ms": 17.859,
+        "p99Ms": 23.473,
+        "maxMs": 31.795
+      },
+      "consumerErrors": 0,
+      "retries409": 0,
+      "backlog": {
+        "max": 0,
+        "end": 0
+      },
+      "failureSummary": {},
+      "taskAttempts": 0,
+      "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+      "raw": "e59e766946e71a93430bc073d0f04835013c048ec0ee9b3498bd83ffeae79b09",
+      "coordinated": true,
+      "phases": {
+        "admittedWait": {
+          "count": 6200,
+          "meanMs": 333.532,
+          "p50Ms": 325.666,
+          "p95Ms": 455.588,
+          "p99Ms": 544.258,
+          "maxMs": 984.652
+        },
+        "refresh": {
+          "count": 6200,
+          "meanMs": 31.47,
+          "p50Ms": 30.776,
+          "p95Ms": 45.159,
+          "p99Ms": 57.535,
+          "maxMs": 176.863
+        },
+        "append": {
+          "count": 6200,
+          "meanMs": 11.692,
+          "p50Ms": 10.766,
+          "p95Ms": 18.619,
+          "p99Ms": 25.642,
+          "maxMs": 124.696
+        },
+        "failures": {
+          "admission": 0,
+          "refresh": 0,
+          "append": 0
+        },
+        "appendStats": {
+          "success": 6200,
+          "slow": 0,
+          "peakMs": {
+            "precheck": 9,
+            "checkoutAndBegin": 1,
+            "insert": 9,
+            "projectionAndOutbox": 36,
+            "commitAndNotify": 89
+          },
+          "loopDelayMaxMs": 67,
+          "freeMiBMin": 1846
+        }
+      },
+      "acceptedPerSecond": 20.638460770280616,
+      "warmupRequests": 8793,
+      "lostUpdates": 0,
+      "reconcile": true,
+      "warmupMs": 120223,
+      "firstAt": "2026-12-27T13:28:31.648000+00:00",
+      "finishedAt": "2026-12-27T13:35:32.519000+00:00"
+    }
+  ],
+  "revision": "285438db130e7f661bcc93e9939197df25d6ee69",
+  "environment": {
+    "node": "v24.16.0",
+    "platform": "win32",
+    "cpus": 16,
+    "totalMemoryMiB": 16116,
+    "storage": "postgresql:isolated-pgvector"
+  },
+  "failed": {
+    "completed": false,
+    "concurrency": 32,
+    "requests": 11822,
+    "reads": 5844,
+    "writes": 5978,
+    "accepted": 5969,
+    "legacyErrors": 9,
+    "maxErrorMs": 5078,
+    "failures": {
+      "admission": 6,
+      "refresh": 0,
+      "append": 3
+    },
+    "timings": {
+      "admittedWait": {
+        "count": 5972,
+        "meanMs": 1551.094,
+        "p50Ms": 1499.084,
+        "p95Ms": 2278.917,
+        "p99Ms": 4272.657,
+        "maxMs": 4988.365
+      },
+      "refresh": {
+        "count": 5972,
+        "meanMs": 29.571,
+        "p50Ms": 29.714,
+        "p95Ms": 41.679,
+        "p99Ms": 53.995,
+        "maxMs": 96.62
+      },
+      "append": {
+        "count": 5972,
+        "meanMs": 15.353,
+        "p50Ms": 10.95,
+        "p95Ms": 33.548,
+        "p99Ms": 128.922,
+        "maxMs": 391.898
+      }
+    },
+    "sha256": "9ff43273ba664de73d0f1fa5c335dcb016a58cf308a6570b3ea266384bcfc6ef"
+  }
+}

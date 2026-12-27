@@ -213,6 +213,50 @@ if ($LASTEXITCODE -ne 0) { throw '持续写入重算失败' }
 
 预热、连接等待、事务锁、版本冲突与作用域隔离分开核对。单项写入的总耗时包含失败请求。P95 无法相加，没有用三个阶段的 P95 之和代替实测的整体 P95。工作负载使用模拟向量响应，不能把这里的吞吐量当成真实 BGE 端到端能力。
 
+### 保留失败对照和修复版
+
+前一节的完整比较要求七个探针全部有完成记录。第 5170 组在第三个持续窗口失败。修复后的四进程试验中，直写对照也有两次未完成。用下面的独立入口汇总这些原始文件，未完成结果仍记为失败。工作区不携带本机测试目录，已提交的 JSON 可以直接通过前文的 `verify_recall.py` 离线复核。
+
+```powershell
+if (-not $private -or -not (Test-Path -LiteralPath $private -PathType Container)) { throw '请指定本机封存日志目录' }
+$stopped = @('-B','scripts/memory-scale-b/summarize_write_stops.py',$private)
+& $python @stopped --prefix 5170 --out "$private/review-interrupted5170.json"
+if ($LASTEXITCODE -ne 0) { throw '核对早期两个完整窗口及第三个失败窗口' }
+& $python @stopped --probes 5192 5183 5193 5194 5196 5197 5198 --out "$private/review-probes5192.json"
+if ($LASTEXITCODE -ne 0) { throw '核对三次直写尝试与事务协调记录' }
+& $python @matrix 5190 --write-pair --background-writes --rescore $private --out "$private/review-writes5190.json"
+if ($LASTEXITCODE -ne 0) { throw '核对修复后的四个完整窗口' }
+```
+
+两个退出进程产生了相同的错误摘要。记录它们的本机运行编号和 Windows 原始文件创建、写入时间，禁止重复计入同一窗口。复制日志会改变创建时间，这部分须用原件核对。汇总不含异常堆栈或内部作用域。主机时间戳是定位信息，不能替代数据库审计。
+
+### 修复后台重读后重放原问题
+
+`3de34bb` 只调整后台事务中的查询提示复用与超时分类。与留出测试冻结版对比，服务端源码差异限于 `personal.ts`、`memory-write-queue.ts` 两处。检索源摘要变为 `c1853fe282a3fb5c2ee864b277c35e339bcab1a3f25b0c6521f5496bd825f8d8`。对修改后的版本再跑三档原问，核对每一题的类别、正负归属、三种名次、完整证据、澄清、保留与拒答。应用没有收到这些比较信号。没有在已打开的独立留出集上调参。
+
+下例是当前同一专用数据库启动期下的复测步骤，需先完成上文的固定环境检查。另选三个没有使用过的编号，三个已完全成功的冻结版原问文件须保持原字节。假设已在前文设置 `$private`、`$python`、`$evidence`，并在独立干净检出上测试。先确认旧文件能对应 `raw-*.json` 中的候选摘要。新执行记录的版本号和时间会随检出变化，留在新的复核文件里。
+
+```powershell
+$old = @("$private/quality5024.log","$private/quality5030.log")
+$id = (Get-Content -Raw -Encoding utf8 "$evidence/million.json" | ConvertFrom-Json).first
+$old += "$private/quality$id.log"
+$sizes = @('10k','100kv4','1m')
+$fresh = @()
+foreach ($i in 0..2) {
+    $n = 5850 + $i
+    $cli = @('-B','scripts/memory-scale-b/run_local_probe.py',4040,$sizes[$i],'raw',$n,$private,'--shared-host')
+    & $python @cli --check
+    if ($LASTEXITCODE -ne 0) { throw "预检未通过，保留 $n" }
+    & $python @cli
+    if ($LASTEXITCODE -ne 0) { throw "未完成 $n，保留已有记录" }
+    $fresh += "$private/quality$n.log"
+}
+& $python -B scripts/memory-scale-b/score_plan_refresh.py $evidence @old @fresh --out "$private/review-ranks5850.json"
+if ($LASTEXITCODE -ne 0) { throw '请逐条检查变化与试验版本' }
+```
+
+重新打分时，先按原问生成器的固定来源核对 1,200 条顺序和八个题组、版本摘要、模型、真实资源日志和 SQL 记录。程序再把每道题的九个公开类型字段按顺序编码，逐行比较并保存整组摘要。单条原文、标签和名次不随代码发布。公开材料能检查摘要是否一致、计数和来源是否互相对应，不能仅凭摘要复原每一道题。
+
 ### 单独运行占内存较多的嵌入式库测试
 
 以下命令面向 Node 24.16。在现有环境中，内存增长主要出现在一个进程连续建立多个 PGlite 实例时。按用例结束进程可以释放其 WebAssembly 内存。下列参数只作用于当前测试，不写入 `NODE_OPTIONS`。每条命令都应确认实际执行数量，不能把名称未匹配视为通过。

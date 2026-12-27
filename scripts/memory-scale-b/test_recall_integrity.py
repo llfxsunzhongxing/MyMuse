@@ -208,6 +208,91 @@ class AggregateTests(TestCase):
         with self.assertRaises(ValueError):
             transitions(before, after, {**changes, "first":dict(kept=2, lost=0, gained=2)}, 5)
 
+    def test_error_phases_survive_an_interrupted_write_test(self):
+        from summarize_write_stops import check_prefix, failed_window, check_stop
+        folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
+        result = json.loads((folder/"background-interrupted.json").read_bytes())
+        check_prefix(result)
+        for change in (
+            lambda t:t.update(completed=True),
+            lambda t:t["failed"]["failures"].update(append=0),
+            lambda t:t["failed"].update(accepted=t["failed"]["writes"]),
+            lambda t:t["failed"]["timings"]["admittedWait"].update(count=t["failed"]["accepted"]),
+            lambda t:t["prefix"][1].update(raw=t["failed"]["sha256"]),
+            lambda t:t["prefix"].reverse(),
+        ):
+            bad = deepcopy(result)
+            change(bad)
+            with self.assertRaises(ValueError):
+                check_prefix(bad)
+        obs = dict(scenario="writeHeavy", c=32, n=15, scheduled=15,
+                   arrivalsOverloaded=False, database=dict(deadlocks=0),
+                   consumerErrors=0, backlog=dict(end=0), reads=4, writes=11, accepted=10,
+                   errors=1, statuses=dict(ok=14, conflict409=0, timeout=0, serverError=1, degraded=0),
+                   failureSummary={"write/queue-wait":dict(count=1,maxMs=5001)})
+        sample = dict(count=10, meanMs=20, p50Ms=18, p95Ms=25, p99Ms=26, maxMs=27)
+        obs["writePhases"] = dict(admittedWait=sample, refresh=sample, append=sample,
+                                  failures=dict(admission=1,refresh=0,append=0))
+        blob = json.dumps(obs).encode()
+        record = failed_window(blob+b"\nprivate failure trace")
+        check_stop(record)
+        self.assertNotIn("private failure trace", json.dumps(record))
+        with self.assertRaises(ValueError):
+            failed_window(blob+b"\n"+blob)
+
+    def test_incomplete_direct_probes_never_count_as_completed_measurements(self):
+        from summarize_write_stops import check_processes
+        folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
+        result = json.loads((folder/"refresh-probes.json").read_bytes())
+        revision = result["fault"]["revision"]
+        check_processes(result, revision)
+        for change in (
+            lambda t:t.update(directComplete=True),
+            lambda t:t["direct"].extend(t["stopped"]),
+            lambda t:t["stopped"][0].update(completed=True),
+            lambda t:t["stopped"][0].update(attempt=t["stopped"][1]["attempt"]),
+            lambda t:t["stopped"][0].update(exitedMs=t["stopped"][1]["openedMs"]+1),
+            lambda t:t["ordered"][1].update(conflicts=4),
+            lambda t:t["ordered"].pop(),
+        ):
+            bad = deepcopy(result)
+            change(bad)
+            with self.assertRaises(ValueError):
+                check_processes(bad, revision)
+
+    def test_writes_must_not_shift_an_individual_rank_or_clarification(self):
+        from score_plan_refresh import (AFTER, FORMAT as mode, SIZES, HASHES, positions,
+                                        stamp, verify as repeat)
+        case = dict(category="paraphrase", positive=True, direct=1, strict=1, choices=1,
+                    clarify=False, abstained=False, withheld=False, full=True)
+        base = [case]*1200
+        target = stamp(positions(base))
+        self.assertNotEqual(target, stamp(positions([*base[:-1],dict(case, direct=2, choices=2)])))
+        self.assertNotEqual(target, stamp(positions([*base[:-1],dict(case, clarify=True, strict=0)])))
+        with self.assertRaises(ValueError):
+            positions(base[:-1])
+        old, tests = {}, {}
+        rev = "b"*40
+        for i,k in enumerate(SIZES):
+            build = dict(searchHash=PERSONAL_SEARCH, revision="a"*40, probes=48 if k=="1m" else 96)
+            source = str(i)*64
+            old[k] = dict(candidate=dict(size=k, build=build, questions=HASHES[k], sha256=source))
+            tests[k] = dict(before=source, after=str(i+3)*64,
+                            build=dict(build, revision=rev, searchHash=AFTER), questions=HASHES[k],
+                            previousRanks=target, currentRanks=target, changed=0, controls=4, widened=1,
+                            seconds=30.0, sql=dict(count=1201, controls=4, failures=0, cancellations=0,
+                               unbudgeted=0, p50=10, p95=20, p99=25, max=30),
+                            workers=dict(samples=30, startFreeMiB=1000, minFreeMiB=512,
+                                bgePeakWorkingSetMiB=150, nodePeakWorkingSetMiB=200,
+                                profile="shared-host-v1", startCommitMiB=4000, minCommitMiB=3000,
+                                consecutiveBelow256=0))
+        repeat(dict(kind=mode,tests=tests), old, rev)
+        for update in (dict(changed=1), dict(currentRanks="1"*64),
+                       dict(build=dict(tests["1m"]["build"], probes=96)), dict(controls=0),
+                       dict(after=tests["10k"]["before"]), dict(widened=0)):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                repeat(dict(kind=mode,tests={**tests, "1m":dict(tests["1m"], **update)}),old,rev)
+
     def test_cue_reports_require_the_intended_model_and_keep_failed_questions(self):
         part = "holdout"
         fixture = dict(questionAuthoring={part:[dict(issued=248)]})

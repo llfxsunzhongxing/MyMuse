@@ -5,6 +5,7 @@ private-log scorers can recompute the rankings, actions or request ledgers.
 """
 import argparse
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from audit_raw_ambiguity import BANDS, FIXTURES, layout_summary
@@ -19,10 +20,12 @@ from score_order import DESIGNS, SPEC
 from score_cues import ORIGINAL, PINS, RUNNER
 from score_hot_writes import phases, process_trial
 import json
+from score_plan_refresh import SIZES as SIZES_REFRESH, verify as verify_refresh
 from score_raw_pairs import HASHES, POSITIVE, NEGATIVE, VIEWS
 from score_small_dialogue import verify as verify_small_dialogue
 from score_process_pair import verify as verify_process_pair
 from summarize_stops import verify as verify_stops
+from summarize_write_stops import check_prefix, check_processes
 from verify_aggregates import capacity_trials
 from verify_batches import memory, verify as resource_windows
 from verify_followup import write_pair
@@ -441,26 +444,38 @@ def verify(folder):
         panel = load(part)
         cues(panel, part, build, panels)
         complete.extend(t["sha256"] for t in panel["trials"])
-    verify_stops(load("interrupted"), main["postgres"][0]["session"], build["revision"],
-                 complete=complete)
     earlier = load("hot-writes")
     check_writes(earlier)
-    background = load("background-writes")
-    write_pair(background, background=True)
-    processes = load("background-probes")
-    verify_process_pair(processes, background["revision"])
-    check({p["sha256"] for p in processes["trials"]}.isdisjoint(
-              p["sha256"] for p in earlier["processTrials"]) and
-          processes["fault"]["raw"] not in (earlier["fault"]["raw"], earlier["repeatFault"]["raw"]),
-          "Repeated the historical pressure probes")
-    check(background["environment"] == earlier["environment"] and
-          {r["sha256"] for r in background["cells"]}.isdisjoint(r["raw"] for r in earlier["paired"]),
-          "Changed write environment or reused measurements")
-    for cell in background["cells"]:
+    used = {earlier["fault"]["raw"], earlier["repeatFault"]["raw"],
+            *(p["sha256"] for p in earlier["processTrials"]),
+            *(r["raw"] for r in earlier["paired"])}
+    stopped = load("background-interrupted")
+    first = load("background-probes")
+    before = check_prefix(stopped)
+    verify_process_pair(first, stopped["revision"])
+    before.update([first["fault"]["raw"], *(p["sha256"] for p in first["trials"])])
+    check(len(before) == 10 and used.isdisjoint(before), "Reused historical pressure probes")
+    report = load("refresh-writes")
+    write_pair(report, background=True)
+    after = check_processes(load("refresh-probes"), report["revision"])
+    checks = {r["sha256"] for r in report["cells"]}
+    check(after.isdisjoint(checks) and (used | before).isdisjoint(after | checks)
+          and report["revision"] != stopped["revision"]
+          and report["environment"] == stopped["environment"] == earlier["environment"]
+          and datetime.fromisoformat(report["cells"][0]["firstAt"]) >=
+              datetime.fromisoformat(stopped["prefix"][-1]["finishedAt"]),
+          "Mixed pressure history, revision, intervals or environment")
+    for cell in report["cells"]:
         phases({**cell, "assertions":dict(lostUpdates=cell["lostUpdates"])}, cell["coordinated"])
+    repeat = load("refresh-ranks")
+    original = {s: load("raw-"+s) for s in SIZES_REFRESH}
+    verify_refresh(repeat, original, report["revision"])
+    complete.extend(r["after"] for r in repeat["tests"].values())
+    verify_stops(load("interrupted"), main["postgres"][0]["session"], build["revision"],
+                 complete=complete)
     for name in KNOWN:
         check_actions(load("actions-"+name),panels["regressions"]["rg2-"+name])
-    return build["revision"]
+    return build["revision"], report["revision"]
 
 
 if __name__ == "__main__":
@@ -472,4 +487,5 @@ if __name__ == "__main__":
     if args.small_only:
         print("Verified 10k and 100k recall and capacity for", verify_small(args.folder)["revision"])
     else:
-        print("Verified public recall, action and write aggregates for", verify(args.folder))
+        frozen, final = verify(args.folder)
+        print("Verified frozen recall and actions", frozen, "and write repair with replay", final)

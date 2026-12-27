@@ -1,0 +1,98 @@
+"""Check whether the background-only plan change affected any frozen raw rank.
+
+Compares per-question positions, abstentions, completeness and clarification.
+No questions, document IDs or single-request timings are published.
+"""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from score_actions import PERSONAL_SEARCH
+from score_capacity import BGE, check, digest, log, numbers, suite
+from score_raw_pairs import HASHES, read
+from verify_batches import memory
+from verify_million import ledger, read_json
+
+SIZES = ("10k", "100kv4", "1m")
+AFTER = "c1853fe282a3fb5c2ee864b277c35e339bcab1a3f25b0c6521f5496bd825f8d8"
+FORMAT = "mymuse.raw-background-plan-replay.v1"
+FIELDS = ("category", "positive", "direct", "strict", "choices", "clarify",
+          "abstained", "withheld", "full")
+
+
+def positions(rows):
+    check(len(rows) == 1200, "Incomplete rank list")
+    return [tuple(r[k] for k in FIELDS) for r in rows]
+
+
+def stamp(values):
+    return sha256(json.dumps(values, separators=(",", ":")).encode()).hexdigest()
+
+
+def compare(left, right, size):
+    prior, raw = read(left)
+    newer, result = read(right)
+    rows, source = log(right)
+    _, stats = suite(rows, size, False)
+    check(prior["size"] == newer["size"] == size and prior["model"] == newer["model"] == BGE
+          and newer["sha256"] == source and prior["unique"] == newer["unique"],
+          "Wrong scale or model")
+    a, b = positions(raw), positions(result)
+    check(all(x[:2] == y[:2] for x, y in zip(a, b, strict=True)), "Different strata")
+    return dict(before=prior["sha256"], after=source, build=newer["build"],
+                questions=newer["questions"], previousRanks=stamp(a), currentRanks=stamp(b),
+                changed=sum(x != y for x, y in zip(a, b, strict=True)),
+                sql=ledger(rows[-1]["vectorSql"]), widened=stats["widened"],
+                controls=stats["directChecks"], seconds=stats["seconds"],
+                workers=memory(read_json(right.with_suffix(".memory.json").read_bytes()), True))
+
+
+def verify(result, original, revision):
+    digest(revision, 40)
+    check(set(result) == {"kind", "tests"} and result["kind"] == FORMAT and
+          set(result["tests"]) == set(SIZES), "Require all three sizes")
+    seen = set()
+    for size in SIZES:
+        row = result["tests"][size]
+        earlier = original[size]["candidate"]
+        plan = earlier["build"]
+        check(earlier["size"] == size and plan["searchHash"] == PERSONAL_SEARCH and
+              row["before"] == earlier["sha256"] and
+              row["questions"] == earlier["questions"] == HASHES[size] and
+              row["build"] == dict(plan, revision=revision, searchHash=AFTER),
+              "Different source or read plan")
+        for k in ("before", "after"):
+            check(digest(row[k]) not in seen, "Reused read log")
+            seen.add(row[k])
+        numbers(row, ("controls", "changed", "widened"))
+        numbers(row, ("seconds",), True)
+        sql = row["sql"]
+        check(row["seconds"] > 0 and ledger(sql) == sql and
+              sql["count"] == 1200 + row["widened"] and sql["controls"] == row["controls"],
+              "Unexpected SQL totals")
+        memory(row["workers"], shared=True)
+        check(digest(row["previousRanks"]) == digest(row["currentRanks"])
+              and row["changed"] == 0, "Rank or confirmation changed after write optimization")
+    return seen
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("evidence", type=Path)
+    p.add_argument("baseline", type=Path, nargs=3, help="Frozen 10k, 100k and 1m raw logs")
+    p.add_argument("repeat", type=Path, nargs=3, help="New 10k, 100k and 1m raw logs")
+    p.add_argument("--out", type=Path, required=True)
+    args = p.parse_args()
+    old = {k: read_json((args.evidence / f"raw-{k}.json").read_bytes()) for k in SIZES}
+    rows = {k: compare(a,b,k) for k,a,b in zip(SIZES,args.baseline,args.repeat,strict=True)}
+    result = dict(kind=FORMAT, tests=rows)
+    for k, row in rows.items():
+        print(k, "changed", row["changed"], "seconds", round(row["seconds"],2))
+    verify(result, old, rows["10k"]["build"]["revision"])
+    if args.out.exists():
+        check(read_json(args.out.read_bytes()) == result, "Different repeat evidence")
+    else:
+        with args.out.open("x", encoding="utf8") as f:
+            json.dump(result, f, indent=2, allow_nan=False)
+            f.write("\n")
