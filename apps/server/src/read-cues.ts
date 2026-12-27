@@ -75,6 +75,20 @@ function subjectTerms(lexical: string[]) {
   return selected.length ? selected : lexical.slice(0, 3);
 }
 
+// Treat “review before signing” as different evidence from a bare mention
+// of signing in a dated document. Keep it a tie-breaker, not a time filter.
+function sequenceHints(text: string) {
+  const found = new Set<string>();
+  for (const [, action, order] of text.matchAll(
+    /([\p{Script=Han}]{2})(?:之|以)?([前后])(?=\s*(?:[需须要应请得才再先还能可务就]|[，。！？,?!、]|$))/gu,
+  )) {
+    if (/[当目最然之以]$/u.test(action)) continue;
+    for (const middle of ["", "之", "以"]) found.add(action + middle + order);
+    if (found.size >= 6) break;
+  }
+  return [...found];
+}
+
 // Keep candidate work independent of the number of numbers in pasted text.
 // A question containing many incompatible anchors needs more context.
 export function bodyCues(question: string) {
@@ -88,6 +102,7 @@ export function bodyCues(question: string) {
     .slice(0, 32);
   if (!lexical.length) return;
   const subjects = subjectTerms(lexical);
+  const sequence = sequenceHints(question);
   const all = [...new Set([...observed.values()].flatMap((c) => c.pieces))];
   const spans = [all];
   // A short cue in the middle often disappears from the first/last span.
@@ -124,7 +139,8 @@ export function bodyCues(question: string) {
       // A shared date and a generic prefix can tie long passages. Keep
       // counting distinct evidence for the later part of the question,
       // including a second place, topic or condition. Repeats count once.
-      return Math.min(5, bonus) + Math.min(18, support) * 0.25 + shared * 0.5;
+      const ordered = sequence.some((phrase) => value.includes(phrase)) ? 1.4 : 0;
+      return Math.min(5, bonus) + Math.min(18, support) * 0.25 + shared * 0.5 + ordered;
     },
   };
 }

@@ -95,6 +95,21 @@ test("longer questions retain evidence after a shared date, title and opening ph
   assert.equal(clue.score(specific.replace("01-12", "01-13")), 0);
 });
 
+test("sequence evidence must bind the direction to the action and keep date constraints", () => {
+  const text = "2026-12-04 合同签署";
+  const before = bodyCues(text + "前要确认的地址变更是哪次？");
+  const after = bodyCues(text + "之后再确认的地址变更是哪次？");
+  assert(before && after);
+  const a = text + "前需确认地址变更";
+  const b = text + "后需确认地址变更";
+  const c = text + "。地址变更前需确认";
+  assert(before.score(a) > before.score(b));
+  assert(before.score(a) > before.score(c));
+  assert(after.score(b) > after.score(a));
+  assert(before.score(a.replace("签署前", "签署之前")) > before.score(b));
+  assert.equal(after.score(b.replace("12-04", "12-05")), 0);
+});
+
 test("unsupported input cannot expand into large numeric pools", () => {
   for (const q of [
     "2025-02-29 预约",
