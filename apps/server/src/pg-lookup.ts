@@ -10,7 +10,7 @@ import { type DisplayRetry, exactKeyCoverage, pgSearch } from "./pg-memory.ts";
 
 import { type ReadFilters, readConstraints } from "./read-constraints.ts";
 import { bodyCues } from "./read-cues.ts";
-import { quoteRelevance, titleWeight } from "./read-order.ts";
+import { asksForMatches, quoteRelevance, titleWeight } from "./read-order.ts";
 
 export { queryConstraints, requestedBusinessId } from "./read-constraints.ts";
 
@@ -327,12 +327,21 @@ export async function boundedCandidates(
       // at a known token boundary (e.g. "金额为123" or "34-123", never "AB-123").
       // Bound metadata separately; neither a partial index nor a truncated
       // posting list can turn an overflow into a unique answer.
-      const prefix =
-        literals.length === 1 && terms.size >= 3
-          ? literals[0].phrase.match(/(?:\p{Script=Han}|[0-9][-_ ])([0-9]{3,24})$/u)?.[1]
+      // A list request with a clipped structured code often matches a
+      // year's worth of invoices. Scan more *metadata* for this narrow
+      // shape only. Keep the 128 body limit, never infer a missing digit,
+      // and never use a partial code as an exact business identifier.
+      const listPrefix =
+        literals.length === 1 && terms.size >= 3 && asksForMatches(literals[0].intent)
+          ? literals[0].phrase.match(/(?<![a-z0-9])[a-z]{2}-[0-9]{4}-([0-9]{2,4})$/u)?.[1]
           : undefined;
+      const prefix =
+        listPrefix ??
+        (literals.length === 1 && terms.size >= 3
+          ? literals[0].phrase.match(/(?:\p{Script=Han}|[0-9][-_ ])([0-9]{3,24})$/u)?.[1]
+          : undefined);
       if (prefix) {
-        const metadataBudget = 512;
+        const metadataBudget = listPrefix ? 4096 : 512;
         const part = "$" + params.push(prefix);
         quoted = `(WITH postings AS MATERIALIZED (
           SELECT revision,search_terms FROM memory_projection
@@ -472,7 +481,7 @@ export async function boundedCandidates(
     params.length = 4;
   }
   const collect = (connection: Store) =>
-    connection.query<{ data: Fact; quote_limited: boolean }>(
+    connection.query<{ data: Fact | null; quote_limited: boolean }>(
       `
     WITH ${quoted ? `quoted AS MATERIALIZED ${quoted},` : ""} hits AS MATERIALIZED (${pools.join(" UNION ")}),
     candidate AS MATERIALIZED (SELECT * FROM hits ${
@@ -482,7 +491,7 @@ export async function boundedCandidates(
         AND d.agent_id=$2 AND d.relation='depends' AND d.downstream_revision=h.revision`
         : ""
     })
-    SELECT e.data, ${quoted ? `(SELECT count(*) > ${quoteBudget} FROM quoted)` : "false"} AS quote_limited FROM candidate c
+    SELECT e.data, false AS quote_limited, e.revision AS hit_revision FROM candidate c
     JOIN personal_events e ON e.owner=$1 AND e.agent_id=$2 AND e.revision=c.revision
     JOIN memory_projection p ON p.owner=e.owner AND p.agent_id=e.agent_id AND p.fact_key=e.fact_key AND p.revision=e.revision
     WHERE p.usable AND NOT p.stale AND p.status='active' AND e.valid_time @> $3::timestamptz ${displayDay}
@@ -490,7 +499,13 @@ export async function boundedCandidates(
       AND NOT EXISTS(SELECT 1 FROM personal_events newer
         WHERE newer.owner=e.owner AND newer.agent_id=e.agent_id AND newer.fact_key=e.fact_key
           AND newer.revision>e.revision AND newer.valid_time @> $3::timestamptz)
-    ORDER BY e.revision DESC`,
+    ${
+      quoted
+        ? `UNION ALL SELECT NULL, true, NULL
+         WHERE EXISTS(SELECT 1 FROM quoted OFFSET ${quoteBudget} LIMIT 1)`
+        : ""
+    }
+    ORDER BY hit_revision DESC NULLS FIRST`,
       params,
     );
   const collectPage = () =>
@@ -518,9 +533,12 @@ export async function boundedCandidates(
           throw error;
         })
     : await collect(db);
+  // An overflowing index window can contain only stale or suppressed
+  // records. Preserve its separate marker even when no event survives.
+  const quoteLimited = rows.some((r) => r.quote_limited);
   const selected = rows
     .map((r) => r.data)
-    .filter((f) => ![f.key, f.value, f.nextStep ?? ""].some(retired));
+    .filter((f): f is Fact => f !== null && ![f.key, f.value, f.nextStep ?? ""].some(retired));
   const contains = (s: string, token: string) =>
     s.normalize("NFKC").toLowerCase().includes(token.normalize("NFKC").toLowerCase());
   let relevant = selected.filter((f) => {
@@ -577,7 +595,6 @@ export async function boundedCandidates(
       const score = cues.score(f.value);
       if (score) priority.set(f.revision, score);
     }
-  const quoteLimited = Boolean(rows[0]?.quote_limited);
   const ambiguous = quoteLimited || (Boolean(strict) && relevant.length > 1);
   return { state, found, priority, ambiguous, roots, constraints, quoteLimited };
 }

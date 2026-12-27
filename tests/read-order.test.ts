@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFragment } from "../apps/server/src/memory-rank.ts";
+import { queryConstraints } from "../apps/server/src/read-constraints.ts";
 import { asksForMatches, quoteRelevance, titleWeight } from "../apps/server/src/read-order.ts";
 
 test("a quoted list request is separate from picking a single fact or acting on it", () => {
@@ -19,6 +20,18 @@ test("a quoted list request is separate from picking a single fact or acting on 
     "查找{}相关的记录。提交它！",
   ])
     assert(!q(s), s);
+});
+
+test("the words around a list quote are not mistaken for a topic", () => {
+  const fragment = "「南山音乐厅二楼的座位」";
+  for (const intent of ["请找出与", "查找和", "查询跟", "检索", "请查找所有与"]) {
+    assert.equal(queryConstraints(intent + fragment + "相关的记录").topic, undefined, intent);
+  }
+  assert.equal(
+    queryConstraints("同样是演出，与" + fragment + "对应的那条记录是什么？").topic,
+    "演出",
+  );
+  assert.equal(queryConstraints("查找关于演出的记录").topic, "演出");
 });
 
 test("a requested continuation prefers substantive endings without guessing a unique source", () => {

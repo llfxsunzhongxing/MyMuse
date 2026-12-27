@@ -370,6 +370,24 @@ test("do not let a clipped span hide a second complete numeric suffix past the t
   assert.equal((await find(invoice + "738")).quoteLimited, false);
   await pad(512, 513);
   assert.equal((await find(invoice + "738")).quoteLimited, true);
+
+  const list = (digits: string) => {
+    const query = "请找出与「" + invoice + digits + "」相关的记录";
+    return boundedCandidates(db, "many", "default", query, undefined, async () => query);
+  };
+  const partial = await list("４９");
+  assert.equal(partial.quoteLimited, false);
+  assert.equal(partial.ambiguous, true);
+  assert.equal(partial.constraints.businessId, undefined);
+  assert.deepEqual(partial.state.facts.map((f) => f.key).sort(), ["场地:128", "场地:71"]);
+  assert.equal((await list("7389")).ambiguous, false);
+  assert.equal((await list("7")).quoteLimited, true);
+  await pad(514, 4096);
+  assert.equal((await list("7389")).quoteLimited, false);
+  await pad(4097, 4097);
+  const truncated = await list("7389");
+  assert.equal(truncated.quoteLimited, true);
+  assert.equal(truncated.ambiguous, true);
 });
 
 test("a reported reassignment is verbatim evidence only for a read, never a loose suggestion", async (t) => {

@@ -2,6 +2,7 @@
 // embeddings, query expansion, remembered text, or a previous model reply.
 import { literalLookup, readFragment } from "./memory-rank.ts";
 import { directTerms } from "./pg-bounded.ts";
+import { asksForMatches } from "./read-order.ts";
 
 export function isoDay(year: string, month: string, date: string) {
   const iso = year + "-" + month.padStart(2, "0") + "-" + date.padStart(2, "0");
@@ -72,7 +73,10 @@ export function queryConstraints(text: string) {
   )
     ?.trim()
     .replace(/^(?:(?:请)?(?:查询|查找|检索|查看|找出|确认|核对)|我之前记过)\s*/u, "");
+  // Removing the quoted text can leave "找出与相关的记录". Neither
+  // the preposition nor 相关 is an additional subject constraint.
   const topic =
+    !(literal && asksForMatches(literal.intent)) &&
     subject &&
     !/(?:编号|代码|对应|邮箱|「|」|“|”|原文|这条|那条|当天|相关的|引用|包含|提到|所有|哪些|我自己|之前|帮我|最近|今天|最新|上周|上个月|本周|本月|查询|查找|检索|找出|核对|确认|依赖|上游|前置条件)/u.test(
       subject,
