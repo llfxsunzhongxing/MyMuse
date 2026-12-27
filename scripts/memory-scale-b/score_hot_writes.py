@@ -56,6 +56,57 @@ def admission_failure(blob):
                 raw=sha256(blob).hexdigest())
 
 
+def warmup_failure(blob):
+    """A warmup interruption is diagnostic only and has no measured cell."""
+    prefix = b"Error: Warmup failure: "
+    lines = [json.loads(line[len(prefix):]) for line in blob.splitlines() if line.startswith(prefix)]
+    require(len(lines) == 1 and not any(line.startswith(b"{") for line in blob.splitlines()),
+            "Expected one aborted warmup")
+    w = lines[0]
+    t = w["writePhases"]
+    check_spans(t["appendStats"], w["factsAccepted"])
+    require(w["durationMs"] == 120000 and w["writes"] + w["reads"] == w["requests"]
+            and w["writes"] == w["factsAccepted"] + w["statuses"]["serverError"]
+            and not w["backlog"]["end"] and w["factsAccepted"] == t["admittedWait"]["count"],
+            "Warmup accounting mismatch")
+    report = admission_failure(json.dumps({**w, "scenario": "writeHeavy", "c": w["concurrency"],
+                                          "n": w["requests"], "errors": w["statuses"]["serverError"]}).encode())
+    return {**report, "warmupOnly":True, "raw":sha256(blob).hexdigest(),
+            "appendStats":t["appendStats"], "writeLatency":w["writeLatency"]}
+
+
+def process_trial(raw):
+    p = json.loads(raw)
+    ordered = p.get("ordered", False)
+    require(type(ordered) is bool and re.fullmatch("[a-f0-9]{40}", p["revision"])
+            and p["kind"] == "independent-writers-v1"
+            and (p["workers"], p["lanes"], p["samples"]) == (4, 8, 16)
+            and p["total"] == p["watermark"] == 512 and p["verifiedKeys"] == 32
+            and p["initialRejected"] == 3 <= p["conflicts"]
+            and p["invalidAcks"] == p["replayed"] == 0
+            and len(p["consumers"]) == 2 and sum(p["consumers"]) == 512
+            and all(type(x) is int and x>0 for x in p["consumers"])
+            and type(p["elapsedMs"]) is int and p["elapsedMs"] > 0
+            and 2 <= p["peakAttempts"] <= 32, "Incomplete process contention probe")
+    if ordered:
+        pressure = p["pressure"]
+        require(p["conflicts"] == 3 and p["peakAttempts"] == 2
+                and pressure["recovered"] == 1 and pressure["expiredCalls"] == pressure["bad"] == 0
+                and pressure["n"] == 2 and 0 <= pressure["independentMs"] < 4500
+                and 4800 <= pressure["waitedMs"] < 9000, "Unsafe admission or lock failure")
+    return {**p, "ordered":ordered, "sha256":sha256(raw).hexdigest()}
+
+
+def process_trials(paths):
+    rows = [process_trial(p.read_bytes()) for p in paths]
+    require(len({r["sha256"] for r in rows}) == len(rows), "Repeated process probe")
+    for ordered in (False,True):
+        part = [r for r in rows if r["ordered"] == ordered]
+        require(len(part)>=3 and len({r["revision"] for r in part})==1,
+                "Need three full trials on each process build")
+    return rows
+
+
 def phases(m, queued):
     n = m["writes"]
     require(m["statuses"] == dict(ok=m["reads"] + m["factsAccepted"],
@@ -143,6 +194,8 @@ if __name__ == "__main__":
     p.add_argument("--pair", type=int)
     p.add_argument("--pair-root", type=Path, help="Optional separate folder for the four original cells")
     p.add_argument("--failure-log", type=Path)
+    p.add_argument("--warmup-log", type=Path)
+    p.add_argument("--process-trials", nargs="+", type=Path)
     p.add_argument("--repeat-fault", type=Path)
     p.add_argument("--out", type=Path)
     a = p.parse_args()
@@ -151,6 +204,10 @@ if __name__ == "__main__":
     data = grade(a.root, a.trend, a.fault, a.pair, a.pair_root)
     if a.failure_log:
         data["failedCell"] = admission_failure(a.failure_log.read_bytes())
+    if a.warmup_log:
+        data["failedWarmup"] = warmup_failure(a.warmup_log.read_bytes())
+    if a.process_trials:
+        data["processTrials"] = process_trials(a.process_trials)
     if a.repeat_fault:
         repeat = pressure(a.repeat_fault.read_bytes())
         require(a.pair and all(row["revision"] == repeat["revision"] for row in data["paired"])

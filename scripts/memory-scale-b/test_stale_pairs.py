@@ -65,3 +65,14 @@ class PairedBlindTests(TestCase):
             action(rows)
             with self.assertRaises(ValueError):
                 inspect(rows, self.labels, self.spec)
+
+    def test_conflict_counts_do_not_credit_uncertainty_as_explicit_conflict(self):
+        from score_conflict_panels import check_pair
+        changed = dict(conflict=1, uncertain=2, compatible=1, unavailable=0)
+        decoy = dict(conflict=0, uncertain=1, compatible=3, unavailable=0)
+        result = dict(n=4, families=3, changed=changed, decoy=decoy, flagged=3, paired=2, pairedFamilies=1)
+        check_pair(result, 4)
+        for edit in (dict(paired=4), dict(paired=1), dict(pairedFamilies=3), dict(flagged=1),
+                     dict(changed=dict(changed, conflict=-1, uncertain=4))):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                check_pair({**result, **edit}, 4)

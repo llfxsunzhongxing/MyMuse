@@ -1,7 +1,7 @@
 from unittest import TestCase
 
 from audit_raw_ambiguity import band, constraint, signatures
-from score_hot_writes import phases, pressure, timings
+from score_hot_writes import phases, pressure, process_trial, timings, warmup_failure
 import json
 
 
@@ -35,6 +35,24 @@ class WritesTests(TestCase):
                      dict(failures={"write/queue-wait":dict(count=30,maxMs=5099)})]:
             with self.assertRaises(ValueError):
                 pressure(json.dumps({**report,**diff}).encode())
+
+    def test_process_reports_require_correct_acks_and_a_real_stall(self):
+        item = dict(kind="independent-writers-v1", workers=4, lanes=8, samples=16, total=512,
+                    elapsedMs=8000, revision="1"*40, conflicts=3, initialRejected=3, peakAttempts=2,
+                    consumers=[200,312], watermark=512, replayed=0, verifiedKeys=32, invalidAcks=0)
+        def parse(**diff):
+            return process_trial(json.dumps({**item,**diff}).encode())
+        self.assertFalse(parse()["ordered"])
+        stall=dict(independentMs=23,waitedMs=5000,expiredCalls=0,recovered=1,n=2,bad=0)
+        item.update(ordered=True,pressure=stall)
+        self.assertTrue(parse()["ordered"])
+        for mutation in (dict(conflicts=4), dict(watermark=511), dict(verifiedKeys=31),
+                         dict(consumers=[512,0]), dict(replayed=1),dict(invalidAcks=1),
+                         dict(pressure={**stall,"expiredCalls":1}), dict(pressure={**stall,"waitedMs":4})):
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                parse(**mutation)
+        with self.assertRaises(ValueError):
+            warmup_failure(b'{"stage":"end"}')
 
     def test_mixed_measurement_and_incomplete_retries(self):
         base = dict(count=1,meanMs=2,p50Ms=1,p95Ms=2,p99Ms=3,maxMs=4)

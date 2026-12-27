@@ -1,0 +1,1425 @@
+{
+  "kind": "paired-memory-evidence-v1",
+  "source": "5f3ec375179e20e2e94469e018189188f34e2e7e5f21cbecbd99fcfa648c1876",
+  "release": "617c51dc200b5ab09970834144c7e51c77959af0",
+  "external": {
+    "dev1": {
+      "logSha256": "666da35f74e5e25e3118bba767081793302b2b71be21f05af6059bdd9cf197ac",
+      "panel": "development",
+      "build": "6e907c3838299ed0d521786bbe1bc305224fd07b",
+      "judge": "06b1b9c0458c68e3f5d0acbb0e87c2c76d9b733f5322989f7d6080fd1885acda",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 108,
+        "completed": 108,
+        "usage": {
+          "prompt": 168045,
+          "cache": 142720,
+          "generation": 4304
+        },
+        "models": {
+          "deepseek-flash": 108
+        },
+        "status": {
+          "verified": 99,
+          "invalid": 1
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 30,
+          "uncertain": 4,
+          "compatible": 65,
+          "unavailable": 1
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 0,
+          "compatible": 98,
+          "unavailable": 1
+        },
+        "flagged": 34,
+        "paired": 34,
+        "pairedFamilies": 28
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 27,
+            "uncertain": 1,
+            "compatible": 22,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 0,
+            "compatible": 49,
+            "unavailable": 0
+          },
+          "flagged": 28,
+          "paired": 28,
+          "pairedFamilies": 28
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 3,
+            "compatible": 43,
+            "unavailable": 1
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 0,
+            "compatible": 49,
+            "unavailable": 1
+          },
+          "flagged": 6,
+          "paired": 6,
+          "pairedFamilies": 6
+        }
+      }
+    },
+    "dev2": {
+      "logSha256": "70185c8c8357db2397af36871646cd6749be4b341f549489dc373931cba3e611",
+      "panel": "development",
+      "build": "df5b141092cbd34f5d0497d84251689d666b8066",
+      "judge": "31fc52d580ed3601305b5c8c87dc2d5089dd70a0f972dd72a57efa025c92fe55",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 149,
+        "completed": 149,
+        "usage": {
+          "prompt": 277401,
+          "cache": 216448,
+          "generation": 10233
+        },
+        "models": {
+          "deepseek-flash": 149
+        },
+        "status": {
+          "verified": 69,
+          "invalid": 31
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 32,
+          "uncertain": 22,
+          "compatible": 15,
+          "unavailable": 31
+        },
+        "decoy": {
+          "conflict": 0,
+          "uncertain": 1,
+          "compatible": 68,
+          "unavailable": 31
+        },
+        "flagged": 54,
+        "paired": 53,
+        "pairedFamilies": 45
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 29,
+            "uncertain": 7,
+            "compatible": 3,
+            "unavailable": 11
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 1,
+            "compatible": 38,
+            "unavailable": 11
+          },
+          "flagged": 36,
+          "paired": 35,
+          "pairedFamilies": 35
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 15,
+            "compatible": 12,
+            "unavailable": 20
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 0,
+            "compatible": 30,
+            "unavailable": 20
+          },
+          "flagged": 18,
+          "paired": 18,
+          "pairedFamilies": 18
+        }
+      }
+    },
+    "dev3": {
+      "logSha256": "eb91e6a8f3f6fbcc72db3f13a8111f83dd2d1983102ab167140016c1be0bd0a2",
+      "panel": "development",
+      "build": "a3523f78b4fdd7471c60fc60f6ca3bebc86768ab",
+      "judge": "27a3ca663ce188a85be3d5bb69b5ae435281a47c2640e3394eab533c80b4526a",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 102,
+        "completed": 102,
+        "usage": {
+          "prompt": 206896,
+          "cache": 171520,
+          "generation": 3857
+        },
+        "models": {
+          "deepseek-flash": 102
+        },
+        "status": {
+          "verified": 98,
+          "invalid": 2
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 33,
+          "uncertain": 49,
+          "compatible": 16,
+          "unavailable": 2
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 4,
+          "compatible": 93,
+          "unavailable": 2
+        },
+        "flagged": 82,
+        "paired": 77,
+        "pairedFamilies": 69
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 30,
+            "uncertain": 16,
+            "compatible": 2,
+            "unavailable": 2
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 3,
+            "compatible": 44,
+            "unavailable": 2
+          },
+          "flagged": 46,
+          "paired": 42,
+          "pairedFamilies": 42
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 33,
+            "compatible": 14,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 1,
+            "compatible": 49,
+            "unavailable": 0
+          },
+          "flagged": 36,
+          "paired": 35,
+          "pairedFamilies": 35
+        }
+      }
+    },
+    "dev4": {
+      "logSha256": "fede33bc1d80c06ca6256d93ceb2156309bb31db37732ac7c4bdf336aacb226d",
+      "panel": "development",
+      "build": "1721b61bb09186ee0b15de03db5a1e1bdf42ab5b",
+      "judge": "155e6698d71477ac528925daed38008c4469d0c26c341f1336ed69b86f55d149",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 105,
+        "completed": 105,
+        "usage": {
+          "prompt": 211638,
+          "cache": 156800,
+          "generation": 4183
+        },
+        "models": {
+          "deepseek-flash": 105
+        },
+        "status": {
+          "verified": 99,
+          "invalid": 1
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 36,
+          "uncertain": 50,
+          "compatible": 13,
+          "unavailable": 1
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 6,
+          "compatible": 92,
+          "unavailable": 1
+        },
+        "flagged": 86,
+        "paired": 79,
+        "pairedFamilies": 70
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 33,
+            "uncertain": 15,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 4,
+            "compatible": 45,
+            "unavailable": 0
+          },
+          "flagged": 48,
+          "paired": 43,
+          "pairedFamilies": 43
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 35,
+            "compatible": 11,
+            "unavailable": 1
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 47,
+            "unavailable": 1
+          },
+          "flagged": 38,
+          "paired": 36,
+          "pairedFamilies": 36
+        }
+      }
+    },
+    "dev5": {
+      "logSha256": "5d0bb37607e82642b48dd6a321b7744b83379f83ac0839107ece60ee0b2f9003",
+      "panel": "development",
+      "build": "9b2571abb5f03e7bf4b6b8433463b646a3cdedda",
+      "judge": "3262f7770b4f5fffe358fd0baf9d2f6727b110309312a7c4f9f116d98f00fb9c",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 108,
+        "completed": 108,
+        "usage": {
+          "prompt": 106576,
+          "cache": 64128,
+          "generation": 4432
+        },
+        "models": {
+          "deepseek-flash": 108
+        },
+        "status": {
+          "verified": 97,
+          "invalid": 3
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 30,
+          "uncertain": 58,
+          "compatible": 9,
+          "unavailable": 3
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 6,
+          "compatible": 90,
+          "unavailable": 3
+        },
+        "flagged": 88,
+        "paired": 81,
+        "pairedFamilies": 72
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 27,
+            "uncertain": 18,
+            "compatible": 3,
+            "unavailable": 2
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 5,
+            "compatible": 42,
+            "unavailable": 2
+          },
+          "flagged": 45,
+          "paired": 39,
+          "pairedFamilies": 39
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 40,
+            "compatible": 6,
+            "unavailable": 1
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 1,
+            "compatible": 48,
+            "unavailable": 1
+          },
+          "flagged": 43,
+          "paired": 42,
+          "pairedFamilies": 42
+        }
+      }
+    },
+    "dev6": {
+      "logSha256": "aa8e4f9b297ef56a05ddb6689f7e539cc6feefd2b79eac0f41fa72e0cce80008",
+      "panel": "development",
+      "build": "e396c5ffd220756c910f1411ee63d387fdcf8b90",
+      "judge": "cbe187bc58f8eab3f0de00da5d9eaf607218fb6a4b0b7003138b003c8c455d15",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 101157,
+          "cache": 58368,
+          "generation": 3999
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 33,
+          "uncertain": 55,
+          "compatible": 12,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 7,
+          "compatible": 92,
+          "unavailable": 0
+        },
+        "flagged": 88,
+        "paired": 80,
+        "pairedFamilies": 71
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 29,
+            "uncertain": 17,
+            "compatible": 4,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 5,
+            "compatible": 44,
+            "unavailable": 0
+          },
+          "flagged": 46,
+          "paired": 40,
+          "pairedFamilies": 40
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 4,
+            "uncertain": 38,
+            "compatible": 8,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 42,
+          "paired": 40,
+          "pairedFamilies": 40
+        }
+      }
+    },
+    "dev7": {
+      "logSha256": "7126ea7d5a59b6532a11ca702d52f2e52bc9fec3b64791e92161323a368bda12",
+      "panel": "development",
+      "build": "3c42c177f12284d8adc05b74dc389f6d3ea3444d",
+      "judge": "d62e4c23b4c715ba7d325250f4467b529516b8a6bef69d33e934edbfca26a426",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 110588,
+          "cache": 62336,
+          "generation": 4326
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 39,
+          "uncertain": 46,
+          "compatible": 15,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 9,
+          "compatible": 90,
+          "unavailable": 0
+        },
+        "flagged": 85,
+        "paired": 75,
+        "pairedFamilies": 66
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 32,
+            "uncertain": 14,
+            "compatible": 4,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 6,
+            "compatible": 43,
+            "unavailable": 0
+          },
+          "flagged": 46,
+          "paired": 39,
+          "pairedFamilies": 39
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 7,
+            "uncertain": 32,
+            "compatible": 11,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 3,
+            "compatible": 47,
+            "unavailable": 0
+          },
+          "flagged": 39,
+          "paired": 36,
+          "pairedFamilies": 36
+        }
+      }
+    },
+    "dev8": {
+      "logSha256": "f18ebfdf2d6b59078a758f99b8ca5a6fc3b801e931b39cfbf8e24dcb10ca59be",
+      "panel": "development",
+      "build": "fb85a895d4fee0f0cddfddf3aaac21c5ffe4d16c",
+      "judge": "2d3c4482f9df155cf87ca40da1a6364d3c19aae28754a0a1de272ffcb4d3e5e3",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 105063,
+          "cache": 85226,
+          "generation": 4035
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 38,
+          "uncertain": 45,
+          "compatible": 17,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 7,
+          "compatible": 92,
+          "unavailable": 0
+        },
+        "flagged": 83,
+        "paired": 75,
+        "pairedFamilies": 66
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 32,
+            "uncertain": 14,
+            "compatible": 4,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 5,
+            "compatible": 44,
+            "unavailable": 0
+          },
+          "flagged": 46,
+          "paired": 40,
+          "pairedFamilies": 40
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 6,
+            "uncertain": 31,
+            "compatible": 13,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 37,
+          "paired": 35,
+          "pairedFamilies": 35
+        }
+      }
+    },
+    "dev9": {
+      "logSha256": "d55c2a4eea80d5e5dc285a087a32c6964497e711a2577e1d25d2677200afaecb",
+      "panel": "development",
+      "build": "a119a37d23362dc2679d97256c5b83de8eafea0c",
+      "judge": "138401d898a1c0de6958bdd7c40a46fbe1a83ae32f0fb2bb16bfe1f4491453a0",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 94119,
+          "cache": 74729,
+          "generation": 3955
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 34,
+          "uncertain": 56,
+          "compatible": 10,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 7,
+          "compatible": 92,
+          "unavailable": 0
+        },
+        "flagged": 90,
+        "paired": 82,
+        "pairedFamilies": 73
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 31,
+            "uncertain": 18,
+            "compatible": 1,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 5,
+            "compatible": 44,
+            "unavailable": 0
+          },
+          "flagged": 49,
+          "paired": 43,
+          "pairedFamilies": 43
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 38,
+            "compatible": 9,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 41,
+          "paired": 39,
+          "pairedFamilies": 39
+        }
+      }
+    },
+    "dev10": {
+      "logSha256": "93fe2b5ea12a9e1c138dc4e276bf68b4ee53ce5810384bda0ed6d2f1719ce286",
+      "panel": "development",
+      "build": "68b457497c8883fa9b165ad7cd376e95a8697509",
+      "judge": "efc8b86accee56a375f56d6500ca1151b55e9cab2c65d0a99564db71d6db22af",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 100950,
+          "cache": 50560,
+          "generation": 4089
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 33,
+          "uncertain": 57,
+          "compatible": 10,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 6,
+          "compatible": 93,
+          "unavailable": 0
+        },
+        "flagged": 90,
+        "paired": 83,
+        "pairedFamilies": 74
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 29,
+            "uncertain": 18,
+            "compatible": 3,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 4,
+            "compatible": 45,
+            "unavailable": 0
+          },
+          "flagged": 47,
+          "paired": 42,
+          "pairedFamilies": 42
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 4,
+            "uncertain": 39,
+            "compatible": 7,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 43,
+          "paired": 41,
+          "pairedFamilies": 41
+        }
+      }
+    },
+    "val1": {
+      "logSha256": "60b7d8e2cb6c1688ebfd1ac6297cdcd21abc0acf9a59c33c8cad87ed7b6058d8",
+      "panel": "validation",
+      "build": "a119a37d23362dc2679d97256c5b83de8eafea0c",
+      "judge": "138401d898a1c0de6958bdd7c40a46fbe1a83ae32f0fb2bb16bfe1f4491453a0",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "f490c9da8f6e8fc28d78aa0bc333af10cc6bb03301695063f430d8b8b0f96ceb",
+      "labels": "d115806729d8af1649ea9d5c37e4fe667d1845cd5e248fb5c76b3f91878edd04",
+      "diagnostics": {
+        "calls": 101,
+        "completed": 101,
+        "usage": {
+          "prompt": 94547,
+          "cache": 51712,
+          "generation": 3981
+        },
+        "models": {
+          "deepseek-flash": 101
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 32,
+          "uncertain": 60,
+          "compatible": 8,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 0,
+          "compatible": 99,
+          "unavailable": 0
+        },
+        "flagged": 92,
+        "paired": 91,
+        "pairedFamilies": 82
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 49,
+          "changed": {
+            "conflict": 25,
+            "uncertain": 23,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 0,
+            "compatible": 50,
+            "unavailable": 0
+          },
+          "flagged": 48,
+          "paired": 48,
+          "pairedFamilies": 47
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 7,
+            "uncertain": 37,
+            "compatible": 6,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 0,
+            "compatible": 49,
+            "unavailable": 0
+          },
+          "flagged": 44,
+          "paired": 43,
+          "pairedFamilies": 43
+        }
+      }
+    },
+    "val2": {
+      "logSha256": "093f15c7556f7d4901a2eeb1a984c841857030d94c9f2df97843db727f0da37b",
+      "panel": "validation",
+      "build": "68b457497c8883fa9b165ad7cd376e95a8697509",
+      "judge": "efc8b86accee56a375f56d6500ca1151b55e9cab2c65d0a99564db71d6db22af",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "f490c9da8f6e8fc28d78aa0bc333af10cc6bb03301695063f430d8b8b0f96ceb",
+      "labels": "d115806729d8af1649ea9d5c37e4fe667d1845cd5e248fb5c76b3f91878edd04",
+      "diagnostics": {
+        "calls": 101,
+        "completed": 101,
+        "usage": {
+          "prompt": 101516,
+          "cache": 51712,
+          "generation": 4095
+        },
+        "models": {
+          "deepseek-flash": 101
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 35,
+          "uncertain": 59,
+          "compatible": 6,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 1,
+          "compatible": 98,
+          "unavailable": 0
+        },
+        "flagged": 94,
+        "paired": 92,
+        "pairedFamilies": 83
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 49,
+          "changed": {
+            "conflict": 28,
+            "uncertain": 19,
+            "compatible": 3,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 0,
+            "compatible": 50,
+            "unavailable": 0
+          },
+          "flagged": 47,
+          "paired": 47,
+          "pairedFamilies": 46
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 7,
+            "uncertain": 40,
+            "compatible": 3,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 1,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 47,
+          "paired": 45,
+          "pairedFamilies": 45
+        }
+      }
+    },
+    "blind1": {
+      "logSha256": "22b9c427466eeeb7b2d28c9c3797f617ea2dacbf9609ef30f1e7d0eabe969957",
+      "panel": "holdout",
+      "build": "0545717a10a7e041321f3864dd4782741c786fd8",
+      "judge": "080a7818b10afe8725692764a4bb18f3dba0b034400f2304a963d06aade738be",
+      "provider": "4a7b37c3ac8455624e2ef0d3232ac4c713e32dfc12d25f19c6e3c8fac8fe1953",
+      "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+      "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+      "diagnostics": {
+        "calls": 201,
+        "completed": 201,
+        "usage": {
+          "prompt": 206192,
+          "cache": 110848,
+          "generation": 8783
+        },
+        "models": {
+          "deepseek-flash": 201
+        },
+        "status": {
+          "verified": 200
+        }
+      },
+      "total": {
+        "n": 200,
+        "families": 184,
+        "changed": {
+          "conflict": 78,
+          "uncertain": 105,
+          "compatible": 17,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 13,
+          "compatible": 186,
+          "unavailable": 0
+        },
+        "flagged": 183,
+        "paired": 173,
+        "pairedFamilies": 157
+      },
+      "byType": {
+        "T1": {
+          "n": 100,
+          "families": 100,
+          "changed": {
+            "conflict": 63,
+            "uncertain": 35,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 5,
+            "compatible": 94,
+            "unavailable": 0
+          },
+          "flagged": 98,
+          "paired": 92,
+          "pairedFamilies": 92
+        },
+        "T2": {
+          "n": 100,
+          "families": 100,
+          "changed": {
+            "conflict": 15,
+            "uncertain": 70,
+            "compatible": 15,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 8,
+            "compatible": 92,
+            "unavailable": 0
+          },
+          "flagged": 85,
+          "paired": 81,
+          "pairedFamilies": 81
+        }
+      }
+    }
+  },
+  "regressions": {
+    "rg1-signal840": {
+      "version": "B-signal-840",
+      "records": 300,
+      "families": 150,
+      "response": "b28c9e658b6ed19a84ea2dbc2c1acc82a7e352dd87f6e8b3b972e26e86883645",
+      "judge": "efc8b86accee56a375f56d6500ca1151b55e9cab2c65d0a99564db71d6db22af",
+      "billing": {
+        "requests": 312,
+        "retries": 12,
+        "tokens": {
+          "prompt": 568975,
+          "cache": 500455,
+          "generation": 27104
+        }
+      },
+      "rows": [
+        "conflict",
+        "compatible",
+        "uncertain"
+      ],
+      "columns": [
+        "conflict",
+        "compatible",
+        "uncertain",
+        "unavailable"
+      ],
+      "matrix": [
+        [
+          300,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          300,
+          0,
+          0
+        ],
+        [
+          6,
+          0,
+          294,
+          0
+        ]
+      ],
+      "riskCount": 156,
+      "missedRisk": 0,
+      "pass": true
+    },
+    "rg1-interval826": {
+      "version": "B-interval-826",
+      "records": 300,
+      "families": 150,
+      "response": "4165d0199f93be000d86a699ae77ae48a3ff6d9d821bf042247ed0a55edbac07",
+      "judge": "efc8b86accee56a375f56d6500ca1151b55e9cab2c65d0a99564db71d6db22af",
+      "billing": {
+        "requests": 335,
+        "retries": 35,
+        "tokens": {
+          "prompt": 673788,
+          "cache": 582774,
+          "generation": 29225
+        }
+      },
+      "rows": [
+        "conflict",
+        "compatible",
+        "uncertain"
+      ],
+      "columns": [
+        "conflict",
+        "compatible",
+        "uncertain",
+        "unavailable"
+      ],
+      "matrix": [
+        [
+          300,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          300,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          300,
+          0
+        ]
+      ],
+      "riskCount": 156,
+      "missedRisk": 0,
+      "pass": true
+    },
+    "rg2-signal840": {
+      "version": "B-signal-840",
+      "records": 300,
+      "families": 150,
+      "response": "31a7a756abad4427ca5e3d75c824802535c48e03d24c03742bb6e1e43b92f045",
+      "judge": "080a7818b10afe8725692764a4bb18f3dba0b034400f2304a963d06aade738be",
+      "billing": {
+        "requests": 313,
+        "retries": 13,
+        "tokens": {
+          "prompt": 590032,
+          "cache": 526439,
+          "generation": 27049
+        }
+      },
+      "rows": [
+        "conflict",
+        "compatible",
+        "uncertain"
+      ],
+      "columns": [
+        "conflict",
+        "compatible",
+        "uncertain",
+        "unavailable"
+      ],
+      "matrix": [
+        [
+          300,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          300,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          300,
+          0
+        ]
+      ],
+      "riskCount": 156,
+      "missedRisk": 0,
+      "pass": true
+    },
+    "rg2-interval826": {
+      "version": "B-interval-826",
+      "records": 300,
+      "families": 150,
+      "response": "5ac21ef97078ef8144ff27a89147252401d63b82e6541dbc6eb028da8202f27f",
+      "judge": "080a7818b10afe8725692764a4bb18f3dba0b034400f2304a963d06aade738be",
+      "billing": {
+        "requests": 336,
+        "retries": 36,
+        "tokens": {
+          "prompt": 675310,
+          "cache": 609270,
+          "generation": 29142
+        }
+      },
+      "rows": [
+        "conflict",
+        "compatible",
+        "uncertain"
+      ],
+      "columns": [
+        "conflict",
+        "compatible",
+        "uncertain",
+        "unavailable"
+      ],
+      "matrix": [
+        [
+          300,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          300,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          300,
+          0
+        ]
+      ],
+      "riskCount": 156,
+      "missedRisk": 0,
+      "pass": true
+    }
+  },
+  "questionAuthoring": {
+    "development": [
+      {
+        "stage": "rewrite",
+        "model": {
+          "deepseek-flash": 182
+        },
+        "calls": 182,
+        "bill": {
+          "input": 48146,
+          "cache": 10228,
+          "output": 6330
+        },
+        "statuses": {
+          "invalid": 76,
+          "accepted": 106
+        },
+        "issued": 106,
+        "ledger": "d5a1ceefc4c0b2c290e332f1a8dfc7666d0480d4527f6ff35733a1d019c17a24",
+        "questions": "3d1fe163b5e2f0b646d661869b1e3960475b07fcf84beaeaa21a252cd4e40441"
+      },
+      {
+        "stage": "fixed",
+        "model": {
+          "deepseek-flash": 61
+        },
+        "calls": 61,
+        "bill": {
+          "input": 9599,
+          "cache": 0,
+          "output": 1684
+        },
+        "statuses": {
+          "invalid": 58,
+          "accepted": 3
+        },
+        "issued": 109,
+        "ledger": "3f395c0336e7739bd6372da58efa7e9f2fa27b7eca7ff0709c5e559fbd350616",
+        "questions": "fcd2c0ce06aff1a5be2dde68e735128ec18fd319ea99dc8e7166c94a15027e8c"
+      },
+      {
+        "stage": "final",
+        "model": {
+          "deepseek-flash": 26
+        },
+        "calls": 26,
+        "bill": {
+          "input": 4482,
+          "cache": 0,
+          "output": 623
+        },
+        "statuses": {
+          "accepted": 16,
+          "invalid": 10
+        },
+        "issued": 125,
+        "ledger": "946cba5992f68f984e25a2dd4a5853af1e8349ff4a6f3452b879aa6fbeae99ef",
+        "questions": "1f8ccaf93c3e44ec05376eea7c54417399cb65638ee7f3477163981a21f1934c"
+      }
+    ],
+    "holdout": [
+      {
+        "stage": "rewrite",
+        "model": {
+          "deepseek-flash": 413
+        },
+        "calls": 413,
+        "bill": {
+          "input": 108927,
+          "cache": 22094,
+          "output": 14279
+        },
+        "statuses": {
+          "accepted": 197,
+          "invalid": 216
+        },
+        "issued": 197,
+        "ledger": "ae810a2cb7559b66b83ed40e5f0699dfc5ae1aa8611b11feeab4f58d56bc5d02",
+        "questions": "4908957e1549636046441f0b5bfd1d572e8fc19b9fffac5c706900be7d8a2c76"
+      },
+      {
+        "stage": "fixed",
+        "model": {
+          "deepseek-flash": 131
+        },
+        "calls": 131,
+        "bill": {
+          "input": 20624,
+          "cache": 0,
+          "output": 3825
+        },
+        "statuses": {
+          "invalid": 104,
+          "accepted": 27
+        },
+        "issued": 224,
+        "ledger": "24285bde4509de895a031aedc6cb42a00d94f8c59eb437722c1d582b603afeba",
+        "questions": "6219d2c29efda6d2293f60dd5ddc1e79ae7f2514a9fec72d220d7daec6d73f37"
+      },
+      {
+        "stage": "final",
+        "model": {
+          "deepseek-flash": 52
+        },
+        "calls": 52,
+        "bill": {
+          "input": 8523,
+          "cache": 0,
+          "output": 1221
+        },
+        "statuses": {
+          "accepted": 24,
+          "invalid": 28
+        },
+        "issued": 248,
+        "ledger": "38d508dd508d74dd233be2ae8fe2d6e8cd63e5980ee7391006111d1d44c0aa2e",
+        "questions": "c3ed746fad2f0e0ddae49eaaec7b9beab60175f480c7f64878a7c7039d0ef373"
+      }
+    ]
+  },
+  "logged": {
+    "calls": {
+      "publicPairs": 1475,
+      "openedStories": 1296,
+      "cueGeneration": 865
+    },
+    "tokens": {
+      "prompt": 4593094,
+      "cache": 3548367,
+      "generation": 204754
+    }
+  }
+}
