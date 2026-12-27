@@ -129,7 +129,8 @@ def process_trial(raw):
     if ordered:
         pressure = p["pressure"]
         pool = pressure["pool"]
-        require(pool["abandoned"] == 0 and pool["reacquired"] == 5 and 200 <= pool["waitMs"] < 2500
+        require(pressure["repair"] == dict(callers=8, completedOnce=1, preservedEdit=1, replayed=0)
+                and pool["abandoned"] == 0 and pool["reacquired"] == 5 and 200 <= pool["waitMs"] < 2500
                 and p["conflicts"] == 3 and p["peakAttempts"] == 2
                 and pressure["recovered"] == 1 and pressure["expiredCalls"] == pressure["bad"] == 0
                 and pressure["n"] == 2 and 0 <= pressure["independentMs"] < 4500

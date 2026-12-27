@@ -66,11 +66,13 @@ class WritesTests(TestCase):
             return process_trial(json.dumps({**item,**diff}).encode())
         self.assertFalse(parse()["ordered"])
         stall=dict(independentMs=23,waitedMs=5000,expiredCalls=0,recovered=1,n=2,bad=0,
+                   repair=dict(callers=8, completedOnce=1, preservedEdit=1, replayed=0),
                    pool=dict(waitMs=250,abandoned=0,reacquired=5))
         item.update(ordered=True,pressure=stall)
         self.assertTrue(parse()["ordered"])
         for mutation in (dict(conflicts=4), dict(watermark=511), dict(verifiedKeys=31),
                          dict(consumers=[512,0]), dict(replayed=1),dict(invalidAcks=1),
+                         dict(pressure={**stall,"repair":{**stall["repair"],"preservedEdit":0}}),
                          dict(pressure={**stall,"pool":dict(waitMs=251,abandoned=1,reacquired=5)}),
                          dict(pressure={**stall,"pool":dict(waitMs=251,abandoned=0,reacquired=4)}),
                          dict(pressure={**stall,"expiredCalls":1}), dict(pressure={**stall,"waitedMs":4})):

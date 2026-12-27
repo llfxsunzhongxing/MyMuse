@@ -595,7 +595,9 @@ async function ensureIndexState(
  owner,agent_id,model_fingerprint,chunk_version,generation,consumed_through_revision)
  VALUES($1,$2,$3,$4,$5,0)
  ON CONFLICT(owner,agent_id,model_fingerprint,chunk_version,generation) DO NOTHING)
- SELECT to_char(transaction_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at`,
+ -- An ordered writer may have waited for a scope lock after BEGIN. Its
+ -- newly read effective time must not be treated as a scheduled change.
+ SELECT to_char(statement_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at`,
     [
       owner,
       agentId,

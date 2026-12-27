@@ -19,6 +19,8 @@ export async function retrievalDigest() {
     "outbox-wake",
     "reference-continuation",
     "memory-projection",
+    "memory-write-queue",
+    "goal-receipts",
     "memory-rank",
     "personal",
     "suggest",

@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { AppError } from "./errors.ts";
 import { backgroundFailure } from "./log.ts";
 import { schemaLock } from "./pg-schema.ts";
 
@@ -11,19 +12,20 @@ interface Database {
   close: () => Promise<void>;
 }
 
-type TransactionRunner = <T>(fn: (tx: Store) => Promise<T>) => Promise<T>;
+type TransactionRunner = <T>(fn: (tx: Store) => Promise<T>, admitBy?: number) => Promise<T>;
 
 export class Store {
   constructor(
     private readonly db: Database,
     private readonly runTransaction?: TransactionRunner,
+    readonly isPostgres = false,
   ) {}
   get supportsTransaction() {
     return Boolean(this.runTransaction);
   }
-  transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
+  transaction<T>(fn: (tx: Store) => Promise<T>, admitBy?: number): Promise<T> {
     if (!this.runTransaction) throw new Error("Nested transactions are not supported");
-    return this.runTransaction(fn);
+    return this.runTransaction(fn, admitBy);
   }
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> {
     return this.db.query<T>(sql, params);
@@ -199,6 +201,36 @@ export function createPool(connectionString: string) {
   return pool;
 }
 
+// A timed-out checkout must not start a transaction or leak its late client.
+// Other transactions retain the normal pool behavior. A Promise.race alone
+// would strand a client when all connections are checked out at expiry.
+function checkout(pool: pg.Pool, admitBy?: number) {
+  if (admitBy === undefined) return pool.connect();
+  const left = Math.floor(admitBy - performance.now());
+  const timeout = () => new AppError("等待数据库连接超时，稍后重试。", 503);
+  if (!Number.isFinite(left) || left <= 0) return Promise.reject<pg.PoolClient>(timeout());
+  return new Promise<pg.PoolClient>((resolve, reject) => {
+    let expired = false;
+    const timer = setTimeout(() => {
+      expired = true;
+      reject(timeout());
+    }, left);
+    pool.connect((err, client) => {
+      clearTimeout(timer);
+      if (err || !client) {
+        reject(err ?? new AppError("数据库连接不可用。", 503));
+        return;
+      }
+      if (expired || performance.now() >= admitBy) {
+        client.release();
+        reject(timeout());
+        return;
+      }
+      resolve(client);
+    });
+  });
+}
+
 export async function createStore(
   options: { dataDir?: string; databaseUrl?: string } = {},
 ): Promise<Store> {
@@ -214,8 +246,8 @@ export async function createStore(
       },
       close: () => pool.end(),
     };
-    runTransaction = async (fn) => {
-      const client = await pool.connect();
+    runTransaction = async (fn, admitBy) => {
+      const client = await checkout(pool, admitBy);
       // pg.Pool only observes idle clients. A disconnect between two queries
       // of a checked-out transaction must reject it, not crash the server.
       let broken = false;
@@ -570,5 +602,5 @@ export async function createStore(
     CREATE INDEX IF NOT EXISTS memory_chunks_fact_scope
       ON memory_chunks(owner, agent_id, fact_key);
   `);
-  return new Store(database, runTransaction);
+  return new Store(database, runTransaction, Boolean(options.databaseUrl));
 }

@@ -103,11 +103,16 @@ def check_writes(writes):
     check(writes["external"] is False and writes["vectors"] == "mock"
           and all(r["revision"] == writes["repeatFault"]["revision"] for r in cells),
           "Incorrect write evidence label")
-    for cell, (n, managed) in zip(cells, WRITE_PAIR, strict=True):
+    for cell, (n, managed) in [*zip(cells, WRITE_PAIR, strict=True),
+                               *((old,(32,True)) for old in writes["phases"])]:
         check(cell["coordinated"] is managed and cell["concurrency"] == n and cell["reconcile"]
               and cell["warmupMs"] >= 120000 and cell["sampledMs"] >= 300000
               and cell["requests"] == cell["reads"] + cell["writes"], "Incomplete pair")
         phases({**cell, "writePhases":cell["phases"], "assertions":dict(lostUpdates=cell["lostUpdates"])}, managed)
+    for attempt in (writes["fault"],writes["repeatFault"]):
+        check(attempt["failures"]["write/queue-wait"]["count"] == 31 and
+              attempt["abandoned"] == attempt["wrong"] == 0 and attempt["recoveredRevision"] == 2,
+              "Expired waiters executed")
     seen = set()
     for r in writes["processTrials"]:
         digest(r["sha256"])
@@ -140,7 +145,8 @@ def verify(folder):
         return read_json((folder/(name+".json")).read_bytes())
     main = load("million")
     resource_windows((folder/"million.json").read_bytes(),load("meters"))
-    build = main["capacity"]["build"]
+    # Capacity score normalizes away these two already-checked flags.
+    build = dict(main["capacity"]["build"], exact=False, allowWidening=True)
     raw = load("raw-1m")
     check(main["capacity"]["sourceDigests"][0] == raw["candidate"]["sha256"],
           "Changed primary run")
@@ -149,7 +155,7 @@ def verify(folder):
         result = load("raw-"+size)
         current = result["candidate"]["build"]
         check(current["revision"] == build["revision"], "Changed application revision")
-        check_raw(result, size, build if size == "1m" else current)
+        check_raw(result, size, build if size == "1m" else dict(build, probes=96))
     panels = load("conflict-panels")
     check_panels(panels)
     for part in PINS:

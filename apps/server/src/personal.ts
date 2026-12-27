@@ -5,6 +5,7 @@ import { addressKeys, addressPolicy, retiredMailboxPolicy } from "./address-poli
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { applyFactWrite } from "./memory-projection.ts";
+import { coordinateMemoryWrite, memoryAdmissionMs } from "./memory-write-queue.ts";
 import { notifyCommittedFact } from "./outbox-wake.ts";
 import { suspensionPolicy } from "./suspension-policy.ts";
 
@@ -371,6 +372,63 @@ export async function advanceSnapshot(
 // arguments leaves the operation, even for an untrusted diagnostic sink.
 const appendTiming = channel("mymuse.memory.append");
 
+export type AppendLocalFact = (raw: z.input<typeof change>) => Promise<Fact>;
+
+type BackgroundCommit = { agentId: string; onCommit: ((db: Store) => void)[] };
+
+// Only for a persisted, idempotent local operation such as recording a
+// successful send. The callback must re-read its inputs through tx. Do not
+// send, call a provider, or silently refresh a user-supplied version here.
+export function coordinateBackgroundMemory<T>(
+  db: Store,
+  owner: string,
+  agentId: string,
+  work: (tx: Store, append: AppendLocalFact) => Promise<T>,
+) {
+  const deadline = performance.now() + memoryAdmissionMs;
+  return coordinateMemoryWrite(db, owner, agentId, async () => {
+    if (!db.isPostgres) {
+      return work(db, (raw) => {
+        if ((raw.agentId ?? "default") !== agentId) throw new AppError("记忆写入范围已变化。", 409);
+        return remember(db, owner, raw);
+      });
+    }
+    const pending: BackgroundCommit = { agentId, onCommit: [] };
+    const expired = () => new AppError("等待记忆写入超时，稍后重试。", 503);
+    const result = await db.transaction(async (tx) => {
+      // One checked-out connection for waiting, refreshing, CAS and publication.
+      // Never widen a stricter lock_timeout. SET LOCAL expires at transaction end.
+      const {
+        rows: [settings],
+      } = await tx.query<{ ms: number }>(
+        "SELECT setting::int AS ms FROM pg_settings WHERE name='lock_timeout'",
+      );
+      const limitLockWait = async () => {
+        const left = Math.floor(deadline - performance.now());
+        if (left <= 0) throw expired();
+        await tx.query("SELECT set_config('lock_timeout',$1,true)", [
+          String(Math.min(left, settings.ms || left)),
+        ]);
+      };
+      try {
+        await limitLockWait();
+        await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 19770502))", [
+          JSON.stringify(["mymuse.background.memory", owner, agentId]),
+        ]);
+        // Bound subsequent row-lock waits too (e.g. for the action receipt).
+        await limitLockWait();
+        if (performance.now() >= deadline) throw expired();
+        return await work(tx, (raw) => appendFact(tx, owner, raw, undefined, undefined, pending));
+      } catch (error) {
+        if ((error as { code?: string } | null)?.code === "55P03") throw expired();
+        throw error;
+      }
+    }, deadline);
+    for (const notify of pending.onCommit) notify(db);
+    return result;
+  });
+}
+
 export async function remember(
   db: Store,
   owner: string,
@@ -378,8 +436,20 @@ export async function remember(
   review?: Fact["review"],
   completedFrom?: number,
 ) {
+  return appendFact(db, owner, raw, review, completedFrom);
+}
+
+async function appendFact(
+  db: Store,
+  owner: string,
+  raw: unknown,
+  review?: Fact["review"],
+  completedFrom?: number,
+  background?: BackgroundCommit,
+) {
   const start = appendTiming.hasSubscribers ? performance.now() : null;
   const { agentId, expected, depends, ...input } = change.parse(raw);
+  if (background && background.agentId !== agentId) throw new AppError("记忆写入范围已变化。", 409);
   // Without dependencies or a suspension, only the revision and DB clock
   // are needed. A competing append still loses on the unique revision.
   const state =
@@ -422,7 +492,7 @@ export async function remember(
   let begin = 0,
     logged = 0,
     projected = 0;
-  const inserted = await db.transaction(async (tx) => {
+  const write = async (tx: Store) => {
     if (start !== null) begin = performance.now();
     const result = await tx.query<{ data: Fact }>(
       `
@@ -444,17 +514,22 @@ export async function remember(
     });
     if (start !== null) projected = performance.now();
     return result.rows[0].data;
-  });
+  };
+  const inserted = background ? await write(db) : await db.transaction(write);
   if (!inserted) throw conflict();
-  notifyCommittedFact(db);
-  if (start !== null)
-    appendTiming.publish({
-      precheck: checked - start,
-      checkoutAndBegin: begin - checked,
-      insert: logged - begin,
-      projectionAndOutbox: projected - logged,
-      commitAndNotify: performance.now() - projected,
-    });
+  const onCommit = (committed: Store) => {
+    notifyCommittedFact(committed);
+    if (start !== null)
+      appendTiming.publish({
+        precheck: checked - start,
+        checkoutAndBegin: begin - checked,
+        insert: logged - begin,
+        projectionAndOutbox: projected - logged,
+        commitAndNotify: performance.now() - projected,
+      });
+  };
+  if (background) background.onCommit.push(onCommit);
+  else onCommit(db);
   return inserted;
 }
 export const reviewInput = z.discriminatedUnion("action", [

@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { ActionService } from "../apps/server/src/actions.ts";
 import { createStore, type Store } from "../apps/server/src/db.ts";
 import { repairReceipts, settleGoal } from "../apps/server/src/goal-receipts.ts";
-import { remember, snapshot } from "../apps/server/src/personal.ts";
+import { coordinateBackgroundMemory, remember, snapshot } from "../apps/server/src/personal.ts";
 import type { PlatformService } from "../apps/server/src/platform.ts";
 import { extractSent, reviewSent } from "../apps/server/src/sent-insights.ts";
 import type { WorkspaceService } from "../apps/server/src/workspace.ts";
@@ -28,7 +28,7 @@ const email = {
   },
 };
 const goal = { key: "报告", revision: 1 };
-const plan = { expected: 0, key: goal.key, layer: "goal", value: "提交报告" };
+const plan = { expected: 0, key: goal.key, layer: "goal", value: "提交报告" } as const;
 const receipt = "Gmail sent message · abcd1234";
 async function setup(owner: string, execute: () => Promise<string>) {
   await remember(db, owner, plan);
@@ -214,6 +214,69 @@ test("a busy owner does not prevent the rest of the receipt batch from settling"
   await repairReceipts(db);
   for (const owner of owners) assert.equal((await snapshot(db, owner)).revision, 2);
 });
+
+// PGlite runs these SQL statements on one connection. Force the same
+// transaction path here; the four-process probe exercises the real lock.
+function transactionFixture() {
+  return Object.create(db, { isPostgres: { value: true } }) as Store;
+}
+
+test("the action row, fact and pending work commit together even on receipt repair", async () => {
+  const owner = "receipt-atomic";
+  const { propose } = await setup(owner, async () => {
+    throw Error("No connector calls");
+  });
+  const record: ActionProposal = { ...(await propose()), status: "succeeded", result: receipt };
+  await db.put(owner, "actions", record);
+  const local = transactionFixture();
+  await db.query(`CREATE FUNCTION fail_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.owner='receipt-atomic' AND NEW.kind='actions' AND NEW.data ? 'settlement'
+      THEN RAISE EXCEPTION 'receipt update interrupted'; END IF; RETURN NEW; END $$`);
+  await db.query(
+    "CREATE TRIGGER reject_receipt BEFORE UPDATE ON records FOR EACH ROW EXECUTE FUNCTION fail_receipt()",
+  );
+  try {
+    await assert.rejects(settleGoal(local, owner, record), /receipt update interrupted/);
+    assert.equal((await snapshot(db, owner)).revision, 1);
+    const pending = await db.query("SELECT revision FROM memory_outbox WHERE owner=$1", [owner]);
+    assert.deepEqual(pending.rows, [{ revision: 1 }]);
+    assert.equal(
+      (await db.get<ActionProposal>(owner, "actions", record.id))?.settlement,
+      undefined,
+    );
+  } finally {
+    await db.query("DROP TRIGGER reject_receipt ON records");
+  }
+  assert.equal(await settleGoal(local, owner, record), "completed");
+  assert.equal(await settleGoal(local, owner, record), "completed");
+  const state = await snapshot(db, owner);
+  assert.equal(state.revision, 2);
+  assert.equal(state.facts[0].status, "done");
+  const current = await db.query("SELECT revision,status FROM memory_projection WHERE owner=$1", [
+    owner,
+  ]);
+  assert.deepEqual(current.rows, [{ revision: 2, status: "done" }]);
+});
+
+test("a background transaction never rewrites caller versions or changes scope", async () => {
+  const local = transactionFixture(),
+    owner = "bounded-receipt";
+  await remember(local, owner, plan);
+  for (const opts of [
+    { expected: 0, agentId: "default" },
+    { expected: 0, agentId: "other" },
+  ]) {
+    await assert.rejects(
+      coordinateBackgroundMemory(local, owner, "default", (_tx, append) =>
+        append({ ...plan, ...opts }),
+      ),
+      { status: 409 },
+    );
+  }
+  assert.equal((await snapshot(local, owner)).revision, 1);
+  assert.equal((await snapshot(local, owner, "other")).revision, 0);
+});
+
 const account = "me@example.com";
 function sent(i: number, body: string): Mail {
   return {

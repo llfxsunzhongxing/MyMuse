@@ -1,8 +1,7 @@
 import type { ActionProposal } from "../../../packages/domain/src/index.ts";
 import type { Store } from "./db.ts";
 import { AppError } from "./errors.ts";
-import { coordinateMemoryWrite } from "./memory-write-queue.ts";
-import { remember, snapshot, usable } from "./personal.ts";
+import { type AppendLocalFact, coordinateBackgroundMemory, snapshot, usable } from "./personal.ts";
 
 export async function bindGoal(db: Store, owner: string, goal: { key: string; revision: number }) {
   const current = await snapshot(db, owner);
@@ -26,21 +25,34 @@ export async function settleGoal(db: Store, owner: string, action: ActionProposa
     action.settlement
   )
     return;
-  return coordinateMemoryWrite(db, owner, "default", async () => {
-    // A different process can still append. Re-read the goal and persisted
-    // action once on a CAS race. Never change a user's expected revision.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await applyReceipt(db, owner, action);
-      } catch (error) {
-        if (attempt !== 0 || !(error instanceof AppError) || error.status !== 409) throw error;
-      }
+  // A human edit is deliberately not serialized behind other background
+  // jobs. Refresh once on a version race without repeating the external call.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await coordinateBackgroundMemory(db, owner, "default", (tx, append) =>
+        applyReceipt(tx, owner, action, append, db.isPostgres),
+      );
+    } catch (error) {
+      if (attempt !== 0 || !(error instanceof AppError) || error.status !== 409) throw error;
     }
-  });
+  }
 }
 
-async function applyReceipt(db: Store, owner: string, requested: ActionProposal) {
-  const action = await db.get<ActionProposal>(owner, "actions", requested.id);
+async function applyReceipt(
+  db: Store,
+  owner: string,
+  requested: ActionProposal,
+  append: AppendLocalFact,
+  locked: boolean,
+) {
+  const action = locked
+    ? (
+        await db.query<{ data: ActionProposal }>(
+          "SELECT data FROM records WHERE owner=$1 AND kind='actions' AND id=$2 FOR UPDATE",
+          [owner, requested.id],
+        )
+      ).rows[0]?.data
+    : await db.get<ActionProposal>(owner, "actions", requested.id);
   const goal = action?.fulfillment;
   if (
     !action ||
@@ -69,7 +81,7 @@ async function applyReceipt(db: Store, owner: string, requested: ActionProposal)
     current.layer === "goal" &&
     usable(current)
   ) {
-    await remember(db, owner, {
+    await append({
       expected: state.revision,
       key: current.key,
       value: current.value,
@@ -88,6 +100,7 @@ async function applyReceipt(db: Store, owner: string, requested: ActionProposal)
     { status: "succeeded", hash: action.hash, fulfillment: goal },
     { settlement },
   );
+  if (locked && !saved) throw new AppError("发送回执状态已变化。", 409);
   return saved?.settlement;
 }
 export async function repairReceipts(db: Store) {
