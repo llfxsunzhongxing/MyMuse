@@ -23,6 +23,7 @@ def memory(sample):
     values = numbers(sample, MEMORY)
     check(values == sample and min(values.values()) > 0 and values["startFreeMiB"] >= 1024
           and values["startFreeMiB"] >= values["minFreeMiB"] >= 256
+          and min(values["bgePeakWorkingSetMiB"],values["nodePeakWorkingSetMiB"]) >= 16
           and values["bgePeakWorkingSetMiB"] + values["nodePeakWorkingSetMiB"] <= 768,
           "Invalid working sets")
     return values

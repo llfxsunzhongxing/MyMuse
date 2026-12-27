@@ -3,6 +3,8 @@ from datetime import datetime
 from importlib.util import module_from_spec, spec_from_file_location
 from unittest.mock import Mock, patch
 import subprocess
+import os
+import sys
 from tempfile import TemporaryDirectory
 import json
 from unittest import TestCase
@@ -123,9 +125,21 @@ class LocalProbeTests(TestCase):
         stats = dict(samples=4, startFreeMiB=2300, minFreeMiB=1261,
                      bgePeakWorkingSetMiB=148, nodePeakWorkingSetMiB=114)
         self.assertEqual(memory(stats), stats)
-        for change in (dict(samples=0), dict(minFreeMiB=2400), dict(startFreeMiB=True)):
+        for change in (dict(samples=0), dict(minFreeMiB=2400), dict(startFreeMiB=True),
+                       dict(bgePeakWorkingSetMiB=4)):
             with self.assertRaises(ValueError):
                 memory({**stats,**change})
+
+    def test_meter_uses_the_interpreter_instead_of_a_launcher(self):
+        env = os.environ.copy()
+        exe = budget.interpreter(env)
+        probe = "import json,os,sys;print(json.dumps([os.getpid(),sys.prefix,sys.executable]))"
+        with subprocess.Popen([exe,"-B","-c",probe],env=env,stdout=subprocess.PIPE) as process:
+            pid, prefix, target = json.loads(process.communicate(timeout=10)[0])
+            self.assertEqual(process.returncode,0)
+            self.assertEqual(pid, process.pid)
+            self.assertEqual(prefix, sys.prefix)
+            self.assertEqual(target, sys.executable)
 
     def test_pressure_aborts_own_batch_without_pausing_a_timed_request(self):
         for points, working, fails in [([240], 60, True), ([450]*4, 60, True),

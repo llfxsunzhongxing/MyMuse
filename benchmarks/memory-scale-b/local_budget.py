@@ -8,6 +8,7 @@ from ctypes import wintypes as w
 import json
 import os
 import subprocess
+import sys
 
 
 class MemoryStatus(ctypes.Structure):
@@ -41,6 +42,17 @@ def admit(minimum):
     if mib < minimum:
         raise RuntimeError(f"Host headroom {mib} MiB below {minimum} MiB, no new batch")
     return mib
+
+
+def interpreter(env):
+    # On Windows, venv\\Scripts\\python.exe is often a small redirector.
+    # Reading its process handle would miss the model entirely. Use the same
+    # CPython venv entry mechanism but start the interpreter directly so the
+    # Popen handle, peak and termination all belong to the uvicorn process.
+    if os.name == "nt" and sys.prefix != sys.base_prefix:
+        env["__PYVENV_LAUNCHER__"] = sys.executable
+        return sys._base_executable
+    return sys.executable
 
 
 def peak(child):

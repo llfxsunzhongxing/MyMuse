@@ -11,7 +11,7 @@ from pathlib import Path
 
 def run(client, log, memory_log=None, minimum=2048):
     if memory_log:
-        from local_budget import admit, track
+        from local_budget import admit, interpreter, track
         if memory_log.exists():
             raise FileExistsError(memory_log)
         start = admit(minimum)
@@ -22,7 +22,8 @@ def run(client, log, memory_log=None, minimum=2048):
         k.startswith("PG") or "API_KEY" in k or k in {
             "MYMUSE_TEST_PG", "MYMUSE_CAPACITY_PG", "DATABASE_URL", "MYMUSE_VECTOR_INDEX", "MYMUSE_VECTOR_KEY"
         })}
-    server = subprocess.Popen([sys.executable, "-B", "-m", "uvicorn", "app.main:app",
+    executable = interpreter(env) if memory_log else sys.executable
+    server = subprocess.Popen([executable, "-B", "-m", "uvicorn", "app.main:app",
                                "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
                               env=env)
     try:
