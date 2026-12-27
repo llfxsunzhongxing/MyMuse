@@ -32,6 +32,7 @@ from verify_worker_batches import verify as worker_windows
 from verify_followup import write_pair
 from check_watermark import verify as verify_watermark
 from prime_million import pair as check_preparation
+from profile_lookup import verify as verify_lookup_profile
 from verify_million import ledger, read_json
 
 
@@ -43,12 +44,17 @@ def transitions(before, after, changes, n):
               and t["kept"] + t["gained"] == after[key], "Different paired totals")
 
 
-def check_raw(report, size, build):
+# The independent panel was opened on the earlier frozen application. Later
+# measurements use the same model and ANN plan, with a different lexical SQL plan.
+FINAL_SEARCH = "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159"
+
+
+def check_raw(report, size, build, *, expected_search=PERSONAL_SEARCH):
     old, new = report["baseline"], report["candidate"]
     check(digest(old["sha256"]) != digest(new["sha256"]) and new["build"] == build,
           "Reused result or mixed version")
     paired_plan(old["build"], build)
-    for run, signature in ((old, ORIGINAL), (new, PERSONAL_SEARCH)):
+    for run, signature in ((old, ORIGINAL), (new, expected_search)):
         check(run["questions"] == HASHES[size] and run["size"] == size
               and run["model"] == BGE and run["build"]["searchHash"] == signature,
               "Different question, model, size or source")
@@ -363,7 +369,9 @@ def distinct_small_runs(runs):
         digests.update(sources)
 
 
-def verify_small(folder):
+def verify_small(folder, *, optimized=False):
+    prefix = "optimized-" if optimized else ""
+    expected_search = FINAL_SEARCH if optimized else PERSONAL_SEARCH
     # These pairs are useful on their own, even while a larger experiment
     # is unavailable. The historical document pins both question lists.
     source = folder.parent / "2026-12-25-memory-scale" / "capacity.json"
@@ -371,18 +379,22 @@ def verify_small(folder):
     build = None
     runs = []
     for size in ("10k", "100kv4"):
-        raw = read_json((folder / f"raw-{size}.json").read_bytes())
-        small = read_json((folder / f"small-{size}.json").read_bytes())
+        raw = read_json((folder / f"{prefix}raw-{size}.json").read_bytes())
+        small = read_json((folder / f"{prefix}small-{size}.json").read_bytes())
         current = small["build"]
         candidate = raw["candidate"]
         if build is None:
             build = current
-        check(current == build and current["searchHash"] == PERSONAL_SEARCH and
+        check(current == build and current["searchHash"] == expected_search and
               current["probes"] == 96 and current["candidates"] == 128 and
               current["backend"] == "ivfflat" and current["wakeOnCommit"] is True,
               "Mixed small test versions or plans")
-        check_raw(raw, size, dict(build, exact=False, allowWidening=True))
-        check_counts(read_json((folder / f"ambiguity-{size}.json").read_bytes()), raw)
+        check_raw(raw, size, dict(build, exact=False, allowWidening=True),
+                  expected_search=expected_search)
+        check_counts(read_json((folder / f"{prefix}ambiguity-{size}.json").read_bytes()), raw)
+        if optimized:
+            control = read_json((folder / f"raw-{size}.json").read_bytes())
+            check(control["baseline"] == raw["baseline"], "Different small control")
         check(prior["datasets"][size]["source"]["corpus"] == FIXTURES[size][1], "Wrong corpus")
         refs = [r for r in prior["trials"] if r["size"] == size]
         check(small["size"] == size and small["passed"] is True and refs and
@@ -411,17 +423,36 @@ def verify_small(folder):
         runs.append(small)
     distinct_small_runs(runs)
     capacity_trials(dict(datasets=prior["datasets"],trials=runs))
+    if optimized:
+        return build  # The independent clarification test only ran on the frozen build.
     conversation = read_json((folder / "small-dialogue.json").read_bytes())
     check("reviews" in conversation, "Missing date ambiguity checks")
     verify_small_dialogue(conversation, runs[-1])
     return build
 
 
+def verify_plans(first, second, large):
+    # Small rerun CLI added in a tools-only commit. Pin the application
+    # fingerprint, the probe widths, and all other fields of the read plan.
+    check(first["searchHash"] == PERSONAL_SEARCH and first["probes"] == 96
+          and first["revision"] not in (second["revision"], large["revision"])
+          and second == dict(first, searchHash=FINAL_SEARCH, revision=second["revision"])
+          and large == dict(second, probes=48, revision=large["revision"]),
+          "Different search plan or unexpected application snapshot")
+    return dict(first, probes=48, exact=False, allowWidening=True)
+
+
 def verify(folder):
     def load(name):
         return read_json((folder/(name+".json")).read_bytes())
     main = load("million")
-    check_preparation(load("preparation"), main["postgres"][0])
+    prior = load("preparation")
+    stage = load("final-preparation")
+    check_preparation(prior, main["postgres"][0])
+    check_preparation(stage, main["postgres"][0])
+    check(datetime.fromisoformat(prior["after"]["at"]) < datetime.fromisoformat(stage["before"]["at"])
+          and stage["revision"] == main["capacity"]["build"]["revision"],
+          "Missing final preparation or reusing earlier readings")
     with_docker = (folder/"meters.json").exists()
     check(with_docker != (folder/"workers.json").exists(),
           "Require exactly one source of batch measurements")
@@ -437,9 +468,16 @@ def verify(folder):
     check(main["capacity"]["sourceDigests"][0] == raw["candidate"]["sha256"],
           "Changed primary run")
     check_counts(load("ambiguity"),raw)
-    check_raw(raw, "1m", build)
-    check(verify_small(folder) == dict(main["capacity"]["build"],probes=96),
-          "Different million and small application revisions")
+    check_raw(raw, "1m", build, expected_search=FINAL_SEARCH)
+    frozen = verify_plans(verify_small(folder), verify_small(folder, optimized=True),
+                          main["capacity"]["build"])
+    small_tests = [load(prefix+"small-"+s) for prefix in ("", "optimized-")
+                   for s in SIZES_REFRESH[:2]]
+    distinct_small_runs(small_tests)
+    for test in small_tests:
+        complete.extend(test["sourceDigests"])
+    complete.extend(load("raw-"+s)["baseline"]["sha256"] for s in SIZES_REFRESH[:2])
+    verify_lookup_profile(load("lookup-plans"), main["postgres"][0]["session"], build["revision"])
     panels = load("conflict-panels")
     check_panels(panels)
     order = load("order-development")
@@ -453,8 +491,13 @@ def verify(folder):
           "Offline serialization did not reproduce every development request")
     for part in PINS:
         panel = load(part)
-        cues(panel, part, build, panels)
+        cues(panel, part, frozen, panels)
         complete.extend(t["sha256"] for t in panel["trials"])
+    regression = load("rerun-holdout")
+    cues(regression, "holdout", build, panels)
+    check(regression["trials"][0] == load("holdout")["trials"][0],
+          "Different control in post-freeze regression")
+    complete.append(regression["trials"][-1]["sha256"])
     earlier = load("hot-writes")
     check_writes(earlier)
     used = {earlier["fault"]["raw"], earlier["repeatFault"]["raw"],
@@ -486,14 +529,14 @@ def verify(folder):
     for cell in report["cells"]:
         phases({**cell, "assertions":dict(lostUpdates=cell["lostUpdates"])}, cell["coordinated"])
     repeat = load("refresh-ranks")
-    original = {s: load("raw-"+s) for s in SIZES_REFRESH}
-    verify_refresh(repeat, original, report["revision"])
+    original = {s: load("raw-"+s) for s in SIZES_REFRESH[:2]}
+    verify_refresh(repeat, original, report["revision"], small_only=True)
     complete.extend(r["after"] for r in repeat["tests"].values())
-    verify_stops(load("interrupted"), main["postgres"][0]["session"], build["revision"],
+    verify_stops(load("interrupted"), main["postgres"][0]["session"], frozen["revision"],
                  complete=complete)
     for name in KNOWN:
         check_actions(load("actions-"+name),panels["regressions"]["rg2-"+name])
-    return build["revision"], report["revision"]
+    return frozen["revision"], report["revision"], build["revision"]
 
 
 if __name__ == "__main__":
@@ -505,5 +548,6 @@ if __name__ == "__main__":
     if args.small_only:
         print("Verified 10k and 100k recall and capacity for", verify_small(args.folder)["revision"])
     else:
-        frozen, final = verify(args.folder)
-        print("Verified frozen recall and actions", frozen, "and write repair with replay", final)
+        frozen, writes, final = verify(args.folder)
+        print("Verified frozen recall and actions", frozen, "write repair", writes,
+              "and final million read plan", final)

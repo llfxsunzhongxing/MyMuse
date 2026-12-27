@@ -13,7 +13,7 @@ from score_cues import ORIGINAL, PINS, RUNNER
 from score_small_dialogue import references, verify as verify_small_dialogue
 from summarize_stops import FORMAT, summarize, verify as verify_stops
 from verify_recall import (action_rounds, check_counts, check_replay_ranks, cues,
-                           distinct_small_runs, transitions)
+                           distinct_small_runs, transitions, verify_plans, FINAL_SEARCH)
 
 
 class AggregateTests(TestCase):
@@ -89,6 +89,43 @@ class AggregateTests(TestCase):
             mutate(changed[1])
             with self.assertRaises(ValueError):
                 check_counts(changed,raw)
+
+    def test_frozen_cues_and_optimized_plans_are_not_interchangeable(self):
+        small = dict(searchHash=PERSONAL_SEARCH, revision="1"*40, probes=96, candidates=128)
+        fixed = dict(small, searchHash=FINAL_SEARCH, revision="2"*40)
+        million = dict(fixed, probes=48, revision="3"*40)
+        expected = dict(small, probes=48, exact=False, allowWidening=True)
+        self.assertEqual(verify_plans(small, fixed, million), expected)
+        for a,b,c in [
+                (small, small, million), (fixed, small, million),
+                (small, fixed, dict(million, searchHash=PERSONAL_SEARCH)),
+                (small, fixed, dict(million, probes=96)),
+                (small, dict(fixed, candidates=256), million),
+                (small, fixed, dict(million, revision=small["revision"]))]:
+            with self.subTest(fixed=b, large=c), self.assertRaises(ValueError):
+                verify_plans(a,b,c)
+
+    def test_candidate_profile_requires_identical_inputs_and_alternating_revisions(self):
+        from profile_lookup import (FORMAT as kind, HASHES, ORDER, REFERENCE, TARGETS,
+                                    source, summarize as stats, verify)
+        rows = [dict(index=i, params="b"*64, reads=1, hits=9, micros=i+2, removed=0,
+                     **{"global":False}) for i in [*range(100), *range(300,400)] if i%8 != 7]
+        info = stats(dict(results=rows, reference=REFERENCE))
+        self.assertEqual((info["readBlocks"], info["maxUs"]), (175, 400))
+        for bad in (rows[1:], rows[::-1], [dict(rows[0], removed=1), *rows[1:]]):
+            with self.assertRaises(ValueError):
+                stats(dict(results=bad, reference=REFERENCE))
+        session = "e"*64
+        target = TARGETS["after"][0]
+        runs = [dict(info, which=k, revision=TARGETS[k][0], searchHash=TARGETS[k][1]) for k in ORDER]
+        record = dict(format=kind, questions=HASHES["1m"], session=session, reference=REFERENCE,
+                      probe=sha256(source().encode()).hexdigest(), runs=runs)
+        verify(record, session, target)
+        for bad in (runs[1:], [runs[1],runs[0],*runs[2:]],
+                    [dict(runs[0],inputs="1"*64),*runs[1:]],
+                    [dict(runs[0],explained=174),*runs[1:]]):
+            with self.assertRaises(ValueError):
+                verify(dict(record, runs=bad), session, target)
 
     def test_distinct_small_trial_sources(self):
         a = dict(qualityRuns=[1,2], httpRun=3, sourceDigests=[c*64 for c in "abc"])
