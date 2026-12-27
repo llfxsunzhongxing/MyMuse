@@ -168,6 +168,14 @@ def inspect(log, questions, targets, part):
         outcomes.append(dict(domain=t["domain"], rank=pos, empty=not r["keys"],
                              clarify=r["clarify"], elapsed=r["elapsed"]))
     require(tail["verified"] == len(verified), "Missing visibility check")
+    sql = tail["vectorSql"]
+    require(all(checked_int(sql[k]) and not sql[k] for k in
+                ("cancellations", "failures", "controls", "unbudgeted"))
+            and checked_int(sql["count"]) and 0 < sql["count"] <= 2*len(rows)
+            and 0 <= sql["p50"] <= sql["p95"] <= sql["p99"] <= sql["max"] < math.inf,
+            "Incomplete vector SQL diagnostics")
+    require(all(checked_int(r["freeMiB"]) for r in rows if r["stage"] == "prediction"),
+            "Missing host samples")
     return outcomes
 
 
@@ -187,6 +195,8 @@ def grade(folder, part, logs):
         all_results.append(rows)
         trials.append(dict(build=head["build"], model=head["model"], sha256=digest,
                            runner=head["runner"], verified=entries[-1]["verified"],
+                           vectorSql=entries[-1]["vectorSql"],
+                           minFreeMiB=min(v["freeMiB"] for v in entries if v["stage"] == "prediction"),
                            total=result(rows),
                            domains={d: result([r for r in rows if r["domain"] == d]) for d in DOMAINS}))
     def environment(trial):

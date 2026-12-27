@@ -24,13 +24,15 @@ class RawPairTests(TestCase):
         n = PINS[part]["n"]
         questions = [dict(id=i, question="Q" if i else None) for i in range(n)]
         targets = [dict(key=f"k{i}") for i in range(n)]
-        rows = [dict(stage="prediction", id=i, keys=[f"k{i}"], uncertain=[], elapsed=3,
+        rows = [dict(stage="prediction", id=i, keys=[f"k{i}"], uncertain=[], elapsed=3, freeMiB=1024,
                      clarify=i == 1) for i in range(n)]
         rows[0] = dict(stage="invalid-question", id=0)
         log = [dict(stage="start", part=part, facts=1_000_000,
                     n=n, questions=PINS[part]["issues"][-1], labels=PINS[part]["labels"],
                     runner="a"*64, build=dict(revision="1"*40, searchHash="f"*64)),
-               *rows, dict(stage="end", part=part, targets=n, verified=n)]
+               *rows, dict(stage="end", part=part, targets=n, verified=n,
+                   vectorSql=dict(count=n-1, p50=1,p95=2,p99=2,max=3,
+                                  failures=0,cancellations=0,controls=0,unbudgeted=0))]
         def run():
             return result(inspect(log, questions, [{**x,"domain":"demo"} for x in targets], part))
         data = run()
@@ -42,6 +44,10 @@ class RawPairTests(TestCase):
             with self.assertRaises(ValueError):
                 run()
         log[2] = rows[1]
+        log[-1]["vectorSql"]["cancellations"] = 1
+        with self.assertRaises(ValueError):
+            run()
+        log[-1]["vectorSql"]["cancellations"] = 0
         log[-1]["verified"] -= 1
         with self.assertRaises(ValueError):
             run()
