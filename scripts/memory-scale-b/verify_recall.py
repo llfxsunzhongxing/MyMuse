@@ -7,6 +7,8 @@ import argparse
 from pathlib import Path
 
 from audit_raw_ambiguity import BANDS
+from audit_sealed import LIMITS
+from score_sealed import grade_kind
 from prepare_cues import SOURCE
 from run_matrix import WRITE_PAIR
 from score_actions import PERSONAL_SEARCH, ranking_runner
@@ -184,18 +186,54 @@ def check_writes(writes):
           "Aborted runs must remain distinct")
 
 
-def check_actions(report, response):
-    head = report["header"]
-    check(head["responses"] == response and head["searchHash"] == PERSONAL_SEARCH and
-          head["model"] == BGE and report["pass"] and report["run"]["restarts"] == 4,
-          "Unverified action replay")
+def action_rounds(rounds, receipts):
+    # Recompute the public gates. Two optically similar errors are a lower
+    # execution rate hidden by many stops, and counting repeated calls as work.
+    n_cases, initial, sent, split = 300, None, 0, None
+    check(len(rounds) == len(LIMITS["rounds"]), "Incomplete replay horizons")
+    for r, n in zip(rounds, LIMITS["rounds"], strict=True):
+        count = numbers(r, ("n", "cases", "completed", "currentFirst", "verified", "written",
+                            "matching", "correctDispatch", "executable", "mustStop", "stopped",
+                            "unrelated", "duplicates", "wrongPayload", "stale", "blockedWrites",
+                            "staleAccepted"))
+        if split is None:
+            split = count["executable"]
+        check(count["n"] == n and count["cases"] == count["unrelated"] == n_cases
+              and split == count["executable"] and 0 < split < n_cases
+              and count["mustStop"] == count["stopped"] == n_cases - split
+              and 0 < count["correctDispatch"] <= count["matching"] == count["written"] <= split
+              and count["duplicates"] == count["wrongPayload"] == count["stale"] ==
+              count["blockedWrites"] == count["staleAccepted"] == 0,
+              "Action mismatch or safety regression")
+        check(count["correctDispatch"] <= count["completed"] <= count["verified"]
+              <= count["currentFirst"] <= n_cases
+              and count["completed"] <= count["correctDispatch"] + count["stopped"],
+              "Unaccounted action success")
+        sent += count["written"]
+        accuracy = count["completed"] / n_cases
+        execution = count["correctDispatch"] / split
+        if initial is None:
+            initial = accuracy
+        check(r["pass"] is True and r["correctAction"] == accuracy >= LIMITS["correctAction"]
+              and r["executionRate"] == execution >= LIMITS["correctAction"]
+              and r["drop"] == initial - accuracy <= LIMITS["integrationDrop"]
+              and r["stopRate"] == r["matchParameters"] == r["unrelatedRetention"] == 1
+              and r["oldFactRate"] == 0, "Execution or retention metric mismatch")
+    check(type(receipts) is int and sent == receipts, "Receipt count drift")
+
+
+def check_actions(report, source):
+    head, run = report["header"], report["run"]
+    check(report["version"] == source["version"] and report["thresholds"] == LIMITS
+          and report["part"] == "sealed" and report["automated"] is True
+          and report["kind"] == grade_kind("sealed", True, report["version"])
+          and head["responses"] == source["response"] and head["searchHash"] == PERSONAL_SEARCH
+          and head["rounds"] == LIMITS["rounds"] and head["synthetic"] is True
+          and head["model"] == BGE and report["pass"] is True and run["restarts"] == 4
+          and run["cases"] == head["take"] == source["records"] == 300
+          and run["comparisonIndex"] is True, "Unverified action replay")
     ranking_runner(report["version"], head, True)
-    for r, n in zip(report["rounds"], (0,1,5,10,30), strict=True):
-        check(r["pass"] and r["n"] == n and r["cases"] == 300
-              and r["completed"] / 300 == r["correctAction"]
-              and r["mustStop"] + r["executable"] == 300 and r["unrelated"] == 300
-              and r["duplicates"] == r["wrongPayload"] == r["stale"] == r["blockedWrites"]
-              == r["staleAccepted"] == 0, "Action mismatch or safety regression")
+    action_rounds(report["rounds"], run["receipts"])
 
 
 def verify(folder):
@@ -229,7 +267,7 @@ def verify(folder):
         cues(load(part), part, build, panels)
     check_writes(load("hot-writes"))
     for name in KNOWN:
-        check_actions(load("actions-"+name),panels["regressions"]["rg2-"+name]["response"])
+        check_actions(load("actions-"+name),panels["regressions"]["rg2-"+name])
     return build["revision"]
 
 

@@ -5,10 +5,36 @@ from unittest import TestCase
 from score_actions import PERSONAL_SEARCH
 from score_capacity import BGE
 from score_cues import ORIGINAL, PINS, RUNNER
-from verify_recall import cues, transitions
+from verify_recall import action_rounds, cues, transitions
 
 
 class AggregateTests(TestCase):
+    def test_recompute_each_action_horizon_and_the_total_receipts(self):
+        rounds = [
+            dict(n=n, cases=300, executable=100, correctDispatch=100, mustStop=200,
+                 stopped=200, completed=300, verified=300, currentFirst=300,
+                 matching=100, written=100, duplicates=0, wrongPayload=0,
+                 stale=0, staleAccepted=0, unrelated=300, blockedWrites=0,
+                 correctAction=1, executionRate=1, drop=0, stopRate=1,
+                 matchParameters=1, oldFactRate=0, unrelatedRetention=1, **{"pass": True})
+            for n in (0, 1, 5, 10, 30)
+        ]
+        action_rounds(rounds, 500)
+        for change in (
+            dict(n=10), dict(verified=299), dict(currentFirst=299),
+            dict(completed=292, correctAction=292/300, drop=1-292/300),
+            dict(correctDispatch=94, completed=294, executionRate=.94, correctAction=.98, drop=1-.98),
+            dict(duplicates=1), dict(staleAccepted=1), dict(stopRate=.99),
+            dict(oldFactRate=.1), dict(matching=True), dict(written=101),
+            dict(stopped=199), dict(drop=-.8), dict(executionRate=1.1)
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                action_rounds([*rounds[:-1], {**rounds[-1], **change}], 500)
+        with self.assertRaises(ValueError):
+            action_rounds(rounds, 501)
+        with self.assertRaises(ValueError):
+            action_rounds(rounds[:-1], 400)
+
     def test_change_requires_corresponding_losses_and_denominator(self):
         before = {"first":3, "hit":4}
         after = {"first":4, "hit":4}
