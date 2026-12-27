@@ -20,9 +20,10 @@ from score_hot_writes import phases, process_trial
 import json
 from score_raw_pairs import HASHES, POSITIVE, NEGATIVE, VIEWS
 from summarize_stops import verify as verify_stops
-from verify_batches import verify as resource_windows
+from verify_aggregates import capacity_trials
+from verify_batches import memory, verify as resource_windows
 from verify_followup import write_pair
-from verify_million import read_json
+from verify_million import ledger, read_json
 
 
 def transitions(before, after, changes, n):
@@ -269,6 +270,66 @@ def check_actions(report, source):
     action_rounds(report["rounds"], run["receipts"])
 
 
+def distinct_small_runs(runs):
+    # A raw, assisted and HTTP run each has its own worker record. Do not
+    # allow either scale to reuse one of those observations under a new ID.
+    seen, digests = set(), set()
+    for trial in runs:
+        ids = [*trial["qualityRuns"], trial["httpRun"]]
+        sources = trial["sourceDigests"]
+        check(len(ids) == len(sources) == 3 and all(type(n) is int and n > 0 for n in ids)
+              and ids[0]+1 == ids[1] and len(set(ids)) == len(set(sources)) == 3
+              and seen.isdisjoint(ids) and digests.isdisjoint(sources),
+              "Missing or recycled small trial IDs or log digests")
+        seen.update(ids)
+        digests.update(sources)
+
+
+def verify_small(folder):
+    # These pairs are useful on their own, even while a larger experiment
+    # is unavailable. The historical document pins both question lists.
+    source = folder.parent / "2026-12-25-memory-scale" / "capacity.json"
+    prior = read_json(source.read_bytes())
+    build = None
+    runs = []
+    for size in ("10k", "100kv4"):
+        raw = read_json((folder / f"raw-{size}.json").read_bytes())
+        small = read_json((folder / f"small-{size}.json").read_bytes())
+        current = small["build"]
+        candidate = raw["candidate"]
+        if build is None:
+            build = current
+        check(current == build and current["searchHash"] == PERSONAL_SEARCH and
+              current["probes"] == 96 and current["candidates"] == 128 and
+              current["backend"] == "ivfflat" and current["wakeOnCommit"] is True,
+              "Mixed small test versions or plans")
+        check_raw(raw, size, dict(build, exact=False, allowWidening=True))
+        refs = [r for r in prior["trials"] if r["size"] == size]
+        check(small["size"] == size and small["passed"] is True and refs and
+              small["sourceDigests"][0] == candidate["sha256"] and
+              small["plain"]["queryHash"] == HASHES[size] and
+              all(ref["assisted"]["queryHash"] == small["assisted"]["queryHash"] for ref in refs),
+              "Different small test inputs")
+        summary = small["plain"]["overall"]
+        check(all(summary[k] == candidate["total"]["direct"][k] for k in ("first","hit")) and
+              summary["negativeSuggestions"] == small["assisted"]["overall"]["negativeSuggestions"] == 0,
+              "Different small test ranks or negative suggestions")
+        check(len(small["sql"]) == len(small["workers"]) == 3, "Need three complete batches")
+        for offset, (sql, sample) in enumerate(zip(small["sql"],small["workers"],strict=True)):
+            ledger(sql)
+            memory(sample, shared=True)
+            if offset < 2:
+                check(sql["count"] >= 1200, "Missing vector SQL probes")
+        for key in ("concurrency1","concurrency8"):
+            check(small["http"][key]["n"] == 144, "Short HTTP sample")
+        check(small["http"]["accepted"]["n"] == small["http"]["visible"]["n"] == 25,
+              "Short visibility run")
+        runs.append(small)
+    distinct_small_runs(runs)
+    capacity_trials(dict(datasets=prior["datasets"],trials=runs))
+    return build
+
+
 def verify(folder):
     def load(name):
         return read_json((folder/(name+".json")).read_bytes())
@@ -281,11 +342,9 @@ def verify(folder):
     check(main["capacity"]["sourceDigests"][0] == raw["candidate"]["sha256"],
           "Changed primary run")
     check_counts(load("ambiguity"),raw)
-    for size in HASHES:
-        result = load("raw-"+size)
-        current = result["candidate"]["build"]
-        check(current["revision"] == build["revision"], "Changed application revision")
-        check_raw(result, size, build if size == "1m" else dict(build, probes=96))
+    check_raw(raw, "1m", build)
+    check(verify_small(folder) == dict(main["capacity"]["build"],probes=96),
+          "Different million and small application revisions")
     panels = load("conflict-panels")
     check_panels(panels)
     order = load("order-development")
@@ -316,4 +375,10 @@ def verify(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    print("Verified public recall, action and write aggregates for", verify(parser.parse_args().folder))
+    parser.add_argument("--small-only", action="store_true",
+                        help="Check only the two smaller scopes against the archived inputs")
+    args = parser.parse_args()
+    if args.small_only:
+        print("Verified 10k and 100k recall and capacity for", verify_small(args.folder)["revision"])
+    else:
+        print("Verified public recall, action and write aggregates for", verify(args.folder))

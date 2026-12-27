@@ -1,20 +1,34 @@
 """Exercise summary consistency without any private measurements."""
 from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from prepare_cues import DOMAINS
 from score_actions import PERSONAL_SEARCH
 from score_capacity import BGE
 from score_cues import ORIGINAL, PINS, RUNNER
-from summarize_stops import FORMAT, verify as verify_stops
-from verify_recall import action_rounds, cues, transitions
+from summarize_stops import FORMAT, summarize, verify as verify_stops
+from verify_recall import action_rounds, cues, distinct_small_runs, transitions
 
 
 class AggregateTests(TestCase):
+    def test_distinct_small_trial_sources(self):
+        a = dict(qualityRuns=[1,2], httpRun=3, sourceDigests=[c*64 for c in "abc"])
+        b = dict(qualityRuns=[4,5], httpRun=6, sourceDigests=[c*64 for c in "def"])
+        distinct_small_runs([a,b])
+        for bad in (dict(b,httpRun=3), dict(b,httpRun=4), dict(b,qualityRuns=[4,7]),
+                    dict(b,qualityRuns=[True,2]), dict(b,sourceDigests=[c*64 for c in "adc"]),
+                    dict(b,sourceDigests=[c*64 for c in "ddf"])):
+            with self.assertRaises(ValueError):
+                distinct_small_runs([a,bad])
+
     def test_cancelled_requests_stay_outside_completed_results(self):
         session, rev = "a"*64, "b"*40
         sql = dict(index=101, path="live", ms=3610, cancelled=True)
-        row = dict(revision=rev, session=session, stage="quality1234", completed=False,
+        row = dict(revision=rev, session=session, stage="quality1234", completed=False, priorLogs=[],
                    postgres=dict(idx_blks_read=321, idx_blks_hit=7, deadlocks=0, temp_bytes=0),
                    sql=[sql], source="c"*64)
         def verify(*rows):
@@ -27,6 +41,41 @@ class AggregateTests(TestCase):
                 verify({**row, **changed})
         with self.assertRaises(ValueError):
             verify(row, row)
+
+    def test_late_stop_uses_same_batch_and_redacts_raw_errors(self):
+        session, rev = "a"*64, "b"*40
+        before = dict(boot="same", at="2026-12-27T00:00:00+00:00",
+                      deadlocks=0, idx_blks_read=5, idx_blks_hit=2, temp_bytes=0)
+        after = dict(before, at="2026-12-27T00:00:06+00:00", idx_blks_hit=8)
+        frame = dict(kind="pg-only-v1", session=session, revision=rev, size="1m",
+                     before=before, after=after)
+        header = dict(stage="start", model=BGE, build=dict(revision=rev, probes=48, candidates=128))
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            journal = root/"local-six7234.jsonl"
+            frames = []
+            for i, name in enumerate(("quality7234", "quality7235", "http7236")):
+                raw = (json.dumps(header)+"\n"+str(i)).encode()
+                (root/(name+".log")).write_bytes(raw)
+                frames.append(dict(frame, completed=True, stage=name, sha256=sha256(raw).hexdigest()))
+            frames.append(dict(frame, completed=False, stage="dialogue7237"))
+            (root/"dialogue7237.log").write_bytes(
+                b'{"stage":"progress","completed":100}\n'
+                b'Vector SQL failure {"index":102,"path":"live","cancelled":true,"ms":3543}\n'
+                b'private-error-detail\n')
+            journal.write_text("\n".join(map(json.dumps, frames)), encoding="utf8")
+            result = summarize(root, journal)
+            verify_stops(dict(kind=FORMAT, attempts=[result]), session, rev)
+            self.assertEqual(result["postgres"]["idx_blks_hit"], 6)
+            self.assertEqual(len(result["priorLogs"]), 3)
+            self.assertNotIn("private-error-detail", json.dumps(result))
+            (root/"quality7235.log").write_bytes(b"another run")
+            with self.assertRaisesRegex(ValueError, "Modified prefix"):
+                summarize(root, journal)
+            frames[-1]["completed"] = True
+            journal.write_text("\n".join(map(json.dumps, frames)), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "stopped batch"):
+                summarize(root, journal)
 
     def test_recompute_each_action_horizon_and_the_total_receipts(self):
         rounds = [

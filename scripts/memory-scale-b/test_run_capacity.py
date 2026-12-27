@@ -48,6 +48,30 @@ class Triplets(TestCase):
                 (root/name).unlink()
 
 
+    def test_shared_worker_evidence_checked_before_any_launch(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def prepare(size="10k", live=703, probes=96, wake=True, repeat=False):
+                return preflight(root,size,701,live,repeat,"a"*40,probes,wake,532,shared=True)
+
+            for i in range(2):
+                ref = dict(scale="10k", samples=1200, model=BGE, assisted=bool(i), scoped=True)
+                (root/f"oracle{532+i}.json").write_text(json.dumps(ref))
+            self.assertEqual(prepare()[2], root/"http703.log")
+            for args in (dict(size="1m"),dict(live=702),dict(probes=48),dict(wake=False)):
+                with self.assertRaisesRegex(ValueError, "fixed small"):
+                    prepare(**args)
+            for stem in ("quality701","quality702","http703"):
+                marker = root/f"{stem}.memory.json"
+                marker.touch()
+                with self.assertRaisesRegex(ValueError, "observations"):
+                    prepare()
+                marker.unlink()
+            with self.assertRaises(FileNotFoundError):
+                prepare(repeat=True)
+
+
 class Replicas(TestCase):
     def test_two_complete_matching_measurements_are_required(self):
         from run_replicas import summarize

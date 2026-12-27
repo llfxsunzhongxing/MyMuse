@@ -15,7 +15,7 @@ import sys
 from urllib.parse import urlsplit
 
 from run_window import DATA, MODEL, REPO, capture, environment, run_number
-from score_capacity import BGE, SIZES, grade, log, suite
+from score_capacity import BGE, SIZES, grade, local_triplet, log, suite
 
 # Paired exhaustive reference ranks generated locally from scoped probes.
 PRESETS = {"10k": (532, 96), "100k": (534, 96), "100kv4": (582, 96),
@@ -42,7 +42,7 @@ def make_env(root, model, number, revision, size, probes, wake):
     return out
 
 
-def preflight(folder, size, q, http, repeat, revision, probes, wake, oracle):
+def preflight(folder, size, q, http, repeat, revision, probes, wake, oracle, shared=False):
     q = run_number(q)
     ids = [run_number(q + i) for i in range(2)]
     http = run_number(http)
@@ -51,6 +51,17 @@ def preflight(folder, size, q, http, repeat, revision, probes, wake, oracle):
     output = folder / f"accept{http}.json"
     if live.exists() or output.exists() or (not repeat and any(p.exists() for p in files)):
         raise ValueError("Preserve earlier measurements. Choose unused run IDs")
+    if shared:
+        if size not in ("10k", "100kv4") or http in ids or probes != 96 or not wake:
+            raise ValueError("Shared small runs require the fixed small profile and three separate IDs")
+        pending = [live] if repeat else [*files, live]
+        if any(path.with_suffix(".memory.json").exists() for path in pending):
+            raise ValueError("Preserve previous worker observations. Use unused IDs")
+        if repeat:
+            from verify_batches import memory
+            from verify_million import read_json
+            for path in files:
+                memory(read_json(path.with_suffix(".memory.json").read_bytes()), True)
     controls = [folder / f"oracle{oracle+i}.json" for i in range(2)]
     for i, path in enumerate(controls):
         header = json.loads(path.read_bytes())
@@ -81,6 +92,8 @@ def main():
     parser.add_argument("--probes", type=int, choices=(32,48,64,96,128))
     parser.add_argument("--no-wake", action="store_true")
     parser.add_argument("--http-only", action="store_true")
+    parser.add_argument("--shared-host", action="store_true",
+                        help="Collect SQL and worker evidence for fixed 10k or 100kv4 probes")
     parser.add_argument("--check", action="store_true")
     a = parser.parse_args()
     if os.name != "nt" or shutil.disk_usage(DATA).free < 16 * 2**30:
@@ -98,7 +111,7 @@ def main():
     env = make_env(DATA,MODEL,a.http,revision,a.size,width,wake)
     verify_source(revision)
     files, refs, live, output = preflight(folder,a.size,a.quality,a.http,a.http_only,
-                                          revision,width,wake,oracle)
+                                          revision,width,wake,oracle,a.shared_host)
     print(json.dumps(dict(size=a.size, facts=SIZES[a.size], revision=revision,
                           probes=width, wake=wake, references=[oracle,oracle+1],
                           logs=[p.name for p in [*files,live]])),flush=True)
@@ -109,7 +122,9 @@ def main():
         verify_source(revision)
         print("Start",path.name,flush=True)
         child=dict(env,MYMUSE_BENCH_SAMPLES=str(samples),MYMUSE_BENCH_WRITES="24")
-        subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",path,
+        flags = (["--shared-host","--memory-log",path.with_suffix(".memory.json")]
+                 if a.shared_host else [])
+        subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",*flags,path,
                         BENCH/script,*args,"--scoped"],cwd=REPO,env=child,check=True)
         verify_source(revision)
 
@@ -118,11 +133,14 @@ def main():
             service(files[i],"pg-quality.ts",1200,[ref]+(["--assisted"] if i else []))
             suite(log(files[i])[0],a.size,bool(i))
     service(live,"pg-capacity-http.ts",144,[])
-    sources = [log(p) for p in [*files,live]]
-    result = grade(*(rows for rows,_ in sources))
+    if a.shared_host:
+        result = local_triplet([*files, live])
+    else:
+        sources = [log(p) for p in [*files,live]]
+        result = grade(*(rows for rows,_ in sources))
+        result["sourceDigests"] = [sha for _,sha in sources]
     if result["build"]["revision"] != revision or result["size"] != a.size:
         raise ValueError("Version or scale mismatch")
-    result["sourceDigests"] = [sha for _,sha in sources]
     with output.open("x",encoding="utf8") as f:
         json.dump(result,f,indent=2,allow_nan=False)
         f.write("\n")

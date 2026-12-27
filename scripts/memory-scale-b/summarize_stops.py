@@ -36,11 +36,30 @@ def summarize(folder, journal):
           "Unexpected stage")
     raw = (folder / (stage+".log")).read_bytes()
     lines = raw.splitlines()
-    intro = read_json(lines[0])
+    # Dialogue and clarification print only progress before a failed
+    # request. Their provenance is the same run's completed quality header.
+    prefix = []
+    if journal.stem.startswith("local-six"):
+        from run_million import paths
+        first = int(journal.stem[len("local-six"):])
+        keys = paths(folder, first)[0]
+        check(0 < len(frames) <= len(keys), "Wrong six-stage prefix")
+        for i, r in enumerate(frames):
+            check(r["stage"] == keys[i].stem and r["session"] == frame["session"]
+                  and r["revision"] == frame["revision"] and
+                  r["before"]["boot"] == frame["before"]["boot"], "Unmatched stopped stage")
+            if i < len(frames)-1:
+                source = sha256(keys[i].read_bytes()).hexdigest()
+                check(source == r["sha256"], "Modified prefix log")
+                prefix.append(source)
+        intro = read_json(keys[0].read_bytes().splitlines()[0])
+    else:
+        check(len(frames) == 1 and stage.startswith(("cues","quality")), "Not a single probe")
+        intro = read_json(lines[0])
     check(intro["stage"] == "start" and intro["build"]["revision"] == frame["revision"]
           and intro["model"] == BGE and intro["build"]["probes"] == 48
           and intro["build"]["candidates"] == 128, "Unregistered probe")
-    row = dict(stage=stage, revision=digest(frame["revision"], 40), completed=False,
+    row = dict(stage=stage, priorLogs=prefix, revision=digest(frame["revision"], 40), completed=False,
                source=sha256(raw).hexdigest(), session=digest(frame["session"]),
                postgres=difference(frame["before"], frame["after"], PG), sql=[])
     for line in lines:
@@ -79,7 +98,8 @@ def summarize(folder, journal):
               datetime.fromisoformat(a["at"]) <= datetime.fromisoformat(frame["before"]["at"]) and
               datetime.fromisoformat(frame["after"]["at"]) <= datetime.fromisoformat(b["at"]),
               "Host window mismatch")
-        row["docker"] = difference(a, b, HOST)
+        check(a["limit"] == b["limit"], "Container changed during failed probe")
+        row["docker"] = dict(limit=a["limit"], **difference(a, b, HOST))
     return row
 
 
@@ -92,9 +112,12 @@ def verify(report, session, revision):
               and re.fullmatch(r"(cues|quality|http|dialogue|clues|occupied)[0-9]{1,8}", r["stage"]),
               "Wrong origin or outcome")
         digest(r["revision"], 40)
+        prior = r["priorLogs"]
+        check(len({digest(s) for s in prior}) == len(prior) <= 5 and r["source"] not in prior,
+              "Repeated prefix log")
         numbers(r["postgres"], PG)
         if "docker" in r:
-            numbers(r["docker"], HOST)
+            numbers(r["docker"], ("limit", *HOST))
         if "phases" in r:
             check(r["outcome"] in ("incomplete", "failed"), "Completion in partial journal")
             for key, step in r["phases"].items():

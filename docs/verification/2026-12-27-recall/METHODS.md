@@ -69,6 +69,40 @@ foreach ($i in 1..$plan.total) {
 
 仅在已备好的 Windows 合成测试环境执行。需要干净的检出、已安装的项目依赖、隔离的 pgvector、固定版本的本地 BGE、同一套合成语料和精确参照。原实验的 PostgreSQL 16.15、pgvector 0.8.7、Node 24.16.0，回环端口 25489。万、十万、百万档分别用 532、582、548 号原问参照，百万补线索为 549。脚本核验用户、库名、索引、无其他客户端、固定版本和之前验收记录的 PostgreSQL 启动时间。端口相同不足以通过预检。不要用日常库或日常凭据。
 
+### 先跑一万、十万条库
+
+只核对已提交的小库证据时运行下列命令。它还读取 12 月 25 日的归档来核对题目与精确参照，允许百万报告尚未生成。
+
+```powershell
+& $python -B scripts/memory-scale-b/verify_recall.py $evidence --small-only
+if ($LASTEXITCODE -ne 0) { throw '请检查原问、题组、测量版本和资源记录' }
+```
+
+有专用 Windows 环境时可以使用以下命令复跑。编号只是例子，需换用空闲的连续原问、预补编号和独立的 HTTP 编号。此入口会读取固定测试目录下的参照，并在同一目录新建观测文件。只允许 `10k` 和 `100kv4` 两个小库使用此模式，固定探测 96 个倒排列表、候选预算 128，开启提交唤醒。两次题目评测都完整执行 1,200 条。最后一批向本机接口发请求并在合成库中更新和撤回测试事实。
+
+```powershell
+$folder = 'D:\MyMuse-work\memory-scale-b\reports'
+$smallJobs = @(
+    @{ Size = '10k'; First = 5700; Http = 5702 }
+    @{ Size = '100kv4'; First = 5710; Http = 5712 }
+)
+foreach ($job in $smallJobs) {
+    $q = $job.First
+    $h = $job.Http
+    $cli = @('-B','scripts/memory-scale-b/run_capacity.py',$job.Size,$q,$h,'--shared-host')
+    & $python @cli --check
+    if ($LASTEXITCODE -ne 0) { throw "参数或参照不符，未执行 $q" }
+    & $python @cli
+    if ($LASTEXITCODE -ne 0) { throw "验收未完成，保留 $q 的记录" }
+    & $python -B scripts/memory-scale-b/score_capacity.py "$folder/quality$q.log" "$folder/quality$($q+1).log" "$folder/http$h.log" --small-workers --out "$folder/regrade$h.json"
+    if ($LASTEXITCODE -ne 0) { throw "无法复核 $q" }
+}
+```
+
+本轮先用 `run_local_probe.py raw` 保留原问和同一启动期的观测，再在同一份干净源码上以同样的参数顺序补测预补和接口。上述 `run_capacity.py --shared-host` 将这三次启动整理到一个入口。共享主机记录与三份本地日志同目录、同前缀，后缀为 `.memory.json`。使用 `--small-workers` 重算原始日志，须与公开的 `small-*.json` 逐字段相同。新运行的时间、摘要和版本会改变，应单独留档。只有已完整通过两次题目评测且保留配套资源记录时，才允许加 `--http-only` 并另选 HTTP 编号。该入口不复核百万六批的启动期连续性。
+
+### 百万条库的六批检查
+
 以下示例中的 4040 仅适用于本轮同一次数据库启动。新环境须先独立准备并验收专用库，使用本机真实的资源记录号。另选未使用的测试编号和只保存本次原始输出的目录。预检不会启动模型。六批按顺序单独启动，前一批的进程退出且内存恢复后再执行下一批。首轮预检之后可以只执行所需的下一步。`--meter` 仅读取专用容器已有计数，不调整资源。
 
 ```powershell

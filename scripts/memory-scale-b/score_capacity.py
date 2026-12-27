@@ -201,15 +201,44 @@ def grade(raw, assisted, live):
             "gates":gates,"performanceTarget":bool(limits),"passed":all(gates.values())}
 
 
+def local_triplet(paths):
+    """Recreate one small-scope report from three logs and their worker observations."""
+    from verify_batches import memory
+    from verify_million import ledger, read_json
+    from run_window import run_number
+
+    ids = []
+    for item, prefix in zip(paths, ("quality", "quality", "http"), strict=True):
+        name = re.fullmatch(prefix+r"([1-9][0-9]*)\.log", item.name)
+        check(name and item.parent.resolve() == paths[0].parent.resolve(),
+              "Use a single local report directory and numbered logs")
+        ids.append(run_number(int(name[1])))
+    check(ids[1] == ids[0] + 1 and len(set(ids)) == 3, "Use distinct original log numbers")
+    files = [log(path) for path in paths]
+    result = grade(*(rows for rows, _ in files))
+    check(result["size"] in ("10k", "100kv4"), "Use the six-stage protocol for the million run")
+    result.update(sourceDigests=[sha for _, sha in files], qualityRuns=ids[:2], httpRun=ids[2],
+                  sql=[ledger(rows[-1]["vectorSql"]) for rows, _ in files],
+                  workers=[memory(read_json(p.with_suffix(".memory.json").read_bytes()), True)
+                           for p in paths])
+    return result
+
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for key in ("plain","assisted","http"):
         p.add_argument(key,type=Path)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--small-workers", action="store_true",
+                   help="Include SQL and shared-host worker observations for 10k or 100kv4")
     args=p.parse_args()
-    files=[log(path) for path in (args.plain,args.assisted,args.http)]
-    result=grade(*(rows for rows,_ in files))
-    result["sourceDigests"]=[sha for _,sha in files]
+    paths = (args.plain, args.assisted, args.http)
+    if args.small_workers:
+        result = local_triplet(paths)
+    else:
+        files=[log(path) for path in paths]
+        result=grade(*(rows for rows,_ in files))
+        result["sourceDigests"]=[sha for _,sha in files]
     with args.out.open("x", encoding="utf8") as f:
         json.dump(result,f,indent=2,ensure_ascii=False,allow_nan=False)
         f.write("\n")

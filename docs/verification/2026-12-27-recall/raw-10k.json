@@ -1,0 +1,432 @@
+{
+  "baseline": {
+    "sha256": "32d91475efb18fc56d2bc07feab611e3d48851a4dc93638adce96c4b0ecac0cb",
+    "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+    "build": {
+      "revision": "fb0b4879edd1601ebe2c69b1f03331481031da7a",
+      "searchHash": "0087f2941c845bd6e29448e842131be1c02674c0a5a5659e41addeca991c7c3b",
+      "node": "24.16.0",
+      "pg": "160015",
+      "vector": "0.8.7",
+      "backend": "ivfflat",
+      "probes": 96,
+      "exact": false,
+      "wakeOnCommit": true,
+      "allowWidening": true,
+      "candidates": 128
+    },
+    "size": "10k",
+    "questions": "518d751e7d04d7367c17731cd06dbc42215750a08ac6a6329833d829d7c4c091",
+    "unique": 919,
+    "total": {
+      "n": 1200,
+      "clarification": 424,
+      "fullDirect": 795,
+      "fullChoices": 808,
+      "direct": {
+        "first": 692,
+        "hit": 795
+      },
+      "strict": {
+        "first": 626,
+        "hit": 626
+      },
+      "choices": {
+        "first": 697,
+        "hit": 808
+      }
+    },
+    "groups": {
+      "paraphrase": {
+        "n": 150,
+        "clarification": 78,
+        "fullDirect": 78,
+        "fullChoices": 81,
+        "direct": {
+          "first": 73,
+          "hit": 78
+        },
+        "strict": {
+          "first": 72,
+          "hit": 72
+        },
+        "choices": {
+          "first": 73,
+          "hit": 81
+        }
+      },
+      "exact-id": {
+        "n": 150,
+        "clarification": 2,
+        "fullDirect": 150,
+        "fullChoices": 150,
+        "direct": {
+          "first": 149,
+          "hit": 150
+        },
+        "strict": {
+          "first": 148,
+          "hit": 148
+        },
+        "choices": {
+          "first": 149,
+          "hit": 150
+        }
+      },
+      "long-tail": {
+        "n": 150,
+        "clarification": 3,
+        "fullDirect": 147,
+        "fullChoices": 150,
+        "direct": {
+          "first": 147,
+          "hit": 147
+        },
+        "strict": {
+          "first": 147,
+          "hit": 147
+        },
+        "choices": {
+          "first": 149,
+          "hit": 150
+        }
+      },
+      "similar-entity": {
+        "n": 150,
+        "clarification": 7,
+        "fullDirect": 143,
+        "fullChoices": 150,
+        "direct": {
+          "first": 143,
+          "hit": 143
+        },
+        "strict": {
+          "first": 143,
+          "hit": 143
+        },
+        "choices": {
+          "first": 146,
+          "hit": 150
+        }
+      },
+      "specified-date": {
+        "n": 150,
+        "clarification": 40,
+        "fullDirect": 150,
+        "fullChoices": 150,
+        "direct": {
+          "first": 133,
+          "hit": 150
+        },
+        "strict": {
+          "first": 110,
+          "hit": 110
+        },
+        "choices": {
+          "first": 133,
+          "hit": 150
+        }
+      },
+      "dependency": {
+        "n": 150,
+        "clarification": 144,
+        "fullDirect": 127,
+        "fullChoices": 127,
+        "direct": {
+          "first": 47,
+          "hit": 127
+        },
+        "strict": {
+          "first": 6,
+          "hit": 6
+        },
+        "choices": {
+          "first": 47,
+          "hit": 127
+        }
+      },
+      "no-answer": {
+        "n": 150,
+        "clarification": 0,
+        "fullDirect": 0,
+        "fullChoices": 0,
+        "direct": {
+          "first": 0,
+          "hit": 0
+        },
+        "strict": {
+          "first": 0,
+          "hit": 0
+        },
+        "choices": {
+          "first": 0,
+          "hit": 0
+        }
+      },
+      "cross-scope-bait": {
+        "n": 150,
+        "clarification": 150,
+        "fullDirect": 0,
+        "fullChoices": 0,
+        "direct": {
+          "first": 0,
+          "hit": 0
+        },
+        "strict": {
+          "first": 0,
+          "hit": 0
+        },
+        "choices": {
+          "first": 0,
+          "hit": 0
+        }
+      }
+    },
+    "checks": {
+      "checked": 2353,
+      "labels": 1200,
+      "distinctKeys": 1352,
+      "missingOrStale": 0,
+      "dayCandidates": 203,
+      "wrongDay": 0,
+      "excludedAlternatives": 0,
+      "complete": 795
+    },
+    "recall": 0.9888333333333333,
+    "loss": 0
+  },
+  "candidate": {
+    "sha256": "1924860480217985317ae958d38e3258c01dc0b17472ae41432a96c779e17c6b",
+    "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+    "build": {
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+      "node": "24.16.0",
+      "pg": "160015",
+      "vector": "0.8.7",
+      "backend": "ivfflat",
+      "probes": 96,
+      "exact": false,
+      "wakeOnCommit": true,
+      "allowWidening": true,
+      "candidates": 128
+    },
+    "size": "10k",
+    "questions": "518d751e7d04d7367c17731cd06dbc42215750a08ac6a6329833d829d7c4c091",
+    "unique": 919,
+    "total": {
+      "n": 1200,
+      "clarification": 424,
+      "fullDirect": 798,
+      "fullChoices": 808,
+      "direct": {
+        "first": 692,
+        "hit": 798
+      },
+      "strict": {
+        "first": 626,
+        "hit": 626
+      },
+      "choices": {
+        "first": 698,
+        "hit": 808
+      }
+    },
+    "groups": {
+      "paraphrase": {
+        "n": 150,
+        "clarification": 78,
+        "fullDirect": 81,
+        "fullChoices": 81,
+        "direct": {
+          "first": 73,
+          "hit": 81
+        },
+        "strict": {
+          "first": 72,
+          "hit": 72
+        },
+        "choices": {
+          "first": 73,
+          "hit": 81
+        }
+      },
+      "exact-id": {
+        "n": 150,
+        "clarification": 2,
+        "fullDirect": 150,
+        "fullChoices": 150,
+        "direct": {
+          "first": 149,
+          "hit": 150
+        },
+        "strict": {
+          "first": 148,
+          "hit": 148
+        },
+        "choices": {
+          "first": 149,
+          "hit": 150
+        }
+      },
+      "long-tail": {
+        "n": 150,
+        "clarification": 3,
+        "fullDirect": 147,
+        "fullChoices": 150,
+        "direct": {
+          "first": 147,
+          "hit": 147
+        },
+        "strict": {
+          "first": 147,
+          "hit": 147
+        },
+        "choices": {
+          "first": 150,
+          "hit": 150
+        }
+      },
+      "similar-entity": {
+        "n": 150,
+        "clarification": 7,
+        "fullDirect": 143,
+        "fullChoices": 150,
+        "direct": {
+          "first": 143,
+          "hit": 143
+        },
+        "strict": {
+          "first": 143,
+          "hit": 143
+        },
+        "choices": {
+          "first": 146,
+          "hit": 150
+        }
+      },
+      "specified-date": {
+        "n": 150,
+        "clarification": 40,
+        "fullDirect": 150,
+        "fullChoices": 150,
+        "direct": {
+          "first": 133,
+          "hit": 150
+        },
+        "strict": {
+          "first": 110,
+          "hit": 110
+        },
+        "choices": {
+          "first": 133,
+          "hit": 150
+        }
+      },
+      "dependency": {
+        "n": 150,
+        "clarification": 144,
+        "fullDirect": 127,
+        "fullChoices": 127,
+        "direct": {
+          "first": 47,
+          "hit": 127
+        },
+        "strict": {
+          "first": 6,
+          "hit": 6
+        },
+        "choices": {
+          "first": 47,
+          "hit": 127
+        }
+      },
+      "no-answer": {
+        "n": 150,
+        "clarification": 0,
+        "fullDirect": 0,
+        "fullChoices": 0,
+        "direct": {
+          "first": 0,
+          "hit": 0
+        },
+        "strict": {
+          "first": 0,
+          "hit": 0
+        },
+        "choices": {
+          "first": 0,
+          "hit": 0
+        }
+      },
+      "cross-scope-bait": {
+        "n": 150,
+        "clarification": 150,
+        "fullDirect": 0,
+        "fullChoices": 0,
+        "direct": {
+          "first": 0,
+          "hit": 0
+        },
+        "strict": {
+          "first": 0,
+          "hit": 0
+        },
+        "choices": {
+          "first": 0,
+          "hit": 0
+        }
+      }
+    },
+    "checks": {
+      "checked": 2359,
+      "labels": 1200,
+      "distinctKeys": 1352,
+      "missingOrStale": 0,
+      "dayCandidates": 203,
+      "wrongDay": 0,
+      "excludedAlternatives": 0,
+      "complete": 798
+    },
+    "recall": 0.9888333333333333,
+    "loss": 0
+  },
+  "delta": {
+    "direct": {
+      "first": {
+        "kept": 692,
+        "gained": 0,
+        "lost": 0
+      },
+      "hit": {
+        "kept": 795,
+        "gained": 3,
+        "lost": 0
+      }
+    },
+    "strict": {
+      "first": {
+        "kept": 626,
+        "gained": 0,
+        "lost": 0
+      },
+      "hit": {
+        "kept": 626,
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "choices": {
+      "first": {
+        "kept": 697,
+        "gained": 1,
+        "lost": 0
+      },
+      "hit": {
+        "kept": 808,
+        "gained": 0,
+        "lost": 0
+      }
+    }
+  }
+}
