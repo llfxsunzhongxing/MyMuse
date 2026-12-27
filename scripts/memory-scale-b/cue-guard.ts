@@ -16,8 +16,16 @@ export function acceptableCue(body: string, question: unknown): question is stri
     q = normalize(question);
   const anchors = text.match(/20\d\d-\d\d-\d\d|(?<!\d)\d{2,}(?:\.\d+)?元/gu) ?? [];
   if (!anchors.some((a) => q.includes(a))) return false;
-  const digits = new Set(text.match(/\d+/gu));
-  if (q.match(/\d+/gu)?.some((n) => !digits.has(n))) return false;
+  // Preserve numeric boundaries: stripping whitespace first glues a day
+  // and an hour (e.g. "09 17:30" becomes "0917:30").
+  const digits = new Set(body.normalize("NFKC").match(/\d+/gu));
+  if (
+    question
+      .normalize("NFKC")
+      .match(/\d+/gu)
+      ?.some((n) => !digits.has(n))
+  )
+    return false;
   // Keep one detail besides the numeric anchor. Disallow copying a
   // contiguous clause and appending a generic search request.
   const words = q.match(/[\p{Script=Han}]+/gu) ?? [];
