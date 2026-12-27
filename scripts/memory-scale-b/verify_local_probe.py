@@ -5,7 +5,6 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from run_local_probe import origin
 from run_million import paths
 from score_capacity import check, digest, numbers
 from verify_million import (collect_application, read_json, validate_application,
@@ -17,8 +16,13 @@ SAMPLE = {"lists", "bytes", "boot", "at", "deadlocks", *COUNTERS}
 
 
 def validate_frames(frames, first, revision, hashes, measured):
-    raw = paths(Path(), first)[0]
-    check(len(frames) == len(hashes) == len(raw) == 6, "Need six fresh PG probes")
+    check(len(frames) == 6, "Need six fresh PG probes")
+    validate_prefix(frames, first, revision, hashes, measured)
+
+
+def validate_prefix(frames, first, revision, hashes, measured):
+    check(1 <= len(frames) == len(hashes) <= 6, "Bad resume boundary")
+    raw = paths(Path(), first)[0][:len(frames)]
     session = digest(frames[0]["session"])
     previous = None
     for index, (record, path, source) in enumerate(zip(frames, raw, hashes, strict=True)):
@@ -41,7 +45,8 @@ def validate_frames(frames, first, revision, hashes, measured):
                       "Overlap, reset, restart or deadlock")
             previous = point
         if index == 2:
-            check(datetime.fromisoformat(record["before"]["at"]) <= measured <=
+            check(isinstance(measured, datetime) and measured.tzinfo and
+                  datetime.fromisoformat(record["before"]["at"]) <= measured <=
                   datetime.fromisoformat(record["after"]["at"]), "HTTP outside its PG window")
 
 
@@ -65,6 +70,7 @@ def collect(folder, first, session):
     frames = [read_json(line) for line in journal.splitlines()]
     doc.update(format=FORMAT, hostCounters=False, postgres=frames, pgDigest=sha256(journal).hexdigest())
     validate(doc)
+    from run_local_probe import origin
     verified, original = origin(session)
     start = frames[0]["before"]
     check(frames[0]["session"] == original and start["boot"] == verified["boot"]

@@ -9,7 +9,12 @@ from contextlib import closing
 from pathlib import Path
 
 
-def run(client, log):
+def run(client, log, memory_log=None, minimum=2048):
+    if memory_log:
+        from local_budget import admit, track
+        if memory_log.exists():
+            raise FileExistsError(memory_log)
+        start = admit(minimum)
     with closing(socket.socket()) as handle:
         handle.bind(("127.0.0.1", 0))
         port = handle.getsockname()[1]
@@ -35,9 +40,13 @@ def run(client, log):
                  and not k.startswith(("GOOGLE_", "EXPO_", "DEEPSEEK_"))}
         child["MYMUSE_BENCH_URL"] = f"http://127.0.0.1:{port}"
         with log.open("xb") as output:
-            return subprocess.call(["node", "--import", "./tests/setup.ts",
-                                    "--experimental-transform-types", *client],
-                                   env=child, stdout=output, stderr=subprocess.STDOUT)
+            command = ["node", "--import", "./tests/setup.ts",
+                       "--experimental-transform-types", *client]
+            if not memory_log:
+                return subprocess.call(command, env=child, stdout=output, stderr=subprocess.STDOUT)
+            child["NODE_OPTIONS"] = "--max-old-space-size=256"
+            with subprocess.Popen(command, env=child, stdout=output, stderr=subprocess.STDOUT) as worker:
+                return track(worker, server, memory_log, start)
     finally:
         server.terminate()
         server.wait(timeout=20)
@@ -45,9 +54,11 @@ def run(client, log):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--memory-log", type=Path)
+    parser.add_argument("--min-free-mib", type=int, default=2048)
     parser.add_argument("log", type=Path)
     parser.add_argument("client", nargs=argparse.REMAINDER)
     options = parser.parse_args()
     if not options.client:
         parser.error("A benchmark script is required")
-    sys.exit(run(options.client, options.log))
+    sys.exit(run(options.client, options.log, options.memory_log, options.min_free_mib))

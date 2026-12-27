@@ -22,6 +22,7 @@ from run_clarification import grade as grade_panel
 from run_million import paths
 from score_capacity import BGE, check, grade, log, suite
 from verify_million import read_json, window
+from verify_local_probe import COUNTERS, validate_prefix
 
 # Query the peer, not a user-supplied socket or a DATABASE_URL from the shell.
 # The client has no application imports. All preflight statements are read-only.
@@ -111,7 +112,62 @@ def stage(size, mode, inputs):
     return jobs
 
 
+def inspect_result(index, key, raw, size, revision):
+    path = raw[index]
+    rows, digest = log(path)
+    report = None
+    if key == "quality":
+        build, _ = suite(rows, size, index == 1)
+    elif key == "cues":
+        check(rows[-1]["stage"] == "end", "Incomplete cue run")
+        build = rows[0]["build"]
+    else:
+        if key == "http":
+            sources = [log(p) for p in raw[:2]] + [(rows, digest)]
+            report = grade(*(t for t, _ in sources))
+            report["sourceDigests"] = [s for _, s in sources]
+        else:
+            report = grade_panel(path, key, size)
+        build = report["build"]
+    check(build["revision"] == revision, "Build drift")
+    return digest, report
+
+
+def boundary(journal, count, receipt, prior, revision, first, jobs, raw, outputs):
+    saved = journal.read_bytes()
+    frames = [read_json(line) for line in saved.splitlines()]
+    check(saved.endswith(b"\n") and len(frames) == count, "Not the next complete step")
+    check(frames[0]["session"] == receipt and frames[0]["before"]["boot"] == prior["boot"]
+          and datetime.fromisoformat(frames[0]["before"]["at"]) > datetime.fromisoformat(prior["at"]),
+          "Session does not match the original boot")
+    hashes, measured = [], None
+    for index in range(count):
+        key = jobs[index][0]
+        digest, report = inspect_result(index, key, raw, "1m", revision)
+        hashes.append(digest)
+        if report is not None:
+            check(read_json(outputs[index-2].read_bytes()) == report, "Saved result differs")
+            if key == "http":
+                measured = datetime.fromisoformat(report["http"]["at"])
+    validate_prefix(frames, first, revision, hashes, measured)
+    return frames[-1]["after"]
+
+
+def continuation(previous, point):
+    if previous:
+        check(previous["boot"] == point["boot"] and previous["deadlocks"] == point["deadlocks"]
+              and datetime.fromisoformat(previous["at"]) < datetime.fromisoformat(point["at"])
+              and all(previous[k] <= point[k] for k in COUNTERS),
+              "Server or PostgreSQL counters changed between batches")
+
+
 def run(args):
+    # Local module next to live_service.py. No additional packages or services.
+    sys.path.insert(0, str(REPO / BENCH))
+    try:
+        from local_budget import admit
+    finally:
+        sys.path.pop(0)
     check(os.name == "nt" and shutil.disk_usage(DATA).free >= 16*2**30, "Fixture unavailable")
     rev = capture("git", "rev-parse", "HEAD")
     check(re.fullmatch("[a-f0-9]{40}", rev), "Missing source identity")
@@ -122,42 +178,44 @@ def run(args):
     raw = [folder / f"{key}{run_number(args.number+i)}.log" for i,(key,*_) in enumerate(jobs)]
     journal = folder / f"local-{args.mode}{args.number}.jsonl"
     outputs = paths(folder, args.number)[1] if args.mode == "six" else []
-    check(not any(p.exists() or (DATA/"reports"/p.name).exists() for p in [*raw,*outputs,journal]),
-          "Run number already used")
+    check(args.step is None or args.mode == "six", "Use --step only in the six-stage suite")
+    start, stop = (args.step-1, args.step) if args.step else (0, len(jobs))
+    budgets = [p.with_suffix(".memory.json") for p in raw]
+    all_paths = [*raw, *outputs, *budgets, journal]
+    future = [*raw[start:], *outputs[max(0, start-2):], *budgets[start:]]
+    check(not any((DATA / "reports" / p.name).exists() for p in all_paths)
+          and not any(p.exists() for p in future) and journal.exists() == bool(start),
+          "Run number already used or previous journal missing")
+    previous = (boundary(journal, start, receipt, prior, rev, args.number, jobs, raw, outputs)
+                if start else None)
     env = make_env(DATA, MODEL, args.number, rev, args.size, PRESETS[args.size][1], True)
     env.update(TEMP=str(folder), TMP=str(folder))
-    sample(env, rev, prior, args.size)
+    continuation(previous, sample(env, rev, prior, args.size))
+    free = admit(args.min_free_mib)
+    print("Read-only preflight passed", args.mode, rev, "free MiB", free, flush=True)
     if args.check:
-        print("Read-only preflight passed", args.mode, rev)
         return
-    with journal.open("x", encoding="utf8") as ledger:
-        for index, (path, (key, script, flags)) in enumerate(zip(raw, jobs, strict=True)):
+    with journal.open("a" if start else "x", encoding="utf8") as ledger:
+        for index in range(start, stop):
+            path = raw[index]
+            key, script, flags = jobs[index]
+            before = sample(env, rev, prior, args.size)
+            continuation(previous, before)
+            if index != start:
+                admit(args.min_free_mib)
             record = dict(kind="pg-only-v1", session=receipt, revision=rev, size=args.size,
-                          stage=path.stem, completed=False, before=sample(env, rev, prior, args.size))
+                          stage=path.stem, completed=False, before=before)
             print("Starting", path.name, rev, flush=True)
             try:
                 child = env.copy()
                 if key in ("quality", "http"):
                     child.update(MYMUSE_BENCH_SAMPLES="144" if key == "http" else "1200",
                                  MYMUSE_BENCH_WRITES="24")
-                subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",path,
-                                BENCH/script,*flags], cwd=REPO,env=child,check=True)
-                rows, digest = log(path)
-                record["sha256"] = digest
-                if key == "quality":
-                    build, _ = suite(rows, args.size, index == 1)
-                    check(build["revision"] == rev, "Quality build drift")
-                elif key == "cues":
-                    check(rows[0]["build"]["revision"] == rev and rows[-1]["stage"] == "end",
-                          "Incomplete cue run")
-                else:
-                    if key == "http":
-                        sources = [log(p) for p in raw[:3]]
-                        report = grade(*(t for t,_ in sources))
-                        report["sourceDigests"] = [s for _,s in sources]
-                    else:
-                        report = grade_panel(path, key, args.size)
-                    check(report["build"]["revision"] == rev, "Changed build")
+                subprocess.run([sys.executable, "-B", "-u", BENCH/"live_service.py",
+                                "--memory-log", budgets[index], "--min-free-mib", str(args.min_free_mib),
+                                path, BENCH/script, *flags], cwd=REPO, env=child, check=True)
+                record["sha256"], report = inspect_result(index, key, raw, args.size, rev)
+                if report is not None:
                     with outputs[index-2].open("x", encoding="utf8") as out:
                         json.dump(report, out, indent=2, allow_nan=False)
                         out.write("\n")
@@ -169,8 +227,10 @@ def run(args):
                     record["after"] = sample(env, rev, prior, args.size)
                 finally:
                     print(json.dumps(record, allow_nan=False), file=ledger, flush=True)
-            check(record["after"]["deadlocks"] == record["before"]["deadlocks"],"PG deadlock")
-    print("Completed PG-only probes", len(raw), flush=True)
+            previous = record["after"]
+            continuation(before, previous)
+            print("Working sets", budgets[index].read_text(encoding="utf8").strip(), flush=True)
+    print("Completed PG-only probes", stop-start, "through step", stop, flush=True)
 
 
 if __name__ == "__main__":
@@ -182,4 +242,7 @@ if __name__ == "__main__":
     parser.add_argument("output",type=Path,help="Existing private report directory")
     parser.add_argument("--cues",type=Path)
     parser.add_argument("--check",action="store_true")
+    parser.add_argument("--step", type=int, choices=range(1, 7),
+                        help="Run just this step in order, re-checking earlier evidence")
+    parser.add_argument("--min-free-mib", type=int, default=2048)
     run(parser.parse_args())

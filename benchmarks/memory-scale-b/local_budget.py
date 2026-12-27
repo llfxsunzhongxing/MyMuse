@@ -1,0 +1,79 @@
+"""Opt-in Windows telemetry for the two synthetic benchmark children only.
+
+The V8 old-space limit is not a cap on process, model or PostgreSQL memory.
+Report the separate working set peaks and the lowest sampled host headroom.
+"""
+import ctypes
+from ctypes import wintypes as w
+import json
+import os
+import subprocess
+
+
+class MemoryStatus(ctypes.Structure):
+    _fields_ = [("length", w.DWORD), ("load", w.DWORD)] + [
+        (k, ctypes.c_uint64) for k in ("total", "free", "page", "free_page",
+                                      "virtual", "free_virtual", "extended")
+    ]
+
+
+class Counters(ctypes.Structure):
+    _fields_ = [("length", w.DWORD), ("faults", w.DWORD)] + [
+        (k, ctypes.c_size_t) for k in ("peak", "current", "max_paged", "paged",
+                                      "max_nonpaged", "nonpaged", "page", "peak_page")
+    ]
+
+
+def available():
+    if os.name != "nt":
+        raise OSError("Local probe requires Windows memory counters")
+    point = MemoryStatus()
+    point.length = ctypes.sizeof(point)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(point)):
+        raise ctypes.WinError()
+    return point.free // (2**20)
+
+
+def admit(minimum):
+    if type(minimum) is not int or minimum < 1024:
+        raise ValueError("Reserve at least 1024 MiB before loading a local model")
+    mib = available()
+    if mib < minimum:
+        raise RuntimeError(f"Host headroom {mib} MiB below {minimum} MiB, no new batch")
+    return mib
+
+
+def peak(child):
+    # CPython keeps its Windows process handle until the Popen object is freed.
+    # Only use the two handles created here, never enumerate other processes.
+    info = Counters()
+    info.length = ctypes.sizeof(info)
+    if not ctypes.windll.psapi.GetProcessMemoryInfo(
+            w.HANDLE(int(child._handle)), ctypes.byref(info), info.length):
+        if child.poll() is None:
+            raise ctypes.WinError()
+        return 0
+    return (info.peak + (2**20 - 1)) // (2**20)
+
+
+def track(client, server, path, start):
+    samples, low, model, node = 0, start, 0, 0
+    with path.open("x", encoding="utf8") as report:
+        try:
+            while True:
+                low = min(low, available())
+                model = max(model, peak(server))
+                node = max(node, peak(client))
+                samples += 1
+                try:
+                    return client.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+        finally:
+            if client.poll() is None:
+                client.terminate()
+                client.wait(timeout=20)
+            json.dump(dict(samples=samples, startFreeMiB=start, minFreeMiB=low,
+                           bgePeakWorkingSetMiB=model, nodePeakWorkingSetMiB=node),
+                      report, allow_nan=False)
+            report.write("\n")

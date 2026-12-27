@@ -1,10 +1,18 @@
 from copy import deepcopy
 from datetime import datetime
+from importlib.util import module_from_spec, spec_from_file_location
+from unittest.mock import patch
+from tempfile import TemporaryDirectory
+import json
 from unittest import TestCase
 from pathlib import Path
 
-from run_local_probe import stage, verify
-from verify_local_probe import validate_frames
+from run_local_probe import BENCH, REPO, boundary, continuation, stage, verify
+from verify_local_probe import validate_frames, validate_prefix
+
+spec = spec_from_file_location("budget", REPO / BENCH / "local_budget.py")
+budget = module_from_spec(spec)
+spec.loader.exec_module(budget)
 
 
 class LocalProbeTests(TestCase):
@@ -48,6 +56,39 @@ class LocalProbeTests(TestCase):
         def expect(rows, tick=4):
             validate_frames(rows,5200,"b"*40,hashes,datetime.fromisoformat(point(tick)["at"]))
         expect(frames)
+        validate_prefix(frames[:1], 5200, "b"*40, hashes[:1], None)
+        with self.assertRaises(ValueError):
+            validate_prefix(frames[:3], 5200, "b"*40, hashes[:3], None)
+        with self.assertRaises(ValueError):
+            validate_frames(frames[:1], 5200, "b"*40, hashes[:1], None)
+        with TemporaryDirectory() as directory, patch("run_local_probe.inspect_result") as inspect:
+            path = Path(directory) / "history"
+            write = lambda rows: path.write_bytes(b"".join(
+                json.dumps(row).encode()+b"\n" for row in rows))
+            write(frames[:2])
+            prior = dict(boot=point(0)["boot"], at="2025-12-31T23:59:00Z")
+
+            def resume(count=2, receipt="a"*64):
+                inspect.side_effect = [(h, None) for h in hashes]
+                return boundary(path, count, receipt, prior, "b"*40, 5200,
+                                [("quality",)]*2, [], [])
+            self.assertEqual(resume(), point(3))
+            with self.assertRaises(ValueError):
+                resume(1)
+            with self.assertRaises(ValueError):
+                resume(receipt="d"*64)
+            for edit in [dict(completed=False), dict(session="f"*64), dict(sha256="8"*64),
+                         dict(revision="d"*40), dict(stage="quality5200")]:
+                write([frames[0], {**frames[1], **edit}])
+                with self.assertRaises(ValueError):
+                    resume()
+            path.write_bytes(path.read_bytes().rstrip())
+            with self.assertRaises(ValueError):
+                resume()
+        continuation(point(2), point(3))
+        for edit in (dict(idx_blks_read=0), dict(deadlocks=1), dict(at=point(2)["at"])):
+            with self.assertRaises(ValueError):
+                continuation(point(2), {**point(3), **edit})
         for k,v in dict(deadlocks=1, lists=512, boot="2024-01-01T00:00:00Z", extra="data",
                         idx_blks_read=0, at=point(1)["at"]).items():
             rows = deepcopy(frames)
@@ -63,3 +104,12 @@ class LocalProbeTests(TestCase):
             expect(frames, 8)
         with self.assertRaises(ValueError):
             expect(frames[:-1])
+
+    def test_low_memory_denies_loading_another_model(self):
+        with patch.object(budget, "available", return_value=2047):
+            with self.assertRaises(RuntimeError):
+                budget.admit(2048)
+            for value in (True, 0, -1, 1023, 1024.5):
+                with self.assertRaises(ValueError):
+                    budget.admit(value)
+            self.assertEqual(budget.admit(2047), 2047)
