@@ -1,0 +1,185 @@
+"""Run a scoped local probe against the SAME verified PostgreSQL boot.
+
+For hosts where the client can talk to the dedicated loopback DB but has no
+Docker management access. This never creates, restarts or resizes a server.
+The PG and BGE clients, duration, SQL limits and scoring are unchanged. Mark
+these results separately: no live cgroup or block-device evidence is available.
+"""
+import argparse
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+from run_capacity import BENCH, DATA, MODEL, PRESETS, REPO, capture, make_env, run_number
+from run_clarification import grade as grade_panel
+from run_million import paths
+from score_capacity import BGE, check, grade, log, suite
+from verify_million import read_json, window
+
+# Query the peer, not a user-supplied socket or a DATABASE_URL from the shell.
+# The client has no application imports. All preflight statements are read-only.
+INSPECT = r"""
+const {Client}=require('pg');
+const c=new Client({connectionString:process.env.MYMUSE_CAPACITY_PG,
+                    connectionTimeoutMillis:5000,query_timeout:12000});
+(async()=>{
+  await c.connect();
+  try {
+    await c.query('BEGIN READ ONLY');
+    const {rows:[r]}=await c.query(
+      "SELECT current_database() AS db,current_user AS usr,pg_postmaster_start_time()::text AS boot, "+
+      "current_setting('server_version_num') AS version, (SELECT extversion FROM pg_extension WHERE extname='vector') AS vector, "+
+      "(SELECT COUNT(*)::int FROM pg_stat_activity WHERE backend_type='client backend' AND pid<>pg_backend_pid()) AS peers,"+
+      "d.deadlocks,d.temp_bytes,b.idx_blks_read,b.idx_blks_hit,pg_relation_size(i.indexrelid) AS bytes,"+
+      "pg_size_bytes(current_setting('shared_buffers')) buffers,i.indisvalid AND i.indisready AS valid,"+
+      "pg_get_indexdef(i.indexrelid) LIKE '%halfvec_cosine_ops%' AS half, "+
+      "(SELECT option_value FROM pg_options_to_table(t.reloptions) WHERE option_name='lists') AS lists "+
+      "FROM pg_stat_database d CROSS JOIN pg_statio_user_indexes b "+
+      "JOIN pg_index i ON i.indexrelid=b.indexrelid JOIN pg_class t ON t.oid=b.indexrelid "+
+      "JOIN pg_am a ON a.oid=t.relam AND a.amname='ivfflat' "+
+      "WHERE d.datname=current_database() AND b.indexrelid='public.memory_bounded_ivf'::regclass "+
+      "AND i.indrelid='public.memory_chunks'::regclass");
+    await c.query("ROLLBACK");
+    console.log(JSON.stringify(r));
+  } finally {await c.end()}
+})().catch(()=>{console.error("Isolated database identity check failed");process.exit(1)});
+"""
+
+
+def origin(first):
+    raw = (DATA / "reports" / f"resources{run_number(first)}.jsonl").read_bytes()
+    rows = [read_json(b) for b in raw.splitlines()]
+    check(rows and re.fullmatch("[a-f0-9]{40}", rows[0]["revision"]), "Missing boot receipt")
+    return window(rows, rows[0]["revision"])[-1]["after"], sha256(raw).hexdigest()
+
+
+def verify(row, prior, size):
+    check(row["usr"] == "mymuse_scale_b" and row["db"] == "mymuse_capacity" + size
+          and row["version"] == "160015" and row["vector"] == "0.8.7"
+          and row["valid"] is True and row["half"] is True and type(row["peers"]) is int and row["peers"] == 0,
+          "Wrong or busy PG fixture")
+    check(datetime.fromisoformat(row["boot"]) == datetime.fromisoformat(prior["boot"])
+          and int(row["buffers"]) == prior["sharedBuffers"], "Server restarted or changed")
+    values = {k: int(row[k]) for k in
+              ("lists", "bytes", "deadlocks", "temp_bytes", "idx_blks_read", "idx_blks_hit")}
+    check(all(i >= 0 for i in values.values()) and values["bytes"] > 0 and values["lists"] > 0,
+          "Missing IVFFlat")
+    if size == "1m":
+        check(values["lists"] == prior["lists"] == 1536, "Unexpected million-row index")
+    return dict(boot=prior["boot"], at=datetime.now(timezone.utc).isoformat(), **values)
+
+
+def sample(env, revision, prior, size):
+    check(capture("git", "rev-parse", "HEAD") == revision and
+          not capture("git", "status", "--porcelain"), "Modified source")
+    target = urlsplit(env["MYMUSE_CAPACITY_PG"])
+    check(target.scheme == "postgresql" and target.hostname == "127.0.0.1"
+          and target.port == 25489 and target.username == "mymuse_scale_b"
+          and target.path == "/mymuse_capacity" + size and not target.query and not target.fragment,
+          "Invalid local target")
+    p = subprocess.run(["node", "-e", INSPECT], cwd=REPO, env=env, capture_output=True,
+                       check=True, timeout=20)
+    return verify(json.loads(p.stdout), prior, size)
+
+
+def stage(size, mode, inputs):
+    oracle, _ = PRESETS[size]
+    if mode in ("development", "holdout"):
+        check(size == "1m" and inputs and inputs.is_dir(), "Need locked cue directory")
+        return [("cues", "pg-cues.ts", [inputs.resolve(), mode])]
+    check(not inputs, "Cue folder is only valid with the two cue partitions")
+    jobs = []
+    for k in range(2 if mode == "six" else 1):
+        file = DATA / "reports" / f"oracle{oracle+k}.json"
+        ref = json.loads(file.read_bytes())
+        check(ref["scoped"] is True and ref["assisted"] is bool(k) and ref["scale"] == size
+              and ref["model"] == BGE and ref["samples"] == 1200, "Unregistered oracle")
+        jobs.append(("quality", "pg-quality.ts", [file, "--scoped"] + (["--assisted"] if k else [])))
+    if mode == "six":
+        check(size == "1m", "Six-stage verification is only defined for 1m")
+        jobs.extend([("http", "pg-capacity-http.ts", ["--scoped"]),
+                     ("dialogue", "pg-dialogue.ts", []),
+                     ("clues", "pg-clues.ts", []),
+                     ("occupied", "pg-clues.ts", ["--occupied"])])
+    return jobs
+
+
+def run(args):
+    check(os.name == "nt" and shutil.disk_usage(DATA).free >= 16*2**30, "Fixture unavailable")
+    rev = capture("git", "rev-parse", "HEAD")
+    check(re.fullmatch("[a-f0-9]{40}", rev), "Missing source identity")
+    prior, receipt = origin(args.session)
+    folder = args.output.resolve()
+    check(folder.is_dir() and shutil.disk_usage(folder).free >= 2*2**30, "Need report space")
+    jobs = stage(args.size, args.mode, args.cues)
+    raw = [folder / f"{key}{run_number(args.number+i)}.log" for i,(key,*_) in enumerate(jobs)]
+    journal = folder / f"local-{args.mode}{args.number}.jsonl"
+    outputs = paths(folder, args.number)[1] if args.mode == "six" else []
+    check(not any(p.exists() or (DATA/"reports"/p.name).exists() for p in [*raw,*outputs,journal]),
+          "Run number already used")
+    env = make_env(DATA, MODEL, args.number, rev, args.size, PRESETS[args.size][1], True)
+    env.update(TEMP=str(folder), TMP=str(folder))
+    sample(env, rev, prior, args.size)
+    if args.check:
+        print("Read-only preflight passed", args.mode, rev)
+        return
+    with journal.open("x", encoding="utf8") as ledger:
+        for index, (path, (key, script, flags)) in enumerate(zip(raw, jobs, strict=True)):
+            record = dict(kind="pg-only-v1", session=receipt, revision=rev, size=args.size,
+                          stage=path.stem, completed=False, before=sample(env, rev, prior, args.size))
+            print("Starting", path.name, rev, flush=True)
+            try:
+                child = env.copy()
+                if key in ("quality", "http"):
+                    child.update(MYMUSE_BENCH_SAMPLES="144" if key == "http" else "1200",
+                                 MYMUSE_BENCH_WRITES="24")
+                subprocess.run([sys.executable,"-B","-u",BENCH/"live_service.py",path,
+                                BENCH/script,*flags], cwd=REPO,env=child,check=True)
+                rows, digest = log(path)
+                record["sha256"] = digest
+                if key == "quality":
+                    build, _ = suite(rows, args.size, index == 1)
+                    check(build["revision"] == rev, "Quality build drift")
+                elif key == "cues":
+                    check(rows[0]["build"]["revision"] == rev and rows[-1]["stage"] == "end",
+                          "Incomplete cue run")
+                else:
+                    if key == "http":
+                        sources = [log(p) for p in raw[:3]]
+                        report = grade(*(t for t,_ in sources))
+                        report["sourceDigests"] = [s for _,s in sources]
+                    else:
+                        report = grade_panel(path, key, args.size)
+                    check(report["build"]["revision"] == rev, "Changed build")
+                    with outputs[index-2].open("x", encoding="utf8") as out:
+                        json.dump(report, out, indent=2, allow_nan=False)
+                        out.write("\n")
+                    if key == "http":
+                        print("Capacity gates", report["gates"], flush=True)
+                record["completed"] = True
+            finally:
+                try:
+                    record["after"] = sample(env, rev, prior, args.size)
+                finally:
+                    print(json.dumps(record, allow_nan=False), file=ledger, flush=True)
+            check(record["after"]["deadlocks"] == record["before"]["deadlocks"],"PG deadlock")
+    print("Completed PG-only probes", len(raw), flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("session", type=run_number, help="Original resource window on the same live server")
+    parser.add_argument("size", choices=("1m","100kv4","10k"))
+    parser.add_argument("mode", choices=("raw","six","development","holdout"))
+    parser.add_argument("number",type=run_number)
+    parser.add_argument("output",type=Path,help="Existing private report directory")
+    parser.add_argument("--cues",type=Path)
+    parser.add_argument("--check",action="store_true")
+    run(parser.parse_args())
