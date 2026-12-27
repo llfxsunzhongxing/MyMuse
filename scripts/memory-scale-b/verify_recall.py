@@ -14,14 +14,14 @@ from score_sealed import grade_kind
 from prepare_cues import DOMAINS, SIZES
 from run_matrix import WRITE_PAIR
 from score_actions import PERSONAL_SEARCH, ranking_runner
-from score_capacity import BGE, check, digest, numbers
+from score_capacity import BGE, check, digest, numbers, timings
 from score_conflict_panels import KNOWN, check_pair, verify as check_panels
 from score_order import DESIGNS, SPEC
 from score_cues import ORIGINAL, PINS, RUNNER
 from score_cue_repeats import verify as verify_repeats
 from score_hot_writes import phases, process_trial
 import json
-from score_plan_refresh import SIZES as SIZES_REFRESH, verify as verify_refresh
+from score_plan_refresh import FINAL_SEARCH, SIZES as SIZES_REFRESH, verify as verify_refresh
 from score_raw_pairs import HASHES, POSITIVE, NEGATIVE, VIEWS
 from score_small_dialogue import verify as verify_small_dialogue
 from score_process_pair import verify as verify_process_pair
@@ -47,9 +47,6 @@ def transitions(before, after, changes, n):
 
 # The independent panel was opened on the earlier frozen application. Later
 # measurements use the same model and ANN plan, with a different lexical SQL plan.
-FINAL_SEARCH = "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159"
-
-
 def check_raw(report, size, build, *, expected_search=PERSONAL_SEARCH):
     old, new = report["baseline"], report["candidate"]
     check(digest(old["sha256"]) != digest(new["sha256"]) and new["build"] == build,
@@ -432,6 +429,37 @@ def verify_small(folder, *, optimized=False):
     return build
 
 
+def verify_http_repeats(report, trial):
+    check(report["kind"] == "mymuse.capacity-http-repeat.v1" and report["size"] == trial["size"]
+          and report["control"] == trial["sourceDigests"] and report["build"] == trial["build"]
+          and len(report["repeats"]) == 2, "Unexpected HTTP comparison")
+    when = datetime.fromisoformat(trial["http"]["at"])
+    ids = {*trial["qualityRuns"], trial["httpRun"]}
+    files = set(report["control"])
+    for run in report["repeats"]:
+        n = numbers(run, ("httpRun",))["httpRun"]
+        check(n > 0 and n not in ids and digest(run["sha256"]) not in files,
+              "Repeated HTTP measurements")
+        ids.add(n)
+        files.add(run["sha256"])
+        http = run["http"]
+        current = datetime.fromisoformat(http["at"])
+        counters = numbers(http, ("issued","errors","degraded","paused","stale","crossScope","outstanding"))
+        check(when < current and http["facts"] == trial["http"]["facts"]
+              and http["chunks"] == trial["http"]["chunks"]
+              and counters["issued"] >= 346 and counters["paused"] <= counters["issued"]
+              and not any(counters[k] for k in ("errors","degraded","stale","crossScope","outstanding")),
+              "Invalid HTTP observation")
+        for key in ("concurrency1","concurrency8","visible","accepted"):
+            timed = key.startswith("concurrency")
+            check(timings(http[key]) == http[key] and http[key]["n"] == (144 if timed else 25)
+                  and (not timed or "p99" in http[key]), "Changed HTTP sample count or timing")
+        check(ledger(run["sql"]) == run["sql"] and run["sql"]["controls"] == 0, "Invalid HTTP SQL")
+        memory(run["worker"], True)
+        when = current
+    return [r["sha256"] for r in report["repeats"]]
+
+
 def verify_plans(first, second, large):
     # Small rerun CLI added in a tools-only commit. Pin the application
     # fingerprint, the probe widths, and all other fields of the read plan.
@@ -475,6 +503,7 @@ def verify(folder):
     small_tests = [load(prefix+"small-"+s) for prefix in ("", "optimized-")
                    for s in SIZES_REFRESH[:2]]
     distinct_small_runs(small_tests)
+    complete.extend(verify_http_repeats(load("http-10k"),load("optimized-small-10k")))
     for test in small_tests:
         complete.extend(test["sourceDigests"])
     complete.extend(load("raw-"+s)["baseline"]["sha256"] for s in SIZES_REFRESH[:2])
@@ -534,6 +563,16 @@ def verify(folder):
     original = {s: load("raw-"+s) for s in SIZES_REFRESH[:2]}
     verify_refresh(repeat, original, report["revision"], small_only=True)
     complete.extend(r["after"] for r in repeat["tests"].values())
+    post = load("lookup-ranks")
+    verify_refresh(post, original, small_tests[-1]["build"]["revision"],
+                   small_only=True, after_lookup=True)
+    for size, trial in zip(SIZES_REFRESH[:2], small_tests[-2:], strict=True):
+        proof = post["tests"][size]
+        check(proof["previousRanks"] == repeat["tests"][size]["previousRanks"]
+              and proof["after"] == trial["sourceDigests"][0] and proof["sql"] == trial["sql"][0]
+              and proof["workers"] == trial["workers"][0]
+              and proof["seconds"] == trial["plain"]["seconds"],
+              "Final rank comparison did not use the measured small trials")
     verify_stops(load("interrupted"), main["postgres"][0]["session"], frozen["revision"],
                  complete=complete)
     for name in KNOWN:

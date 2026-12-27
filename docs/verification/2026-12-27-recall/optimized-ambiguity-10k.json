@@ -1,0 +1,2090 @@
+[
+  {
+    "kind": "source-multiplicity-v3",
+    "corpus": "c5af4acbdbaa4f69eeb8b0f4e221ab9c1c00f8fc7e05979f4ce2d6205947b3c8",
+    "panel": "518d751e7d04d7367c17731cd06dbc42215750a08ac6a6329833d829d7c4c091",
+    "predictions": "32d91475efb18fc56d2bc07feab611e3d48851a4dc93638adce96c4b0ecac0cb",
+    "total": {
+      "n": 900,
+      "layout": [
+        {
+          "arity": 1,
+          "weights": [
+            1
+          ],
+          "copies": 713
+        },
+        {
+          "arity": 1,
+          "weights": [
+            1,
+            1
+          ],
+          "copies": 10
+        },
+        {
+          "arity": 1,
+          "weights": [
+            1,
+            1,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 1,
+          "weights": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "copies": 2
+        },
+        {
+          "arity": 1,
+          "weights": [
+            2
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 1,
+          "weights": [
+            2,
+            1,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1
+          ],
+          "copies": 2
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1,
+            1
+          ],
+          "copies": 3
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1,
+            1,
+            1
+          ],
+          "copies": 2
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2
+          ],
+          "copies": 4
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2
+          ],
+          "copies": 5
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2
+          ],
+          "copies": 3
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "copies": 2
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "copies": 1
+        }
+      ],
+      "distinctPrompts": 757,
+      "promptsWithDifferentTargets": 37,
+      "distinctTargets": 836,
+      "promptSizes": {
+        "1": 715,
+        "2": 18,
+        "3": 3,
+        "4": 9,
+        "5": 2,
+        "6": 3,
+        "8": 1,
+        "9": 1,
+        "10": 1,
+        "11": 1,
+        "12": 2,
+        "14": 1
+      },
+      "fixedListCeiling": {
+        "first": 779,
+        "hit": 900
+      },
+      "completeListCeiling": 879,
+      "deduplicated": {
+        "n": 836,
+        "changedRepeats": 0,
+        "direct": {
+          "first": 673,
+          "hit": 743
+        },
+        "strict": {
+          "first": 623,
+          "hit": 623
+        },
+        "choices": {
+          "first": 678,
+          "hit": 756
+        }
+      },
+      "minSupport": 1,
+      "maxSupport": 279,
+      "buckets": {
+        "one": {
+          "n": 635,
+          "clarify": 9,
+          "direct": {
+            "first": 632,
+            "hit": 633
+          },
+          "strict": {
+            "first": 626,
+            "hit": 626
+          },
+          "choices": {
+            "first": 634,
+            "hit": 635
+          }
+        },
+        "twoToEight": {
+          "n": 190,
+          "clarify": 190,
+          "direct": {
+            "first": 59,
+            "hit": 156
+          },
+          "strict": {
+            "first": 0,
+            "hit": 0
+          },
+          "choices": {
+            "first": 62,
+            "hit": 167
+          }
+        },
+        "overEight": {
+          "n": 75,
+          "clarify": 75,
+          "direct": {
+            "first": 1,
+            "hit": 6
+          },
+          "strict": {
+            "first": 0,
+            "hit": 0
+          },
+          "choices": {
+            "first": 1,
+            "hit": 6
+          }
+        }
+      }
+    },
+    "groups": {
+      "paraphrase": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 115
+          },
+          {
+            "arity": 1,
+            "weights": [
+              1,
+              1
+            ],
+            "copies": 10
+          },
+          {
+            "arity": 1,
+            "weights": [
+              1,
+              1,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 1,
+            "weights": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "copies": 2
+          },
+          {
+            "arity": 1,
+            "weights": [
+              2,
+              1,
+              1
+            ],
+            "copies": 1
+          }
+        ],
+        "distinctPrompts": 129,
+        "promptsWithDifferentTargets": 14,
+        "distinctTargets": 149,
+        "promptSizes": {
+          "1": 115,
+          "2": 10,
+          "3": 1,
+          "4": 3
+        },
+        "fixedListCeiling": {
+          "first": 130,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 149,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 73,
+            "hit": 78
+          },
+          "strict": {
+            "first": 72,
+            "hit": 72
+          },
+          "choices": {
+            "first": 73,
+            "hit": 81
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 279,
+        "buckets": {
+          "one": {
+            "n": 72,
+            "clarify": 0,
+            "direct": {
+              "first": 72,
+              "hit": 72
+            },
+            "strict": {
+              "first": 72,
+              "hit": 72
+            },
+            "choices": {
+              "first": 72,
+              "hit": 72
+            }
+          },
+          "twoToEight": {
+            "n": 3,
+            "clarify": 3,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 3
+            }
+          },
+          "overEight": {
+            "n": 75,
+            "clarify": 75,
+            "direct": {
+              "first": 1,
+              "hit": 6
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 1,
+              "hit": 6
+            }
+          }
+        }
+      },
+      "exact-id": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 148
+          },
+          {
+            "arity": 1,
+            "weights": [
+              2
+            ],
+            "copies": 1
+          }
+        ],
+        "distinctPrompts": 149,
+        "promptsWithDifferentTargets": 0,
+        "distinctTargets": 149,
+        "promptSizes": {
+          "1": 148,
+          "2": 1
+        },
+        "fixedListCeiling": {
+          "first": 150,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 149,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 148,
+            "hit": 149
+          },
+          "strict": {
+            "first": 147,
+            "hit": 147
+          },
+          "choices": {
+            "first": 148,
+            "hit": 149
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 2,
+        "buckets": {
+          "one": {
+            "n": 148,
+            "clarify": 0,
+            "direct": {
+              "first": 148,
+              "hit": 148
+            },
+            "strict": {
+              "first": 148,
+              "hit": 148
+            },
+            "choices": {
+              "first": 148,
+              "hit": 148
+            }
+          },
+          "twoToEight": {
+            "n": 2,
+            "clarify": 2,
+            "direct": {
+              "first": 1,
+              "hit": 2
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 1,
+              "hit": 2
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      },
+      "long-tail": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 150
+          }
+        ],
+        "distinctPrompts": 150,
+        "promptsWithDifferentTargets": 0,
+        "distinctTargets": 150,
+        "promptSizes": {
+          "1": 150
+        },
+        "fixedListCeiling": {
+          "first": 150,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 150,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 147,
+            "hit": 147
+          },
+          "strict": {
+            "first": 147,
+            "hit": 147
+          },
+          "choices": {
+            "first": 149,
+            "hit": 150
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 2,
+        "buckets": {
+          "one": {
+            "n": 147,
+            "clarify": 0,
+            "direct": {
+              "first": 147,
+              "hit": 147
+            },
+            "strict": {
+              "first": 147,
+              "hit": 147
+            },
+            "choices": {
+              "first": 147,
+              "hit": 147
+            }
+          },
+          "twoToEight": {
+            "n": 3,
+            "clarify": 3,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 2,
+              "hit": 3
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      },
+      "similar-entity": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 150
+          }
+        ],
+        "distinctPrompts": 150,
+        "promptsWithDifferentTargets": 0,
+        "distinctTargets": 150,
+        "promptSizes": {
+          "1": 150
+        },
+        "fixedListCeiling": {
+          "first": 150,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 150,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 143,
+            "hit": 143
+          },
+          "strict": {
+            "first": 143,
+            "hit": 143
+          },
+          "choices": {
+            "first": 146,
+            "hit": 150
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 2,
+        "buckets": {
+          "one": {
+            "n": 145,
+            "clarify": 2,
+            "direct": {
+              "first": 143,
+              "hit": 143
+            },
+            "strict": {
+              "first": 143,
+              "hit": 143
+            },
+            "choices": {
+              "first": 145,
+              "hit": 145
+            }
+          },
+          "twoToEight": {
+            "n": 5,
+            "clarify": 5,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 1,
+              "hit": 5
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      },
+      "specified-date": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 150
+          }
+        ],
+        "distinctPrompts": 150,
+        "promptsWithDifferentTargets": 0,
+        "distinctTargets": 150,
+        "promptSizes": {
+          "1": 150
+        },
+        "fixedListCeiling": {
+          "first": 150,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 150,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 133,
+            "hit": 150
+          },
+          "strict": {
+            "first": 110,
+            "hit": 110
+          },
+          "choices": {
+            "first": 133,
+            "hit": 150
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 3,
+        "buckets": {
+          "one": {
+            "n": 113,
+            "clarify": 3,
+            "direct": {
+              "first": 112,
+              "hit": 113
+            },
+            "strict": {
+              "first": 110,
+              "hit": 110
+            },
+            "choices": {
+              "first": 112,
+              "hit": 113
+            }
+          },
+          "twoToEight": {
+            "n": 37,
+            "clarify": 37,
+            "direct": {
+              "first": 21,
+              "hit": 37
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 21,
+              "hit": 37
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      },
+      "dependency": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 2,
+            "weights": [
+              1
+            ],
+            "copies": 2
+          },
+          {
+            "arity": 2,
+            "weights": [
+              1,
+              1
+            ],
+            "copies": 3
+          },
+          {
+            "arity": 2,
+            "weights": [
+              1,
+              1,
+              1
+            ],
+            "copies": 2
+          },
+          {
+            "arity": 2,
+            "weights": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2
+            ],
+            "copies": 4
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2
+            ],
+            "copies": 5
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2
+            ],
+            "copies": 3
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "copies": 2
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "copies": 1
+          }
+        ],
+        "distinctPrompts": 29,
+        "promptsWithDifferentTargets": 23,
+        "distinctTargets": 88,
+        "promptSizes": {
+          "1": 2,
+          "2": 7,
+          "3": 2,
+          "4": 6,
+          "5": 2,
+          "6": 3,
+          "8": 1,
+          "9": 1,
+          "10": 1,
+          "11": 1,
+          "12": 2,
+          "14": 1
+        },
+        "fixedListCeiling": {
+          "first": 49,
+          "hit": 150
+        },
+        "completeListCeiling": 129,
+        "deduplicated": {
+          "n": 88,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 29,
+            "hit": 76
+          },
+          "strict": {
+            "first": 4,
+            "hit": 4
+          },
+          "choices": {
+            "first": 29,
+            "hit": 76
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 7,
+        "buckets": {
+          "one": {
+            "n": 10,
+            "clarify": 4,
+            "direct": {
+              "first": 10,
+              "hit": 10
+            },
+            "strict": {
+              "first": 6,
+              "hit": 6
+            },
+            "choices": {
+              "first": 10,
+              "hit": 10
+            }
+          },
+          "twoToEight": {
+            "n": 140,
+            "clarify": 140,
+            "direct": {
+              "first": 37,
+              "hit": 117
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 37,
+              "hit": 117
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "source-multiplicity-v3",
+    "corpus": "c5af4acbdbaa4f69eeb8b0f4e221ab9c1c00f8fc7e05979f4ce2d6205947b3c8",
+    "panel": "518d751e7d04d7367c17731cd06dbc42215750a08ac6a6329833d829d7c4c091",
+    "predictions": "3a101230342c6162531f0e26fe48c139eee3196e29869f18412b23f8ff3c5ac4",
+    "total": {
+      "n": 900,
+      "layout": [
+        {
+          "arity": 1,
+          "weights": [
+            1
+          ],
+          "copies": 713
+        },
+        {
+          "arity": 1,
+          "weights": [
+            1,
+            1
+          ],
+          "copies": 10
+        },
+        {
+          "arity": 1,
+          "weights": [
+            1,
+            1,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 1,
+          "weights": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "copies": 2
+        },
+        {
+          "arity": 1,
+          "weights": [
+            2
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 1,
+          "weights": [
+            2,
+            1,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1
+          ],
+          "copies": 2
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1,
+            1
+          ],
+          "copies": 3
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1,
+            1,
+            1
+          ],
+          "copies": 2
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2
+          ],
+          "copies": 4
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2
+          ],
+          "copies": 5
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2
+          ],
+          "copies": 3
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            1
+          ],
+          "copies": 1
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "copies": 2
+        },
+        {
+          "arity": 2,
+          "weights": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "copies": 1
+        }
+      ],
+      "distinctPrompts": 757,
+      "promptsWithDifferentTargets": 37,
+      "distinctTargets": 836,
+      "promptSizes": {
+        "1": 715,
+        "2": 18,
+        "3": 3,
+        "4": 9,
+        "5": 2,
+        "6": 3,
+        "8": 1,
+        "9": 1,
+        "10": 1,
+        "11": 1,
+        "12": 2,
+        "14": 1
+      },
+      "fixedListCeiling": {
+        "first": 779,
+        "hit": 900
+      },
+      "completeListCeiling": 879,
+      "deduplicated": {
+        "n": 836,
+        "changedRepeats": 0,
+        "direct": {
+          "first": 673,
+          "hit": 746
+        },
+        "strict": {
+          "first": 623,
+          "hit": 623
+        },
+        "choices": {
+          "first": 679,
+          "hit": 756
+        }
+      },
+      "minSupport": 1,
+      "maxSupport": 279,
+      "buckets": {
+        "one": {
+          "n": 635,
+          "clarify": 9,
+          "direct": {
+            "first": 632,
+            "hit": 633
+          },
+          "strict": {
+            "first": 626,
+            "hit": 626
+          },
+          "choices": {
+            "first": 634,
+            "hit": 635
+          }
+        },
+        "twoToEight": {
+          "n": 190,
+          "clarify": 190,
+          "direct": {
+            "first": 59,
+            "hit": 159
+          },
+          "strict": {
+            "first": 0,
+            "hit": 0
+          },
+          "choices": {
+            "first": 63,
+            "hit": 167
+          }
+        },
+        "overEight": {
+          "n": 75,
+          "clarify": 75,
+          "direct": {
+            "first": 1,
+            "hit": 6
+          },
+          "strict": {
+            "first": 0,
+            "hit": 0
+          },
+          "choices": {
+            "first": 1,
+            "hit": 6
+          }
+        }
+      }
+    },
+    "groups": {
+      "paraphrase": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 115
+          },
+          {
+            "arity": 1,
+            "weights": [
+              1,
+              1
+            ],
+            "copies": 10
+          },
+          {
+            "arity": 1,
+            "weights": [
+              1,
+              1,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 1,
+            "weights": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "copies": 2
+          },
+          {
+            "arity": 1,
+            "weights": [
+              2,
+              1,
+              1
+            ],
+            "copies": 1
+          }
+        ],
+        "distinctPrompts": 129,
+        "promptsWithDifferentTargets": 14,
+        "distinctTargets": 149,
+        "promptSizes": {
+          "1": 115,
+          "2": 10,
+          "3": 1,
+          "4": 3
+        },
+        "fixedListCeiling": {
+          "first": 130,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 149,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 73,
+            "hit": 81
+          },
+          "strict": {
+            "first": 72,
+            "hit": 72
+          },
+          "choices": {
+            "first": 73,
+            "hit": 81
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 279,
+        "buckets": {
+          "one": {
+            "n": 72,
+            "clarify": 0,
+            "direct": {
+              "first": 72,
+              "hit": 72
+            },
+            "strict": {
+              "first": 72,
+              "hit": 72
+            },
+            "choices": {
+              "first": 72,
+              "hit": 72
+            }
+          },
+          "twoToEight": {
+            "n": 3,
+            "clarify": 3,
+            "direct": {
+              "first": 0,
+              "hit": 3
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 3
+            }
+          },
+          "overEight": {
+            "n": 75,
+            "clarify": 75,
+            "direct": {
+              "first": 1,
+              "hit": 6
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 1,
+              "hit": 6
+            }
+          }
+        }
+      },
+      "exact-id": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 148
+          },
+          {
+            "arity": 1,
+            "weights": [
+              2
+            ],
+            "copies": 1
+          }
+        ],
+        "distinctPrompts": 149,
+        "promptsWithDifferentTargets": 0,
+        "distinctTargets": 149,
+        "promptSizes": {
+          "1": 148,
+          "2": 1
+        },
+        "fixedListCeiling": {
+          "first": 150,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 149,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 148,
+            "hit": 149
+          },
+          "strict": {
+            "first": 147,
+            "hit": 147
+          },
+          "choices": {
+            "first": 148,
+            "hit": 149
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 2,
+        "buckets": {
+          "one": {
+            "n": 148,
+            "clarify": 0,
+            "direct": {
+              "first": 148,
+              "hit": 148
+            },
+            "strict": {
+              "first": 148,
+              "hit": 148
+            },
+            "choices": {
+              "first": 148,
+              "hit": 148
+            }
+          },
+          "twoToEight": {
+            "n": 2,
+            "clarify": 2,
+            "direct": {
+              "first": 1,
+              "hit": 2
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 1,
+              "hit": 2
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      },
+      "long-tail": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 150
+          }
+        ],
+        "distinctPrompts": 150,
+        "promptsWithDifferentTargets": 0,
+        "distinctTargets": 150,
+        "promptSizes": {
+          "1": 150
+        },
+        "fixedListCeiling": {
+          "first": 150,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 150,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 147,
+            "hit": 147
+          },
+          "strict": {
+            "first": 147,
+            "hit": 147
+          },
+          "choices": {
+            "first": 150,
+            "hit": 150
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 2,
+        "buckets": {
+          "one": {
+            "n": 147,
+            "clarify": 0,
+            "direct": {
+              "first": 147,
+              "hit": 147
+            },
+            "strict": {
+              "first": 147,
+              "hit": 147
+            },
+            "choices": {
+              "first": 147,
+              "hit": 147
+            }
+          },
+          "twoToEight": {
+            "n": 3,
+            "clarify": 3,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 3,
+              "hit": 3
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      },
+      "similar-entity": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 150
+          }
+        ],
+        "distinctPrompts": 150,
+        "promptsWithDifferentTargets": 0,
+        "distinctTargets": 150,
+        "promptSizes": {
+          "1": 150
+        },
+        "fixedListCeiling": {
+          "first": 150,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 150,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 143,
+            "hit": 143
+          },
+          "strict": {
+            "first": 143,
+            "hit": 143
+          },
+          "choices": {
+            "first": 146,
+            "hit": 150
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 2,
+        "buckets": {
+          "one": {
+            "n": 145,
+            "clarify": 2,
+            "direct": {
+              "first": 143,
+              "hit": 143
+            },
+            "strict": {
+              "first": 143,
+              "hit": 143
+            },
+            "choices": {
+              "first": 145,
+              "hit": 145
+            }
+          },
+          "twoToEight": {
+            "n": 5,
+            "clarify": 5,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 1,
+              "hit": 5
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      },
+      "specified-date": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 1,
+            "weights": [
+              1
+            ],
+            "copies": 150
+          }
+        ],
+        "distinctPrompts": 150,
+        "promptsWithDifferentTargets": 0,
+        "distinctTargets": 150,
+        "promptSizes": {
+          "1": 150
+        },
+        "fixedListCeiling": {
+          "first": 150,
+          "hit": 150
+        },
+        "completeListCeiling": 150,
+        "deduplicated": {
+          "n": 150,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 133,
+            "hit": 150
+          },
+          "strict": {
+            "first": 110,
+            "hit": 110
+          },
+          "choices": {
+            "first": 133,
+            "hit": 150
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 3,
+        "buckets": {
+          "one": {
+            "n": 113,
+            "clarify": 3,
+            "direct": {
+              "first": 112,
+              "hit": 113
+            },
+            "strict": {
+              "first": 110,
+              "hit": 110
+            },
+            "choices": {
+              "first": 112,
+              "hit": 113
+            }
+          },
+          "twoToEight": {
+            "n": 37,
+            "clarify": 37,
+            "direct": {
+              "first": 21,
+              "hit": 37
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 21,
+              "hit": 37
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      },
+      "dependency": {
+        "n": 150,
+        "layout": [
+          {
+            "arity": 2,
+            "weights": [
+              1
+            ],
+            "copies": 2
+          },
+          {
+            "arity": 2,
+            "weights": [
+              1,
+              1
+            ],
+            "copies": 3
+          },
+          {
+            "arity": 2,
+            "weights": [
+              1,
+              1,
+              1
+            ],
+            "copies": 2
+          },
+          {
+            "arity": 2,
+            "weights": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2
+            ],
+            "copies": 4
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2
+            ],
+            "copies": 5
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2
+            ],
+            "copies": 3
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              1
+            ],
+            "copies": 1
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "copies": 2
+          },
+          {
+            "arity": 2,
+            "weights": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "copies": 1
+          }
+        ],
+        "distinctPrompts": 29,
+        "promptsWithDifferentTargets": 23,
+        "distinctTargets": 88,
+        "promptSizes": {
+          "1": 2,
+          "2": 7,
+          "3": 2,
+          "4": 6,
+          "5": 2,
+          "6": 3,
+          "8": 1,
+          "9": 1,
+          "10": 1,
+          "11": 1,
+          "12": 2,
+          "14": 1
+        },
+        "fixedListCeiling": {
+          "first": 49,
+          "hit": 150
+        },
+        "completeListCeiling": 129,
+        "deduplicated": {
+          "n": 88,
+          "changedRepeats": 0,
+          "direct": {
+            "first": 29,
+            "hit": 76
+          },
+          "strict": {
+            "first": 4,
+            "hit": 4
+          },
+          "choices": {
+            "first": 29,
+            "hit": 76
+          }
+        },
+        "minSupport": 1,
+        "maxSupport": 7,
+        "buckets": {
+          "one": {
+            "n": 10,
+            "clarify": 4,
+            "direct": {
+              "first": 10,
+              "hit": 10
+            },
+            "strict": {
+              "first": 6,
+              "hit": 6
+            },
+            "choices": {
+              "first": 10,
+              "hit": 10
+            }
+          },
+          "twoToEight": {
+            "n": 140,
+            "clarify": 140,
+            "direct": {
+              "first": 37,
+              "hit": 117
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 37,
+              "hit": 117
+            }
+          },
+          "overEight": {
+            "n": 0,
+            "clarify": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        }
+      }
+    }
+  }
+]

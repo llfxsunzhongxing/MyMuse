@@ -1,12 +1,22 @@
 # 方案 B：十万到百万级记忆检索实施说明
 
-最新结果见[12 月 27 日百万档最终复验](verification/2026-12-27-memory-scale/INDEXED.md)、[复核与回退说明](verification/2026-12-27-memory-scale/METHODS.md)和[逐轮开发记录](MEMORY_SCALE_B_WORKLOG_zh.md)。[12 月 26 日综合验收](verification/2026-12-26-memory-scale/README.md)保留十万档、语义和行为、30 组读写负载及历史中断。[12 月 25 日验收](verification/2026-12-25-memory-scale/README.md)记录语料建库、历史故障注入、短时连续窗口和前五组封存证据。
+最新结果见[12 月 27 日原问检索、语义盲测和并发复验](verification/2026-12-27-recall/README.md)。先完成一万和十万条两档，前八命中分别由 795 到 798、608 到 622。两档无需追问的命中数不变。百万库沿用每版相同的 1,200 条原问。900 条有答案的问题中，首位从 370 变为 376，前八从 431 变为 448。排除需确认的记录后，百万档首位从 340 变为 341。独立改写留出组首位 238/256、前八 245/256，保留出题失败。不把用户补充条件后的命中并入原问。
 
-**百万档进度**　12 月 26 日修复数字截断后，三轮常规复测中断。12 月 27 日保持向量 SQL 的 3,500 毫秒时限和原查询宽度，按实测索引大小调整专用容器内存。[第一阶段](verification/2026-12-27-memory-scale/README.md)完成两轮全量复验，另发现按事实键批量撤回分块时有长等待。新增 B 树索引后，最终版 d7542fc 又完成两轮，其中一轮先重启专用 PostgreSQL。共 8,618 次向量 SQL，没有失败或取消。写后可见最大值分别为 200.45 和 126.63 毫秒。各组原问前八命中仍为 431/900，预补线索为 900/900。历史中断、诊断和正式结果分开记账。
+**语义与动作**　外部公开配对留出 200 组，173 组同时识别需复查的旧陈述并正确放过干扰项。明确冲突 78 条、待确认 105 条、漏提示 17 条。这个配对实验和已打开的两组中文行为回放分开报告。
+
+**并发与资源**　前两轮 32 路后台事务持续写入各遇到 9 次和 48 次失败。修复后单独复测 32 路，直写和后台事务协调每秒完成 15.26 和 46.16 次写入，写入 P95 为 206.05 和 887.11 毫秒。独立进度行对照、四进程结果和[失败记录](verification/2026-12-27-recall/WRITES.md)分开统计。本轮分批检索显式采用共享主机模式，启动前可用物理内存至少 512 MiB、可提交余量至少 3,072 MiB。默认预留要求未变，见[测量条件](verification/2026-12-27-recall/METHODS.md)。
+
+在仓库根目录运行 `python -B scripts/memory-scale-b/verify_recall.py docs/verification/2026-12-27-recall` 可离线检查本轮汇总。详见[开发记录](MEMORY_SCALE_B_WORKLOG_zh.md)。
+
+## 前一轮基线与复验
+
+历史结果见[12 月 27 日百万档索引复验](verification/2026-12-27-memory-scale/INDEXED.md)、[复核与回退说明](verification/2026-12-27-memory-scale/METHODS.md)和[逐轮开发记录](MEMORY_SCALE_B_WORKLOG_zh.md)。[12 月 26 日综合验收](verification/2026-12-26-memory-scale/README.md)保留十万档、语义和行为、30 组读写负载及历史中断。[12 月 25 日验收](verification/2026-12-25-memory-scale/README.md)记录语料建库、历史故障注入、短时连续窗口和前五组封存证据。
+
+**此前的百万档进度**　12 月 26 日修复数字截断后，三轮常规复测中断。12 月 27 日保持向量 SQL 的 3,500 毫秒时限和原查询宽度，按实测索引大小调整专用容器内存。[第一阶段](verification/2026-12-27-memory-scale/README.md)完成两轮全量复验，另发现按事实键批量撤回分块时有长等待。新增 B 树索引后，当时的版本 d7542fc 又完成两轮，其中一轮先重启专用 PostgreSQL。共 8,618 次向量 SQL，没有失败或取消。写后可见最大值分别为 200.45 和 126.63 毫秒。各组原问前八命中仍为 431/900，预补线索为 900/900。历史中断、诊断和正式结果分开记账。
 
 **适用范围**　十万档在一次中断后完整复测通过。六类负载、五档并发共 30 组存储试验沿用 12 月 26 日记录。此前 15 分钟和 2 小时结果保留，按确认范围取消 8 小时、24 小时长稳验收。没有改动手机端、日常库、默认权限或系统电源设置。原问、预先补充条件、交互追问、合成行为回放分别计分。上线前仍需独立真实数据和实际使用反馈，保留默认关闭与影子读取选项。
 
-在仓库根目录运行 `python -B scripts/memory-scale-b/verify_million.py docs/verification/2026-12-27-memory-scale/indexed.json` 可离线复核最终版百万档。历史报告仍可使用 `python -B scripts/memory-scale-b/verify_followup.py docs/verification/2026-12-26-memory-scale` 检查，输出中的百万档缺口反映的是当日进度。
+在仓库根目录运行 `python -B scripts/memory-scale-b/verify_million.py docs/verification/2026-12-27-memory-scale/indexed.json` 可离线复核该轮的百万档。历史报告仍可使用 `python -B scripts/memory-scale-b/verify_followup.py docs/verification/2026-12-26-memory-scale` 检查，输出中的百万档缺口反映的是当日进度。
 
 以下记录 2026-12-19 原实施方案和 12 月 20 日前后的分阶段进展。旧版端口、命令、未完成项及测试结论仅用于追溯。
 

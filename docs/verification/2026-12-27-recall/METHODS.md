@@ -123,6 +123,19 @@ foreach ($job in @(@{ Size='10k'; Id=5900 }, @{ Size='100kv4'; Id=5910 })) {
 
 `--small-only` 只复核较早的冻结版。完整的 `verify_recall.py` 同时检查两轮四组三批数据，要求使用相同的原始参照、检索参数和题目。每份日志须有独立摘要与运行编号。原问逐题对照与歧义分析用下一节相同的命令，换成新编号并另选输出文件。
 
+#### 万条库的两次接口复查
+
+两次复查都使用原有 5080、5081 的完整问题日志与工作集记录。只重新启动 HTTP 测试进程和嵌入服务，另选 5083、5084 两个编号，不覆盖慢的一轮。运行参数沿用 `run_capacity.py` 的 `--http-only --shared-host`，在同一隔离库按 `run_local_probe.py` 的 `sample` 和 `record_stage` 查询前后计数，未把这些检查挤进计时请求。复核本地原件可用以下步骤。
+
+```powershell
+foreach ($n in 5083, 5084) {
+    & $python -B scripts/memory-scale-b/score_capacity.py "$private/quality5080.log" "$private/quality5081.log" "$private/http$n.log" --small-workers --out "$private/check-http-$n.json"
+    if ($LASTEXITCODE -ne 0) { throw "原始请求或版本不匹配 $n" }
+}
+```
+
+报告里的 `sourceDigests` 前两项、应用版本、查询摘要须与 `optimized-small-10k.json` 相同。按顺序取每轮的 `httpRun`、最后一个日志摘要、最后一段工作集和 SQL 计数、`http`，对应 `http-10k.json` 的两行记录。完整校验会拒绝重复日志、错误计数、并发样本缺失和运行时间倒置。
+
 #### 同问与重复目标核对
 
 以下命令从固定题库、语料与两版的逐题日志重算。示例按本次原始文件的编号命名，`$private` 需指向本机封存日志的目录，不应提交该目录。原始对照是应用未改的 `fb0b487`，新版是 `d2dd64b`。在其他检出中重新跑出的报告应另存，不可指望原始日志摘要相同。
@@ -335,6 +348,15 @@ if ($LASTEXITCODE -ne 0) { throw '请逐条检查变化与试验版本' }
 ```
 
 `--small-only` 的结果有独立的类型标识，默认三档校验器会拒收。百万库的完整测量另含候选 SQL 改动，不能充当这一轮写入修复的单变量对照。
+
+对包含候选 SQL 调整的最终两档小库，用相同的冻结原问，增加 `--after-lookup` 并复核不同的源码摘要。计分过程还要求整组摘要、SQL、进程与时间均与已验收的对应批次一致。下例使用本次封存编号，`$private` 指向包含以下四个文件的原始日志目录。
+
+```powershell
+$old = @("$private/quality5024.log", "$private/quality5030.log")
+$final = @("$private/quality5080.log", "$private/quality5090.log")
+& $python -B scripts/memory-scale-b/score_plan_refresh.py $evidence @old @final --small-only --after-lookup --out "$private/review-lookup-ranks.json"
+if ($LASTEXITCODE -ne 0) { throw '核对候选查询修复前后的每题排序和确认标志' }
+```
 
 重新打分时，先按原问生成器的固定来源核对 1,200 条顺序和八个题组、版本摘要、模型、真实资源日志和 SQL 记录。程序再把每道题的九个公开类型字段按顺序编码，逐行比较并保存整组摘要。单条原文、标签和名次不随代码发布。公开材料能检查摘要是否一致、计数和来源是否互相对应，不能仅凭摘要复原每一道题。
 

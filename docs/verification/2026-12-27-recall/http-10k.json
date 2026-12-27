@@ -1,0 +1,164 @@
+{
+  "kind": "mymuse.capacity-http-repeat.v1",
+  "size": "10k",
+  "build": {
+    "revision": "125671b98a3b50cb3812cfbbe026d9f2885261e5",
+    "searchHash": "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159",
+    "pg": "160015",
+    "node": "24.16.0",
+    "vector": "0.8.7",
+    "wakeOnCommit": true,
+    "backend": "ivfflat",
+    "probes": 96,
+    "candidates": 128
+  },
+  "control": [
+    "3a101230342c6162531f0e26fe48c139eee3196e29869f18412b23f8ff3c5ac4",
+    "2e0381ce0df6621a6d711527d71445f47a188e9c233116e10060be7483ce4e1c",
+    "d339abd7c2c47fc04147a5b760ae743c9b1fd5c5d420cbdc4d03ff073c2f27c7"
+  ],
+  "repeats": [
+    {
+      "httpRun": 5083,
+      "sha256": "06a58d6bfa9b49317eedfcd7eaf1dbcbb8ceed7c36b4214654c36bc57ccb5b58",
+      "worker": {
+        "samples": 24,
+        "startFreeMiB": 1898,
+        "minFreeMiB": 1407,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 327,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7056,
+        "minCommitMiB": 6515,
+        "consecutiveBelow256": 0
+      },
+      "sql": {
+        "count": 256,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 12.902,
+        "p95": 25.703,
+        "p99": 43.118,
+        "max": 88.37
+      },
+      "http": {
+        "at": "2026-12-27T15:31:24.229000+00:00",
+        "facts": 10000,
+        "chunks": 14123,
+        "databaseBytes": 263060503,
+        "appMs": 205.95929999999998,
+        "prepareMs": 502.8818000000001,
+        "coldMs": 238.63990000000013,
+        "issued": 371,
+        "errors": 0,
+        "degraded": 0,
+        "paused": 25,
+        "peak": 340246528,
+        "maxCandidates": 251,
+        "crossScope": 0,
+        "outstanding": 0,
+        "stale": 0,
+        "seconds": 19.9496328,
+        "concurrency1": {
+          "n": 144,
+          "p50": 69.36,
+          "p95": 122.74,
+          "max": 256.62,
+          "p99": 167.34
+        },
+        "concurrency8": {
+          "n": 144,
+          "p50": 154.86,
+          "p95": 252.72,
+          "max": 327.93,
+          "p99": 310.98
+        },
+        "visible": {
+          "n": 25,
+          "p50": 194.47,
+          "p95": 261.89,
+          "max": 321.22
+        },
+        "accepted": {
+          "n": 25,
+          "p50": 17.21,
+          "p95": 31.48,
+          "max": 37.86
+        }
+      }
+    },
+    {
+      "httpRun": 5084,
+      "sha256": "28de65e3928468428db78cdde2b1f645fcd249bf844e44229dae0ca0bc01cb72",
+      "worker": {
+        "samples": 21,
+        "startFreeMiB": 1913,
+        "minFreeMiB": 1450,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 313,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7056,
+        "minCommitMiB": 6563,
+        "consecutiveBelow256": 0
+      },
+      "sql": {
+        "count": 255,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 9.798,
+        "p95": 15.771,
+        "p99": 21.083,
+        "max": 23.565
+      },
+      "http": {
+        "at": "2026-12-27T15:31:49.858000+00:00",
+        "facts": 10000,
+        "chunks": 14123,
+        "databaseBytes": 263175191,
+        "appMs": 91.7492000000002,
+        "prepareMs": 575.7393999999999,
+        "coldMs": 162.01900000000023,
+        "issued": 370,
+        "errors": 0,
+        "degraded": 0,
+        "paused": 24,
+        "peak": 326225920,
+        "maxCandidates": 251,
+        "crossScope": 0,
+        "outstanding": 0,
+        "stale": 0,
+        "seconds": 16.8309131,
+        "concurrency1": {
+          "n": 144,
+          "p50": 60.53,
+          "p95": 90.37,
+          "max": 114.35,
+          "p99": 113.1
+        },
+        "concurrency8": {
+          "n": 144,
+          "p50": 129.73,
+          "p95": 173.31,
+          "max": 193.21,
+          "p99": 192.09
+        },
+        "visible": {
+          "n": 25,
+          "p50": 184.95,
+          "p95": 224.92,
+          "max": 233.27
+        },
+        "accepted": {
+          "n": 25,
+          "p50": 18.12,
+          "p95": 32.82,
+          "max": 35.01
+        }
+      }
+    }
+  ]
+}

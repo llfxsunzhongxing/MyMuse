@@ -15,14 +15,14 @@ import subprocess
 from check_watermark import identify
 from run_local_probe import DATA, MODEL, capture, continuation, make_env, origin, run_number, sample
 from score_capacity import check, digest, numbers
-from score_plan_refresh import AFTER
+from score_plan_refresh import AFTER, FINAL_SEARCH
 from score_raw_pairs import HASHES
 
 FORMAT = "mymuse.lexical-plans.v1"
 REFERENCE = "85c26bf43df1be5a07044e619040af0963f409438f71510745698b24c3d463c7"
 TARGETS = {
     "before": ("681ed655761aaf9b2c21f55ee882134679c73057", AFTER),
-    "after": ("7a3f0f05df780643f5b30b66db778dd540b62f36", "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159"),
+    "after": ("7a3f0f05df780643f5b30b66db778dd540b62f36", FINAL_SEARCH),
 }
 ORDER = ("before", "after", "after", "before")
 

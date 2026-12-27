@@ -127,6 +127,26 @@ class AggregateTests(TestCase):
             with self.assertRaises(ValueError):
                 verify(dict(record, runs=bad), session, target)
 
+    def test_extra_http_runs_keep_the_slow_trial_and_cannot_recycle_it(self):
+        from verify_recall import verify_http_repeats
+        folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
+        trial = json.loads((folder/"optimized-small-10k.json").read_bytes())
+        report = json.loads((folder/"http-10k.json").read_bytes())
+        self.assertEqual(len(verify_http_repeats(report,trial)), 2)
+        for change in (
+            lambda x:x.update(httpRun=trial["httpRun"]),
+            lambda x:x.update(sha256=trial["sourceDigests"][2]),
+            lambda x:x["http"].update(errors=1),
+            lambda x:x["http"].update(at=trial["http"]["at"]),
+            lambda x:x["http"]["concurrency8"].update(n=143),
+            lambda x:x["sql"].update(cancellations=1),
+            lambda x:x["worker"].update(minFreeMiB=0),
+        ):
+            new = deepcopy(report)
+            change(new["repeats"][0])
+            with self.assertRaises(ValueError):
+                verify_http_repeats(new,trial)
+
     def test_distinct_small_trial_sources(self):
         a = dict(qualityRuns=[1,2], httpRun=3, sourceDigests=[c*64 for c in "abc"])
         b = dict(qualityRuns=[4,5], httpRun=6, sourceDigests=[c*64 for c in "def"])
@@ -372,7 +392,8 @@ class AggregateTests(TestCase):
                 check_processes(bad, revision)
 
     def test_writes_must_not_shift_an_individual_rank_or_clarification(self):
-        from score_plan_refresh import (AFTER, FORMAT as mode, SMALL_FORMAT, SIZES, HASHES, positions,
+        from score_plan_refresh import (AFTER, FORMAT as mode, SMALL_FORMAT, LOOKUP_FORMAT,
+                                        SIZES, HASHES, positions,
                                         stamp, verify as repeat)
         case = dict(category="paraphrase", positive=True, direct=1, strict=1, choices=1,
                     clarify=False, abstained=False, withheld=False, full=True)
@@ -401,6 +422,17 @@ class AggregateTests(TestCase):
         repeat(complete, old, rev)
         small = dict(kind=SMALL_FORMAT, tests={k: tests[k] for k in SIZES[:2]})
         repeat(small, old, rev, small_only=True)
+        final = deepcopy(small)
+        final["kind"] = LOOKUP_FORMAT
+        for v in final["tests"].values():
+            v["build"]["searchHash"] = FINAL_SEARCH
+        repeat(final, old, rev, small_only=True, after_lookup=True)
+        with self.assertRaises(ValueError):
+            repeat(complete, old, rev, after_lookup=True)
+        with self.assertRaises(ValueError):
+            repeat(final, old, rev, small_only=True)
+        with self.assertRaises(ValueError):
+            repeat(dict(small, kind=LOOKUP_FORMAT), old, rev, small_only=True, after_lookup=True)
         for mix, two in [(small, False), (complete, True), (dict(small, kind=mode), False),
                          (dict(small, tests=tests), True), (dict(small, kind=mode), True)]:
             with self.subTest(small_only=two, kind=mix["kind"]), self.assertRaises(ValueError):

@@ -1,0 +1,97 @@
+{
+  "kind": "mymuse.small-lookup-replay.v1",
+  "tests": {
+    "10k": {
+      "before": "1924860480217985317ae958d38e3258c01dc0b17472ae41432a96c779e17c6b",
+      "after": "3a101230342c6162531f0e26fe48c139eee3196e29869f18412b23f8ff3c5ac4",
+      "build": {
+        "revision": "125671b98a3b50cb3812cfbbe026d9f2885261e5",
+        "searchHash": "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 96,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "questions": "518d751e7d04d7367c17731cd06dbc42215750a08ac6a6329833d829d7c4c091",
+      "previousRanks": "0cb4788370e4e1107a86bc38e999e47d45d48fe77f2778af1b0ffb756292a8f3",
+      "currentRanks": "0cb4788370e4e1107a86bc38e999e47d45d48fe77f2778af1b0ffb756292a8f3",
+      "changed": 0,
+      "sql": {
+        "count": 1200,
+        "controls": 366,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 7.929,
+        "p95": 11.687,
+        "p99": 15.888,
+        "max": 1230.66
+      },
+      "widened": 0,
+      "controls": 366,
+      "seconds": 120.5706826,
+      "workers": {
+        "samples": 121,
+        "startFreeMiB": 2271,
+        "minFreeMiB": 1767,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 208,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7511,
+        "minCommitMiB": 6929,
+        "consecutiveBelow256": 0
+      }
+    },
+    "100kv4": {
+      "before": "48d598a551a2665ce29cfff6d955d626f65b0d702e7a8367cd5915fa26a54d44",
+      "after": "8c7e843afa1529b6889f5451572a34e56e0ea59bf4c0c847c95c5440573dc6b3",
+      "build": {
+        "revision": "125671b98a3b50cb3812cfbbe026d9f2885261e5",
+        "searchHash": "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 96,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "questions": "efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
+      "previousRanks": "a8321db8aa2b7b7fff3906b825f501591c17b4c9fe6b128fa4675cecf26d7e76",
+      "currentRanks": "a8321db8aa2b7b7fff3906b825f501591c17b4c9fe6b128fa4675cecf26d7e76",
+      "changed": 0,
+      "sql": {
+        "count": 1200,
+        "controls": 369,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 31.484,
+        "p95": 54.786,
+        "p99": 67.397,
+        "max": 535.741
+      },
+      "widened": 0,
+      "controls": 369,
+      "seconds": 193.2845179,
+      "workers": {
+        "samples": 193,
+        "startFreeMiB": 2462,
+        "minFreeMiB": 1652,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 222,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7256,
+        "minCommitMiB": 6776,
+        "consecutiveBelow256": 0
+      }
+    }
+  }
+}
