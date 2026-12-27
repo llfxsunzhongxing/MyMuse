@@ -26,7 +26,7 @@ PINNED = ("apps/server/src", "packages/domain/src", "scripts/memory-scale-b",
           "tests/setup.ts", "package.json", "package-lock.json")
 
 
-def check_cell(report, scene, clients, *, coordinated=False):
+def check_cell(report, scene, clients, *, coordinated=False, background=False):
     need(re.fullmatch(r"load-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-", report["runId"]),
          "Missing cell identity")
     need(re.fullmatch(r"[a-f0-9]{40}", report["revision"]), "Missing revision")
@@ -37,7 +37,7 @@ def check_cell(report, scene, clients, *, coordinated=False):
     expected = dict(CONFIG, scenarios=[scene], concurrencyLevels=[clients])
     if coordinated:
         need(scene == "writeHeavy", "Only the fresh-write comparison admits a queue")
-        expected["coordination"] = "scope-before-refresh"
+        expected["coordination"] = "scope-transaction-before-refresh" if background else "scope-before-refresh"
     need(report["config"] == expected and list(report["results"]) == [scene],
          "Wrong cell or setup")
     data = report["results"][scene]
@@ -128,13 +128,13 @@ def jobs(folder, n, paired):
     return [(path, scene, c, False) for path, (scene, c) in zip(source_paths(folder,n), CELLS)]
 
 
-def compare_writes(parts):
+def compare_writes(parts, *, background=False):
     need(len(parts) == len(WRITE_PAIR), "Incomplete write comparison")
     seen, rows = set(), []
     end = None
     for raw, (clients, active) in zip(parts, WRITE_PAIR, strict=True):
         report = json.loads(raw)
-        start, finish = check_cell(report, "writeHeavy", clients, coordinated=active)
+        start, finish = check_cell(report, "writeHeavy", clients, coordinated=active, background=background)
         if end is None:
             revision, env = report["revision"], report["environment"]
         else:
@@ -151,11 +151,17 @@ def compare_writes(parts):
         row = {k:level[k] for k in ("concurrency","durationMs","sampledMs","startedAt","finishedAt",
                "requests","reads","writes","factsAccepted","retries409","statuses",
                "writeLatency","readLatency","backlog","consumerErrors","staleRejected")}
+        if background:
+            need("writePhases" in level and "failureSummary" in level, "Missing write timings")
+            row.update(protocol="scope-transaction-before-refresh" if active else "direct",
+                       writePhases=level["writePhases"], taskAttempts=level["taskAttempts"],
+                       failureSummary=level["failureSummary"])
         rows.append(dict(row, coordinated=active, sha256=hashlib.sha256(raw).hexdigest(),
                          warmupMs=warm["sampledMs"], firstAt=warm["startedAt"], reconciled=True,
                          acceptedPerSecond=level["factsAccepted"] * 1000 / level["sampledMs"],
                          lostUpdates=level["assertions"]["lostUpdates"]))
-    return dict(kind="write-queue-comparison", revision=revision, environment=env, cells=rows,
+    return dict(kind="write-background-comparison" if background else "write-queue-comparison",
+                revision=revision, environment=env, cells=rows,
                 ann="mock", external="none", consumerWorkers=CONFIG["consumerWorkers"])
 
 
@@ -171,7 +177,7 @@ def storage_environment(live):
     return env
 
 
-def run_cell(path, scene, c, active, env):
+def run_cell(path, scene, c, active, env, *, background=False):
     tmp = path.with_suffix(".tmp")
     args = ["node", "--import", "./tests/setup.ts", "--experimental-transform-types",
             "scripts/memory-scale-b/load_harness.ts", "--scenarios", scene, "--concurrency", str(c),
@@ -179,6 +185,8 @@ def run_cell(path, scene, c, active, env):
             "--consumer-workers","4","--ann-delay-ms","1","--output","-"]
     if active:
         args.append("--coordinate-writes")
+        if background:
+            args.append("--background-writes")
     with tmp.open("xb") as raw, path.with_suffix(".log").open("xb") as log:
         subprocess.run(args, env=storage_environment(env), stdout=raw, stderr=log,
                        cwd=REPO, timeout=720, check=True)
@@ -200,7 +208,8 @@ def preflight(rev, container):
     need(identity == "mymuse_scale_b|mymuse_scale_b|t", "Wrong database identity")
 
 
-def collect(n, container, resume=False, check=False, paired=False):
+def collect(n, container, resume=False, check=False, paired=False, *, background=False):
+    need(not background or paired, "Use background admission only in a paired test")
     rev = capture("git", "rev-parse", "HEAD")
     preflight(rev, container)
     env = environment(DATA, MODEL, n, rev, 0, 0)
@@ -212,7 +221,7 @@ def collect(n, container, resume=False, check=False, paired=False):
         if path.exists():
             need(resume and i == prefix, "Unexpected existing cell")
             report = json.loads(path.read_bytes())
-            check_cell(report, scene, c, coordinated=active)
+            check_cell(report, scene, c, coordinated=active, background=background)
             need(report["revision"] == rev, "Resume revision mismatch")
             prefix += 1
         else:
@@ -222,10 +231,10 @@ def collect(n, container, resume=False, check=False, paired=False):
         return
     for path, scene, c, active in paths[prefix:]:
         preflight(rev, container)
-        tmp = run_cell(path, scene, c, active, env)
+        tmp = run_cell(path, scene, c, active, env, background=background)
         preflight(rev, container)
         report = json.loads(tmp.read_bytes())
-        check_cell(report, scene, c, coordinated=active)
+        check_cell(report, scene, c, coordinated=active, background=background)
         need(report["revision"] == rev, "Child revision mismatch")
         tmp.rename(path)
         print("Verified", scene, c, "coordinated" if active else "direct", flush=True)
@@ -238,10 +247,14 @@ def main():
     p.add_argument("--check", action="store_true")
     p.add_argument("--write-pair", action="store_true",
                    help="Separate direct/coordinated comparison at 8 and 32 clients")
+    p.add_argument("--background-writes", action="store_true",
+                   help="Use the transactional background writer for the two coordinated cells")
     p.add_argument("--resume", action="store_true", help="Reuse a verified prefix only")
     p.add_argument("--rescore", type=Path, help="Offline only, folder containing raw cells")
     p.add_argument("--out", type=Path, help="New score file for offline rescore")
     args = p.parse_args()
+    if args.background_writes and not args.write_pair:
+        p.error("--background-writes requires --write-pair")
     if args.rescore:
         if not args.out or args.resume or args.check:
             p.error("--rescore requires --out and cannot launch or resume a test")
@@ -253,11 +266,12 @@ def main():
         tag = "writes" if args.write_pair else "matrix"
         output = folder / f"{tag}-score{args.number}.json"
         need(not output.exists(), "Existing report")
-        collect(args.number, args.container, args.resume, args.check, args.write_pair)
+        collect(args.number, args.container, args.resume, args.check, args.write_pair,
+                background=args.background_writes)
         if args.check:
             return
-    grade = compare_writes if args.write_pair else combine
-    report = grade([j[0].read_bytes() for j in jobs(folder, args.number, args.write_pair)])
+    parts = [j[0].read_bytes() for j in jobs(folder, args.number, args.write_pair)]
+    report = compare_writes(parts, background=args.background_writes) if args.write_pair else combine(parts)
     with output.open("x", encoding="utf8") as stream:
         json.dump(report, stream, allow_nan=False, indent=2)
         stream.write("\n")

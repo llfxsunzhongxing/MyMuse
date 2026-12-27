@@ -10,7 +10,12 @@ import { createStore, type Store } from "../../apps/server/src/db.ts";
 import { AppError } from "../../apps/server/src/errors.ts";
 import { processOutbox, reconcileProjection } from "../../apps/server/src/memory-projection.ts";
 import { coordinateMemoryWrite } from "../../apps/server/src/memory-write-queue.ts";
-import { remember, snapshot } from "../../apps/server/src/personal.ts";
+import {
+  type AppendLocalFact,
+  coordinateBackgroundMemory,
+  remember,
+  snapshot,
+} from "../../apps/server/src/personal.ts";
 import { pgEnabled } from "../../apps/server/src/pg-memory.ts";
 import { type AnnBackend, type RetrievalRow, retrieve } from "../../apps/server/src/retrieval.ts";
 import { failureRecorder } from "./load-failure.ts";
@@ -96,6 +101,9 @@ const annDelayMs = num("ann-delay-ms", 1);
 // Only autonomous writes that compute their expected version at admission
 // can use this comparison. The public API and hotspot CAS stay unchanged.
 const coordinated = args["coordinate-writes"] === true;
+const background = args["background-writes"] === true;
+if ("background-writes" in args && (!background || !coordinated || !databaseUrl))
+  throw Error("Use --background-writes with --coordinate-writes and isolated PostgreSQL");
 if (
   "coordinate-writes" in args &&
   (!coordinated ||
@@ -526,34 +534,41 @@ async function runLevel(
             // (including CAS conflicts) without reclassifying the request.
             const waitingSince = performance.now();
             let phase: keyof typeof metrics.failedStages = "admission";
-            const append = async () => {
+            // In the background variant, count the pool and transaction lock
+            // as admission. Refresh through the very same checked-out client.
+            // Time publication through COMMIT, not merely the callback return.
+            let ready: number | undefined;
+            const append = async (store: Store, save: AppendLocalFact) => {
               const before = performance.now();
               if (coordinated) metrics.admittedWait.push(before - waitingSince);
               phase = "refresh";
-              const state = await snapshot(db, scope.owner, scope.agentId);
-              const ready = performance.now();
+              const state = await snapshot(store, scope.owner, scope.agentId);
+              ready = performance.now();
               metrics.refreshTimes.push(ready - before);
               phase = "append";
-              try {
-                return await remember(db, scope.owner, {
-                  agentId: scope.agentId,
-                  key,
-                  value,
-                  expected: state.revision,
-                  source: "load-harness",
-                });
-              } finally {
-                metrics.commitTimes.push(performance.now() - ready);
-              }
+              return save({
+                agentId: scope.agentId,
+                key,
+                value,
+                expected: state.revision,
+                source: "load-harness",
+              });
             };
-            const written = await (coordinated
-              ? coordinateMemoryWrite(db, scope.owner, scope.agentId, append)
-              : append()
-            ).catch((error: unknown) => {
-              if (!(error instanceof AppError && error.status === 409))
-                metrics.failedStages[phase]++;
-              throw error;
-            });
+            const direct = () => append(db, (raw) => remember(db, scope.owner, raw));
+            const pending = background
+              ? coordinateBackgroundMemory(db, scope.owner, scope.agentId, append)
+              : coordinated
+                ? coordinateMemoryWrite(db, scope.owner, scope.agentId, direct)
+                : direct();
+            const written = await pending
+              .finally(() => {
+                if (ready !== undefined) metrics.commitTimes.push(performance.now() - ready);
+              })
+              .catch((error: unknown) => {
+                if (!(error instanceof AppError && error.status === 409))
+                  metrics.failedStages[phase]++;
+                throw error;
+              });
             metrics.factsAccepted++;
             ok = true;
             const logKey = `${scope.owner}|${scope.agentId}|${key}`;
@@ -851,7 +866,9 @@ async function main() {
     runId,
     ann: "mock",
     config: {
-      ...(coordinated ? { coordination: "scope-before-refresh" } : {}),
+      ...(coordinated
+        ? { coordination: background ? "scope-transaction-before-refresh" : "scope-before-refresh" }
+        : {}),
       scenarios,
       concurrencyLevels,
       warmupMs,

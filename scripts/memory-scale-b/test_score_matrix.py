@@ -159,11 +159,28 @@ class ChildReports(unittest.TestCase):
                 r["config"]["coordination"] = "scope-before-refresh"
             for name in ("warmups","levels"):
                 level = r["results"]["writeHeavy"][name][0]
-                level.update(concurrency=count, taskAccepted=0, taskAttempts=0, factsAccepted=500)
+                level.update(concurrency=count, taskAccepted=0, taskAttempts=0, factsAccepted=500,
+                             writePhases={}, failureSummary={})
             parts.append(json.dumps(r).encode())
         from verify_followup import write_pair
         result = compare_writes(parts)
         write_pair(result)
+        with self.assertRaisesRegex(ValueError, "Wrong cell"):
+            compare_writes(parts, background=True)
+        changed = []
+        for item in parts:
+            block = json.loads(item)
+            if "coordination" in block["config"]:
+                block["config"]["coordination"] = "scope-transaction-before-refresh"
+            changed.append(json.dumps(block).encode())
+        tx = compare_writes(changed, background=True)
+        write_pair(tx, background=True)
+        with self.assertRaisesRegex(ValueError, "Wrong cell"):
+            compare_writes(changed)
+        with self.assertRaisesRegex(ValueError, "Wrong write setup"):
+            write_pair(tx)
+        with self.assertRaisesRegex(ValueError, "Wrong cell"):
+            compare_writes([changed[0], parts[1], *changed[2:]], background=True)
         with self.assertRaisesRegex(ValueError, "accepted write rate"):
             bad = json.loads(json.dumps(result))
             bad["cells"][1]["acceptedPerSecond"] = 600/300

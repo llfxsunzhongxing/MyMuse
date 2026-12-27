@@ -167,8 +167,9 @@ def matrix(data):
     stability({"windows": [], "matrix": [run]})
 
 
-def write_pair(data):
-    check(data["kind"] == "write-queue-comparison" and data["ann"] == "mock" and
+def write_pair(data, *, background=False):
+    expected = "write-background-comparison" if background else "write-queue-comparison"
+    check(data["kind"] == expected and data["ann"] == "mock" and
           data["environment"]["storage"] == "postgresql:isolated-pgvector" and
           data["consumerWorkers"] == 4 and data["external"] == "none", "Wrong write setup")
     digest(data["revision"], 40)
@@ -179,6 +180,9 @@ def write_pair(data):
         digest(row["sha256"])
         check(row["concurrency"] == clients and row["coordinated"] is active,
               "Missing matched write cell")
+        if background:
+            check(row["protocol"] == ("scope-transaction-before-refresh" if active else "direct"),
+                  "Mixed process-only and transactional measurements")
         start, cases, end = [datetime.fromisoformat(row[k]) for k in
                              ("firstAt", "startedAt", "finishedAt")]
         check(all(dt.utcoffset() is not None for dt in (start, cases, end)) and

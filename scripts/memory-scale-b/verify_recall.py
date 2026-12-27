@@ -21,6 +21,7 @@ import json
 from score_raw_pairs import HASHES, POSITIVE, NEGATIVE, VIEWS
 from summarize_stops import verify as verify_stops
 from verify_batches import verify as resource_windows
+from verify_followup import write_pair
 from verify_million import read_json
 
 
@@ -298,7 +299,15 @@ def verify(folder):
           "Offline serialization did not reproduce every development request")
     for part in PINS:
         cues(load(part), part, build, panels)
-    check_writes(load("hot-writes"))
+    earlier = load("hot-writes")
+    check_writes(earlier)
+    background = load("background-writes")
+    write_pair(background, background=True)
+    check(background["environment"] == earlier["environment"] and
+          {r["sha256"] for r in background["cells"]}.isdisjoint(r["raw"] for r in earlier["paired"]),
+          "Changed write environment or reused measurements")
+    for cell in background["cells"]:
+        phases({**cell, "assertions":dict(lostUpdates=cell["lostUpdates"])}, cell["coordinated"])
     for name in KNOWN:
         check_actions(load("actions-"+name),panels["regressions"]["rg2-"+name])
     return build["revision"]
