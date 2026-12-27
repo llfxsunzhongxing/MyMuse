@@ -6,7 +6,7 @@ from pathlib import Path
 
 from prepare_stale import DATASET, RELEASE, require
 from score_cues import PINS, author, validate_sets
-from score_sealed import PERSONAL_JUDGE, grade as grade_stories
+from score_sealed import CLASSES, OUTPUTS, PERSONAL_JUDGE, grade as grade_stories
 from score_stale import DECISIONS, PANELS, grade as grade_pairs
 
 HISTORY = [f"dev{i}" for i in range(1, 11)] + ["val1", "val2", "blind1"]
@@ -57,7 +57,8 @@ def totals(report):
     names = {f"rg{n}-{family}" for n in (1, 2) for family in KNOWN}
     require(set(report["regressions"]) == names, "Missing prior regressions")
     for name, r in report["regressions"].items():
-        require(r["records"] == 300 and len(r["matrix"]) == 3
+        require(r["records"] == 300 and r["rows"] == list(CLASSES) and r["columns"] == list(OUTPUTS)
+                and len(r["matrix"]) == 3
                 and all(len(row) == 4 and sum(row) == 300 for row in r["matrix"])
                 and r["response"] not in raw
                 and (not name.startswith("rg2-") or r["judge"] == PERSONAL_JUDGE),
@@ -95,7 +96,7 @@ def collect(private, known):
                 version=j["version"], records=j["records"], families=j["families"],
                 response=ans["sha256"], judge=ans["judge"],
                 billing={k:j["billing"][k] for k in ("requests", "retries", "tokens")},
-                rows=j["rows"], columns=j["columns"],
+                rows=list(j["rows"]), columns=list(j["columns"]),
                 **{k:d[k] for k in ("matrix", "riskCount", "missedRisk", "pass")})
     validate_sets(private/"cues-v1")
     for part in ("development", "holdout"):
