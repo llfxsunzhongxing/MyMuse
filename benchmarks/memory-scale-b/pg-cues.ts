@@ -3,12 +3,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { freemem } from "node:os";
 import { join } from "node:path";
 import { createStore } from "../../apps/server/src/db.ts";
 import { boundedMode } from "../../apps/server/src/pg-bounded.ts";
 import { preparePg } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
 import { provenance } from "./pg-provenance.ts";
+import { trackVectorSql } from "./pg-query-stats.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
 
 const digest = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
@@ -65,7 +67,11 @@ try {
     build: await provenance(db, owner, agent, model),
     runner: digest(await readFile(new URL(import.meta.url))),
   });
+  let position = 0;
+  const ledger = trackVectorSql(db, () => ({ index: position }));
+  const freeMiB = () => Math.round(freemem() / (1024 * 1024));
   for (const [index, { id, question }] of items.entries()) {
+    position = index;
     assert.equal(id, index);
     if (!question) {
       log({ stage: "invalid-question", id });
@@ -73,7 +79,19 @@ try {
     }
     const tick = performance.now();
     const reply = await suggest(db, owner, { text: question }, url);
-    assert(reply?.retrieval?.bounded && !reply.retrieval.actionsPaused, "Incomplete live read");
+    if (!reply?.retrieval?.bounded || reply.retrieval.actionsPaused) {
+      log({
+        stage: "incomplete",
+        id,
+        freeMiB: freeMiB(),
+        elapsed: performance.now() - tick,
+        stale: !reply,
+        bounded: Boolean(reply?.retrieval?.bounded),
+        degraded: Boolean(reply?.retrieval?.degraded),
+        vectorSql: ledger(true),
+      });
+      throw Error("Incomplete live read");
+    }
     const elapsed = performance.now() - tick;
     assert(reply.related.length <= 8 && reply.expansion === "off" && !reply.judged);
     for (const k of [...reply.related, ...reply.uncertain]) checkKeys.add(k);
@@ -81,6 +99,7 @@ try {
       stage: "prediction",
       id,
       elapsed,
+      freeMiB: freeMiB(),
       keys: reply.related,
       uncertain: reply.uncertain,
       clarify: Boolean(reply.retrieval.clarificationRequired || reply.uncertain.length),
@@ -120,7 +139,13 @@ try {
       { revision: row.revision, valueHash: row.valueHash },
       "Wrong target revision or value",
     );
-  log({ stage: "end", part, verified: verified.size, targets: targets.length });
+  log({
+    stage: "end",
+    part,
+    verified: verified.size,
+    targets: targets.length,
+    vectorSql: ledger(),
+  });
 } finally {
   await db.close();
 }
