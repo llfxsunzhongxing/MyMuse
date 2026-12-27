@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
 import unittest
 from uuid import UUID
 
-from run_matrix import CONFIG, CELLS, WRITE_PAIR, combine, compare_writes, storage_environment
+from run_matrix import CONFIG, CELLS, WRITE_PAIR, combine, compare_writes, process_plan, storage_environment
 
 from score_matrix import audit_level, POSITIONS
 
@@ -22,6 +23,17 @@ def cell():
 
 
 class MatrixTests(unittest.TestCase):
+    def test_process_plan_pairs_three_direct_and_three_coordinated_runs(self):
+        jobs = process_plan(Path("results"), 8100)
+        self.assertEqual([p.stem for p,_ in jobs], [
+            "bg-fault8100", "bg-direct8101", "bg-direct8102", "bg-direct8103",
+            "bg-parallel8104", "bg-parallel8105", "bg-parallel8106"])
+        self.assertIn("probe-writer-timeout.ts", jobs[0][1][-1])
+        self.assertTrue(all(args == jobs[1][1] for _,args in jobs[1:4]))
+        self.assertTrue(all(args == jobs[1][1]+["--ordered"] for _,args in jobs[4:]))
+        with self.assertRaises(ValueError):
+            process_plan(Path("results"),9995)
+
     def test_storage_probes_do_not_require_an_unstarted_live_worker(self):
         live = dict(MYMUSE_RETRIEVAL_BACKEND="pgvector", MYMUSE_PG_BOUNDED="on",
                     DATABASE_URL="isolated", MYMUSE_BENCH_REVISION="pinned")

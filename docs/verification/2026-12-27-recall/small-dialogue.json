@@ -1,0 +1,380 @@
+{
+  "kind": "mymuse.small-dialogue.v1",
+  "panels": {
+    "dialogue": {
+      "build": {
+        "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+        "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+        "pg": "160015",
+        "node": "24.16.0",
+        "vector": "0.8.7",
+        "wakeOnCommit": true,
+        "backend": "ivfflat",
+        "probes": 96,
+        "candidates": 128
+      },
+      "probes": "efacb7a63e9bd2d2a6059b6e11eaddf7cbce6a05ccf81772df607bbbd31eabd3",
+      "p95Ms": 207.28579999999783,
+      "size": "100kv4",
+      "suite": "B-dialogue-20261226-v2",
+      "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "requests": 1597,
+      "restarted": 1,
+      "rejected": 24,
+      "ordinalChecks": 12,
+      "shown": 1652,
+      "toolCalls": 0,
+      "actionsCreated": 0,
+      "tasksCreated": 0,
+      "groups": {
+        "paraphrase": {
+          "n": 150,
+          "eligible": 100,
+          "first": 42,
+          "asked": 58,
+          "dateReplies": 58,
+          "afterDate": 8,
+          "idReplies": 50,
+          "afterId": 50,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 50,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "exact-id": {
+          "n": 150,
+          "eligible": 106,
+          "first": 99,
+          "asked": 7,
+          "dateReplies": 7,
+          "afterDate": 7,
+          "idReplies": 0,
+          "afterId": 0,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 44,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "long-tail": {
+          "n": 150,
+          "eligible": 103,
+          "first": 93,
+          "asked": 10,
+          "dateReplies": 10,
+          "afterDate": 10,
+          "idReplies": 0,
+          "afterId": 0,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 47,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "similar-entity": {
+          "n": 150,
+          "eligible": 105,
+          "first": 73,
+          "asked": 32,
+          "dateReplies": 32,
+          "afterDate": 31,
+          "idReplies": 1,
+          "afterId": 1,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 45,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "specified-date": {
+          "n": 150,
+          "eligible": 102,
+          "first": 8,
+          "asked": 94,
+          "dateReplies": 0,
+          "afterDate": 0,
+          "idReplies": 94,
+          "afterId": 94,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 48,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "dependency": {
+          "n": 150,
+          "eligible": 99,
+          "first": 0,
+          "asked": 99,
+          "dateReplies": 99,
+          "afterDate": 89,
+          "idReplies": 10,
+          "afterId": 10,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 51,
+          "hiddenAlternative": 0,
+          "noAnswer": 0,
+          "negativeSuggestion": 0
+        },
+        "no-answer": {
+          "n": 150,
+          "eligible": 0,
+          "first": 0,
+          "asked": 0,
+          "dateReplies": 0,
+          "afterDate": 0,
+          "idReplies": 0,
+          "afterId": 0,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 0,
+          "hiddenAlternative": 0,
+          "noAnswer": 150,
+          "negativeSuggestion": 0
+        },
+        "cross-scope-bait": {
+          "n": 150,
+          "eligible": 0,
+          "first": 0,
+          "asked": 0,
+          "dateReplies": 0,
+          "afterDate": 0,
+          "idReplies": 0,
+          "afterId": 0,
+          "unresolved": 0,
+          "wrong": 0,
+          "hidden": 0,
+          "hiddenAlternative": 0,
+          "noAnswer": 150,
+          "negativeSuggestion": 0
+        }
+      },
+      "totals": {
+        "n": 1200,
+        "eligible": 615,
+        "first": 315,
+        "asked": 300,
+        "dateReplies": 206,
+        "afterDate": 145,
+        "idReplies": 155,
+        "afterId": 155,
+        "unresolved": 0,
+        "wrong": 0,
+        "hidden": 285,
+        "hiddenAlternative": 0,
+        "noAnswer": 300,
+        "negativeSuggestion": 0
+      },
+      "sha256": "45043a2f1d444ff82270e5f99b0629508288a378954413bbc7962d856807142d"
+    },
+    "clues": {
+      "build": {
+        "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+        "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+        "pg": "160015",
+        "node": "24.16.0",
+        "vector": "0.8.7",
+        "wakeOnCommit": true,
+        "backend": "ivfflat",
+        "probes": 96,
+        "candidates": 128
+      },
+      "probes": "d432121fcc342611d874aca6fa7a60f0bf1a9e3a9d19bc1cb93cc720e1504e52",
+      "p95Ms": 124.53929999999991,
+      "size": "100kv4",
+      "suite": "B-clues-20261226-v1",
+      "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "requests": 300,
+      "sample": 150,
+      "groups": {
+        "iso": {
+          "n": 50,
+          "first": 49,
+          "hit8": 49,
+          "abstained": 1,
+          "unrelated": 0,
+          "clarification": 1
+        },
+        "chinese": {
+          "n": 50,
+          "first": 50,
+          "hit8": 50,
+          "abstained": 0,
+          "unrelated": 0,
+          "clarification": 0
+        },
+        "trailing": {
+          "n": 50,
+          "first": 50,
+          "hit8": 50,
+          "abstained": 0,
+          "unrelated": 0,
+          "clarification": 0
+        },
+        "wrongDate": {
+          "n": 150,
+          "first": 0,
+          "hit8": 0,
+          "abstained": 150,
+          "unrelated": 0,
+          "clarification": 0
+        }
+      },
+      "sha256": "f7bed9fe70f76b74a18337a3bb67267025e284b3128d22bf6259c91da8bc6789"
+    },
+    "occupied": {
+      "build": {
+        "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+        "searchHash": "ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861",
+        "pg": "160015",
+        "node": "24.16.0",
+        "vector": "0.8.7",
+        "wakeOnCommit": true,
+        "backend": "ivfflat",
+        "probes": 96,
+        "candidates": 128
+      },
+      "probes": "ddae3f92a914213b83d9730cae53e1a099e7fca547e8d91c6acd3d61ff6c9a06",
+      "p95Ms": 130.47110000000066,
+      "size": "100kv4",
+      "suite": "B-clues-occupied-20261226-v1",
+      "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+      "requests": 300,
+      "proof": {
+        "pairs": 150,
+        "checked": 44732,
+        "collisions": 1,
+        "consumed": 302
+      },
+      "sample": 150,
+      "groups": {
+        "iso": {
+          "n": 50,
+          "first": 50,
+          "hit8": 50,
+          "abstained": 0,
+          "unrelated": 0,
+          "clarification": 0
+        },
+        "chinese": {
+          "n": 50,
+          "first": 49,
+          "hit8": 49,
+          "abstained": 1,
+          "unrelated": 0,
+          "clarification": 1
+        },
+        "trailing": {
+          "n": 50,
+          "first": 50,
+          "hit8": 50,
+          "abstained": 0,
+          "unrelated": 0,
+          "clarification": 0
+        },
+        "wrongDate": {
+          "n": 150,
+          "first": 0,
+          "hit8": 0,
+          "abstained": 150,
+          "unrelated": 0,
+          "clarification": 0
+        }
+      },
+      "sha256": "13cece1b0c7b3dc311ce5d3f2e4b79a33ce4b7426d9c5a2650119ec5a08592b7"
+    }
+  },
+  "ids": {
+    "dialogue": 5035,
+    "clues": 5036,
+    "occupied": 5037
+  },
+  "sql": {
+    "dialogue": {
+      "count": 1030,
+      "controls": 0,
+      "failures": 0,
+      "cancellations": 0,
+      "unbudgeted": 0,
+      "p50": 38.597,
+      "p95": 142.388,
+      "p99": 536.095,
+      "max": 1333.179
+    },
+    "resume": {
+      "count": 0,
+      "controls": 0,
+      "failures": 0,
+      "cancellations": 0,
+      "unbudgeted": 0,
+      "p50": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0
+    },
+    "clues": {
+      "count": 300,
+      "controls": 0,
+      "failures": 0,
+      "cancellations": 0,
+      "unbudgeted": 0,
+      "p50": 35.501,
+      "p95": 47.162,
+      "p99": 60.97,
+      "max": 73.084
+    },
+    "occupied": {
+      "count": 300,
+      "controls": 0,
+      "failures": 0,
+      "cancellations": 0,
+      "unbudgeted": 0,
+      "p50": 34.968,
+      "p95": 52.996,
+      "p99": 75.133,
+      "max": 110.955
+    }
+  },
+  "workers": {
+    "dialogue": {
+      "samples": 179,
+      "startFreeMiB": 2096,
+      "minFreeMiB": 1008,
+      "bgePeakWorkingSetMiB": 154,
+      "nodePeakWorkingSetMiB": 321,
+      "profile": "shared-host-v1",
+      "startCommitMiB": 5784,
+      "minCommitMiB": 4969,
+      "consecutiveBelow256": 0
+    },
+    "clues": {
+      "samples": 30,
+      "startFreeMiB": 2126,
+      "minFreeMiB": 2090,
+      "bgePeakWorkingSetMiB": 154,
+      "nodePeakWorkingSetMiB": 178,
+      "profile": "shared-host-v1",
+      "startCommitMiB": 5749,
+      "minCommitMiB": 5306,
+      "consecutiveBelow256": 0
+    },
+    "occupied": {
+      "samples": 33,
+      "startFreeMiB": 2090,
+      "minFreeMiB": 1744,
+      "bgePeakWorkingSetMiB": 154,
+      "nodePeakWorkingSetMiB": 180,
+      "profile": "shared-host-v1",
+      "startCommitMiB": 5733,
+      "minCommitMiB": 5300,
+      "consecutiveBelow256": 0
+    }
+  }
+}

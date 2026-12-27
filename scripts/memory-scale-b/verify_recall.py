@@ -20,6 +20,7 @@ from score_cues import ORIGINAL, PINS, RUNNER
 from score_hot_writes import phases, process_trial
 import json
 from score_raw_pairs import HASHES, POSITIVE, NEGATIVE, VIEWS
+from score_small_dialogue import verify as verify_small_dialogue
 from summarize_stops import verify as verify_stops
 from verify_aggregates import capacity_trials
 from verify_batches import memory, verify as resource_windows
@@ -403,6 +404,8 @@ def verify_small(folder):
         runs.append(small)
     distinct_small_runs(runs)
     capacity_trials(dict(datasets=prior["datasets"],trials=runs))
+    conversation = read_json((folder / "small-dialogue.json").read_bytes())
+    verify_small_dialogue(conversation, runs[-1])
     return build
 
 

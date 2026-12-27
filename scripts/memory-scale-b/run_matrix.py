@@ -240,11 +240,63 @@ def collect(n, container, resume=False, check=False, paired=False, *, background
         print("Verified", scene, c, "coordinated" if active else "direct", flush=True)
 
 
+def process_plan(folder, first):
+    jobs = []
+    for offset, kind in enumerate(("fault", *("direct",)*3, *("parallel",)*3)):
+        number = run_number(first + offset)
+        path = folder / f"bg-{kind}{number}.json"
+        tool = "probe-writer-timeout.ts" if not offset else "probe-process-writers.ts"
+        args = ["node", "--import", "./tests/setup.ts", "--experimental-transform-types",
+                "scripts/memory-scale-b/"+tool]
+        if kind == "parallel":
+            args.append("--ordered")
+        jobs.append((path, args))
+    return jobs
+
+
+def run_process_pair(args):
+    # One fault and two groups of three. Never fill a missing sample with a
+    # different binary or a copied result from the preceding group.
+    from score_process_pair import combine as score_probes
+    need(not (args.write_pair or args.resume or args.rescore or args.out),
+         "Use the standalone probe scorer for offline checks")
+    folder = DATA / "reports"
+    output = folder / f"process-score{args.number}.json"
+    plan = process_plan(folder, args.number)
+    revision = capture("git", "rev-parse", "HEAD")
+    preflight(revision, args.container)
+    need(not output.exists() and not any(p.exists() or p.with_suffix(".log").exists()
+                                        for p,_ in plan), "Keep previous attempts. Choose fresh IDs")
+    if args.check:
+        print("Ready", [p.stem for p,_ in plan])
+        return
+    env = environment(DATA, MODEL, args.number, revision, 0, 0)
+    env["DATABASE_URL"] = urlsplit(env.pop("MYMUSE_TEST_PG"))._replace(path="/mymuse_scale_b").geturl()
+    for path, command in plan:
+        preflight(revision, args.container)
+        with path.with_suffix(".log").open("xb") as stderr:
+            child = subprocess.run(command, cwd=REPO, env=storage_environment(env),
+                                   stdout=subprocess.PIPE, stderr=stderr, timeout=140, check=True)
+        sample = json.loads(child.stdout)
+        need("revision" not in sample, "Unexpected source information")
+        preflight(revision, args.container)
+        with path.open("xb") as raw:
+            raw.write(json.dumps(dict(sample, revision=revision), allow_nan=False).encode())
+        print(path.stem, "measured", flush=True)
+    evidence = score_probes(plan[0][0], [p for p,_ in plan[1:]])
+    with output.open("x", encoding="utf8") as target:
+        json.dump(evidence, target, indent=2, allow_nan=False)
+        target.write("\n")
+    print("Verified direct/coordinated conflicts", [t["conflicts"] for t in evidence["trials"]])
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("number", type=run_number)
     p.add_argument("--container", default="mymuse-accept-b-434")
     p.add_argument("--check", action="store_true")
+    p.add_argument("--process-pair", action="store_true",
+                   help="Independent fault probe plus six four-process admission trials")
     p.add_argument("--write-pair", action="store_true",
                    help="Separate direct/coordinated comparison at 8 and 32 clients")
     p.add_argument("--background-writes", action="store_true",
@@ -255,6 +307,8 @@ def main():
     args = p.parse_args()
     if args.background_writes and not args.write_pair:
         p.error("--background-writes requires --write-pair")
+    if args.process_pair:
+        return run_process_pair(args)
     if args.rescore:
         if not args.out or args.resume or args.check:
             p.error("--rescore requires --out and cannot launch or resume a test")
