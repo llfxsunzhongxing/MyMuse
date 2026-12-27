@@ -71,7 +71,7 @@ foreach ($i in 1..$plan.total) {
 
 ### 先跑一万、十万条库
 
-只核对已提交的小库证据时运行下列命令。它还读取 12 月 25 日的归档来核对题目与精确参照，允许百万报告尚未生成。
+小库数据见[原问、去重与接口结果](SMALL.md)。只核对已提交的小库证据时运行下列命令。它还读取 12 月 25 日的归档来核对题目与精确参照，允许百万报告尚未生成。
 
 ```powershell
 & $python -B scripts/memory-scale-b/verify_recall.py $evidence --small-only
@@ -100,6 +100,22 @@ foreach ($job in $smallJobs) {
 ```
 
 本轮先用 `run_local_probe.py raw` 保留原问和同一启动期的观测，再在同一份干净源码上以同样的参数顺序补测预补和接口。上述 `run_capacity.py --shared-host` 将这三次启动整理到一个入口。共享主机记录与三份本地日志同目录、同前缀，后缀为 `.memory.json`。使用 `--small-workers` 重算原始日志，须与公开的 `small-*.json` 逐字段相同。新运行的时间、摘要和版本会改变，应单独留档。只有已完整通过两次题目评测且保留配套资源记录时，才允许加 `--http-only` 并另选 HTTP 编号。该入口不复核百万六批的启动期连续性。
+
+#### 同问与重复目标核对
+
+以下命令从固定题库、语料与两版的逐题日志重算。示例按本次原始文件的编号命名，`$private` 需指向本机封存日志的目录，不应提交该目录。原始对照是应用未改的 `fb0b487`，新版是 `d2dd64b`。在其他检出中重新跑出的报告应另存，不可指望原始日志摘要相同。
+
+```powershell
+$corpus = 'D:\MyMuse-work\memory-scale-b\corpus'
+if (-not $private -or -not (Test-Path -LiteralPath $private -PathType Container)) { throw '请指定原始日志目录' }
+$audit = @('-B','scripts/memory-scale-b/audit_raw_ambiguity.py')
+& $python @audit $corpus "$folder/quality5003.log" "$private/quality5024.log" --size 10k --out "$private/check-10k.json"
+if ($LASTEXITCODE -ne 0) { throw '一万库原文分布复核失败' }
+& $python @audit "$corpus/current542" "$folder/quality5002.log" "$private/quality5030.log" --size 100kv4 --out "$private/check-100kv4.json"
+if ($LASTEXITCODE -ne 0) { throw '十万库原文分布复核失败' }
+```
+
+按作用域、两个时间维度和原文分组。不同目标中有部分相交的键或明显不同的证据条数时，拒绝套用固定列表上界公式。对重复的目标集合保留原始出现次数，同时报告只计第一次观察的去重成绩。时间、目标编号和问题都不写入公开分布。
 
 ### 百万条库的六批检查
 

@@ -1,20 +1,41 @@
 from unittest import TestCase
 
-from audit_raw_ambiguity import band, constraint, deterministic_limits, signatures
+from audit_raw_ambiguity import band, constraint, deterministic_limits, first_occurrence, layout_summary, signatures
 from score_hot_writes import phases, pressure, process_trial, timings, warmup_failure
 import json
 
 
 class AmbiguityTests(TestCase):
     def test_fixed_list_upper_limit_considers_every_dependency_key(self):
-        rows = [dict(answerable=True, query="同一问题" if i < 10 else "另一问题",
-                     allowedVersions=[dict(key=str(i)), dict(key="up-"+str(i))]) for i in range(11)]
+        rows = [dict(answerable=True, query="同一问题" if i < 10 else "另一问题", owner="owner",
+                     agentId="agent", validAt="then", knownAt="now",
+                     allowedVersions=[dict(key=str(i),id="1"), dict(key="up-"+str(i),id="2")])
+                for i in range(11)]
         limit = deterministic_limits(rows)
         self.assertEqual(limit["promptSizes"], {"10":1,"1":1})
         self.assertEqual(limit["fixedListCeiling"], dict(first=2, hit=9))
+        self.assertEqual(limit["completeListCeiling"], 5)
         rows[0]["allowedVersions"][1]["key"] = "up-7"
         with self.assertRaises(ValueError):
             deterministic_limits(rows)
+
+    def test_repeated_targets_count_once_in_deduplicated_view_and_kept_in_raw(self):
+        q = dict(answerable=True, query="本轮哪个预约？", owner="a", agentId="b",
+                 validAt="then", knownAt="current", allowedVersions=[dict(key="k", id="1")])
+        rows = [q, q, dict(q,allowedVersions=[dict(key="other",id="1")]),
+                dict(q,knownAt="yesterday"), dict(q,agentId="other")]
+        limit = deterministic_limits(rows)
+        self.assertEqual((limit["distinctPrompts"],limit["distinctTargets"]), (3,4))
+        self.assertEqual(limit["promptsWithDifferentTargets"], 1)
+        self.assertEqual(limit["fixedListCeiling"], dict(first=4,hit=5))
+        ranks = [dict(direct=n, strict=n, choices=n, full=bool(n), clarify=False)
+                 for n in (0,1,2,0,1)]
+        result = first_occurrence(rows, ranks, range(len(rows)))
+        self.assertEqual((result["n"],result["changedRepeats"]), (4,1))
+        self.assertEqual(result["direct"], dict(first=1,hit=2))
+        for weights in ([1,2],[0],[True],[],[1.5]):
+            with self.assertRaises(ValueError):
+                layout_summary([dict(arity=2,weights=weights,copies=1)])
 
     def test_uses_only_the_prompt_not_the_label(self):
         q = dict(category="long-tail", query="出发地点另行通知……最后是什么？")

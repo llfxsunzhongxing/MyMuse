@@ -11,10 +11,28 @@ from score_actions import PERSONAL_SEARCH
 from score_capacity import BGE
 from score_cues import ORIGINAL, PINS, RUNNER
 from summarize_stops import FORMAT, summarize, verify as verify_stops
-from verify_recall import action_rounds, cues, distinct_small_runs, transitions
+from verify_recall import action_rounds, check_counts, cues, distinct_small_runs, transitions
 
 
 class AggregateTests(TestCase):
+    def test_archived_small_histogram_rejects_wrong_weights_scores_and_inputs(self):
+        folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
+        panel = json.loads((folder/"ambiguity-10k.json").read_bytes())
+        raw = json.loads((folder/"raw-10k.json").read_bytes())
+        check_counts(panel, raw)
+        for mutate in (
+            lambda r:r["total"]["layout"][0].update(weights=[2]),
+            lambda r:r["total"]["deduplicated"]["direct"].update(hit=800),
+            lambda r:r["groups"]["dependency"].update(completeListCeiling=150),
+            lambda r:r["total"]["buckets"]["one"].update(clarify=20),
+            lambda r:r.update(panel="a"*64),
+            lambda r:r.update(corpus="b"*64),
+        ):
+            changed = deepcopy(panel)
+            mutate(changed[1])
+            with self.assertRaises(ValueError):
+                check_counts(changed,raw)
+
     def test_distinct_small_trial_sources(self):
         a = dict(qualityRuns=[1,2], httpRun=3, sourceDigests=[c*64 for c in "abc"])
         b = dict(qualityRuns=[4,5], httpRun=6, sourceDigests=[c*64 for c in "def"])

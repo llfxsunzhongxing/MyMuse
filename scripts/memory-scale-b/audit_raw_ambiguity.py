@@ -12,9 +12,19 @@ import json
 from pathlib import Path
 import re
 
-from prepare_cues import PRIMARY, SOURCE, TAG
+from prepare_cues import SOURCE, TAG
 from prepare_stale import require
-from score_raw_pairs import counts, read, POSITIVE
+from score_raw_pairs import HASHES, POSITIVE, VIEWS, counts, read
+
+# Hashes match the original corpus manifests and the archived capacity triplets.
+FIXTURES = {
+    "10k": ("capacity-10000-s20261219.jsonl",
+            "c5af4acbdbaa4f69eeb8b0f4e221ab9c1c00f8fc7e05979f4ce2d6205947b3c8", 10012, 10000),
+    "100kv4": ("capacity-100000-s20261225.jsonl",
+               "0c46f52a75ade3c709669284a763483b3eec5f0286ee65a9efe0359c8c193633", 100100, 100000),
+    "1m": (TAG, SOURCE, 1_001_000, 1_000_000),
+}
+
 
 BANDS = ("one", "twoToEight", "overEight")
 
@@ -57,9 +67,10 @@ def signatures(row, lengths):
             yield "namedOpening", topic, row["value"][:n]
 
 
-def population(folder):
-    raw = (folder / ("scoped-queries-" + TAG)).read_bytes()
-    require(sha256(raw).hexdigest() == PRIMARY, "Wrong primary questions")
+def population(folder, size="1m"):
+    tag, source, total, scoped = FIXTURES[size]
+    raw = (folder / ("scoped-queries-" + tag)).read_bytes()
+    require(sha256(raw).hexdigest() == HASHES[size], "Wrong primary questions")
     queries = [json.loads(s) for s in raw.splitlines()]
     criteria, required, found = {}, defaultdict(set), defaultdict(set)
     for i, q in enumerate(queries):
@@ -67,8 +78,8 @@ def population(folder):
             c = criteria[i] = constraint(q)
             required[c].add(q["allowedVersions"][0]["key"])
     lengths = {len(c[-1]) for c in required if c[0] in ("opening", "namedOpening")}
-    support, h, valid = Counter(), sha256(), 0
-    with (folder / ("corpus-" + TAG)).open("rb") as stream:
+    support, h, valid, j = Counter(), sha256(), 0, 0
+    with (folder / ("corpus-" + tag)).open("rb") as stream:
         for j, line in enumerate(stream, 1):
             h.update(line)
             row = json.loads(line)
@@ -82,7 +93,7 @@ def population(folder):
                     support[key] += 1
                     if row["factKey"] in required[key]:
                         found[key].add(row["factKey"])
-    require(h.hexdigest() == SOURCE and j == 1_001_000 and valid == 1_000_000,
+    require(h.hexdigest() == source and j == total and valid == scoped,
             "Wrong corpus or scope")
     require(found == required and len(criteria) == 900, "One or more targets lack exact support")
     return queries, {i: support[c] for i, c in criteria.items()}
@@ -93,31 +104,76 @@ def band(n):
     return BANDS[0 if n == 1 else 1 if n <= 8 else 2]
 
 
-def deterministic_limits(rows):
-    """Idealized limits for a fixed list per identical input on this panel.
+def prompt(q):
+    # Do not treat the same text at a different as-of time as the same input.
+    return tuple(q[k] for k in ("owner", "agentId", "validAt", "knownAt", "query"))
 
-    A hit may target ANY allowed key, so count every key, including dependency
-    alternatives. A key covering two occurrences invalidates the disjoint-set
-    shortcut. Fail closed if the frozen panel ever loses this property.
+
+def target(q):
+    return frozenset((v["key"], v["id"]) for v in q["allowedVersions"])
+
+
+def layout_summary(layout):
+    """Compute weighted fixed-list limits from an anonymized histogram.
+
+    Equal targets count once per repeated row. Distinct sets in a question
+    must be disjoint and have equal arity. One key suffices for a hit but
+    both keys have to fit to cover an upstream/current pair.
     """
-    covered = defaultdict(set)
-    sizes = Counter()
-    for q in rows:
-        text = q["query"]
-        allowed = {item["key"] for item in q["allowedVersions"]}
-        require(q["answerable"] and allowed and not covered[text].intersection(allowed),
-                "Need disjoint target sets for repeated prompts")
-        covered[text].update(allowed)
-        sizes[text] += 1
-    counts = Counter(sizes.values())
-    return dict(distinctPrompts=len(sizes), promptsWithDifferentTargets=sum(v > 1 for v in sizes.values()),
+    prompts, mixed, distinct, first, hits, complete = 0, 0, 0, 0, 0, 0
+    counts = Counter()
+    for item in layout:
+        arity, weights, copies = item["arity"], item["weights"], item["copies"]
+        require(type(arity) is int and arity in (1,2) and type(copies) is int and 1 <= copies <= 900
+                and isinstance(weights, list) and 1 <= len(weights) <= 900
+                and all(type(v) is int and 1 <= v <= 900 for v in weights)
+                and weights == sorted(weights, reverse=True), "Invalid prompt layout")
+        prompts += copies
+        mixed += (len(weights) > 1)*copies
+        distinct += len(weights)*copies
+        counts[sum(weights)] += copies
+        first += weights[0]*copies
+        hits += sum(weights[:8])*copies
+        complete += sum(weights[:8//arity])*copies
+    return dict(distinctPrompts=prompts, promptsWithDifferentTargets=mixed, distinctTargets=distinct,
                 promptSizes={str(m): counts[m] for m in sorted(counts)},
-                fixedListCeiling=dict(first=len(sizes), hit=sum(min(8, m) for m in sizes.values())))
+                fixedListCeiling=dict(first=first, hit=hits), completeListCeiling=complete)
 
 
-def summarize(queries, support, file):
+def deterministic_limits(rows):
+    targets = defaultdict(Counter)
+    for q in rows:
+        allowed = target(q)
+        require(q["answerable"] and allowed and len(allowed) == len(q["allowedVersions"]),
+                "Missing or repeated target")
+        targets[prompt(q)][allowed] += 1
+    histogram = Counter()
+    for groups in targets.values():
+        arities = {len(s) for s in groups}
+        keys = [key for version_set in groups for key, _ in version_set]
+        require(len(arities) == 1 and len(keys) == len(set(keys)),
+                "Nonidentical targets must be disjoint and have equal arity")
+        histogram[(arities.pop(), tuple(sorted(groups.values(), reverse=True)))] += 1
+    layout = [dict(arity=a, weights=list(w), copies=n) for (a,w), n in sorted(histogram.items())]
+    return dict(layout=layout, **layout_summary(layout))
+
+
+def first_occurrence(queries, ranks, index):
+    # Keep the first observed rank, never the best of repeated predictions.
+    seen = {}
+    changed = 0
+    for i in index:
+        key = (prompt(queries[i]), target(queries[i]))
+        r = ranks[i]
+        original = seen.setdefault(key, r)
+        changed += any(r[k] != original[k] for k in (*VIEWS, "clarify", "full"))
+    rows = list(seen.values())
+    return dict(n=len(rows), changedRepeats=changed, **counts(rows))
+
+
+def summarize(queries, support, file, size="1m"):
     trial, ranks = read(file)
-    require(trial["questions"] == PRIMARY and len(ranks) == len(queries) and
+    require(trial["size"] == size and trial["questions"] == HASHES[size] and len(ranks) == len(queries) and
             all(r["category"] == q["category"] for r, q in zip(ranks, queries, strict=True)),
             "Unpaired predictions")
 
@@ -128,9 +184,10 @@ def summarize(queries, support, file):
             buckets[b] = dict(n=len(entries), clarify=sum(r["clarify"] for r in entries),
                               **counts(entries))
         return dict(n=len(index), **deterministic_limits(queries[i] for i in index),
+                    deduplicated=first_occurrence(queries, ranks, index),
                     minSupport=min(support[i] for i in index),
                     maxSupport=max(support[i] for i in index), buckets=buckets)
-    return dict(kind="source-multiplicity-v2", corpus=SOURCE, panel=PRIMARY,
+    return dict(kind="source-multiplicity-v3", corpus=FIXTURES[size][1], panel=HASHES[size],
                 predictions=trial["sha256"], total=group(support),
                 groups={g: group([i for i in support if queries[i]["category"] == g])
                         for g in POSITIVE})
@@ -141,12 +198,14 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("logs", type=Path, nargs="+")
     p.add_argument("--out", type=Path)
+    p.add_argument("--size", choices=tuple(FIXTURES), default="1m")
     args = p.parse_args()
-    queries, support = population(args.folder)
-    rows = [summarize(queries, support, path) for path in args.logs]
+    queries, support = population(args.folder, args.size)
+    rows = [summarize(queries, support, path, args.size) for path in args.logs]
     if args.out:
         with args.out.open("x", encoding="utf8") as stream:
             json.dump(rows, stream, indent=2, allow_nan=False)
             stream.write("\n")
     for result in rows:
-        print(json.dumps(result["total"]))
+        print(json.dumps({k: result["total"][k] for k in
+                          ("distinctPrompts", "distinctTargets", "fixedListCeiling", "deduplicated")}))

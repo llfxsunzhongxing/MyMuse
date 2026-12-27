@@ -4,12 +4,13 @@ This checks aggregate identities and accounting across reports. Only the
 private-log scorers can recompute the rankings, actions or request ledgers.
 """
 import argparse
+from collections import Counter
 from pathlib import Path
 
-from audit_raw_ambiguity import BANDS
+from audit_raw_ambiguity import BANDS, FIXTURES, layout_summary
 from audit_sealed import LIMITS
 from score_sealed import grade_kind
-from prepare_cues import DOMAINS, SIZES, SOURCE
+from prepare_cues import DOMAINS, SIZES
 from run_matrix import WRITE_PAIR
 from score_actions import PERSONAL_SEARCH, ranking_runner
 from score_capacity import BGE, check, digest, numbers
@@ -66,34 +67,83 @@ def check_raw(report, size, build):
         transitions(old["total"][view], new["total"][view], report["delta"][view], 900)
 
 
+def layout_rows(items):
+    rows = Counter()
+    for item in items:
+        rows[item["arity"], tuple(item["weights"])] += item["copies"]
+    return rows
+
+
+def check_subtotals(total, parts):
+    check(all(set(p) == set(total) for p in parts), "Inconsistent count fields")
+    for key, value in total.items():
+        values = [p[key] for p in parts]
+        if isinstance(value, dict):
+            check_subtotals(value, values)
+        else:
+            check(type(value) is int and value == sum(values), "Different category sums")
+
+
 def check_counts(probe, report):
+    size = report["candidate"]["size"]
     for analysis, name in zip(probe, ("baseline", "candidate"), strict=True):
         trial = report[name]
-        check(analysis["kind"] == "source-multiplicity-v2" and analysis["corpus"] == SOURCE
-              and analysis["predictions"] == trial["sha256"]
-              and analysis["panel"] == HASHES["1m"], "Different multiplicity probe")
+        check(analysis["kind"] == "source-multiplicity-v3" and analysis["corpus"] == FIXTURES[size][1]
+              and analysis["predictions"] == trial["sha256"] and analysis["panel"] == HASHES[size]
+              and set(analysis["groups"]) == set(POSITIVE), "Different multiplicity probe")
         for g in (*POSITIVE, None):
             group = analysis["total"] if not g else analysis["groups"][g]
             reference = trial["total"] if not g else trial["groups"][g]
-            histogram = group["promptSizes"]
-            check(all(str(int(k)) == k and 1 <= int(k) <= group["n"] and
-                      type(v) is int and 1 <= v <= group["n"] for k,v in histogram.items()),
-                  "Invalid prompt histogram")
-            sizes = [int(k) for k,v in histogram.items() for _ in range(v)]
-            check(sum(sizes) == group["n"] and len(sizes) == group["distinctPrompts"]
-                  and sum(x > 1 for x in sizes) == group["promptsWithDifferentTargets"]
-                  and group["fixedListCeiling"] == dict(first=len(sizes), hit=sum(min(x,8) for x in sizes)),
-                  "Invalid fixed-list ceiling")
+            summary = layout_summary(group["layout"])
+            check(all(group[k] == v for k, v in summary.items()) and
+                  sum(int(k)*v for k,v in summary["promptSizes"].items()) == group["n"] and
+                  (not g or all(item["arity"] == (2 if g == "dependency" else 1)
+                                for item in group["layout"])), "Invalid fixed-list ceiling")
+            lo, hi = group["minSupport"], group["maxSupport"]
             bands = group["buckets"]
-            check(set(bands) == set(BANDS) and sum(v["n"] for v in bands.values())
+            check(type(lo) is type(hi) is int and 1 <= lo <= hi <= FIXTURES[size][3]
+                  and set(bands) == set(BANDS) and sum(v["n"] for v in bands.values())
                   == group["n"] == (150 if g else 900), "Missing ambiguity band")
+            clarifications = (reference["clarification"] if g else
+                              sum(trial["groups"][name]["clarification"] for name in POSITIVE))
+            check(sum(v["clarify"] for v in bands.values()) == clarifications,
+                  "Clarification totals differ")
+            unique = group["deduplicated"]
+            left = group["n"] - unique["n"]
+            check(unique["n"] == group["distinctTargets"] and
+                  0 <= numbers(unique, ("changedRepeats",))["changedRepeats"] <= left,
+                  "Inconsistent repeated targets")
+            for part in [unique, *bands.values()]:
+                num = numbers(part, ("n",))["n"]
+                if part is not unique:
+                    check(numbers(part, ("clarify",))["clarify"] + part["strict"]["hit"] <= num,
+                          "Invalid clarification count")
+                for view in VIEWS:
+                    score = numbers(part[view], ("first", "hit"))
+                    check(score["first"] <= score["hit"] <= num, "Impossible ambiguity result")
+                for k in ("first","hit"):
+                    check(part["strict"][k] <= part["direct"][k] <= part["choices"][k],
+                          "Inconsistent ambiguity views")
             for view in VIEWS:
                 for key in ("first", "hit"):
-                    check(sum(b[view][key] for b in bands.values()) == reference[view][key],
+                    check(sum(b[view][key] for b in bands.values()) == reference[view][key]
+                          and 0 <= reference[view][key] - unique[view][key] <= left,
                           "Ambiguity totals differ")
+        total, groups = analysis["total"], list(analysis["groups"].values())
+        for key in ("distinctPrompts","promptsWithDifferentTargets","distinctTargets","completeListCeiling"):
+            check(total[key] == sum(g[key] for g in groups), "Different prompt subtotals")
+        check(total["minSupport"] == min(g["minSupport"] for g in groups) and
+              total["maxSupport"] == max(g["maxSupport"] for g in groups),
+              "Different support range")
+        for bucket in BANDS:
+            check_subtotals(total["buckets"][bucket], [g["buckets"][bucket] for g in groups])
+        for field in ("deduplicated","fixedListCeiling"):
+            check_subtotals(total[field], [g[field] for g in groups])
+        check(layout_rows(total["layout"]) ==
+              layout_rows(item for g in groups for item in g["layout"]), "Different target layout")
     for old, new in [(probe[0]["total"],probe[1]["total"]),
                      *((probe[0]["groups"][g],probe[1]["groups"][g]) for g in POSITIVE)]:
-        check(old["promptSizes"] == new["promptSizes"] and
+        check(all(old[k] == new[k] for k in ("layout", "minSupport", "maxSupport")) and
               all(old["buckets"][b]["n"] == new["buckets"][b]["n"] for b in BANDS),
               "Ambiguity distribution changed")
 
@@ -304,6 +354,8 @@ def verify_small(folder):
               current["backend"] == "ivfflat" and current["wakeOnCommit"] is True,
               "Mixed small test versions or plans")
         check_raw(raw, size, dict(build, exact=False, allowWidening=True))
+        check_counts(read_json((folder / f"ambiguity-{size}.json").read_bytes()), raw)
+        check(prior["datasets"][size]["source"]["corpus"] == FIXTURES[size][1], "Wrong corpus")
         refs = [r for r in prior["trials"] if r["size"] == size]
         check(small["size"] == size and small["passed"] is True and refs and
               small["sourceDigests"][0] == candidate["sha256"] and
@@ -316,10 +368,14 @@ def verify_small(folder):
               "Different small test ranks or negative suggestions")
         check(len(small["sql"]) == len(small["workers"]) == 3, "Need three complete batches")
         for offset, (sql, sample) in enumerate(zip(small["sql"],small["workers"],strict=True)):
-            ledger(sql)
+            check(ledger(sql) == sql, "Unexpected SQL fields")
             memory(sample, shared=True)
             if offset < 2:
-                check(sql["count"] >= 1200, "Missing vector SQL probes")
+                side = small["assisted" if offset else "plain"]
+                check(sql["count"] == 1200 + side["widened"] and
+                      sql["controls"] == side["directChecks"], "Different vector or control count")
+            else:
+                check(sql["controls"] == 0, "Unexpected HTTP control query")
         for key in ("concurrency1","concurrency8"):
             check(small["http"][key]["n"] == 144, "Short HTTP sample")
         check(small["http"]["accepted"]["n"] == small["http"]["visible"]["n"] == 25,
