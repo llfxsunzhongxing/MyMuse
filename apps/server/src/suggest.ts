@@ -16,6 +16,7 @@ import {
 import { boundedMode } from "./pg-bounded.ts";
 import { boundedCandidates, memoryReadCurrent as current } from "./pg-lookup.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
+import { asksForMatches } from "./read-order.ts";
 import { referenceContinuation } from "./reference-continuation.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
@@ -565,6 +566,15 @@ async function attemptSuggest(
   if (literal && !batch?.constraints.dependencies) {
     const matches = candidates.filter((c) => literal(c.label)).sort((a, b) => b.score - a.score);
     const ambiguous = batch?.ambiguous || matches.length > 1;
+    const list = Boolean(
+      batch &&
+        !restricted &&
+        !batch.quoteLimited &&
+        matches.length > 1 &&
+        batch.found &&
+        !batch.found.incomplete &&
+        asksForMatches(literal.intent),
+    );
     if (live && !(await current(db, owner, agentId, state))) return undefined;
     return {
       affected: [] as string[],
@@ -579,8 +589,13 @@ async function attemptSuggest(
       retrieval: retrievalSummary,
       judged: false,
       conflicts: [] as string[],
-      // A common prefix identifies alternatives, not a safe fact to act on.
-      related: !ambiguous && matches.length === 1 ? [matches[0].key] : [],
+      // A list explicitly requested by the user can include multiple
+      // verified matches. Singular questions and overflow still abstain.
+      related: list
+        ? matches.slice(0, 8).map((c) => c.key)
+        : !ambiguous && matches.length === 1
+          ? [matches[0].key]
+          : [],
       expansion,
       literalStatus: ambiguous ? "ambiguous" : matches.length ? "unique" : "missing",
     };

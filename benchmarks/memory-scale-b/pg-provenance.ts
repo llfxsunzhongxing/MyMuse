@@ -13,6 +13,7 @@ export async function retrievalDigest() {
     "pg-bounded",
     "pg-lookup",
     "read-constraints",
+    "read-order",
     "pg-memory",
     "outbox-wake",
     "reference-continuation",

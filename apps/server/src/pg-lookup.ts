@@ -9,6 +9,7 @@ import { directTerms, valueTerm } from "./pg-bounded.ts";
 import { type DisplayRetry, exactKeyCoverage, pgSearch } from "./pg-memory.ts";
 
 import { type ReadFilters, readConstraints } from "./read-constraints.ts";
+import { quoteRelevance, titleWeight } from "./read-order.ts";
 
 export { queryConstraints, requestedBusinessId } from "./read-constraints.ts";
 
@@ -129,6 +130,13 @@ function orderedRoots(rows: Fact[], topic?: string) {
     const learned = sorted.slice().sort(byKnown);
     order.add(sorted[0]);
     order.add(learned[learned.length - 1]);
+    // Backfilled items can be recorded after both of these clocks. Expose
+    // the original lineage and the latest intake as well as business time.
+    if (sorted.length > 4) {
+      const byIntake = sorted.slice().sort((a, b) => a.revision - b.revision);
+      order.add(byIntake[0]);
+      order.add(byIntake[byIntake.length - 1]);
+    }
     order.add(sorted[sorted.length - 1]);
     order.add(learned[0]);
     for (const item of sorted) order.add(item);
@@ -522,8 +530,13 @@ export async function boundedCandidates(
     state.facts.slice(0, 8).forEach((f, i) => {
       priority.set(f.revision, 100 - 8 * i);
     });
-  } else if (topic) {
-    for (const f of relevant) priority.set(f.revision, contains(f.key, topic) ? 7 : 4);
+  } else if (topic || literals.length) {
+    const weighQuote =
+      literals.length === 1 && relevant.length > 1 ? quoteRelevance(text, literals[0]) : undefined;
+    for (const f of relevant) {
+      const title = topic ? titleWeight(f.key, topic) : 0;
+      priority.set(f.revision, title + (weighQuote?.(f.value) ?? 0));
+    }
   }
   const quoteLimited = Boolean(rows[0]?.quote_limited);
   const ambiguous = quoteLimited || (Boolean(strict) && relevant.length > 1);
