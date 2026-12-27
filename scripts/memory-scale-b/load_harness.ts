@@ -940,6 +940,13 @@ async function main() {
                   consumerErrors: level.consumerErrors,
                   failureSummary: level.failureSummary,
                   writePhases: level.writePhases,
+                  backlog: level.backlog,
+                  assertions: level.assertions,
+                  scheduled: level.scheduled,
+                  arrivalsOverloaded: level.arrivalOverflow,
+                  reads: level.reads,
+                  writes: level.writes,
+                  accepted: level.factsAccepted,
                   maxSampleGapMs: level.maxGapMs,
                   database: level.database,
                 }

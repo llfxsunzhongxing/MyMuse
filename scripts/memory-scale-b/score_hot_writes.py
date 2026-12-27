@@ -21,6 +21,41 @@ def timings(stats, count):
             "Impossible latency distribution")
 
 
+def check_spans(stats, accepted):
+    peak = stats["peakMs"]
+    values = [*peak.values(), stats["loopDelayMaxMs"], stats["freeMiBMin"],
+              stats["success"], stats["slow"]]
+    require(set(stats) == {"peakMs", "loopDelayMaxMs", "freeMiBMin", "success", "slow"}
+            and set(peak) == {"precheck","checkoutAndBegin","insert","projectionAndOutbox",
+                              "commitAndNotify"}
+            and all(type(v) is int and v >= 0 for v in values)
+            and stats["slow"] <= stats["success"] == accepted, "Missing committed write spans")
+
+
+def admission_failure(blob):
+    """Verify a failed queue trial from stderr. Never give it completion credit."""
+    lines = [json.loads(line) for line in blob.splitlines() if line.startswith(b"{")]
+    require(len(lines) == 1, "Expected one failed cell")
+    x = lines[0]
+    t = x["writePhases"]
+    n = x["errors"]
+    cause = x["failureSummary"]["write/queue-wait"]
+    require(x["scenario"] == "writeHeavy" and x["c"] in (8, 32)
+            and type(n) is int and x["n"] > n > 0 and x["consumerErrors"] == 0
+            and x["statuses"] == dict(ok=x["n"]-n, conflict409=0, timeout=0, serverError=n, degraded=0)
+            and set(x["failureSummary"]) == {"write/queue-wait"} and cause["count"] == n
+            and cause["maxMs"] >= 4900 and x["database"]["deadlocks"] == 0
+            and t["failures"] == dict(admission=n, refresh=0, append=0), "Mixed or unrelated failure")
+    admitted = t["admittedWait"]["count"]
+    require(0 < admitted <= x["n"]-n, "Wrong admission count")
+    for key in ("admittedWait","refresh","append"):
+        timings(t[key], admitted)
+    return dict(completed=False, concurrency=x["c"], requests=x["n"], admitted=admitted,
+                admissionTimeouts=n, maxWaitMs=cause["maxMs"], deadlocks=0,
+                maxRefreshMs=t["refresh"]["maxMs"], maxAppendMs=t["append"]["maxMs"],
+                raw=sha256(blob).hexdigest())
+
+
 def phases(m, queued):
     n = m["writes"]
     require(m["statuses"] == dict(ok=m["reads"] + m["factsAccepted"],
@@ -33,6 +68,8 @@ def phases(m, queued):
         require(n == m["factsAccepted"] > 0 and not m["retries409"],
                 "Queued writers must re-read only after admission")
     t = m["writePhases"]
+    if "appendStats" in t:
+        check_spans(t["appendStats"], m["factsAccepted"])
     require(t["failures"] == {"admission": 0, "refresh": 0, "append": 0},
             "Unexpected stage failures")
     attempts = n+m["retries409"]
@@ -105,11 +142,20 @@ if __name__ == "__main__":
     p.add_argument("trend", type=int, nargs="+")
     p.add_argument("--pair", type=int)
     p.add_argument("--pair-root", type=Path, help="Optional separate folder for the four original cells")
+    p.add_argument("--failure-log", type=Path)
+    p.add_argument("--repeat-fault", type=Path)
     p.add_argument("--out", type=Path)
     a = p.parse_args()
     if a.pair_root is not None and a.pair is None:
         p.error("--pair-root requires --pair")
     data = grade(a.root, a.trend, a.fault, a.pair, a.pair_root)
+    if a.failure_log:
+        data["failedCell"] = admission_failure(a.failure_log.read_bytes())
+    if a.repeat_fault:
+        repeat = pressure(a.repeat_fault.read_bytes())
+        require(a.pair and all(row["revision"] == repeat["revision"] for row in data["paired"])
+                and data["fault"]["raw"] != repeat["raw"], "Expected a fresh paired fault probe")
+        data["repeatFault"] = repeat
     if a.out:
         with a.out.open("x", encoding="utf8") as f:
             json.dump(data, f, indent=2, allow_nan=False)

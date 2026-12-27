@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
 import { test } from "node:test";
 import { createStore } from "../apps/server/src/db.ts";
+import {
+  advanceWatermark,
+  chunkText,
+  claimOutbox,
+  completeOutbox,
+  contentHash,
+  processOutbox,
+  projectionChunks,
+  retrievalText,
+} from "../apps/server/src/memory-projection.ts";
 import { remember, snapshot, usable } from "../apps/server/src/personal.ts";
 
 test("fact-only writes skip retired contact history, even on a pool shared with dependent goals", async (t) => {
@@ -208,4 +218,87 @@ test("suspension edges in either direction and retractions always recompute usab
   await check(false);
   await write("通勤");
   await check(true);
+});
+
+test("watermarks stop at the oldest unfinished event and never regress across models or agents", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "watermark";
+  const mark = (agent = "default", generation = 1) =>
+    advanceWatermark(db, owner, agent, { generation });
+  assert.equal(await mark(), 0);
+  for (let i = 0; i < 4; i++)
+    await remember(db, owner, { key: "项目", value: "第" + i + "版", expected: i });
+  const first = await claimOutbox(db, owner, "default");
+  assert(first);
+  assert.equal(first.revision, 1);
+  // Completing a shared prefix must never jump over an unacknowledged head.
+  assert.equal(await mark(), 0);
+  assert.equal(await claimOutbox(db, owner, "default"), null);
+  const bogus = { ...first, lease_token: "wrong" };
+  assert.equal((await completeOutbox(db, bogus)).completed, false);
+  assert.equal((await completeOutbox(db, first)).watermark, 1);
+  assert.equal(await mark("other"), 0);
+  assert.equal((await processOutbox(db, owner, "default", { maxEvents: 1 })).watermark, 2);
+  assert.equal(await mark("default", 2), 2);
+  assert.equal((await processOutbox(db, owner, "default")).watermark, 4);
+  assert.equal((await completeOutbox(db, first)).completed, false);
+  await remember(db, owner, {
+    key: "通知",
+    value: "明天",
+    expected: 4,
+    from: new Date(Date.now() + 86400000).toISOString(),
+  });
+  assert.equal(await mark(), 4);
+  assert.equal(await mark("default", 2), 4);
+  const { rows } = await db.query(
+    "SELECT consumed_through_revision FROM memory_index_state WHERE owner=$1 AND agent_id='other'",
+    [owner],
+  );
+  assert.deepEqual(rows, [{ consumed_through_revision: 0 }]);
+});
+
+test("chunk batching preserves repeated ordinals and reuses IDs only for the same scope and generation", async (t) => {
+  const db = await createStore();
+  t.after(() => db.close());
+  const owner = "chunking";
+  const value = "林".repeat(580);
+  const write = async (expected: number, agentId = "default") => {
+    const fact = await remember(db, owner, {
+      key: "文字",
+      value,
+      expected,
+      source: "笔记" + expected,
+      agentId,
+    });
+    const run = await processOutbox(db, owner, agentId);
+    assert.equal(run.failed, 0);
+    const rows = await projectionChunks(db, owner, agentId);
+    assert.deepEqual(
+      rows.map((r) => r.chunk_no),
+      [0, 1, 2, 3],
+    );
+    assert.deepEqual(
+      rows.map((r) => r.content_hash),
+      chunkText(retrievalText(fact)).map(contentHash),
+    );
+    return rows;
+  };
+  const base = await write(0);
+  assert.equal(base[1].content_hash, base[2].content_hash);
+  await db.query("UPDATE memory_chunks SET index_id='saved' WHERE owner=$1 AND chunk_no=1", [
+    owner,
+  ]);
+  const work = await write(0, "work");
+  assert(work.every((r) => r.index_id !== "saved"));
+  await db.query(
+    "INSERT INTO memory_chunks(owner,agent_id,fact_key,revision,chunk_no,content_hash,index_id,generation) VALUES ($1,'default','文字',1,1,$2,'zz-other',2)",
+    [owner, base[1].content_hash],
+  );
+  const next = await write(1);
+  assert(next.every((r) => r.revision === 2));
+  assert.deepEqual(
+    next.slice(1, 3).map((r) => r.index_id),
+    ["saved", "saved"],
+  );
 });

@@ -516,6 +516,8 @@ export async function createStore(
     );
     CREATE INDEX IF NOT EXISTS memory_outbox_pending
       ON memory_outbox(owner, agent_id, revision, event_id) WHERE processed_at IS NULL;
+    CREATE INDEX IF NOT EXISTS memory_outbox_processed
+      ON memory_outbox(owner,agent_id,revision DESC) WHERE processed_at IS NOT NULL;
     CREATE INDEX IF NOT EXISTS memory_recheck_key
       ON memory_outbox(owner,agent_id,fact_key) WHERE processed_at IS NULL AND operation='recheck';
     CREATE TABLE IF NOT EXISTS memory_bootstrap_state(

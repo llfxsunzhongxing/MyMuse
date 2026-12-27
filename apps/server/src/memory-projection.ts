@@ -1204,31 +1204,28 @@ export async function advanceWatermark(
   agentId: string,
   options?: { modelFingerprint?: string; chunkVersion?: number; generation?: number },
 ) {
-  await ensureIndexState(db, owner, agentId, options);
-  const { rows } = await db.query<{ pending: number | null; processed: number | null }>(
-    `SELECT
- (SELECT min(revision) FROM memory_outbox
-   WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL
-     AND NOT (operation IN ('boundary','scheduled') AND attempts=0)) AS pending,
- (SELECT max(revision) FROM memory_outbox
-   WHERE owner=$1 AND agent_id=$2 AND processed_at IS NOT NULL) AS processed`,
-    [owner, agentId],
-  );
-  const pending = rows[0].pending;
-  const processed = rows[0].processed ?? 0;
-  const target = pending === null ? processed : Math.max(0, pending - 1);
+  // An outstanding head pins the watermark regardless of the number of
+  // older completed jobs. Only consult the last completed job on an empty
+  // queue. Compute and advance in one statement, including first use.
   const { rows: updated } = await db.query<{ consumed_through_revision: number }>(
-    `UPDATE memory_index_state
- SET consumed_through_revision=greatest(consumed_through_revision,$6),updated_at=now()
- WHERE owner=$1 AND agent_id=$2 AND model_fingerprint=$3 AND chunk_version=$4 AND generation=$5
- RETURNING consumed_through_revision`,
+    `INSERT INTO memory_index_state AS current_state(
+       owner,agent_id,model_fingerprint,chunk_version,generation,consumed_through_revision)
+     VALUES($1,$2,$3,$4,$5,greatest(0,coalesce(
+       (SELECT min(revision)-1 FROM memory_outbox
+         WHERE owner=$1 AND agent_id=$2 AND processed_at IS NULL
+           AND NOT (operation IN ('boundary','scheduled') AND attempts=0)),
+       (SELECT max(revision) FROM memory_outbox
+         WHERE owner=$1 AND agent_id=$2 AND processed_at IS NOT NULL),0)))
+     ON CONFLICT(owner,agent_id,model_fingerprint,chunk_version,generation)
+     DO UPDATE SET consumed_through_revision=greatest(
+       current_state.consumed_through_revision,EXCLUDED.consumed_through_revision),updated_at=now()
+     RETURNING consumed_through_revision`,
     [
       owner,
       agentId,
       options?.modelFingerprint ?? modelFingerprint(),
       options?.chunkVersion ?? CHUNK_VERSION,
       options?.generation ?? 1,
-      target,
     ],
   );
   return updated[0]?.consumed_through_revision ?? 0;
@@ -1288,64 +1285,57 @@ async function handleOutboxEvent(
     });
   }
   if (event.operation === "recheck") await recheckRow(db, event);
-  const row = await getProjection(db, event.owner, event.agent_id, event.fact_key);
+  const {
+    rows: [row],
+  } = await db.query<ProjectionRow & { payload: FactData | null }>(
+    `SELECT p.*,e.data AS payload FROM memory_projection p
+      LEFT JOIN personal_events e USING (owner,agent_id,fact_key,revision)
+      WHERE p.owner=$1 AND p.agent_id=$2 AND p.fact_key=$3`,
+    [event.owner, event.agent_id, event.fact_key],
+  );
   if (!row) {
     await db.query("DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=$3", [
       event.owner,
       event.agent_id,
       event.fact_key,
     ]);
-    return { chunks: 0, reused: 0 };
+    return;
   }
-  if (row.blocked_by.includes(awaitingCheck)) return { chunks: 0, reused: 0 };
+  if (row.blocked_by.includes(awaitingCheck)) return;
   if (!row.usable || row.status !== "active") {
     await db.query("DELETE FROM memory_chunks WHERE owner=$1 AND agent_id=$2 AND fact_key=$3", [
       event.owner,
       event.agent_id,
       event.fact_key,
     ]);
-    return { chunks: 0, reused: 0 };
+    return;
   }
-  const data = await eventByRevision(db, event.owner, event.agent_id, row.revision);
+  const data = row.payload;
   if (!data) throw Error("Projection source missing");
   const fields = { key: row.fact_key, value: data.value, nextStep: data.nextStep, due: data.due };
   const labelV2 = options?.chunkVersion === 2;
   const text = labelV2 ? pgLabel(fields) : retrievalText(fields);
   const chunks = chunkText(text);
-  if (!chunks.length) return { chunks: 0, reused: 0 };
+  if (!chunks.length) return;
   const hashes = chunks.map((chunk) => contentHash(chunk));
-  const { rows: reusable } = await db.query<{ content_hash: string; index_id: string }>(
-    `SELECT content_hash,max(index_id) AS index_id FROM memory_chunks
- WHERE owner=$1 AND agent_id=$2 AND model_fingerprint=$5 AND generation=$6
-   AND fact_key=$3 AND content_hash=ANY($4::text[])
-   AND index_id IS NOT NULL
- GROUP BY content_hash`,
-    [event.owner, event.agent_id, event.fact_key, hashes, fingerprint, generation],
+  // Keep every ordinal (including duplicate chunks) and reuse IDs only
+  // within the same scope, key, generation and embedding model. No per-piece
+  // round trips or lease handoff between chunks of a single fact.
+  await db.query(
+    `WITH reusable AS (
+       SELECT content_hash,max(index_id) AS index_id FROM memory_chunks
+       WHERE owner=$1 AND agent_id=$2 AND model_fingerprint=$3 AND generation=$4
+         AND fact_key=$5 AND content_hash=ANY($7::text[]) AND index_id IS NOT NULL
+       GROUP BY content_hash
+     )
+     INSERT INTO memory_chunks(
+       owner,agent_id,model_fingerprint,generation,fact_key,revision,chunk_no,content_hash,index_id)
+     SELECT $1,$2,$3,$4,$5,$6,(piece.n-1)::int,piece.hash,coalesce(reusable.index_id,piece.hash)
+       FROM unnest($7::text[]) WITH ORDINALITY AS piece(hash,n)
+       LEFT JOIN reusable ON reusable.content_hash=piece.hash
+     ON CONFLICT(owner,agent_id,model_fingerprint,generation,fact_key,revision,chunk_no) DO NOTHING`,
+    [event.owner, event.agent_id, fingerprint, generation, event.fact_key, row.revision, hashes],
   );
-  const indexByHash = new Map(reusable.map((item) => [item.content_hash, item.index_id]));
-  let reused = 0;
-  for (let i = 0; i < chunks.length; i++) {
-    const hash = hashes[i];
-    const indexId = indexByHash.get(hash);
-    if (indexId) reused++;
-    await db.query(
-      `INSERT INTO memory_chunks(
- owner,agent_id,model_fingerprint,generation,fact_key,revision,chunk_no,content_hash,index_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
- ON CONFLICT(owner,agent_id,model_fingerprint,generation,fact_key,revision,chunk_no) DO NOTHING`,
-      [
-        event.owner,
-        event.agent_id,
-        fingerprint,
-        generation,
-        event.fact_key,
-        row.revision,
-        i,
-        hash,
-        indexId ?? hash,
-      ],
-    );
-  }
   if (embeddingUrl) {
     const { storeEmbeddings } = await import("./pg-memory.ts");
     const terms = labelV2 ? indexTerms(text, data.value, data.businessId) : undefined;
@@ -1360,7 +1350,6 @@ async function handleOutboxEvent(
       terms,
     );
   }
-  return { chunks: chunks.length, reused };
 }
 
 export async function processOutbox(
