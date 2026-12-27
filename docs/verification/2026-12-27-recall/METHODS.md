@@ -56,15 +56,14 @@ foreach ($i in 1..$plan.total) {
 - `scripts/memory-scale-b/run_local_probe.py`
 - `scripts/memory-scale-b/test_local_probe.py`
 - `scripts/memory-scale-b/verify_batches.py`
-- `scripts/memory-scale-b/verify_worker_batches.py`
-- `scripts/memory-scale-b/prime_million.py`
 - `scripts/memory-scale-b/verify_local_probe.py`
 - `scripts/memory-scale-b/verify_million.py`
 
 9 个文件的 Git blob ID 已逐一核对。按原有路径与索引模式组合后的 Git 树应为 `45938c8ac4b9e05c67aa2c150909170ae2107f4b`。用 `git rev-parse 'HEAD^{tree}'` 查看已经提交的独立副本即可。不要覆盖自己的主工作区。时间和提交者不同会改变提交号，树和检索摘要仍应相同。
 
 - 对照应用检索摘要为 `0087f2941c845bd6e29448e842131be1c02674c0a5a5659e41addeca991c7c3b`。
-- 候选应用检索摘要为 `ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861`。
+- 打开改写题前的冻结版本 `d2dd64b` 检索摘要为 `ed893045786c28c3eb8f4a7ab2e22b9a2047312a4a1cc04a492ec29acada3861`。
+- 最终百万版本 `7a3f0f0` 与两档小库复测 `125671b` 的检索摘要均为 `a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159`。
 - BGE 模型摘要为 `d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd`。
 
 ### 复现实验的前提
@@ -102,6 +101,27 @@ foreach ($job in $smallJobs) {
 ```
 
 本轮先用 `run_local_probe.py raw` 保留原问和同一启动期的观测，再在同一份干净源码上以同样的参数顺序补测预补和接口。上述 `run_capacity.py --shared-host` 将这三次启动整理到一个入口。共享主机记录与三份本地日志同目录、同前缀，后缀为 `.memory.json`。使用 `--small-workers` 重算原始日志，须与公开的 `small-*.json` 逐字段相同。新运行的时间、摘要和版本会改变，应单独留档。只有已完整通过两次题目评测且保留配套资源记录时，才允许加 `--http-only` 并另选 HTTP 编号。该入口不复核百万六批的启动期连续性。
+
+#### 同一启动期的三批复验
+
+最后一版使用一个新入口，适合能连接既有的实验库、无法调用 Docker 管理接口的场景。小库运行代码为 `125671b`。它和百万档 `7a3f0f0` 的检索源码摘要一致。下面代码在干净的测试目录中运行，`$private` 指向另建的本机日志目录，替换示例编号。使用已经核对的启动记录 4040，每次完整运行原问、预补、HTTP 三批。执行中断时保留整组日志，选新编号从第一批重来。
+
+```powershell
+$private = 'D:\MyMuse-work\memory-scale-b\reports-local-small'
+New-Item -Path $private -ItemType Directory -ErrorAction Stop | Out-Null
+foreach ($job in @(@{ Size='10k'; Id=5900 }, @{ Size='100kv4'; Id=5910 })) {
+    $n = $job.Id
+    $test = @('-B','scripts/memory-scale-b/run_local_probe.py',4040,$job.Size,'small',$n,$private,'--shared-host')
+    & $python @test --check
+    if ($LASTEXITCODE -ne 0) { throw "未通过预检 $n" }
+    & $python @test
+    if ($LASTEXITCODE -ne 0) { throw "保留未完成的测量 $n" }
+    & $python -B scripts/memory-scale-b/score_capacity.py "$private/quality$n.log" "$private/quality$($n+1).log" "$private/http$($n+2).log" --small-workers --out "$private/review$n.json"
+    if ($LASTEXITCODE -ne 0) { throw "复核失败 $n" }
+}
+```
+
+`--small-only` 只复核较早的冻结版。完整的 `verify_recall.py` 同时检查两轮四组三批数据，要求使用相同的原始参照、检索参数和题目。每份日志须有独立摘要与运行编号。原问逐题对照与歧义分析用下一节相同的命令，换成新编号并另选输出文件。
 
 #### 同问与重复目标核对
 
@@ -194,6 +214,36 @@ if ($LASTEXITCODE -ne 0) { throw '六批应用数据核验失败' }
 | 直写与排队 | `run_matrix.py --write-pair` 运行隔离热点场景。用 `probe-writer-timeout.ts` 和 `probe-process-writers.ts` 注入准入等待、过期版本及回执竞争，由 `score_hot_writes.py` 单列中断、修复和通过的样本 |
 
 需要生成新模型输出时应另计费用，重新冻结新问题或新标签，禁止把已打开的留出集再作为独立盲测。遇到检索不完整、版本变化或条件不足时保持复核路径。此轮没有在真实账号执行外部动作，也没有进行手机真机验收。
+
+### 单独定位百万库候选 SQL 的执行计划
+
+两份干净的源码副本分别位于 `$beforeTree` 和 `$afterTree`，指向 `681ed65` 与 `7a3f0f0`。运行脚本的当前目录须包含这两个提交。用各自的应用代码和统一的只读脚本，在同一 PostgreSQL 启动期先后跑旧、新、新、旧四次。只取合成问题中的第 0–99 和 300–399 个位置，从零计数，包含先前发现的慢例。每轮 25 道跨范围题提前停止，175 道进入候选查询。为固定候选 SQL 的向量入参，使用 548 号精确近邻日志，最多取 128 个编号。这个实验跳过向量调用，将实际候选查询替换为只读 `EXPLAIN ANALYZE`，不返回正文，不计入准确率、接口延迟或盲测。参数摘要不含实时读取的快照时间，仍检查用户和 Agent。
+
+```powershell
+& $python -B scripts/memory-scale-b/profile_lookup.py $beforeTree $afterTree 4040 5920 --out "$private/plan5920.json"
+if ($LASTEXITCODE -ne 0) { throw '执行计划复核未完成' }
+```
+
+### 复查改写题的运行波动
+
+原始冻结复核使用 `d2dd64b`。以下三次回归使用 `7a3f0f0`，沿用已打开的 256 条问题。将 `$locked` 设为本机封存题库目录，`$control` 指向已有的 5320 号对照输出。这一步不调用出题 API。先在固定检出上运行前三批，再切换到包含新版计分脚本的干净目录计分。示例采用绝对路径变量。
+
+```powershell
+foreach ($n in 5930..5932) {
+    & $python -B scripts/memory-scale-b/run_local_probe.py 4040 1m holdout $n $private --shared-host --cues $locked
+    if ($LASTEXITCODE -ne 0) { throw "改写复查中断 $n" }
+}
+```
+
+```powershell
+$logs = @(5930..5932 | ForEach-Object { "$private/cues$_.log" })
+& $python -B scripts/memory-scale-b/score_cues.py $locked holdout $control $logs[0] --out "$private/replay5930.json"
+if ($LASTEXITCODE -ne 0) { throw '首次复查计分失败' }
+& $python -B scripts/memory-scale-b/score_cue_repeats.py $locked "$private/replay5930.json" @logs --out "$private/timing5930.json"
+if ($LASTEXITCODE -ne 0) { throw '检查候选顺序、时延和运行环境' }
+```
+
+计分器核对实际发出的问题、每一条返回记录的顺序、待确认集合、澄清标志、标签、时间和向量 SQL。若任一轮输出变化，不能标为一致。公开数据只保留汇总和整组摘要。重复测量只反映同一批问题的稳定性。
 
 ### 后台写入的四进程与持续窗口
 

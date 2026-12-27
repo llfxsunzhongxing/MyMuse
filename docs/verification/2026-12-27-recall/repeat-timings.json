@@ -1,0 +1,261 @@
+{
+  "kind": "mymuse.cue-repeat.v1",
+  "panel": {
+    "labels": "82816b91ad9cd76aa1ac8a001dde889df63351b1a2fed04f6bc83b7c901b8680",
+    "n": 256,
+    "source": "2f2ed3de9de45e76e10563b414a9ae519f473edc9b156ad38968262c77e1f308",
+    "issues": [
+      "4908957e1549636046441f0b5bfd1d572e8fc19b9fffac5c706900be7d8a2c76",
+      "6219d2c29efda6d2293f60dd5ddc1e79ae7f2514a9fec72d220d7daec6d73f37",
+      "c3ed746fad2f0e0ddae49eaaec7b9beab60175f480c7f64878a7c7039d0ef373"
+    ]
+  },
+  "runs": [
+    {
+      "log": "2d8b46af4c998c6b520371dd6d0a473f6703d6a11249a3c97b8d942e34c195e3",
+      "build": {
+        "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+        "searchHash": "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 48,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "total": {
+        "n": 256,
+        "issued": 248,
+        "first": 238,
+        "hit": 245,
+        "strictFirst": 234,
+        "strictHit": 241,
+        "abstained": 1,
+        "clarify": 4,
+        "p50Ms": 238.539,
+        "p95Ms": 403.23,
+        "p99Ms": 2082.005
+      },
+      "vectorSql": {
+        "count": 248,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 83.295,
+        "p95": 143.151,
+        "p99": 715.287,
+        "max": 1009.538
+      },
+      "timing": {
+        "visibility": {
+          "n": 248,
+          "p50": 2.627,
+          "p95": 6.049,
+          "max": 56.311
+        },
+        "retired": {
+          "n": 248,
+          "p50": 7.056,
+          "p95": 13.286,
+          "max": 92.997
+        },
+        "vector": {
+          "n": 248,
+          "p50": 113.427,
+          "p95": 184.532,
+          "max": 1317.015
+        },
+        "candidates": {
+          "n": 248,
+          "p50": 104.176,
+          "p95": 219.232,
+          "max": 1594.475
+        }
+      },
+      "over500": 6,
+      "over1000": 4,
+      "maxMs": 3290.45,
+      "workers": {
+        "samples": 72,
+        "startFreeMiB": 1347,
+        "minFreeMiB": 483,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 206,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7628,
+        "minCommitMiB": 7038,
+        "consecutiveBelow256": 0
+      },
+      "order": "c68fc561f5918b5b8e0c740f825a1d943177a0f84fade6db602dcd8619c2a295"
+    },
+    {
+      "log": "bffb9e4979bbf0cd5aa7923d1c44a7247e396dc52aad2989c2709ba2f593201d",
+      "build": {
+        "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+        "searchHash": "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 48,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "total": {
+        "n": 256,
+        "issued": 248,
+        "first": 238,
+        "hit": 245,
+        "strictFirst": 234,
+        "strictHit": 241,
+        "abstained": 1,
+        "clarify": 4,
+        "p50Ms": 361.969,
+        "p95Ms": 930.572,
+        "p99Ms": 1673.68
+      },
+      "vectorSql": {
+        "count": 248,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 129.678,
+        "p95": 475.186,
+        "p99": 952.286,
+        "max": 1106.265
+      },
+      "timing": {
+        "visibility": {
+          "n": 248,
+          "p50": 3.347,
+          "p95": 7.139,
+          "max": 29.348
+        },
+        "retired": {
+          "n": 248,
+          "p50": 9.027,
+          "p95": 19.447,
+          "max": 90.606
+        },
+        "vector": {
+          "n": 248,
+          "p50": 185.868,
+          "p95": 514.922,
+          "max": 1137.746
+        },
+        "candidates": {
+          "n": 248,
+          "p50": 138.381,
+          "p95": 372.4,
+          "max": 868.639
+        }
+      },
+      "over500": 61,
+      "over1000": 10,
+      "maxMs": 1883.233,
+      "workers": {
+        "samples": 112,
+        "startFreeMiB": 1865,
+        "minFreeMiB": 936,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 207,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 6838,
+        "minCommitMiB": 6312,
+        "consecutiveBelow256": 0
+      },
+      "order": "c68fc561f5918b5b8e0c740f825a1d943177a0f84fade6db602dcd8619c2a295"
+    },
+    {
+      "log": "38869bfbdb0ac4ea6e807097fe052bc3118d00b503a5790900fc11582266a21b",
+      "build": {
+        "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+        "searchHash": "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159",
+        "node": "24.16.0",
+        "pg": "160015",
+        "vector": "0.8.7",
+        "backend": "ivfflat",
+        "probes": 48,
+        "exact": false,
+        "wakeOnCommit": true,
+        "allowWidening": true,
+        "candidates": 128
+      },
+      "total": {
+        "n": 256,
+        "issued": 248,
+        "first": 238,
+        "hit": 245,
+        "strictFirst": 234,
+        "strictHit": 241,
+        "abstained": 1,
+        "clarify": 4,
+        "p50Ms": 175.335,
+        "p95Ms": 257.864,
+        "p99Ms": 338.785
+      },
+      "vectorSql": {
+        "count": 248,
+        "controls": 0,
+        "failures": 0,
+        "cancellations": 0,
+        "unbudgeted": 0,
+        "p50": 33.871,
+        "p95": 63.769,
+        "p99": 82.335,
+        "max": 92.196
+      },
+      "timing": {
+        "visibility": {
+          "n": 248,
+          "p50": 2.79,
+          "p95": 5.991,
+          "max": 8.694
+        },
+        "retired": {
+          "n": 248,
+          "p50": 7.85,
+          "p95": 15.428,
+          "max": 18.799
+        },
+        "vector": {
+          "n": 248,
+          "p50": 66.683,
+          "p95": 110.974,
+          "max": 147.793
+        },
+        "candidates": {
+          "n": 248,
+          "p50": 87.938,
+          "p95": 149.666,
+          "max": 233.644
+        }
+      },
+      "over500": 0,
+      "over1000": 0,
+      "maxMs": 359.823,
+      "workers": {
+        "samples": 48,
+        "startFreeMiB": 1526,
+        "minFreeMiB": 896,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 208,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 6831,
+        "minCommitMiB": 6343,
+        "consecutiveBelow256": 0
+      },
+      "order": "c68fc561f5918b5b8e0c740f825a1d943177a0f84fade6db602dcd8619c2a295"
+    }
+  ],
+  "distinctSlow": 14,
+  "slowTwice": 0,
+  "slowEvery": 0
+}

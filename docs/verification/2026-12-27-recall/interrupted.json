@@ -1,0 +1,506 @@
+{
+  "kind": "mymuse.interrupted-retrieval.v1",
+  "attempts": [
+    {
+      "stage": "cues5303",
+      "priorLogs": [],
+      "revision": "c4849a9eab7d819a7436f01e5d51497251d45c76",
+      "completed": false,
+      "source": "8f4328a6a3ba624c161afb75f8516ab6f7f86bf88a156aaa4436a7c24973d27c",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 319276,
+        "idx_blks_hit": 17092,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [
+        {
+          "path": "live",
+          "cancelled": true,
+          "index": 58,
+          "ms": 4613
+        }
+      ],
+      "lookup": {
+        "phase": "candidates",
+        "status": 503
+      },
+      "outcome": "failed",
+      "phases": {
+        "visibility": {
+          "outcome": "ok",
+          "ms": 5.094
+        },
+        "retired": {
+          "outcome": "ok",
+          "ms": 8.602
+        },
+        "vector": {
+          "outcome": "cancelled",
+          "ms": 5159.344
+        },
+        "candidates": {
+          "outcome": "cancelled",
+          "ms": 3542.698
+        }
+      }
+    },
+    {
+      "stage": "cues5304",
+      "priorLogs": [],
+      "revision": "446fece30e21a0d6461c61ccb7390684131e2475",
+      "completed": false,
+      "source": "ba15f03e94190afcd5a83a62a4abe05c1cd345e0ddbf39e171c6ff2ea8e571b4",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 46066,
+        "idx_blks_hit": 2190,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [
+        {
+          "path": "live",
+          "cancelled": true,
+          "index": 8,
+          "ms": 3878
+        }
+      ],
+      "outcome": "incomplete",
+      "phases": {
+        "visibility": {
+          "outcome": "ok",
+          "ms": 2.135
+        },
+        "retired": {
+          "outcome": "ok",
+          "ms": 11.046
+        },
+        "vector": {
+          "outcome": "cancelled",
+          "ms": 3914.132
+        },
+        "candidates": {
+          "outcome": "ok",
+          "ms": 77.97
+        }
+      }
+    },
+    {
+      "stage": "cues5305",
+      "priorLogs": [],
+      "revision": "ad9912fd17ce02a6b4a2b5726011a2f8b1ce0131",
+      "completed": false,
+      "source": "20424424cc3e99a075d836da70b688d0f18bf47cc879d7739c54b1a6eaf22c90",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 380655,
+        "idx_blks_hit": 18412,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [],
+      "lookup": {
+        "phase": "candidates",
+        "status": 503
+      },
+      "outcome": "failed",
+      "phases": {
+        "visibility": {
+          "outcome": "ok",
+          "ms": 2.186
+        },
+        "retired": {
+          "outcome": "ok",
+          "ms": 6.732
+        },
+        "vector": {
+          "outcome": "ok",
+          "ms": 294.024
+        },
+        "candidates": {
+          "outcome": "cancelled",
+          "ms": 5131.927
+        }
+      }
+    },
+    {
+      "stage": "cues5307",
+      "priorLogs": [],
+      "revision": "748ac41c39858ed79e150a29ba4f019e7dceb1cb",
+      "completed": false,
+      "source": "51105ebe8cd60d8b6b318506638adbf8988d90d51c779aef01ad583f986e54a3",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 221268,
+        "idx_blks_hit": 12608,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [],
+      "workers": {
+        "samples": 86,
+        "startFreeMiB": 2098,
+        "minFreeMiB": 424,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 145
+      }
+    },
+    {
+      "stage": "cues5308",
+      "priorLogs": [],
+      "revision": "a61c0dc262a525a4553c53ae823974a458fb1630",
+      "completed": false,
+      "source": "7a2267eb1b5f9e3af8603f85fdfdac7e5f406ca84dea8a9b6ecdead9c776a35a",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 97284,
+        "idx_blks_hit": 4570,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [],
+      "workers": {
+        "samples": 63,
+        "startFreeMiB": 3414,
+        "minFreeMiB": 641,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 113
+      }
+    },
+    {
+      "stage": "cues5309",
+      "priorLogs": [],
+      "revision": "a61c0dc262a525a4553c53ae823974a458fb1630",
+      "completed": false,
+      "source": "9acdbf6d97579f8b69d9bc78fb92eb24555d263b2cfd8b01727e8a1c97d870fe",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 216953,
+        "idx_blks_hit": 11801,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [],
+      "workers": {
+        "samples": 13,
+        "startFreeMiB": 1160,
+        "minFreeMiB": 474,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 150
+      }
+    },
+    {
+      "stage": "cues5310",
+      "priorLogs": [],
+      "revision": "921fbc7142e1accddb3683368ec6374b7b1679b8",
+      "completed": false,
+      "source": "c30645b390dce46e7e677d2db3c9317873388213594bc395083fd27b98ded7ed",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 436317,
+        "idx_blks_hit": 22703,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [
+        {
+          "path": "live",
+          "cancelled": true,
+          "index": 81,
+          "ms": 3652
+        }
+      ],
+      "outcome": "incomplete",
+      "phases": {
+        "visibility": {
+          "outcome": "ok",
+          "ms": 2.196
+        },
+        "retired": {
+          "outcome": "ok",
+          "ms": 3.648
+        },
+        "vector": {
+          "outcome": "cancelled",
+          "ms": 4373.945
+        }
+      },
+      "workers": {
+        "samples": 38,
+        "startFreeMiB": 1219,
+        "minFreeMiB": 330,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 210,
+        "startCommitMiB": 8179,
+        "minCommitMiB": 7755,
+        "consecutiveBelow256": 0
+      }
+    },
+    {
+      "stage": "quality5200",
+      "priorLogs": [],
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "completed": false,
+      "source": "a510f4f99ed0633f5ae05d1d5e21f9714b612d9b68238d243eaf11b503eb934d",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 3389895,
+        "idx_blks_hit": 162454,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [
+        {
+          "path": "live",
+          "cancelled": true,
+          "index": 638,
+          "ms": 3606
+        }
+      ],
+      "workers": {
+        "samples": 167,
+        "startFreeMiB": 1078,
+        "minFreeMiB": 257,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 209,
+        "startCommitMiB": 8122,
+        "minCommitMiB": 7659,
+        "consecutiveBelow256": 0
+      },
+      "docker": {
+        "limit": 2684354560,
+        "refaults": 202761,
+        "deviceReadBytes": 872112128,
+        "memoryMaxEvents": 3577,
+        "oomKills": 0
+      }
+    },
+    {
+      "stage": "dialogue5213",
+      "priorLogs": [
+        "21cc0c2dca59d93e7e912fa2e5ea7adcf6002daddbb6234b19850c1c238c21a3",
+        "b9932d336caa3d553fd12de480135b35fbf4fa082c6510611217b4e649fa270d",
+        "ef01893f26d65fdfbf66a357b935d4b3c4f07cfbf093125878525a7eef3fa218"
+      ],
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "completed": false,
+      "source": "380ae4c171c2c05805b880b3f10eaab996599338bf5e3dbc74ef3efd0abb3d5b",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 2527117,
+        "idx_blks_hit": 157111,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [
+        {
+          "path": "live",
+          "cancelled": true,
+          "index": 544,
+          "ms": 3653
+        }
+      ],
+      "workers": {
+        "samples": 101,
+        "startFreeMiB": 607,
+        "minFreeMiB": 312,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 324,
+        "startCommitMiB": 8128,
+        "minCommitMiB": 7388,
+        "consecutiveBelow256": 0
+      },
+      "docker": {
+        "limit": 2684354560,
+        "refaults": 159996,
+        "deviceReadBytes": 656351232,
+        "memoryMaxEvents": 2458,
+        "oomKills": 0
+      }
+    },
+    {
+      "stage": "quality5220",
+      "priorLogs": [],
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "completed": false,
+      "source": "cdbee58132d220755f4cf70039c79182e411bdd6cb5a1023a6332bd099855ad6",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 3114351,
+        "idx_blks_hit": 150132,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [
+        {
+          "path": "live",
+          "cancelled": true,
+          "index": 587,
+          "ms": 3719
+        }
+      ],
+      "workers": {
+        "samples": 147,
+        "startFreeMiB": 773,
+        "minFreeMiB": 249,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 211,
+        "startCommitMiB": 8104,
+        "minCommitMiB": 7102,
+        "consecutiveBelow256": 1
+      },
+      "docker": {
+        "limit": 3221225472,
+        "refaults": 130240,
+        "deviceReadBytes": 533790720,
+        "memoryMaxEvents": 0,
+        "oomKills": 0
+      }
+    },
+    {
+      "stage": "quality5230",
+      "priorLogs": [],
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "completed": false,
+      "source": "33327917c6aec59708e9e12f3f84372afea89ea645816964586aa09a81bfa48b",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 856265,
+        "idx_blks_hit": 45113,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [
+        {
+          "path": "live",
+          "cancelled": true,
+          "index": 164,
+          "ms": 8650
+        }
+      ],
+      "workers": {
+        "samples": 118,
+        "startFreeMiB": 1250,
+        "minFreeMiB": 396,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 202,
+        "startCommitMiB": 6086,
+        "minCommitMiB": 5684,
+        "consecutiveBelow256": 0
+      },
+      "docker": {
+        "limit": 2684354560,
+        "refaults": 305397,
+        "deviceReadBytes": 1276137472,
+        "memoryMaxEvents": 4944,
+        "oomKills": 0
+      }
+    },
+    {
+      "stage": "quality5240",
+      "priorLogs": [],
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "completed": false,
+      "source": "f3272a0df4a83e6bd5dbf71dec1a4fdad9c868156c31cc36ef6c0c903a40d063",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": null,
+      "sql": [],
+      "workers": {
+        "samples": 46,
+        "startFreeMiB": 2343,
+        "minFreeMiB": 158,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 96,
+        "startCommitMiB": 5790,
+        "minCommitMiB": 5011,
+        "consecutiveBelow256": 1
+      },
+      "outcome": "pressure-no-pg-tail"
+    },
+    {
+      "stage": "quality5250",
+      "priorLogs": [],
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "completed": false,
+      "source": "51ff8ff412a3e0d543d64719e4327649d79d9e885e6954039d039d18badfa66f",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 635451,
+        "idx_blks_hit": 35295,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [],
+      "workers": {
+        "samples": 59,
+        "startFreeMiB": 1161,
+        "minFreeMiB": 59,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 147,
+        "startCommitMiB": 8182,
+        "minCommitMiB": 6980,
+        "consecutiveBelow256": 1
+      }
+    },
+    {
+      "stage": "quality5260",
+      "priorLogs": [],
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "completed": false,
+      "source": "8772c2e02a817cec382fe04da512381542283d7e44362c1280194f253d1cb717",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 121422,
+        "idx_blks_hit": 6558,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [],
+      "lookup": {
+        "phase": "candidates",
+        "status": 503
+      },
+      "workers": {
+        "samples": 45,
+        "startFreeMiB": 1901,
+        "minFreeMiB": 367,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 109,
+        "startCommitMiB": 8845,
+        "minCommitMiB": 8581,
+        "consecutiveBelow256": 0
+      }
+    },
+    {
+      "stage": "quality5270",
+      "priorLogs": [],
+      "revision": "d2dd64b10abc4647fb74e84439680e3926243a1f",
+      "completed": false,
+      "source": "2e76e89351a7e60cc43311ae368be82f78c7d336b1510aa4e3a940e84a65c33b",
+      "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+      "postgres": {
+        "idx_blks_read": 1992586,
+        "idx_blks_hit": 98324,
+        "deadlocks": 0,
+        "temp_bytes": 0
+      },
+      "sql": [],
+      "lookup": {
+        "phase": "candidates",
+        "status": 503
+      },
+      "workers": {
+        "samples": 116,
+        "startFreeMiB": 1460,
+        "minFreeMiB": 395,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 209,
+        "startCommitMiB": 8906,
+        "minCommitMiB": 8439,
+        "consecutiveBelow256": 0
+      }
+    }
+  ]
+}

@@ -18,6 +18,7 @@ from score_capacity import BGE, check, digest, numbers
 from score_conflict_panels import KNOWN, check_pair, verify as check_panels
 from score_order import DESIGNS, SPEC
 from score_cues import ORIGINAL, PINS, RUNNER
+from score_cue_repeats import verify as verify_repeats
 from score_hot_writes import phases, process_trial
 import json
 from score_plan_refresh import SIZES as SIZES_REFRESH, verify as verify_refresh
@@ -498,6 +499,7 @@ def verify(folder):
     check(regression["trials"][0] == load("holdout")["trials"][0],
           "Different control in post-freeze regression")
     complete.append(regression["trials"][-1]["sha256"])
+    complete.extend(verify_repeats(load("repeat-timings"), regression))
     earlier = load("hot-writes")
     check_writes(earlier)
     used = {earlier["fault"]["raw"], earlier["repeatFault"]["raw"],

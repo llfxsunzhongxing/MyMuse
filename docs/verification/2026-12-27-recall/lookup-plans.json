@@ -1,0 +1,65 @@
+{
+  "format": "mymuse.lexical-plans.v1",
+  "session": "da4e6a050f47fdc3081757895188fd6e51063b0839d75455defeae7512dda6fc",
+  "questions": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+  "reference": "85c26bf43df1be5a07044e619040af0963f409438f71510745698b24c3d463c7",
+  "probe": "a3540462900f84be4d1bf2a947d98a8fda162a1fc5a1cfa2598d2852cebd15bd",
+  "runs": [
+    {
+      "which": "before",
+      "revision": "681ed655761aaf9b2c21f55ee882134679c73057",
+      "searchHash": "94b49a290e33bf9e6fbb8715bea9970f611f020365b1cd931cf4070bfccb3244",
+      "tested": 200,
+      "explained": 175,
+      "inputs": "39aa9a99d05bf96796918f5063f50462066d8123b4380183f528204bee0c3ddd",
+      "readBlocks": 557227,
+      "hitBlocks": 377690,
+      "publicationScans": 10,
+      "maxFiltered": 473682,
+      "p95Us": 613426,
+      "maxUs": 1407875
+    },
+    {
+      "which": "after",
+      "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+      "searchHash": "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159",
+      "tested": 200,
+      "explained": 175,
+      "inputs": "39aa9a99d05bf96796918f5063f50462066d8123b4380183f528204bee0c3ddd",
+      "readBlocks": 57282,
+      "hitBlocks": 399001,
+      "publicationScans": 0,
+      "maxFiltered": 0,
+      "p95Us": 79514,
+      "maxUs": 98444
+    },
+    {
+      "which": "after",
+      "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+      "searchHash": "a1439d9f60f3b338bad02021faebf4cbd4be5c32b9ab939777414a5d0df06159",
+      "tested": 200,
+      "explained": 175,
+      "inputs": "39aa9a99d05bf96796918f5063f50462066d8123b4380183f528204bee0c3ddd",
+      "readBlocks": 50967,
+      "hitBlocks": 405316,
+      "publicationScans": 0,
+      "maxFiltered": 0,
+      "p95Us": 78809,
+      "maxUs": 743988
+    },
+    {
+      "which": "before",
+      "revision": "681ed655761aaf9b2c21f55ee882134679c73057",
+      "searchHash": "94b49a290e33bf9e6fbb8715bea9970f611f020365b1cd931cf4070bfccb3244",
+      "tested": 200,
+      "explained": 175,
+      "inputs": "39aa9a99d05bf96796918f5063f50462066d8123b4380183f528204bee0c3ddd",
+      "readBlocks": 549109,
+      "hitBlocks": 385808,
+      "publicationScans": 10,
+      "maxFiltered": 473682,
+      "p95Us": 95569,
+      "maxUs": 1029608
+    }
+  ]
+}

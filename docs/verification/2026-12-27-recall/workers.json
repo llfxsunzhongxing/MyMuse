@@ -1,0 +1,103 @@
+{
+  "kind": "mymuse.million.pg-worker-only.v1",
+  "application": "87b27b2a62934f29b4b52d27dd82994fa2e22b84cbeb607498186e39156828fe",
+  "measurements": [
+    {
+      "stage": "quality5280",
+      "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+      "sha256": "6a1b427ebc712322c7f84499644355e83a133c3fdb241965f35ed290b035624c",
+      "worker": {
+        "samples": 210,
+        "startFreeMiB": 2147,
+        "minFreeMiB": 932,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 212,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7173,
+        "minCommitMiB": 6776,
+        "consecutiveBelow256": 0
+      }
+    },
+    {
+      "stage": "quality5281",
+      "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+      "sha256": "42cb89cb9624f1ce4edf6eae6cb547ea45eab0a5ae36de03071fb7c5635adca2",
+      "worker": {
+        "samples": 146,
+        "startFreeMiB": 1685,
+        "minFreeMiB": 1203,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 202,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7567,
+        "minCommitMiB": 7056,
+        "consecutiveBelow256": 0
+      }
+    },
+    {
+      "stage": "http5282",
+      "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+      "sha256": "842fc0728c2cd11c17c24091610914006089cac17252836d776cd065223af305",
+      "worker": {
+        "samples": 38,
+        "startFreeMiB": 1887,
+        "minFreeMiB": 1339,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 315,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7640,
+        "minCommitMiB": 7196,
+        "consecutiveBelow256": 0
+      }
+    },
+    {
+      "stage": "dialogue5283",
+      "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+      "sha256": "b41b84e8a341ba68e033ff683cbced32fec83136e57ea9559cb2aff62d78d26e",
+      "worker": {
+        "samples": 167,
+        "startFreeMiB": 1762,
+        "minFreeMiB": 479,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 308,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7691,
+        "minCommitMiB": 6494,
+        "consecutiveBelow256": 0
+      }
+    },
+    {
+      "stage": "clues5284",
+      "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+      "sha256": "1f1ec7cf58c060192e23bd80ec04cd357af862ee6cfea543d0c157d354c0451b",
+      "worker": {
+        "samples": 34,
+        "startFreeMiB": 1380,
+        "minFreeMiB": 981,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 189,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7225,
+        "minCommitMiB": 6880,
+        "consecutiveBelow256": 0
+      }
+    },
+    {
+      "stage": "occupied5285",
+      "revision": "7a3f0f05df780643f5b30b66db778dd540b62f36",
+      "sha256": "96178e6301717f2155744d3685e31ebfd43297083d506337ec205272b8d61e0a",
+      "worker": {
+        "samples": 44,
+        "startFreeMiB": 1238,
+        "minFreeMiB": 658,
+        "bgePeakWorkingSetMiB": 154,
+        "nodePeakWorkingSetMiB": 222,
+        "profile": "shared-host-v1",
+        "startCommitMiB": 7259,
+        "minCommitMiB": 6703,
+        "consecutiveBelow256": 0
+      }
+    }
+  ],
+  "dockerCounters": false
+}

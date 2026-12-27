@@ -411,6 +411,29 @@ class AggregateTests(TestCase):
             with self.subTest(update=update), self.assertRaises(ValueError):
                 repeat(dict(kind=mode,tests={**tests, "1m":dict(tests["1m"], **update)}),old,rev)
 
+    def test_repeated_questions_do_not_multiply_a_blind_panel(self):
+        from score_cue_repeats import verify
+        folder = Path(__file__).resolve().parents[2]/"docs/verification/2026-12-27-recall"
+        report = json.loads((folder/"repeat-timings.json").read_bytes())
+        first = json.loads((folder/"rerun-holdout.json").read_bytes())
+        self.assertEqual(len(verify(report,first)), 2)
+        r = report["runs"][0]
+        for mutate in [
+            lambda a:a["runs"].pop(),
+            lambda a:a["runs"][2].update(log=r["log"]),
+            lambda a:a["runs"][2].update(order="e"*64),
+            lambda a:a["runs"][1]["total"].update(p99Ms=900),
+            lambda a:a["runs"][1]["timing"]["vector"].update(n=999),
+            lambda a:a["runs"][1]["vectorSql"].update(cancellations=1),
+            lambda a:a.update(slowEvery=1),
+            lambda a:a.update(slowTwice=9, distinctSlow=5),
+            lambda a:a["runs"][2]["total"].update(first=256),
+        ]:
+            duplicate = deepcopy(report)
+            mutate(duplicate)
+            with self.assertRaises(ValueError):
+                verify(duplicate,first)
+
     def test_cue_reports_require_the_intended_model_and_keep_failed_questions(self):
         part = "holdout"
         fixture = dict(questionAuthoring={part:[dict(issued=248)]})
