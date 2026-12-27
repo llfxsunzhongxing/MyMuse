@@ -10,6 +10,7 @@ import type { Fact } from "../../apps/server/src/personal.ts";
 import { boundedMode, directTerms } from "../../apps/server/src/pg-bounded.ts";
 import { preparePg } from "../../apps/server/src/pg-memory.ts";
 import { suggest } from "../../apps/server/src/suggest.ts";
+import { type ReviewInput, reviewDateAbstentions } from "./pg-clue-review.ts";
 import { provenance } from "./pg-provenance.ts";
 import { trackVectorSql } from "./pg-query-stats.ts";
 import { databaseUrl } from "./pg-sandbox.ts";
@@ -185,6 +186,8 @@ try {
   const { items, wrong: alternatives, proof } = await draw(db, model);
   const digest = createHash("sha256");
   const ms: number[] = [];
+  const review = process.argv.includes("--review-abstentions");
+  const held: ReviewInput[] = [];
   for (const [i, f] of items.entries()) {
     for (const wrong of [false, true]) {
       const text = prompt(f, i, wrong ? alternatives[i] : f.day);
@@ -200,7 +203,10 @@ try {
       g.n++;
       if (!wrong && answer.related[0] === f.key) g.first++;
       if (!wrong && answer.related.includes(f.key)) g.hit8++;
-      if (!answer.related.length) g.abstained++;
+      if (!answer.related.length) {
+        g.abstained++;
+        if (review && !wrong) held.push({ ...f, text, offered: [...answer.uncertain] });
+      }
       if (answer.retrieval.clarificationRequired || answer.uncertain.length) g.clarification++;
       if (
         wrong
@@ -211,6 +217,8 @@ try {
     }
   }
   ms.sort((a, b) => a - b);
+  const finalSql = vectorSql();
+  const diagnosis = review ? await reviewDateAbstentions(db, owner, scope, url, held) : undefined;
   console.log(
     JSON.stringify({
       suite,
@@ -222,7 +230,8 @@ try {
       probes: digest.digest("hex"),
       groups,
       requests: ms.length,
-      vectorSql: vectorSql(),
+      vectorSql: finalSql,
+      ...(diagnosis ? { diagnosis, cumulativeSql: vectorSql() } : {}),
       p95Ms: ms[Math.ceil(ms.length * 0.95) - 1],
     }),
   );

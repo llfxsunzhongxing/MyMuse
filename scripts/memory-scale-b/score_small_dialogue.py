@@ -10,7 +10,7 @@ from pathlib import Path
 
 from run_clarification import grade, single
 from run_window import run_number
-from score_capacity import GROUPS, check, digest, log
+from score_capacity import GROUPS, check, digest, log, numbers
 from verify_batches import memory
 from verify_million import ledger, read_json
 
@@ -33,6 +33,8 @@ def verify(data, trial):
     check(trial["size"] == SIZE and trial["passed"] is True and data["kind"] == "mymuse.small-dialogue.v1",
           "Not the 100k trial")
     old = references()
+    if "reviews" in data:
+        check_dates(data["reviews"],data)
     ids = {*trial["qualityRuns"], trial["httpRun"]}
     hashes = set(trial["sourceDigests"])
     cols = ("panels","ids","workers")
@@ -66,6 +68,47 @@ def verify(data, trial):
                   "Accepted a wrong date or unrelated answer")
 
 
+def date_review(path, name):
+    check(name in ("clues", "occupied"), "Expected a date panel")
+    report = grade(path, name, SIZE)
+    rows, raw = log(path)
+    check(report["sha256"] == raw, "Changed review")
+    result = rows[-1]
+    proof = numbers(result["diagnosis"], ("held","multiple","offered","chosen","absentRejected"))
+    return dict(report, diagnosis=proof, timedSql=ledger(result["vectorSql"]),
+                cumulativeSql=ledger(result["cumulativeSql"]),
+                worker=memory(read_json(path.with_suffix(".memory.json").read_bytes()), shared=True))
+
+
+def check_dates(review, original):
+    keys = ("clues","occupied")
+    check(set(review) == set(keys), "Both date controls are required")
+    seen = {p["sha256"] for p in original["panels"].values()}
+    builds = set()
+    for key in keys:
+        entry = review[key]
+        ref = original["panels"][key]
+        clean = single(dict(entry,build=dict(entry["build"],exact=False,allowWidening=True)),key,SIZE)
+        extra = {"sha256","diagnosis","timedSql","cumulativeSql","worker"}
+        check(clean == {k:v for k,v in entry.items() if k not in extra}, "Incorrect repeated panel")
+        check(digest(entry["sha256"]) not in seen and entry["probes"] == ref["probes"]
+              and entry["groups"] == ref["groups"] and entry.get("proof") == ref.get("proof")
+              and entry["build"] == dict(ref["build"],revision=entry["build"]["revision"]),
+              "The date review must repeat the same questions, ranks and serving plan")
+        seen.add(entry["sha256"])
+        builds.add(entry["build"]["revision"])
+        memory(entry["worker"], shared=True)
+        timed, cumulative = (ledger(entry[k]) for k in ("timedSql","cumulativeSql"))
+        proof = entry["diagnosis"]
+        stops = sum(g["abstained"] for k,g in ref["groups"].items() if k != "wrongDate")
+        check(timed["count"] == original["sql"][key]["count"] and timed["controls"] ==
+              cumulative["controls"] == 0 and cumulative["count"] >= timed["count"] and
+              stops == proof["held"] == proof["multiple"] == proof["offered"] ==
+              proof["absentRejected"] and proof["chosen"] >= 2 * stops,
+              "Missing ambiguity, missing follow-up or wrong identifier")
+    check(len(builds) == 1, "Different code in the date diagnostics")
+
+
 def combine(folder, ids, capacity):
     result = dict(kind="mymuse.small-dialogue.v1", panels={}, ids={}, sql={}, workers={})
     for name, n in zip(PANELS, ids, strict=True):
@@ -90,10 +133,16 @@ if __name__ == "__main__":
     parser.add_argument("capacity", type=Path)
     for suite in PANELS:
         parser.add_argument(suite, type=run_number)
+    parser.add_argument("--reviews", nargs=2, type=run_number, metavar=("CLUES", "OCCUPIED"))
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     trial = read_json(args.capacity.read_bytes())
     data = combine(args.folder, [getattr(args, key) for key in PANELS], trial)
+    if args.reviews:
+        check(len(set([*data["ids"].values(),*args.reviews])) == 5, "Reuse of measured IDs")
+        data["reviews"] = {k: date_review(args.folder/f"{k}{n}.log",k)
+                           for k,n in zip(("clues","occupied"),args.reviews,strict=True)}
+        check_dates(data["reviews"],data)
     with args.out.open("x", encoding="utf8") as target:
         json.dump(data, target, indent=2, allow_nan=False)
         target.write("\n")

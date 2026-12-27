@@ -170,6 +170,8 @@ def main():
     p.add_argument("--check",action="store_true")
     p.add_argument("--shared-host",action="store_true",
                    help="Enable guarded live 100kv4 follow-up trials with worker logs")
+    p.add_argument("--review-abstentions",action="store_true",
+                   help="Recheck ambiguous 100kv4 dates and codes after the timed trial")
     p.add_argument("--repeat-known", type=int, metavar="INDEX",
                    help="Repeat an unresolved or incorrect question in 32 fresh threads")
     p.add_argument("--parent", type=run_number, help="Earlier complete dialogue run ID")
@@ -182,6 +184,8 @@ def main():
         p.error("Use --repeat-known 0..1199 and --parent ID on a separate dialogue run")
     if a.shared_host and (a.size != "100kv4" or diagnostic or a.rescore):
         p.error("Use --shared-host only for live 100kv4 clarification trials")
+    if a.review_abstentions and (not a.shared_host or a.suite not in ("clues","occupied")):
+        p.error("Use --review-abstentions with a guarded 100kv4 date panel")
     if bool(a.rescore)!=bool(a.out) or (a.rescore and a.check):
         p.error("Use --rescore with --out, separately from --check")
     folder=a.rescore or DATA/"reports"
@@ -208,6 +212,8 @@ def main():
             return
         bench = "dialogue" if a.suite in ("dialogue", "entity") else "clues"
         flags = ["--occupied"] if a.suite=="occupied" else []
+        if a.review_abstentions:
+            flags.append("--review-abstentions")
         if a.suite == "entity":
             flags = ["--entity-panel"]
         if diagnostic:
@@ -221,6 +227,9 @@ def main():
         report = grade_repeat(raw, a.size, a.repeat_known, parent, a.number)
     else:
         report = grade(raw, a.suite, a.size)
+    if a.review_abstentions:
+        from score_small_dialogue import date_review
+        report = date_review(raw, a.suite)
     if not a.rescore:
         check(report["build"]["revision"]==rev, "Revision drift")
         if a.shared_host:
