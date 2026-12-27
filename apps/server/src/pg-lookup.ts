@@ -230,7 +230,8 @@ export async function boundedCandidates(
     ")";
   // A display query with a broad topic may match tens of thousands of rows.
   // Bound its work without changing the pools used for mutation analysis.
-  const largeDisplay = audience === "display" && w.revision >= 100000 && db.supportsTransaction;
+  const largeScope = w.revision >= 100000 && db.supportsTransaction;
+  const largeDisplay = audience === "display" && largeScope;
   const pools = [
     select("fact_key=$4", 1),
     select("search_terms @> $5::text[]", 96),
@@ -284,7 +285,9 @@ export async function boundedCandidates(
     !businessId
       ? bodyCues(text)
       : undefined;
-  if (cues) {
+  // When the live vector path has already failed, keep the ordinary
+  // lexical fallback. Do not compound an outage with extra numeric scans.
+  if (cues && found && !found.incomplete) {
     const words = "$" + params.push(cues.lexical) + "::text[]";
     // Bounded numeric postings first. A very broad OR across all body
     // words could visit most of the table to find a few authorized rows.
@@ -500,10 +503,13 @@ export async function boundedCandidates(
       await tx.query("SET LOCAL jit=off");
       return collect(tx);
     });
-  const { rows } = largeDisplay
+  // The non-display suggestion path used to issue a second, unbounded
+  // candidate query even after a cancelled vector scan. Use the same
+  // per-statement limit without opting suggestions into display retries.
+  const { rows } = largeScope
     ? await collectPage()
         .catch((error: unknown) => {
-          if (retry?.("candidates", error)) return collectPage();
+          if (largeDisplay && retry?.("candidates", error)) return collectPage();
           throw error;
         })
         .catch((error: unknown) => {
