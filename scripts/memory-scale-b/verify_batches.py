@@ -22,7 +22,9 @@ COUNTERS = {"indexHits": "idx_blks_hit", "indexReads": "idx_blks_read", "tempByt
 def memory(sample):
     values = numbers(sample, MEMORY)
     check(values == sample and min(values.values()) > 0 and values["startFreeMiB"] >= 1024
-          and values["startFreeMiB"] >= values["minFreeMiB"], "Invalid working sets")
+          and values["startFreeMiB"] >= values["minFreeMiB"] >= 256
+          and values["bgePeakWorkingSetMiB"] + values["nodePeakWorkingSetMiB"] <= 768,
+          "Invalid working sets")
     return values
 
 

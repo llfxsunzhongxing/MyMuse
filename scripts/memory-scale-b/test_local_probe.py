@@ -1,7 +1,8 @@
 from copy import deepcopy
 from datetime import datetime
 from importlib.util import module_from_spec, spec_from_file_location
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+import subprocess
 from tempfile import TemporaryDirectory
 import json
 from unittest import TestCase
@@ -125,6 +126,26 @@ class LocalProbeTests(TestCase):
         for change in (dict(samples=0), dict(minFreeMiB=2400), dict(startFreeMiB=True)):
             with self.assertRaises(ValueError):
                 memory({**stats,**change})
+
+    def test_pressure_aborts_own_batch_without_pausing_a_timed_request(self):
+        for points, working, fails in [([240], 60, True), ([450]*4, 60, True),
+                                      ([2000], 400, True), ([430,800,460,500], 100, False)]:
+            with self.subTest(points=points), TemporaryDirectory() as directory:
+                worker, server = Mock(), Mock()
+                worker.poll.return_value = None if fails else 0
+                worker.wait.side_effect = [subprocess.TimeoutExpired("timer", 1)]*(len(points)-1)+[0]
+                file = Path(directory)/"metrics.json"
+                with patch.object(budget,"available",side_effect=points), patch.object(
+                        budget, "peak", return_value=working):
+                    if fails:
+                        with self.assertRaises(MemoryError):
+                            budget.track(worker, server, file, 2048)
+                        worker.terminate.assert_called_once_with()
+                    else:
+                        self.assertEqual(budget.track(worker, server, file, 2048),0)
+                        worker.terminate.assert_not_called()
+                self.assertEqual(json.loads(file.read_bytes())["minFreeMiB"],min(points))
+                server.terminate.assert_not_called()
 
     def test_low_memory_denies_loading_another_model(self):
         with patch.object(budget, "available", return_value=2047):
