@@ -2,6 +2,7 @@
 // only after the final prediction has been emitted. There is no query expansion.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
 import { readFile } from "node:fs/promises";
 import { freemem } from "node:os";
 import { join } from "node:path";
@@ -46,6 +47,17 @@ const owner = "local-user",
   agent = "default";
 const log = (result: unknown) => console.log(JSON.stringify(result));
 const checkKeys = new Set<string>();
+// Serial requests. The historical baseline did not emit these stage events.
+// The two parallel phases may overlap, so their sum isn't end-to-end time.
+const timing = channel("mymuse.memory.lookup");
+const phases: Array<{ phase: string; outcome: string; ms: number }> = [];
+const observe = (v: unknown) => {
+  const { phase, outcome, elapsedMs } = v as { phase: string; outcome: string; elapsedMs: number };
+  assert(["visibility", "direct", "vector", "retired", "candidates"].includes(phase));
+  assert(["ok", "cancelled", "failed"].includes(outcome) && Number.isFinite(elapsedMs));
+  phases.push({ phase, outcome, ms: Number(elapsedMs.toFixed(3)) });
+};
+timing.subscribe(observe);
 try {
   const model = await preparePg(db, url);
   assert.equal(boundedMode(), "on");
@@ -77,8 +89,19 @@ try {
       log({ stage: "invalid-question", id });
       continue;
     }
+    phases.length = 0;
     const tick = performance.now();
-    const reply = await suggest(db, owner, { text: question }, url);
+    const reply = await suggest(db, owner, { text: question }, url).catch((error: unknown) => {
+      log({
+        stage: "failed",
+        id,
+        freeMiB: freeMiB(),
+        elapsed: performance.now() - tick,
+        phases,
+        vectorSql: ledger(true),
+      });
+      throw error;
+    });
     if (!reply?.retrieval?.bounded || reply.retrieval.actionsPaused) {
       log({
         stage: "incomplete",
@@ -87,6 +110,7 @@ try {
         elapsed: performance.now() - tick,
         stale: !reply,
         bounded: Boolean(reply?.retrieval?.bounded),
+        phases,
         degraded: Boolean(reply?.retrieval?.degraded),
         vectorSql: ledger(true),
       });
@@ -100,6 +124,7 @@ try {
       id,
       elapsed,
       freeMiB: freeMiB(),
+      phases,
       keys: reply.related,
       uncertain: reply.uncertain,
       clarify: Boolean(reply.retrieval.clarificationRequired || reply.uncertain.length),
@@ -147,5 +172,6 @@ try {
     vectorSql: ledger(),
   });
 } finally {
+  timing.unsubscribe(observe);
   await db.close();
 }
