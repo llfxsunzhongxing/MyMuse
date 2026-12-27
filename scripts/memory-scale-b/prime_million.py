@@ -101,6 +101,17 @@ def validate(report):
           "Invalid page preparation")
 
 
+def pair(report, frame):
+    validate(report)
+    last, start = report["after"], frame["before"]
+    check(report["completed"] is True and report["session"] == frame["session"]
+          and last["boot"] == start["boot"] and last["bytes"] == start["bytes"]
+          and last["lists"] == start["lists"] and last["deadlocks"] == start["deadlocks"]
+          and all(last[k] <= start[k] for k in ("idx_blks_read","idx_blks_hit","temp_bytes"))
+          and datetime.fromisoformat(last["at"]) < datetime.fromisoformat(start["at"]),
+          "Preparation must finish before the first timed batch on the same database")
+
+
 def run(session, number):
     sys.path.insert(0,str(REPO/BENCH))
     from local_budget import starting_memory

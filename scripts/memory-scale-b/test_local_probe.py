@@ -20,8 +20,9 @@ spec.loader.exec_module(budget)
 
 class LocalProbeTests(TestCase):
     def test_page_preparation_is_distinct_and_partial_read_is_never_complete(self):
-        from prime_million import validate
-        point = dict(bytes=4097*8192, boot="s", lists=1536, deadlocks=0)
+        from prime_million import pair, validate
+        point = dict(bytes=4097*8192, boot="s", lists=1536, deadlocks=0,
+                     idx_blks_read=0, idx_blks_hit=0, temp_bytes=0)
         report = dict(kind="pg-ivfflat-preparation-v1",revision="a"*40,session="b"*64,
                       completed=True,before=dict(point,at="2026-12-27T13:00:00+00:00"),
                       after=dict(point,at="2026-12-27T13:00:05+00:00"),
@@ -33,7 +34,14 @@ class LocalProbeTests(TestCase):
                 validate(dict(report,read={**report["read"],**change}))
         partial = dict(report,completed=False,read=dict(report["read"],blocks=4096,windows=2))
         validate(partial)
-        self.assertNotIn("postgres",partial)
+        first = dict(session=report["session"],before=dict(point,at="2026-12-27T13:00:06+00:00"))
+        pair(report,first)
+        with self.assertRaisesRegex(ValueError,"Preparation"):
+            pair(partial,first)
+        for change in (dict(session="x"*64),dict(before=report["before"]),
+                       dict(before=dict(first["before"],boot="another"))):
+            with self.assertRaisesRegex(ValueError,"Preparation"):
+                pair(report,{**first,**change})
         with self.assertRaises(ValueError):
             validate(dict(partial,read=dict(partial["read"],blocks=4095)))
 
