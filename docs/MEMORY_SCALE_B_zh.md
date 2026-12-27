@@ -1,12 +1,12 @@
 # 方案 B：十万到百万级记忆检索实施说明
 
-最新结果见[2026 年 12 月 26 日验收报告](verification/2026-12-26-memory-scale/README.md)，配套[复核说明](verification/2026-12-26-memory-scale/METHODS.md)和[分轮开发记录](MEMORY_SCALE_B_WORKLOG_zh.md)。[前次验收](verification/2026-12-25-memory-scale/README.md)保留语料建库、历史故障注入、短时连续窗口和前五组封存证据。
+最新结果见[12 月 27 日百万档复验](verification/2026-12-27-memory-scale/README.md)、[复核与回退说明](verification/2026-12-27-memory-scale/METHODS.md)和[逐轮开发记录](MEMORY_SCALE_B_WORKLOG_zh.md)。[12 月 26 日综合验收](verification/2026-12-26-memory-scale/README.md)保留十万档、语义和行为、30 组读写负载及历史中断。[12 月 25 日验收](verification/2026-12-25-memory-scale/README.md)记录语料建库、历史故障注入、短时连续窗口和前五组封存证据。
 
-**当前限制**　十万档在一次中断后完整复测通过。百万档上一次完整通过为 0297384。修复数字截断后，百万档三次常规原问复测因查询超时等异常未跑完。后续诊断、HTTP 与同名题对话独立记账，不能合成新的整套通过结果。
+**百万档进度**　12 月 26 日修复数字截断后，三轮百万档常规复测中断。12 月 27 日调整专用容器的内存上限，保持向量 SQL 的 3,500 毫秒时限和原查询宽度。按 36c4b47 从第一题完整复验两次，其中一次重启专用 PostgreSQL。8,702 次向量 SQL 零失败、零取消，另在写后可见阶段定位到按事实键撤回分块的长等待。 对照用的诊断和此前中断不计入本次正式成绩。
 
-本轮按确认后的范围完成六类负载、五档并发的 30 格存储测试。保留前版 15 分钟和 2 小时的结果，取消 8 小时、24 小时的长稳验收。没有改动手机端、日常库、默认权限和系统电源设置。原问、预先补充条件、交互追问、合成行为回放分别计分。上线前仍需独立真实数据和实际使用反馈，保留默认关闭与影子读取选项。
+**适用范围**　十万档在一次中断后完整复测通过。六类负载、五档并发共 30 组存储试验沿用 12 月 26 日记录。此前 15 分钟和 2 小时结果保留，按确认范围取消 8 小时、24 小时长稳验收。没有改动手机端、日常库、默认权限或系统电源设置。原问、预先补充条件、交互追问、合成行为回放分别计分。上线前仍需独立真实数据和实际使用反馈，保留默认关闭与影子读取选项。
 
-从仓库根目录可运行 `python -B scripts/memory-scale-b/verify_followup.py docs/verification/2026-12-26-memory-scale` 离线检查。它同时读取前次报告，检查汇总是否一致，另行列出未过门槛的结果。
+在仓库根目录运行 `python -B scripts/memory-scale-b/verify_million.py docs/verification/2026-12-27-memory-scale/million.json` 可离线复核本次百万档。历史报告仍可使用 `python -B scripts/memory-scale-b/verify_followup.py docs/verification/2026-12-26-memory-scale` 检查，输出中的百万档缺口反映的是当日进度。
 
 以下记录 2026-12-19 原实施方案和 12 月 20 日前后的分阶段进展。旧版端口、命令、未完成项及测试结论仅用于追溯。
 

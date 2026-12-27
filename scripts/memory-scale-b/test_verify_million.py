@@ -113,6 +113,25 @@ class MillionVerification(TestCase):
             with self.assertRaises(ValueError):
                 read_json(payload)
 
+    def test_reject_impossible_timestamps_requests_and_counter_gaps(self):
+        for field, value in (("issued", 345), ("paused", 1000), ("issued", True)):
+            data = fixture()
+            data["runs"][0]["capacity"]["http"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify(data)
+        doc = fixture()
+        for frame in doc["runs"][0]["resources"]:
+            for side in ("before", "after"):
+                frame[side]["boot"] = "2099-03-03T00:00:00+00:00"
+        with self.assertRaisesRegex(ValueError, "predates"):
+            verify(doc)
+        doc = fixture()
+        for stage in doc["runs"][0]["resources"][1:]:
+            for side in ("before", "after"):
+                stage[side]["deadlocks"] += 1
+        with self.assertRaises(ValueError):
+            verify(doc)
+
     def test_reject_padded_or_cancelled_sql(self):
         for key, field, value in (
             ("plain", "count", 1201),

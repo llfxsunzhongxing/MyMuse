@@ -92,6 +92,10 @@ def resource(row):
         when = datetime.fromisoformat(row[key])
         check(when.tzinfo is not None, "Use timezone-aware resource timestamps")
         values[key] = when.isoformat()
+    check(
+        datetime.fromisoformat(values["boot"]) <= datetime.fromisoformat(values["at"]),
+        "Sample predates database start",
+    )
     return values
 
 
@@ -116,6 +120,7 @@ def window(records, revision):
                             "sharedBuffers",
                             "lists",
                             "nanoCpus",
+                            "deadlocks",
                         )
                     ),
                     "Server restart or database configuration drift",
@@ -126,7 +131,6 @@ def window(records, revision):
                     "Counters reset or clock reversed",
                 )
             previous = point
-        check(after["deadlocks"] == before["deadlocks"], "Database deadlock")
         clean.append(
             dict(stage=r["stage"], before=before, after=after, revision=revision, completed=True)
         )
@@ -180,6 +184,13 @@ def validate(trial):
     fixture = {"source": {"model": BGE}, "bulkLoad": {"authorized": 1000000, "chunks": 1413169}}
     capacity_trials({"trials": [data], "datasets": {"1m": fixture}})
     check(data["passed"] is True, "Capacity gate failed")
+    http = data["http"]
+    # Match score_capacity.http even when the raw measurements are kept private:
+    # a cold request, 8 warm-ups, both timed sets, one observation per mutation
+    # and a sibling-agent isolation check after every update except retraction.
+    numbers(http, ("issued", "paused", "errors", "degraded", "crossScope", "outstanding", "stale"))
+    minimum = http["concurrency1"]["n"] + http["concurrency8"]["n"] + 2 * http["visible"]["n"] + 8
+    check(http["issued"] >= minimum and http["paused"] <= http["issued"], "HTTP request count")
     check(
         set(trial["panels"]) == set(PANELS) and set(trial["sql"]) == {*WORK, "resume"},
         "Missing panel or SQL statistics",
@@ -246,8 +257,13 @@ def verify(document):
     seen = set()
     sequences = set()
     build = None
+    end = None
     for trial in document["runs"]:
         values = validate(trial)
+        frames = trial["resources"]
+        start = datetime.fromisoformat(frames[0]["before"]["at"])
+        check(end is None or end < start, "Overlapping or out-of-order trial windows")
+        end = datetime.fromisoformat(frames[-1]["after"]["at"])
         ids = {run_number(trial["first"] + i) for i in range(6)}
         previous = set(values + [trial["journalDigest"]])
         check(not (seen & previous or sequences & ids), "Overlapping trials")
