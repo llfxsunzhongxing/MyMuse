@@ -182,6 +182,8 @@ def inspect(log, questions, targets, part):
 # Accept the first instrumented development runner for historic evidence only.
 RUNNER = "4cc2e546a4ba453597d4481d28297ec6fa62cb25cfd845bcef4cc97d30c21012"
 LEGACY = "8cafe2d69bc0d44be4b16c542b9f15673f681e0ed09f9acc2b710139d1ea79c8"
+# Unmodified main (1616714) and the intermediate list-only control predate phase events.
+ORIGINAL = "0087f2941c845bd6e29448e842131be1c02674c0a5a5659e41addeca991c7c3b"
 BASELINE = "70dea6864922e52906a525c45853d3bd1a12d1a501a8f937b5bb33e2d0fe0694"
 BGE = "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd"
 
@@ -195,7 +197,7 @@ def timings(entries):
         require(head["part"] == "development", "Only the fixed runner may see holdout")
         return None
     require(head["runner"] == RUNNER, "Unknown cue trial protocol")
-    original = head["build"]["searchHash"] == BASELINE
+    original = head["build"]["searchHash"] in (ORIGINAL, BASELINE)
     stats = {}
     for row in entries[1:-1]:
         if row["stage"] != "prediction":

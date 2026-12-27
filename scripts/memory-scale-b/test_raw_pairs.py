@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from score_cues import BASELINE, BGE, LEGACY, PINS, RUNNER, inspect, result, timings
+from score_cues import ORIGINAL, BASELINE, BGE, LEGACY, PINS, RUNNER, inspect, result, timings
 from score_raw_pairs import check_item, transitions
 
 
@@ -40,8 +40,11 @@ class RawPairTests(TestCase):
             timings([dict(head,runner=LEGACY),row,{}])
         with self.assertRaises(ValueError):
             timings([head,dict(row,phases=[]),{}])
-        head["build"]["searchHash"] = BASELINE
-        self.assertIsNone(timings([head,dict(row,phases=[]),{}]))
+        for digest in (ORIGINAL, BASELINE):
+            head["build"]["searchHash"] = digest
+            self.assertIsNone(timings([head,dict(row,phases=[]),{}]))
+            with self.assertRaises(ValueError):
+                timings([head,row,{}])
 
     def test_author_failure_and_hidden_confirmation(self):
         part = "development"
