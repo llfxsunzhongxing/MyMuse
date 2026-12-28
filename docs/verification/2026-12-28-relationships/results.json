@@ -1,0 +1,3677 @@
+{
+  "lineageBound": {
+    "questions": 150,
+    "differentInputs": 10,
+    "deterministicFirst": 10,
+    "deterministicCompleteAtEight": 40
+  },
+  "retrieval": {
+    "6101": {
+      "baseline": {
+        "sha256": "e76720f79d355eead05b596133c4ba97023a9d80e71067648e3207371aca9d27",
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+        "build": {
+          "revision": "5f30010ac0e7c8dc216365a73bb46d34b44f44d5",
+          "searchHash": "9bfd008906892f30afa8570fab9b5ce6e04fbf6aa434e7ccd4ead8ee26cb687a",
+          "node": "24.16.0",
+          "pg": "160015",
+          "vector": "0.8.7",
+          "backend": "ivfflat",
+          "probes": 48,
+          "exact": false,
+          "wakeOnCommit": true,
+          "allowWidening": true,
+          "candidates": 128
+        },
+        "size": "1m",
+        "questions": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+        "unique": 1040,
+        "total": {
+          "n": 1200,
+          "clarification": 709,
+          "fullDirect": 474,
+          "fullChoices": 576,
+          "direct": {
+            "first": 394,
+            "hit": 474
+          },
+          "strict": {
+            "first": 341,
+            "hit": 341
+          },
+          "choices": {
+            "first": 456,
+            "hit": 576
+          }
+        },
+        "groups": {
+          "paraphrase": {
+            "n": 150,
+            "clarification": 99,
+            "fullDirect": 68,
+            "fullChoices": 68,
+            "direct": {
+              "first": 57,
+              "hit": 68
+            },
+            "strict": {
+              "first": 51,
+              "hit": 51
+            },
+            "choices": {
+              "first": 57,
+              "hit": 68
+            }
+          },
+          "exact-id": {
+            "n": 150,
+            "clarification": 50,
+            "fullDirect": 150,
+            "fullChoices": 150,
+            "direct": {
+              "first": 132,
+              "hit": 150
+            },
+            "strict": {
+              "first": 100,
+              "hit": 100
+            },
+            "choices": {
+              "first": 132,
+              "hit": 150
+            }
+          },
+          "long-tail": {
+            "n": 150,
+            "clarification": 43,
+            "fullDirect": 107,
+            "fullChoices": 150,
+            "direct": {
+              "first": 107,
+              "hit": 107
+            },
+            "strict": {
+              "first": 107,
+              "hit": 107
+            },
+            "choices": {
+              "first": 145,
+              "hit": 150
+            }
+          },
+          "similar-entity": {
+            "n": 150,
+            "clarification": 67,
+            "fullDirect": 83,
+            "fullChoices": 142,
+            "direct": {
+              "first": 83,
+              "hit": 83
+            },
+            "strict": {
+              "first": 83,
+              "hit": 83
+            },
+            "choices": {
+              "first": 107,
+              "hit": 142
+            }
+          },
+          "specified-date": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 42,
+            "fullChoices": 42,
+            "direct": {
+              "first": 5,
+              "hit": 42
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 5,
+              "hit": 42
+            }
+          },
+          "dependency": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 24,
+            "fullChoices": 24,
+            "direct": {
+              "first": 10,
+              "hit": 24
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 10,
+              "hit": 24
+            }
+          },
+          "no-answer": {
+            "n": 150,
+            "clarification": 0,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          },
+          "cross-scope-bait": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        },
+        "checks": {
+          "checked": 3551,
+          "labels": 1200,
+          "distinctKeys": 3248,
+          "missingOrStale": 0,
+          "dayCandidates": 1200,
+          "wrongDay": 0,
+          "excludedAlternatives": 0,
+          "complete": 474
+        },
+        "recall": 0.96775,
+        "loss": 0,
+        "sql": {
+          "count": 1200,
+          "controls": 359,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 88.465,
+          "p95": 140.616,
+          "p99": 175.389,
+          "max": 228.091
+        }
+      },
+      "candidate": {
+        "sha256": "7db4c4e51b4a8311dff4a6e0b888a7a74152c2fbfa8a4b74bd3ad752077e2c67",
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+        "build": {
+          "revision": "9e68c2d9bf44410b7d4606586078a08230a42cd6",
+          "searchHash": "f47297105065e4fc01033f302a00e7ae063835aa501634b93131d04eb7d1014c",
+          "node": "24.16.0",
+          "pg": "160015",
+          "vector": "0.8.7",
+          "backend": "ivfflat",
+          "probes": 48,
+          "exact": false,
+          "wakeOnCommit": true,
+          "allowWidening": true,
+          "candidates": 128
+        },
+        "size": "1m",
+        "questions": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+        "unique": 1040,
+        "total": {
+          "n": 1200,
+          "clarification": 709,
+          "fullDirect": 463,
+          "fullChoices": 565,
+          "direct": {
+            "first": 387,
+            "hit": 463
+          },
+          "strict": {
+            "first": 341,
+            "hit": 341
+          },
+          "choices": {
+            "first": 449,
+            "hit": 565
+          }
+        },
+        "groups": {
+          "paraphrase": {
+            "n": 150,
+            "clarification": 99,
+            "fullDirect": 68,
+            "fullChoices": 68,
+            "direct": {
+              "first": 57,
+              "hit": 68
+            },
+            "strict": {
+              "first": 51,
+              "hit": 51
+            },
+            "choices": {
+              "first": 57,
+              "hit": 68
+            }
+          },
+          "exact-id": {
+            "n": 150,
+            "clarification": 50,
+            "fullDirect": 150,
+            "fullChoices": 150,
+            "direct": {
+              "first": 132,
+              "hit": 150
+            },
+            "strict": {
+              "first": 100,
+              "hit": 100
+            },
+            "choices": {
+              "first": 132,
+              "hit": 150
+            }
+          },
+          "long-tail": {
+            "n": 150,
+            "clarification": 43,
+            "fullDirect": 107,
+            "fullChoices": 150,
+            "direct": {
+              "first": 107,
+              "hit": 107
+            },
+            "strict": {
+              "first": 107,
+              "hit": 107
+            },
+            "choices": {
+              "first": 145,
+              "hit": 150
+            }
+          },
+          "similar-entity": {
+            "n": 150,
+            "clarification": 67,
+            "fullDirect": 83,
+            "fullChoices": 142,
+            "direct": {
+              "first": 83,
+              "hit": 83
+            },
+            "strict": {
+              "first": 83,
+              "hit": 83
+            },
+            "choices": {
+              "first": 107,
+              "hit": 142
+            }
+          },
+          "specified-date": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 28,
+            "fullChoices": 28,
+            "direct": {
+              "first": 4,
+              "hit": 28
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 4,
+              "hit": 28
+            }
+          },
+          "dependency": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 27,
+            "fullChoices": 27,
+            "direct": {
+              "first": 4,
+              "hit": 27
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 4,
+              "hit": 27
+            }
+          },
+          "no-answer": {
+            "n": 150,
+            "clarification": 0,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          },
+          "cross-scope-bait": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        },
+        "checks": {
+          "checked": 3551,
+          "labels": 1200,
+          "distinctKeys": 3259,
+          "missingOrStale": 0,
+          "dayCandidates": 1200,
+          "wrongDay": 0,
+          "excludedAlternatives": 0,
+          "complete": 463
+        },
+        "recall": 0.96775,
+        "loss": 0,
+        "sql": {
+          "count": 1200,
+          "controls": 359,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 86.535,
+          "p95": 147.932,
+          "p99": 179.959,
+          "max": 237.933
+        }
+      },
+      "delta": {
+        "direct": {
+          "first": {
+            "kept": 383,
+            "gained": 4,
+            "lost": 11
+          },
+          "hit": {
+            "kept": 451,
+            "gained": 12,
+            "lost": 23
+          }
+        },
+        "strict": {
+          "first": {
+            "kept": 341,
+            "gained": 0,
+            "lost": 0
+          },
+          "hit": {
+            "kept": 341,
+            "gained": 0,
+            "lost": 0
+          }
+        },
+        "choices": {
+          "first": {
+            "kept": 445,
+            "gained": 4,
+            "lost": 11
+          },
+          "hit": {
+            "kept": 553,
+            "gained": 12,
+            "lost": 23
+          }
+        }
+      }
+    },
+    "6102": {
+      "baseline": {
+        "sha256": "e76720f79d355eead05b596133c4ba97023a9d80e71067648e3207371aca9d27",
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+        "build": {
+          "revision": "5f30010ac0e7c8dc216365a73bb46d34b44f44d5",
+          "searchHash": "9bfd008906892f30afa8570fab9b5ce6e04fbf6aa434e7ccd4ead8ee26cb687a",
+          "node": "24.16.0",
+          "pg": "160015",
+          "vector": "0.8.7",
+          "backend": "ivfflat",
+          "probes": 48,
+          "exact": false,
+          "wakeOnCommit": true,
+          "allowWidening": true,
+          "candidates": 128
+        },
+        "size": "1m",
+        "questions": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+        "unique": 1040,
+        "total": {
+          "n": 1200,
+          "clarification": 709,
+          "fullDirect": 474,
+          "fullChoices": 576,
+          "direct": {
+            "first": 394,
+            "hit": 474
+          },
+          "strict": {
+            "first": 341,
+            "hit": 341
+          },
+          "choices": {
+            "first": 456,
+            "hit": 576
+          }
+        },
+        "groups": {
+          "paraphrase": {
+            "n": 150,
+            "clarification": 99,
+            "fullDirect": 68,
+            "fullChoices": 68,
+            "direct": {
+              "first": 57,
+              "hit": 68
+            },
+            "strict": {
+              "first": 51,
+              "hit": 51
+            },
+            "choices": {
+              "first": 57,
+              "hit": 68
+            }
+          },
+          "exact-id": {
+            "n": 150,
+            "clarification": 50,
+            "fullDirect": 150,
+            "fullChoices": 150,
+            "direct": {
+              "first": 132,
+              "hit": 150
+            },
+            "strict": {
+              "first": 100,
+              "hit": 100
+            },
+            "choices": {
+              "first": 132,
+              "hit": 150
+            }
+          },
+          "long-tail": {
+            "n": 150,
+            "clarification": 43,
+            "fullDirect": 107,
+            "fullChoices": 150,
+            "direct": {
+              "first": 107,
+              "hit": 107
+            },
+            "strict": {
+              "first": 107,
+              "hit": 107
+            },
+            "choices": {
+              "first": 145,
+              "hit": 150
+            }
+          },
+          "similar-entity": {
+            "n": 150,
+            "clarification": 67,
+            "fullDirect": 83,
+            "fullChoices": 142,
+            "direct": {
+              "first": 83,
+              "hit": 83
+            },
+            "strict": {
+              "first": 83,
+              "hit": 83
+            },
+            "choices": {
+              "first": 107,
+              "hit": 142
+            }
+          },
+          "specified-date": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 42,
+            "fullChoices": 42,
+            "direct": {
+              "first": 5,
+              "hit": 42
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 5,
+              "hit": 42
+            }
+          },
+          "dependency": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 24,
+            "fullChoices": 24,
+            "direct": {
+              "first": 10,
+              "hit": 24
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 10,
+              "hit": 24
+            }
+          },
+          "no-answer": {
+            "n": 150,
+            "clarification": 0,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          },
+          "cross-scope-bait": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        },
+        "checks": {
+          "checked": 3551,
+          "labels": 1200,
+          "distinctKeys": 3248,
+          "missingOrStale": 0,
+          "dayCandidates": 1200,
+          "wrongDay": 0,
+          "excludedAlternatives": 0,
+          "complete": 474
+        },
+        "recall": 0.96775,
+        "loss": 0,
+        "sql": {
+          "count": 1200,
+          "controls": 359,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 88.465,
+          "p95": 140.616,
+          "p99": 175.389,
+          "max": 228.091
+        }
+      },
+      "candidate": {
+        "sha256": "3426c1e761254e1e13d8fb6f6cc7d1784438217f4ff120a6c50367743181b927",
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+        "build": {
+          "revision": "1e321934532418d88c45fe6c410ec5b59198b7f6",
+          "searchHash": "f40f9c42a8cd2a9fa076e90a0ac77c25e8c42002dfa745e62d794acbf97b8cde",
+          "node": "24.16.0",
+          "pg": "160015",
+          "vector": "0.8.7",
+          "backend": "ivfflat",
+          "probes": 48,
+          "exact": false,
+          "wakeOnCommit": true,
+          "allowWidening": true,
+          "candidates": 128
+        },
+        "size": "1m",
+        "questions": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+        "unique": 1040,
+        "total": {
+          "n": 1200,
+          "clarification": 709,
+          "fullDirect": 479,
+          "fullChoices": 581,
+          "direct": {
+            "first": 393,
+            "hit": 479
+          },
+          "strict": {
+            "first": 341,
+            "hit": 341
+          },
+          "choices": {
+            "first": 455,
+            "hit": 581
+          }
+        },
+        "groups": {
+          "paraphrase": {
+            "n": 150,
+            "clarification": 99,
+            "fullDirect": 68,
+            "fullChoices": 68,
+            "direct": {
+              "first": 57,
+              "hit": 68
+            },
+            "strict": {
+              "first": 51,
+              "hit": 51
+            },
+            "choices": {
+              "first": 57,
+              "hit": 68
+            }
+          },
+          "exact-id": {
+            "n": 150,
+            "clarification": 50,
+            "fullDirect": 150,
+            "fullChoices": 150,
+            "direct": {
+              "first": 132,
+              "hit": 150
+            },
+            "strict": {
+              "first": 100,
+              "hit": 100
+            },
+            "choices": {
+              "first": 132,
+              "hit": 150
+            }
+          },
+          "long-tail": {
+            "n": 150,
+            "clarification": 43,
+            "fullDirect": 107,
+            "fullChoices": 150,
+            "direct": {
+              "first": 107,
+              "hit": 107
+            },
+            "strict": {
+              "first": 107,
+              "hit": 107
+            },
+            "choices": {
+              "first": 145,
+              "hit": 150
+            }
+          },
+          "similar-entity": {
+            "n": 150,
+            "clarification": 67,
+            "fullDirect": 83,
+            "fullChoices": 142,
+            "direct": {
+              "first": 83,
+              "hit": 83
+            },
+            "strict": {
+              "first": 83,
+              "hit": 83
+            },
+            "choices": {
+              "first": 107,
+              "hit": 142
+            }
+          },
+          "specified-date": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 42,
+            "fullChoices": 42,
+            "direct": {
+              "first": 4,
+              "hit": 42
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 4,
+              "hit": 42
+            }
+          },
+          "dependency": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 29,
+            "fullChoices": 29,
+            "direct": {
+              "first": 10,
+              "hit": 29
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 10,
+              "hit": 29
+            }
+          },
+          "no-answer": {
+            "n": 150,
+            "clarification": 0,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          },
+          "cross-scope-bait": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        },
+        "checks": {
+          "checked": 3551,
+          "labels": 1200,
+          "distinctKeys": 3240,
+          "missingOrStale": 0,
+          "dayCandidates": 1200,
+          "wrongDay": 0,
+          "excludedAlternatives": 0,
+          "complete": 479
+        },
+        "recall": 0.96775,
+        "loss": 0,
+        "sql": {
+          "count": 1200,
+          "controls": 359,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 91.095,
+          "p95": 155.969,
+          "p99": 193.256,
+          "max": 269.964
+        }
+      },
+      "delta": {
+        "direct": {
+          "first": {
+            "kept": 392,
+            "gained": 1,
+            "lost": 2
+          },
+          "hit": {
+            "kept": 474,
+            "gained": 5,
+            "lost": 0
+          }
+        },
+        "strict": {
+          "first": {
+            "kept": 341,
+            "gained": 0,
+            "lost": 0
+          },
+          "hit": {
+            "kept": 341,
+            "gained": 0,
+            "lost": 0
+          }
+        },
+        "choices": {
+          "first": {
+            "kept": 454,
+            "gained": 1,
+            "lost": 2
+          },
+          "hit": {
+            "kept": 576,
+            "gained": 5,
+            "lost": 0
+          }
+        }
+      }
+    },
+    "6103": {
+      "baseline": {
+        "sha256": "e76720f79d355eead05b596133c4ba97023a9d80e71067648e3207371aca9d27",
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+        "build": {
+          "revision": "5f30010ac0e7c8dc216365a73bb46d34b44f44d5",
+          "searchHash": "9bfd008906892f30afa8570fab9b5ce6e04fbf6aa434e7ccd4ead8ee26cb687a",
+          "node": "24.16.0",
+          "pg": "160015",
+          "vector": "0.8.7",
+          "backend": "ivfflat",
+          "probes": 48,
+          "exact": false,
+          "wakeOnCommit": true,
+          "allowWidening": true,
+          "candidates": 128
+        },
+        "size": "1m",
+        "questions": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+        "unique": 1040,
+        "total": {
+          "n": 1200,
+          "clarification": 709,
+          "fullDirect": 474,
+          "fullChoices": 576,
+          "direct": {
+            "first": 394,
+            "hit": 474
+          },
+          "strict": {
+            "first": 341,
+            "hit": 341
+          },
+          "choices": {
+            "first": 456,
+            "hit": 576
+          }
+        },
+        "groups": {
+          "paraphrase": {
+            "n": 150,
+            "clarification": 99,
+            "fullDirect": 68,
+            "fullChoices": 68,
+            "direct": {
+              "first": 57,
+              "hit": 68
+            },
+            "strict": {
+              "first": 51,
+              "hit": 51
+            },
+            "choices": {
+              "first": 57,
+              "hit": 68
+            }
+          },
+          "exact-id": {
+            "n": 150,
+            "clarification": 50,
+            "fullDirect": 150,
+            "fullChoices": 150,
+            "direct": {
+              "first": 132,
+              "hit": 150
+            },
+            "strict": {
+              "first": 100,
+              "hit": 100
+            },
+            "choices": {
+              "first": 132,
+              "hit": 150
+            }
+          },
+          "long-tail": {
+            "n": 150,
+            "clarification": 43,
+            "fullDirect": 107,
+            "fullChoices": 150,
+            "direct": {
+              "first": 107,
+              "hit": 107
+            },
+            "strict": {
+              "first": 107,
+              "hit": 107
+            },
+            "choices": {
+              "first": 145,
+              "hit": 150
+            }
+          },
+          "similar-entity": {
+            "n": 150,
+            "clarification": 67,
+            "fullDirect": 83,
+            "fullChoices": 142,
+            "direct": {
+              "first": 83,
+              "hit": 83
+            },
+            "strict": {
+              "first": 83,
+              "hit": 83
+            },
+            "choices": {
+              "first": 107,
+              "hit": 142
+            }
+          },
+          "specified-date": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 42,
+            "fullChoices": 42,
+            "direct": {
+              "first": 5,
+              "hit": 42
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 5,
+              "hit": 42
+            }
+          },
+          "dependency": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 24,
+            "fullChoices": 24,
+            "direct": {
+              "first": 10,
+              "hit": 24
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 10,
+              "hit": 24
+            }
+          },
+          "no-answer": {
+            "n": 150,
+            "clarification": 0,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          },
+          "cross-scope-bait": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        },
+        "checks": {
+          "checked": 3551,
+          "labels": 1200,
+          "distinctKeys": 3248,
+          "missingOrStale": 0,
+          "dayCandidates": 1200,
+          "wrongDay": 0,
+          "excludedAlternatives": 0,
+          "complete": 474
+        },
+        "recall": 0.96775,
+        "loss": 0,
+        "sql": {
+          "count": 1200,
+          "controls": 359,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 88.465,
+          "p95": 140.616,
+          "p99": 175.389,
+          "max": 228.091
+        }
+      },
+      "candidate": {
+        "sha256": "939b9094b4e65219aa0def56094e70f4c6d8dd3f8d1538203969f01bb90f2c22",
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd",
+        "build": {
+          "revision": "67bf46e3d24caef38e784d13a773f0042d01fe65",
+          "searchHash": "df8f73ffa26cb90d199f71a9a3b5e9dca1ad6a0c124ee424f948432126a8377b",
+          "node": "24.16.0",
+          "pg": "160015",
+          "vector": "0.8.7",
+          "backend": "ivfflat",
+          "probes": 48,
+          "exact": false,
+          "wakeOnCommit": true,
+          "allowWidening": true,
+          "candidates": 128
+        },
+        "size": "1m",
+        "questions": "a41890ebb6f3bf4dadad3622622e66a51cb69d19d14b52aab02e62a373f1f460",
+        "unique": 1040,
+        "total": {
+          "n": 1200,
+          "clarification": 709,
+          "fullDirect": 479,
+          "fullChoices": 581,
+          "direct": {
+            "first": 395,
+            "hit": 479
+          },
+          "strict": {
+            "first": 341,
+            "hit": 341
+          },
+          "choices": {
+            "first": 457,
+            "hit": 581
+          }
+        },
+        "groups": {
+          "paraphrase": {
+            "n": 150,
+            "clarification": 99,
+            "fullDirect": 68,
+            "fullChoices": 68,
+            "direct": {
+              "first": 57,
+              "hit": 68
+            },
+            "strict": {
+              "first": 51,
+              "hit": 51
+            },
+            "choices": {
+              "first": 57,
+              "hit": 68
+            }
+          },
+          "exact-id": {
+            "n": 150,
+            "clarification": 50,
+            "fullDirect": 150,
+            "fullChoices": 150,
+            "direct": {
+              "first": 133,
+              "hit": 150
+            },
+            "strict": {
+              "first": 100,
+              "hit": 100
+            },
+            "choices": {
+              "first": 133,
+              "hit": 150
+            }
+          },
+          "long-tail": {
+            "n": 150,
+            "clarification": 43,
+            "fullDirect": 107,
+            "fullChoices": 150,
+            "direct": {
+              "first": 107,
+              "hit": 107
+            },
+            "strict": {
+              "first": 107,
+              "hit": 107
+            },
+            "choices": {
+              "first": 145,
+              "hit": 150
+            }
+          },
+          "similar-entity": {
+            "n": 150,
+            "clarification": 67,
+            "fullDirect": 83,
+            "fullChoices": 142,
+            "direct": {
+              "first": 83,
+              "hit": 83
+            },
+            "strict": {
+              "first": 83,
+              "hit": 83
+            },
+            "choices": {
+              "first": 107,
+              "hit": 142
+            }
+          },
+          "specified-date": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 42,
+            "fullChoices": 42,
+            "direct": {
+              "first": 5,
+              "hit": 42
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 5,
+              "hit": 42
+            }
+          },
+          "dependency": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 29,
+            "fullChoices": 29,
+            "direct": {
+              "first": 10,
+              "hit": 29
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 10,
+              "hit": 29
+            }
+          },
+          "no-answer": {
+            "n": 150,
+            "clarification": 0,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          },
+          "cross-scope-bait": {
+            "n": 150,
+            "clarification": 150,
+            "fullDirect": 0,
+            "fullChoices": 0,
+            "direct": {
+              "first": 0,
+              "hit": 0
+            },
+            "strict": {
+              "first": 0,
+              "hit": 0
+            },
+            "choices": {
+              "first": 0,
+              "hit": 0
+            }
+          }
+        },
+        "checks": {
+          "checked": 3551,
+          "labels": 1200,
+          "distinctKeys": 3240,
+          "missingOrStale": 0,
+          "dayCandidates": 1200,
+          "wrongDay": 0,
+          "excludedAlternatives": 0,
+          "complete": 479
+        },
+        "recall": 0.96775,
+        "loss": 0,
+        "sql": {
+          "count": 1200,
+          "controls": 359,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 91.5,
+          "p95": 154.191,
+          "p99": 201.381,
+          "max": 588.733
+        }
+      },
+      "delta": {
+        "direct": {
+          "first": {
+            "kept": 394,
+            "gained": 1,
+            "lost": 0
+          },
+          "hit": {
+            "kept": 474,
+            "gained": 5,
+            "lost": 0
+          }
+        },
+        "strict": {
+          "first": {
+            "kept": 341,
+            "gained": 0,
+            "lost": 0
+          },
+          "hit": {
+            "kept": 341,
+            "gained": 0,
+            "lost": 0
+          }
+        },
+        "choices": {
+          "first": {
+            "kept": 456,
+            "gained": 1,
+            "lost": 0
+          },
+          "hit": {
+            "kept": 576,
+            "gained": 5,
+            "lost": 0
+          }
+        }
+      }
+    }
+  },
+  "scopes": {
+    "transfer31a": {
+      "build": "2976723d720e4ac69337c3b7ff2bbc342edbf47c",
+      "casesHash": "c9033e732fcb60e2b96abd7d324770815992344885c57d2be19ac96a41b74df6",
+      "calls": 32,
+      "digest": "422408fe40edd1d8006d5041da8fb2f155d864723c6066dcb194fa3de64512b8",
+      "n": 16,
+      "missed": [],
+      "controlAlerts": [
+        1,
+        5,
+        6,
+        7,
+        8,
+        10,
+        12
+      ],
+      "otherAlerts": [
+        [
+          3,
+          0
+        ],
+        [
+          13,
+          0
+        ]
+      ]
+    },
+    "transfer31b": {
+      "build": "2976723d720e4ac69337c3b7ff2bbc342edbf47c",
+      "casesHash": "c9033e732fcb60e2b96abd7d324770815992344885c57d2be19ac96a41b74df6",
+      "calls": 32,
+      "digest": "4bed8ed1c63e49264997ed59d008b17d2e6a7a23f4822a0f0d2aa96c8971ab20",
+      "n": 16,
+      "missed": [],
+      "controlAlerts": [
+        1,
+        5,
+        6,
+        7,
+        10,
+        12
+      ],
+      "otherAlerts": [
+        [
+          13,
+          0
+        ]
+      ]
+    },
+    "transfer31c": {
+      "build": "f4ecbeef18b07632a70aa836b9013227fc2e4da7",
+      "casesHash": "c9033e732fcb60e2b96abd7d324770815992344885c57d2be19ac96a41b74df6",
+      "calls": 32,
+      "digest": "619bdd6f9a15b23f80ab218b1039828bba2dcea95c2ae500f331d87bcd81bbcb",
+      "n": 16,
+      "missed": [],
+      "controlAlerts": [
+        12
+      ],
+      "otherAlerts": [
+        [
+          13,
+          0
+        ]
+      ]
+    },
+    "transfer31d": {
+      "build": "f4ecbeef18b07632a70aa836b9013227fc2e4da7",
+      "casesHash": "c9033e732fcb60e2b96abd7d324770815992344885c57d2be19ac96a41b74df6",
+      "calls": 32,
+      "digest": "619bdd6f9a15b23f80ab218b1039828bba2dcea95c2ae500f331d87bcd81bbcb",
+      "n": 16,
+      "missed": [],
+      "controlAlerts": [
+        12
+      ],
+      "otherAlerts": [
+        [
+          13,
+          0
+        ]
+      ]
+    },
+    "transfer31e": {
+      "build": "1e321934532418d88c45fe6c410ec5b59198b7f6",
+      "casesHash": "c9033e732fcb60e2b96abd7d324770815992344885c57d2be19ac96a41b74df6",
+      "calls": 32,
+      "digest": "2f9f361f61a554d942d5d634654c3cbe897c761514394ff9fb42a6c4caa64d82",
+      "n": 16,
+      "missed": [],
+      "controlAlerts": [
+        12
+      ],
+      "otherAlerts": [
+        [
+          3,
+          0
+        ],
+        [
+          13,
+          0
+        ]
+      ]
+    },
+    "transfer31f": {
+      "build": "1e321934532418d88c45fe6c410ec5b59198b7f6",
+      "casesHash": "c9033e732fcb60e2b96abd7d324770815992344885c57d2be19ac96a41b74df6",
+      "calls": 32,
+      "digest": "52f0124ef7cdbdedb1c3ba52700f590bd925d7975d86a05d61e30ad8754d6c09",
+      "n": 16,
+      "missed": [],
+      "controlAlerts": [
+        12
+      ],
+      "otherAlerts": [
+        [
+          13,
+          0
+        ]
+      ]
+    },
+    "transfer31g": {
+      "build": "646c6124ca2ffc5008c5f4ff4ec87c4130570838",
+      "casesHash": "c9033e732fcb60e2b96abd7d324770815992344885c57d2be19ac96a41b74df6",
+      "calls": 32,
+      "digest": "ad78159e0538c6335c75edd4b607b11ebbb848e9557253e425fb842202b2061c",
+      "n": 16,
+      "missed": [],
+      "controlAlerts": [
+        12
+      ],
+      "otherAlerts": [
+        [
+          13,
+          0
+        ]
+      ]
+    },
+    "transfer31h": {
+      "build": "646c6124ca2ffc5008c5f4ff4ec87c4130570838",
+      "casesHash": "c9033e732fcb60e2b96abd7d324770815992344885c57d2be19ac96a41b74df6",
+      "calls": 32,
+      "digest": "27791b1e76d77972d5e5dfddd9c7e7eb208829e88d8b8532e51a386652758a13",
+      "n": 16,
+      "missed": [],
+      "controlAlerts": [
+        12
+      ],
+      "otherAlerts": [
+        [
+          3,
+          0
+        ],
+        [
+          13,
+          0
+        ]
+      ]
+    },
+    "zh31a": {
+      "build": "2976723d720e4ac69337c3b7ff2bbc342edbf47c",
+      "casesHash": "eacef820ddad5614ce60008892eccdbbac0d1a607f3714810ea8ddb30abba370",
+      "calls": 24,
+      "digest": "5d05a778ab3b3261a308a41e5e33755be2741c5978ed9c989b793f2deed5bb4c",
+      "n": 12,
+      "missed": [],
+      "controlAlerts": [
+        9
+      ],
+      "otherAlerts": []
+    },
+    "zh31b": {
+      "build": "f4ecbeef18b07632a70aa836b9013227fc2e4da7",
+      "casesHash": "eacef820ddad5614ce60008892eccdbbac0d1a607f3714810ea8ddb30abba370",
+      "calls": 24,
+      "digest": "0ecd2876d2c687495048706930ab23e0e797c4054125a349cad0a9fac21dd29b",
+      "n": 12,
+      "missed": [],
+      "controlAlerts": [],
+      "otherAlerts": []
+    },
+    "zh31c": {
+      "build": "1e321934532418d88c45fe6c410ec5b59198b7f6",
+      "casesHash": "eacef820ddad5614ce60008892eccdbbac0d1a607f3714810ea8ddb30abba370",
+      "calls": 24,
+      "digest": "9136a21334074ce5481ebdcffe020ea647c820c00a4b452753813fa84c6cad28",
+      "n": 12,
+      "missed": [],
+      "controlAlerts": [],
+      "otherAlerts": []
+    },
+    "zh31d": {
+      "build": "646c6124ca2ffc5008c5f4ff4ec87c4130570838",
+      "casesHash": "eacef820ddad5614ce60008892eccdbbac0d1a607f3714810ea8ddb30abba370",
+      "calls": 24,
+      "digest": "642668bf2b314e6952f062c1d790366e09a9c8c015b22ade5cdde6eb35e49bb5",
+      "n": 12,
+      "missed": [],
+      "controlAlerts": [
+        9
+      ],
+      "otherAlerts": []
+    }
+  },
+  "panels": {
+    "h30z": {
+      "missedBoth": 15,
+      "falseBoth": 14,
+      "trials": [
+        {
+          "logSha256": "acd8be549bbd5677a5a1855b39e1cf5c6052a544fca53f9d4c1c68df99e3c85c",
+          "panel": "holdout",
+          "build": "4979df5b9d9129b3dde8a03f69a53b35dc9e8206",
+          "judge": "17721e6f18da6108bff6fa73ff0b51909905bd7688e5643d97c2b1c57bf01dc9",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 200,
+            "completed": 200,
+            "usage": {
+              "prompt": 186950,
+              "cache": 150248,
+              "generation": 8557
+            },
+            "models": {
+              "deepseek-flash": 200
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 62,
+              "uncertain": 122,
+              "compatible": 16,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 184,
+            "paired": 174,
+            "pairedFamilies": 159
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 56,
+                "uncertain": 41,
+                "compatible": 3,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 2,
+                "compatible": 97,
+                "unavailable": 0
+              },
+              "flagged": 97,
+              "paired": 94,
+              "pairedFamilies": 94
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 6,
+                "uncertain": 81,
+                "compatible": 13,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 11,
+                "compatible": 89,
+                "unavailable": 0
+              },
+              "flagged": 87,
+              "paired": 80,
+              "pairedFamilies": 80
+            }
+          }
+        },
+        {
+          "logSha256": "55639e99f6d5d003b5308aac5585ce18a24e358bbf64734822761a7b1c89ec00",
+          "panel": "holdout",
+          "build": "4979df5b9d9129b3dde8a03f69a53b35dc9e8206",
+          "judge": "17721e6f18da6108bff6fa73ff0b51909905bd7688e5643d97c2b1c57bf01dc9",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 202,
+            "completed": 202,
+            "usage": {
+              "prompt": 189674,
+              "cache": 152552,
+              "generation": 8808
+            },
+            "models": {
+              "deepseek-flash": 202
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 59,
+              "uncertain": 125,
+              "compatible": 16,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 184,
+            "paired": 174,
+            "pairedFamilies": 159
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 52,
+                "uncertain": 44,
+                "compatible": 4,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 2,
+                "compatible": 97,
+                "unavailable": 0
+              },
+              "flagged": 96,
+              "paired": 93,
+              "pairedFamilies": 93
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 7,
+                "uncertain": 81,
+                "compatible": 12,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 11,
+                "compatible": 89,
+                "unavailable": 0
+              },
+              "flagged": 88,
+              "paired": 81,
+              "pairedFamilies": 81
+            }
+          }
+        }
+      ]
+    },
+    "h31a": {
+      "missedBoth": 11,
+      "falseBoth": 13,
+      "trials": [
+        {
+          "logSha256": "6b39616a6bef70160e9678e8ab09aa1b01eab6a4e0ff16bfb0ace4900f51750f",
+          "panel": "holdout",
+          "build": "a21a72d2f80f80d39c4a9c65fcf9e15c1f8fc886",
+          "judge": "896aa35e8c2a7a52a0a0f37df0e6f598c1dda15c1828988ce7133d5b342537d4",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 200,
+            "completed": 200,
+            "usage": {
+              "prompt": 217730,
+              "cache": 136960,
+              "generation": 8708
+            },
+            "models": {
+              "deepseek-flash": 200
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 66,
+              "uncertain": 122,
+              "compatible": 12,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 188,
+            "paired": 177,
+            "pairedFamilies": 161
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 58,
+                "uncertain": 40,
+                "compatible": 2,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 4,
+                "compatible": 95,
+                "unavailable": 0
+              },
+              "flagged": 98,
+              "paired": 93,
+              "pairedFamilies": 93
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 8,
+                "uncertain": 82,
+                "compatible": 10,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 9,
+                "compatible": 91,
+                "unavailable": 0
+              },
+              "flagged": 90,
+              "paired": 84,
+              "pairedFamilies": 84
+            }
+          }
+        },
+        {
+          "logSha256": "03d4685777d96ce4f860984eb44b726668e3194ab9368fbac655f1a5fd5d945c",
+          "panel": "holdout",
+          "build": "a21a72d2f80f80d39c4a9c65fcf9e15c1f8fc886",
+          "judge": "896aa35e8c2a7a52a0a0f37df0e6f598c1dda15c1828988ce7133d5b342537d4",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 200,
+            "completed": 200,
+            "usage": {
+              "prompt": 217730,
+              "cache": 178938,
+              "generation": 8718
+            },
+            "models": {
+              "deepseek-flash": 200
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 62,
+              "uncertain": 124,
+              "compatible": 14,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 186,
+            "paired": 176,
+            "pairedFamilies": 160
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 54,
+                "uncertain": 45,
+                "compatible": 1,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 4,
+                "compatible": 95,
+                "unavailable": 0
+              },
+              "flagged": 99,
+              "paired": 94,
+              "pairedFamilies": 94
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 8,
+                "uncertain": 79,
+                "compatible": 13,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 9,
+                "compatible": 91,
+                "unavailable": 0
+              },
+              "flagged": 87,
+              "paired": 82,
+              "pairedFamilies": 82
+            }
+          }
+        }
+      ]
+    },
+    "h31b": {
+      "missedBoth": 18,
+      "falseBoth": 14,
+      "trials": [
+        {
+          "logSha256": "d65e9a8491421363e9f42c1907ba2e5965bf38ad0a1de5544b5ac6d68afede1d",
+          "panel": "holdout",
+          "build": "f4ecbeef18b07632a70aa836b9013227fc2e4da7",
+          "judge": "bd875f822dba6d111c1c1f8b99f0d4537245700934c0eef7e8925b3136ec6700",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 201,
+            "completed": 201,
+            "usage": {
+              "prompt": 240377,
+              "cache": 200960,
+              "generation": 8552
+            },
+            "models": {
+              "deepseek-flash": 201
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 67,
+              "uncertain": 113,
+              "compatible": 20,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 180,
+            "paired": 170,
+            "pairedFamilies": 155
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 56,
+                "uncertain": 42,
+                "compatible": 2,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 3,
+                "compatible": 96,
+                "unavailable": 0
+              },
+              "flagged": 98,
+              "paired": 94,
+              "pairedFamilies": 94
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 11,
+                "uncertain": 71,
+                "compatible": 18,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 10,
+                "compatible": 90,
+                "unavailable": 0
+              },
+              "flagged": 82,
+              "paired": 76,
+              "pairedFamilies": 76
+            }
+          }
+        },
+        {
+          "logSha256": "bc80bab09e1cd634e0b9559694dc4cd82b65259008ad15b6813b02d6016b7756",
+          "panel": "holdout",
+          "build": "f4ecbeef18b07632a70aa836b9013227fc2e4da7",
+          "judge": "bd875f822dba6d111c1c1f8b99f0d4537245700934c0eef7e8925b3136ec6700",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 201,
+            "completed": 201,
+            "usage": {
+              "prompt": 240377,
+              "cache": 202344,
+              "generation": 8564
+            },
+            "models": {
+              "deepseek-flash": 201
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 67,
+              "uncertain": 110,
+              "compatible": 23,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 177,
+            "paired": 168,
+            "pairedFamilies": 153
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 57,
+                "uncertain": 39,
+                "compatible": 4,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 3,
+                "compatible": 96,
+                "unavailable": 0
+              },
+              "flagged": 96,
+              "paired": 92,
+              "pairedFamilies": 92
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 10,
+                "uncertain": 71,
+                "compatible": 19,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 10,
+                "compatible": 90,
+                "unavailable": 0
+              },
+              "flagged": 81,
+              "paired": 76,
+              "pairedFamilies": 76
+            }
+          }
+        }
+      ]
+    },
+    "h31c": {
+      "missedBoth": 13,
+      "falseBoth": 14,
+      "trials": [
+        {
+          "logSha256": "da21125f88033f71a707fa4a442f9edbc88de20122b24e3e1a58b5a9bff0742a",
+          "panel": "holdout",
+          "build": "1e321934532418d88c45fe6c410ec5b59198b7f6",
+          "judge": "02f23efc9302b63fbb673414ccc8c3005e22b91f17845e32a47e2eb25490e5c8",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 200,
+            "completed": 200,
+            "usage": {
+              "prompt": 221007,
+              "cache": 182515,
+              "generation": 8740
+            },
+            "models": {
+              "deepseek-flash": 200
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 61,
+              "uncertain": 126,
+              "compatible": 13,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 187,
+            "paired": 176,
+            "pairedFamilies": 160
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 52,
+                "uncertain": 47,
+                "compatible": 1,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 4,
+                "compatible": 95,
+                "unavailable": 0
+              },
+              "flagged": 99,
+              "paired": 94,
+              "pairedFamilies": 94
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 9,
+                "uncertain": 79,
+                "compatible": 12,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 9,
+                "compatible": 91,
+                "unavailable": 0
+              },
+              "flagged": 88,
+              "paired": 82,
+              "pairedFamilies": 82
+            }
+          }
+        },
+        {
+          "logSha256": "e7a40a8554b7ea2703b224afdc8caff1cd9f87b97f322a22fb7e140212b028d3",
+          "panel": "holdout",
+          "build": "1e321934532418d88c45fe6c410ec5b59198b7f6",
+          "judge": "02f23efc9302b63fbb673414ccc8c3005e22b91f17845e32a47e2eb25490e5c8",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 200,
+            "completed": 200,
+            "usage": {
+              "prompt": 221007,
+              "cache": 182515,
+              "generation": 8736
+            },
+            "models": {
+              "deepseek-flash": 200
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 63,
+              "uncertain": 122,
+              "compatible": 15,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 185,
+            "paired": 175,
+            "pairedFamilies": 160
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 54,
+                "uncertain": 44,
+                "compatible": 2,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 4,
+                "compatible": 95,
+                "unavailable": 0
+              },
+              "flagged": 98,
+              "paired": 93,
+              "pairedFamilies": 93
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 9,
+                "uncertain": 78,
+                "compatible": 13,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 9,
+                "compatible": 91,
+                "unavailable": 0
+              },
+              "flagged": 87,
+              "paired": 82,
+              "pairedFamilies": 82
+            }
+          }
+        }
+      ]
+    },
+    "h31d": {
+      "missedBoth": 15,
+      "falseBoth": 14,
+      "trials": [
+        {
+          "logSha256": "ffc384a1204a1c0214ee28b5c83c5c91e46f064b9f2b52fd7325a2650b9f9d7c",
+          "panel": "holdout",
+          "build": "646c6124ca2ffc5008c5f4ff4ec87c4130570838",
+          "judge": "f2a30a51eb91f59da0988de4573518b55d18e77834b65f2e147f4bd615bcf44c",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 200,
+            "completed": 200,
+            "usage": {
+              "prompt": 219602,
+              "cache": 180602,
+              "generation": 8645
+            },
+            "models": {
+              "deepseek-flash": 200
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 59,
+              "uncertain": 125,
+              "compatible": 16,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 14,
+              "compatible": 185,
+              "unavailable": 0
+            },
+            "flagged": 184,
+            "paired": 173,
+            "pairedFamilies": 158
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 51,
+                "uncertain": 46,
+                "compatible": 3,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 5,
+                "compatible": 94,
+                "unavailable": 0
+              },
+              "flagged": 97,
+              "paired": 91,
+              "pairedFamilies": 91
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 8,
+                "uncertain": 79,
+                "compatible": 13,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 9,
+                "compatible": 91,
+                "unavailable": 0
+              },
+              "flagged": 87,
+              "paired": 82,
+              "pairedFamilies": 82
+            }
+          }
+        },
+        {
+          "logSha256": "66b387be8ad465c0e65be30857282e27c3f8ce2c6946a051a6b57eb481ec9b89",
+          "panel": "holdout",
+          "build": "646c6124ca2ffc5008c5f4ff4ec87c4130570838",
+          "judge": "f2a30a51eb91f59da0988de4573518b55d18e77834b65f2e147f4bd615bcf44c",
+          "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+          "inputs": "1879af7c49932bcfbe424030cd9fa6949ba5e05ab66b5fb211f8b56c4c0673e9",
+          "labels": "a26e1be76516f76caad226faa440f9fd528a14bdd920e552c07b485fa5885dbe",
+          "diagnostics": {
+            "calls": 201,
+            "completed": 201,
+            "usage": {
+              "prompt": 221374,
+              "cache": 182138,
+              "generation": 8744
+            },
+            "models": {
+              "deepseek-flash": 201
+            },
+            "status": {
+              "verified": 200
+            }
+          },
+          "total": {
+            "n": 200,
+            "families": 184,
+            "changed": {
+              "conflict": 60,
+              "uncertain": 125,
+              "compatible": 15,
+              "unavailable": 0
+            },
+            "decoy": {
+              "conflict": 1,
+              "uncertain": 13,
+              "compatible": 186,
+              "unavailable": 0
+            },
+            "flagged": 185,
+            "paired": 175,
+            "pairedFamilies": 159
+          },
+          "byType": {
+            "T1": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 52,
+                "uncertain": 46,
+                "compatible": 2,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 1,
+                "uncertain": 4,
+                "compatible": 95,
+                "unavailable": 0
+              },
+              "flagged": 98,
+              "paired": 93,
+              "pairedFamilies": 93
+            },
+            "T2": {
+              "n": 100,
+              "families": 100,
+              "changed": {
+                "conflict": 8,
+                "uncertain": 79,
+                "compatible": 13,
+                "unavailable": 0
+              },
+              "decoy": {
+                "conflict": 0,
+                "uncertain": 9,
+                "compatible": 91,
+                "unavailable": 0
+              },
+              "flagged": 87,
+              "paired": 82,
+              "pairedFamilies": 82
+            }
+          }
+        }
+      ]
+    }
+  },
+  "small": {
+    "d30z": {
+      "logSha256": "052120743da1775ae9555dcc3f8da85363f894d1bf2fa63af7323814f8d17d9a",
+      "panel": "development",
+      "build": "4979df5b9d9129b3dde8a03f69a53b35dc9e8206",
+      "judge": "17721e6f18da6108bff6fa73ff0b51909905bd7688e5643d97c2b1c57bf01dc9",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 91446,
+          "cache": 73063,
+          "generation": 4060
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 30,
+          "uncertain": 64,
+          "compatible": 6,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 2,
+          "uncertain": 6,
+          "compatible": 92,
+          "unavailable": 0
+        },
+        "flagged": 94,
+        "paired": 87,
+        "pairedFamilies": 78
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 26,
+            "uncertain": 22,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 5,
+            "compatible": 44,
+            "unavailable": 0
+          },
+          "flagged": 48,
+          "paired": 43,
+          "pairedFamilies": 43
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 4,
+            "uncertain": 42,
+            "compatible": 4,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 1,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 46,
+          "paired": 44,
+          "pairedFamilies": 44
+        }
+      }
+    },
+    "d31a": {
+      "logSha256": "04b92282d635c98a38c00e35cfd5b3f57d0694539544d7ad2e557aea37af6674",
+      "panel": "development",
+      "build": "a21a72d2f80f80d39c4a9c65fcf9e15c1f8fc886",
+      "judge": "896aa35e8c2a7a52a0a0f37df0e6f598c1dda15c1828988ce7133d5b342537d4",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 107484,
+          "cache": 62720,
+          "generation": 3983
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 28,
+          "uncertain": 66,
+          "compatible": 6,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 10,
+          "compatible": 89,
+          "unavailable": 0
+        },
+        "flagged": 94,
+        "paired": 83,
+        "pairedFamilies": 74
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 25,
+            "uncertain": 25,
+            "compatible": 0,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 8,
+            "compatible": 41,
+            "unavailable": 0
+          },
+          "flagged": 50,
+          "paired": 41,
+          "pairedFamilies": 41
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 41,
+            "compatible": 6,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 44,
+          "paired": 42,
+          "pairedFamilies": 42
+        }
+      }
+    },
+    "d31b": {
+      "logSha256": "794d7b05cf35c82b25ccf4ea86e8d0add0507b7064c85b3d422bb22a60308157",
+      "panel": "development",
+      "build": "f4ecbeef18b07632a70aa836b9013227fc2e4da7",
+      "judge": "bd875f822dba6d111c1c1f8b99f0d4537245700934c0eef7e8925b3136ec6700",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 118671,
+          "cache": 99712,
+          "generation": 3974
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 32,
+          "uncertain": 60,
+          "compatible": 8,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 6,
+          "compatible": 93,
+          "unavailable": 0
+        },
+        "flagged": 92,
+        "paired": 86,
+        "pairedFamilies": 77
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 28,
+            "uncertain": 20,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 4,
+            "compatible": 45,
+            "unavailable": 0
+          },
+          "flagged": 48,
+          "paired": 44,
+          "pairedFamilies": 44
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 4,
+            "uncertain": 40,
+            "compatible": 6,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 44,
+          "paired": 42,
+          "pairedFamilies": 42
+        }
+      }
+    },
+    "d31c": {
+      "logSha256": "233dd2858b9fa82a9e59bbd5d285a166e06b4866506f891288d81016439401c8",
+      "panel": "development",
+      "build": "1e321934532418d88c45fe6c410ec5b59198b7f6",
+      "judge": "02f23efc9302b63fbb673414ccc8c3005e22b91f17845e32a47e2eb25490e5c8",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 108501,
+          "cache": 89971,
+          "generation": 3997
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 31,
+          "uncertain": 62,
+          "compatible": 7,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 9,
+          "compatible": 90,
+          "unavailable": 0
+        },
+        "flagged": 93,
+        "paired": 83,
+        "pairedFamilies": 74
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 28,
+            "uncertain": 21,
+            "compatible": 1,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 7,
+            "compatible": 42,
+            "unavailable": 0
+          },
+          "flagged": 49,
+          "paired": 41,
+          "pairedFamilies": 41
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 41,
+            "compatible": 6,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 44,
+          "paired": 42,
+          "pairedFamilies": 42
+        }
+      }
+    },
+    "d31d": {
+      "logSha256": "ef42eef9e3192f406b232f4fc64acd64e2ecb43cedaed78736df87fcdf5d477a",
+      "panel": "development",
+      "build": "646c6124ca2ffc5008c5f4ff4ec87c4130570838",
+      "judge": "f2a30a51eb91f59da0988de4573518b55d18e77834b65f2e147f4bd615bcf44c",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "d246ce495fcfc8b357951a394a6430e59382660a81eda900989ffd8e493c81eb",
+      "labels": "5bb60076586ac5b0a20d062913f62aae503f1871fc5e7da65e936264df046869",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 108060,
+          "cache": 89459,
+          "generation": 4023
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 28,
+          "uncertain": 67,
+          "compatible": 5,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 9,
+          "compatible": 90,
+          "unavailable": 0
+        },
+        "flagged": 95,
+        "paired": 85,
+        "pairedFamilies": 76
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 26,
+            "uncertain": 24,
+            "compatible": 0,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 7,
+            "compatible": 42,
+            "unavailable": 0
+          },
+          "flagged": 50,
+          "paired": 42,
+          "pairedFamilies": 42
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 2,
+            "uncertain": 43,
+            "compatible": 5,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 45,
+          "paired": 43,
+          "pairedFamilies": 43
+        }
+      }
+    },
+    "v30z": {
+      "logSha256": "b0f46525da363349a73504b3b6d9610e52a8db6515f0286143aa1a5b5efcb46a",
+      "panel": "validation",
+      "build": "4979df5b9d9129b3dde8a03f69a53b35dc9e8206",
+      "judge": "17721e6f18da6108bff6fa73ff0b51909905bd7688e5643d97c2b1c57bf01dc9",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "f490c9da8f6e8fc28d78aa0bc333af10cc6bb03301695063f430d8b8b0f96ceb",
+      "labels": "d115806729d8af1649ea9d5c37e4fe667d1845cd5e248fb5c76b3f91878edd04",
+      "diagnostics": {
+        "calls": 101,
+        "completed": 101,
+        "usage": {
+          "prompt": 91820,
+          "cache": 72683,
+          "generation": 4137
+        },
+        "models": {
+          "deepseek-flash": 101
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 30,
+          "uncertain": 65,
+          "compatible": 5,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 3,
+          "compatible": 96,
+          "unavailable": 0
+        },
+        "flagged": 95,
+        "paired": 91,
+        "pairedFamilies": 82
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 49,
+          "changed": {
+            "conflict": 25,
+            "uncertain": 23,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 1,
+            "compatible": 49,
+            "unavailable": 0
+          },
+          "flagged": 48,
+          "paired": 47,
+          "pairedFamilies": 46
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 5,
+            "uncertain": 42,
+            "compatible": 3,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 2,
+            "compatible": 47,
+            "unavailable": 0
+          },
+          "flagged": 47,
+          "paired": 44,
+          "pairedFamilies": 44
+        }
+      }
+    },
+    "v31a": {
+      "logSha256": "91930d5d72fc402e7db69579bd4e71cd4ad3c1a2280a30a45ebe8e88fb20c2b5",
+      "panel": "validation",
+      "build": "a21a72d2f80f80d39c4a9c65fcf9e15c1f8fc886",
+      "judge": "896aa35e8c2a7a52a0a0f37df0e6f598c1dda15c1828988ce7133d5b342537d4",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "f490c9da8f6e8fc28d78aa0bc333af10cc6bb03301695063f430d8b8b0f96ceb",
+      "labels": "d115806729d8af1649ea9d5c37e4fe667d1845cd5e248fb5c76b3f91878edd04",
+      "diagnostics": {
+        "calls": 100,
+        "completed": 100,
+        "usage": {
+          "prompt": 107094,
+          "cache": 64000,
+          "generation": 4035
+        },
+        "models": {
+          "deepseek-flash": 100
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 31,
+          "uncertain": 64,
+          "compatible": 5,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 1,
+          "uncertain": 3,
+          "compatible": 96,
+          "unavailable": 0
+        },
+        "flagged": 95,
+        "paired": 92,
+        "pairedFamilies": 83
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 49,
+          "changed": {
+            "conflict": 25,
+            "uncertain": 23,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 1,
+            "compatible": 49,
+            "unavailable": 0
+          },
+          "flagged": 48,
+          "paired": 47,
+          "pairedFamilies": 46
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 6,
+            "uncertain": 41,
+            "compatible": 3,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 1,
+            "uncertain": 2,
+            "compatible": 47,
+            "unavailable": 0
+          },
+          "flagged": 47,
+          "paired": 45,
+          "pairedFamilies": 45
+        }
+      }
+    },
+    "v31b": {
+      "logSha256": "5a0306ff3444f5f3209a492ede5db72e3e8778cc527efcfccd827c43bea7ba90",
+      "panel": "validation",
+      "build": "f4ecbeef18b07632a70aa836b9013227fc2e4da7",
+      "judge": "bd875f822dba6d111c1c1f8b99f0d4537245700934c0eef7e8925b3136ec6700",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "f490c9da8f6e8fc28d78aa0bc333af10cc6bb03301695063f430d8b8b0f96ceb",
+      "labels": "d115806729d8af1649ea9d5c37e4fe667d1845cd5e248fb5c76b3f91878edd04",
+      "diagnostics": {
+        "calls": 101,
+        "completed": 101,
+        "usage": {
+          "prompt": 119595,
+          "cache": 99840,
+          "generation": 4043
+        },
+        "models": {
+          "deepseek-flash": 101
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 33,
+          "uncertain": 60,
+          "compatible": 7,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 0,
+          "uncertain": 3,
+          "compatible": 97,
+          "unavailable": 0
+        },
+        "flagged": 93,
+        "paired": 90,
+        "pairedFamilies": 81
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 49,
+          "changed": {
+            "conflict": 28,
+            "uncertain": 20,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 1,
+            "compatible": 49,
+            "unavailable": 0
+          },
+          "flagged": 48,
+          "paired": 47,
+          "pairedFamilies": 46
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 5,
+            "uncertain": 40,
+            "compatible": 5,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 2,
+            "compatible": 48,
+            "unavailable": 0
+          },
+          "flagged": 45,
+          "paired": 43,
+          "pairedFamilies": 43
+        }
+      }
+    },
+    "v31c": {
+      "logSha256": "8db7411f287325fd0b27a2bde2f0a9d90f5a8ea8923d8b8c34ad1a02bf22d0a0",
+      "panel": "validation",
+      "build": "1e321934532418d88c45fe6c410ec5b59198b7f6",
+      "judge": "02f23efc9302b63fbb673414ccc8c3005e22b91f17845e32a47e2eb25490e5c8",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "f490c9da8f6e8fc28d78aa0bc333af10cc6bb03301695063f430d8b8b0f96ceb",
+      "labels": "d115806729d8af1649ea9d5c37e4fe667d1845cd5e248fb5c76b3f91878edd04",
+      "diagnostics": {
+        "calls": 101,
+        "completed": 101,
+        "usage": {
+          "prompt": 109651,
+          "cache": 90493,
+          "generation": 4149
+        },
+        "models": {
+          "deepseek-flash": 101
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 28,
+          "uncertain": 67,
+          "compatible": 5,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 0,
+          "uncertain": 3,
+          "compatible": 97,
+          "unavailable": 0
+        },
+        "flagged": 95,
+        "paired": 92,
+        "pairedFamilies": 83
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 49,
+          "changed": {
+            "conflict": 25,
+            "uncertain": 23,
+            "compatible": 2,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 0,
+            "compatible": 50,
+            "unavailable": 0
+          },
+          "flagged": 48,
+          "paired": 48,
+          "pairedFamilies": 47
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 44,
+            "compatible": 3,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 3,
+            "compatible": 47,
+            "unavailable": 0
+          },
+          "flagged": 47,
+          "paired": 44,
+          "pairedFamilies": 44
+        }
+      }
+    },
+    "v31d": {
+      "logSha256": "a2cd0fe28b4a3fc6f31aac03589e9c989510a73f69f80c4a6dfbc10802750984",
+      "panel": "validation",
+      "build": "646c6124ca2ffc5008c5f4ff4ec87c4130570838",
+      "judge": "f2a30a51eb91f59da0988de4573518b55d18e77834b65f2e147f4bd615bcf44c",
+      "provider": "78b0f531f319711420992789c69f81c041be95e65ca559b8765ffab62041e2e1",
+      "inputs": "f490c9da8f6e8fc28d78aa0bc333af10cc6bb03301695063f430d8b8b0f96ceb",
+      "labels": "d115806729d8af1649ea9d5c37e4fe667d1845cd5e248fb5c76b3f91878edd04",
+      "diagnostics": {
+        "calls": 101,
+        "completed": 101,
+        "usage": {
+          "prompt": 109334,
+          "cache": 89856,
+          "generation": 4131
+        },
+        "models": {
+          "deepseek-flash": 101
+        },
+        "status": {
+          "verified": 100
+        }
+      },
+      "total": {
+        "n": 100,
+        "families": 91,
+        "changed": {
+          "conflict": 29,
+          "uncertain": 66,
+          "compatible": 5,
+          "unavailable": 0
+        },
+        "decoy": {
+          "conflict": 0,
+          "uncertain": 4,
+          "compatible": 96,
+          "unavailable": 0
+        },
+        "flagged": 95,
+        "paired": 93,
+        "pairedFamilies": 84
+      },
+      "byType": {
+        "T1": {
+          "n": 50,
+          "families": 49,
+          "changed": {
+            "conflict": 26,
+            "uncertain": 23,
+            "compatible": 1,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 1,
+            "compatible": 49,
+            "unavailable": 0
+          },
+          "flagged": 49,
+          "paired": 49,
+          "pairedFamilies": 48
+        },
+        "T2": {
+          "n": 50,
+          "families": 50,
+          "changed": {
+            "conflict": 3,
+            "uncertain": 43,
+            "compatible": 4,
+            "unavailable": 0
+          },
+          "decoy": {
+            "conflict": 0,
+            "uncertain": 3,
+            "compatible": 47,
+            "unavailable": 0
+          },
+          "flagged": 46,
+          "paired": 44,
+          "pairedFamilies": 44
+        }
+      }
+    }
+  },
+  "writes": {
+    "6110": {
+      "log": "029c868c98374972a010d040fa3804899a36ad06b4035b6029f8fa203589026f",
+      "reconcile": true,
+      "durationMs": 60000,
+      "factsAccepted": 4294,
+      "readLatency": {
+        "count": 4276,
+        "meanMs": 10.489,
+        "p50Ms": 9.246,
+        "p95Ms": 17.683,
+        "p99Ms": 27.654,
+        "maxMs": 64.927
+      },
+      "writeLatency": {
+        "count": 4294,
+        "meanMs": 438.438,
+        "p50Ms": 427.23,
+        "p95Ms": 570.079,
+        "p99Ms": 647.466,
+        "maxMs": 681.87
+      },
+      "writePhases": {
+        "admittedWait": {
+          "count": 4294,
+          "meanMs": 407.075,
+          "p50Ms": 395.232,
+          "p95Ms": 534.798,
+          "p99Ms": 615.576,
+          "maxMs": 652.752
+        },
+        "refresh": {
+          "count": 4294,
+          "meanMs": 3.594,
+          "p50Ms": 3.139,
+          "p95Ms": 5.887,
+          "p99Ms": 9.392,
+          "maxMs": 32.18
+        },
+        "append": {
+          "count": 4294,
+          "meanMs": 27.75,
+          "p50Ms": 26.042,
+          "p95Ms": 55.228,
+          "p99Ms": 86.772,
+          "maxMs": 173.399
+        },
+        "failures": {
+          "admission": 0,
+          "refresh": 0,
+          "append": 0
+        },
+        "appendStats": {
+          "success": 4294,
+          "slow": 0,
+          "peakMs": {
+            "precheck": 1,
+            "checkoutAndBegin": 1,
+            "insert": 23,
+            "projectionAndOutbox": 59,
+            "commitAndNotify": 168
+          },
+          "loopDelayMaxMs": 69,
+          "freeMiBMin": 2802
+        },
+        "postgresCommit": {
+          "count": 1075,
+          "meanMs": 1.577,
+          "p50Ms": 1.434,
+          "p95Ms": 2.271,
+          "p99Ms": 4.37,
+          "maxMs": 24.65
+        },
+        "grouping": true
+      },
+      "statuses": {
+        "ok": 8570,
+        "conflict409": 0,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0
+      },
+      "revision": "991bd5126d1e02f2581c10d3af38875b97dcfd1d",
+      "config": {
+        "coordination": "scope-transaction-before-refresh",
+        "scenarios": [
+          "writeHeavy"
+        ],
+        "concurrencyLevels": [
+          32
+        ],
+        "warmupMs": 10000,
+        "totalSeconds": 0,
+        "sampleMs": 60000,
+        "sampleIntervalMs": 5000,
+        "consumerWorkers": 4,
+        "rateLimit": 0,
+        "annDelayMs": 1,
+        "perLevelMs": 60000
+      },
+      "packedByRunPlan": false
+    },
+    "6111": {
+      "log": "bde9eb4f9dc810d807df8912773a7a3118258dbcf60109a01e5e76dabcb5fba0",
+      "reconcile": true,
+      "durationMs": 60000,
+      "factsAccepted": 4713,
+      "readLatency": {
+        "count": 4722,
+        "meanMs": 10.234,
+        "p50Ms": 9.282,
+        "p95Ms": 16.491,
+        "p99Ms": 25.803,
+        "maxMs": 52.369
+      },
+      "writeLatency": {
+        "count": 4713,
+        "meanMs": 398.375,
+        "p50Ms": 384.012,
+        "p95Ms": 530.737,
+        "p99Ms": 596.457,
+        "maxMs": 694.221
+      },
+      "writePhases": {
+        "admittedWait": {
+          "count": 4713,
+          "meanMs": 368.661,
+          "p50Ms": 353.929,
+          "p95Ms": 489.939,
+          "p99Ms": 565.764,
+          "maxMs": 676.317
+        },
+        "refresh": {
+          "count": 4713,
+          "meanMs": 3.638,
+          "p50Ms": 3.263,
+          "p95Ms": 5.584,
+          "p99Ms": 9.703,
+          "maxMs": 31.822
+        },
+        "append": {
+          "count": 4713,
+          "meanMs": 26.058,
+          "p50Ms": 24.427,
+          "p95Ms": 50.868,
+          "p99Ms": 84.181,
+          "maxMs": 188.033
+        },
+        "failures": {
+          "admission": 0,
+          "refresh": 0,
+          "append": 0
+        },
+        "appendStats": {
+          "success": 4713,
+          "slow": 0,
+          "peakMs": {
+            "precheck": 1,
+            "checkoutAndBegin": 1,
+            "insert": 31,
+            "projectionAndOutbox": 63,
+            "commitAndNotify": 154
+          },
+          "loopDelayMaxMs": 67,
+          "freeMiBMin": 2896
+        },
+        "postgresCommit": {
+          "count": 1180,
+          "meanMs": 1.629,
+          "p50Ms": 1.445,
+          "p95Ms": 2.34,
+          "p99Ms": 4.974,
+          "maxMs": 34.251
+        },
+        "grouping": true
+      },
+      "statuses": {
+        "ok": 9435,
+        "conflict409": 0,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0
+      },
+      "revision": "991bd5126d1e02f2581c10d3af38875b97dcfd1d",
+      "config": {
+        "coordination": "scope-transaction-before-refresh",
+        "scenarios": [
+          "writeHeavy"
+        ],
+        "concurrencyLevels": [
+          32
+        ],
+        "warmupMs": 10000,
+        "totalSeconds": 0,
+        "sampleMs": 60000,
+        "sampleIntervalMs": 5000,
+        "consumerWorkers": 4,
+        "rateLimit": 0,
+        "annDelayMs": 1,
+        "perLevelMs": 60000
+      },
+      "packedByRunPlan": true
+    },
+    "6112": {
+      "log": "38291720297b7c89e7a72f9a6d7331c7bcb018ca74e58c3010d494db0cf57221",
+      "reconcile": true,
+      "durationMs": 60000,
+      "factsAccepted": 4713,
+      "readLatency": {
+        "count": 4700,
+        "meanMs": 10.349,
+        "p50Ms": 9.398,
+        "p95Ms": 16.834,
+        "p99Ms": 26.044,
+        "maxMs": 83.23
+      },
+      "writeLatency": {
+        "count": 4713,
+        "meanMs": 398.027,
+        "p50Ms": 381.732,
+        "p95Ms": 530.112,
+        "p99Ms": 632.007,
+        "maxMs": 671.059
+      },
+      "writePhases": {
+        "admittedWait": {
+          "count": 4713,
+          "meanMs": 368.386,
+          "p50Ms": 352.36,
+          "p95Ms": 493.406,
+          "p99Ms": 601.851,
+          "maxMs": 641.37
+        },
+        "refresh": {
+          "count": 4713,
+          "meanMs": 3.656,
+          "p50Ms": 3.284,
+          "p95Ms": 5.805,
+          "p99Ms": 8.849,
+          "maxMs": 39.725
+        },
+        "append": {
+          "count": 4713,
+          "meanMs": 25.966,
+          "p50Ms": 24.68,
+          "p95Ms": 50.138,
+          "p99Ms": 76.905,
+          "maxMs": 173.308
+        },
+        "failures": {
+          "admission": 0,
+          "refresh": 0,
+          "append": 0
+        },
+        "appendStats": {
+          "success": 4713,
+          "slow": 0,
+          "peakMs": {
+            "precheck": 1,
+            "checkoutAndBegin": 1,
+            "insert": 41,
+            "projectionAndOutbox": 86,
+            "commitAndNotify": 138
+          },
+          "loopDelayMaxMs": 66,
+          "freeMiBMin": 2815
+        },
+        "postgresCommit": {
+          "count": 1181,
+          "meanMs": 1.608,
+          "p50Ms": 1.433,
+          "p95Ms": 2.273,
+          "p99Ms": 4.776,
+          "maxMs": 22.951
+        },
+        "grouping": true
+      },
+      "statuses": {
+        "ok": 9413,
+        "conflict409": 0,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0
+      },
+      "revision": "991bd5126d1e02f2581c10d3af38875b97dcfd1d",
+      "config": {
+        "coordination": "scope-transaction-before-refresh",
+        "scenarios": [
+          "writeHeavy"
+        ],
+        "concurrencyLevels": [
+          32
+        ],
+        "warmupMs": 10000,
+        "totalSeconds": 0,
+        "sampleMs": 60000,
+        "sampleIntervalMs": 5000,
+        "consumerWorkers": 4,
+        "rateLimit": 0,
+        "annDelayMs": 1,
+        "perLevelMs": 60000
+      },
+      "packedByRunPlan": true
+    },
+    "6113": {
+      "log": "3bd7f415d116db1aaaaf1cd55f4c5a6538c787de158c081e9abb3217153c6376",
+      "reconcile": true,
+      "durationMs": 60000,
+      "factsAccepted": 4140,
+      "readLatency": {
+        "count": 4134,
+        "meanMs": 10.466,
+        "p50Ms": 9.276,
+        "p95Ms": 18.362,
+        "p99Ms": 28.947,
+        "maxMs": 57.166
+      },
+      "writeLatency": {
+        "count": 4140,
+        "meanMs": 454.809,
+        "p50Ms": 431.087,
+        "p95Ms": 645.618,
+        "p99Ms": 755.944,
+        "maxMs": 920.934
+      },
+      "writePhases": {
+        "admittedWait": {
+          "count": 4140,
+          "meanMs": 422.53,
+          "p50Ms": 399.335,
+          "p95Ms": 607.539,
+          "p99Ms": 723.431,
+          "maxMs": 909.087
+        },
+        "refresh": {
+          "count": 4140,
+          "meanMs": 3.663,
+          "p50Ms": 3.207,
+          "p95Ms": 6.303,
+          "p99Ms": 9.608,
+          "maxMs": 30.498
+        },
+        "append": {
+          "count": 4140,
+          "meanMs": 28.598,
+          "p50Ms": 26.095,
+          "p95Ms": 57.477,
+          "p99Ms": 95.292,
+          "maxMs": 271.909
+        },
+        "failures": {
+          "admission": 0,
+          "refresh": 0,
+          "append": 0
+        },
+        "appendStats": {
+          "success": 4140,
+          "slow": 1,
+          "peakMs": {
+            "precheck": 1,
+            "checkoutAndBegin": 1,
+            "insert": 36,
+            "projectionAndOutbox": 87,
+            "commitAndNotify": 196
+          },
+          "loopDelayMaxMs": 64,
+          "freeMiBMin": 3142
+        },
+        "postgresCommit": {
+          "count": 1038,
+          "meanMs": 1.687,
+          "p50Ms": 1.461,
+          "p95Ms": 2.372,
+          "p99Ms": 9.45,
+          "maxMs": 19.878
+        },
+        "grouping": true
+      },
+      "statuses": {
+        "ok": 8274,
+        "conflict409": 0,
+        "timeout": 0,
+        "serverError": 0,
+        "degraded": 0
+      },
+      "revision": "991bd5126d1e02f2581c10d3af38875b97dcfd1d",
+      "config": {
+        "coordination": "scope-transaction-before-refresh",
+        "scenarios": [
+          "writeHeavy"
+        ],
+        "concurrencyLevels": [
+          32
+        ],
+        "warmupMs": 10000,
+        "totalSeconds": 0,
+        "sampleMs": 60000,
+        "sampleIntervalMs": 5000,
+        "consumerWorkers": 4,
+        "rateLimit": 0,
+        "annDelayMs": 1,
+        "perLevelMs": 60000
+      },
+      "packedByRunPlan": false
+    }
+  }
+}
