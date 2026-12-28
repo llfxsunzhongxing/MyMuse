@@ -50,3 +50,83 @@ export function titleWeight(key: string, topic: string) {
   if (label.split(/[:._/-]/u).some((part) => part.trim() === subject)) return 9;
   return label.includes(subject) ? 7 : 4;
 }
+
+// Same effective day and no further clues. Keep score boundaries intact.
+// Defer similar openings, never discard a candidate or collapse versions.
+export function dayShortlist<T extends { score: number; value: string }>(
+  rows: readonly T[],
+  observed: (row: T) => boolean,
+) {
+  const opening = (s: string) =>
+    s
+      .slice(0, 64)
+      .split(/[。；;!?！？\n]/u, 1)[0]
+      .trim();
+  const selected: T[] = [];
+  for (let start = 0; start < rows.length && selected.length < 8; ) {
+    let end = start + 1;
+    while (end < rows.length && rows[end].score === rows[start].score) end++;
+    const distinct: T[] = [],
+      deferred: T[] = [];
+    const seen: Set<string>[] = [];
+    const slots = 8 - selected.length;
+    for (let i = start; i < end && distinct.length < slots; i++) {
+      const row = rows[i];
+      const s = opening(row.value);
+      const grams = new Set<string>();
+      for (let j = 1; j < s.length; j++) grams.add(s.slice(j - 1, j + 1));
+      if (
+        grams.size >= 8 &&
+        seen.some((previous) => {
+          let shared = 0;
+          for (const g of grams) if (previous.has(g)) shared++;
+          return shared * 100 >= 65 * (grams.size + previous.size - shared);
+        })
+      )
+        deferred.push(row);
+      else {
+        distinct.push(row);
+        seen.push(grams);
+      }
+    }
+    selected.push(
+      ...distinct
+        .concat(deferred)
+        .slice(0, slots)
+        .sort(
+          (a, b) =>
+            Number(observed(b)) - Number(observed(a)) ||
+            opening(b.value).length - opening(a.value).length,
+        ),
+    );
+    start = end;
+  }
+  return selected;
+}
+
+// A business ID may be reused. Only reorder an explicit ID-only lookup;
+// a shared ID in the body is not a reason to prefer that record.
+export function idChoices<T extends { value: string }>(
+  text: string,
+  id: string | undefined,
+  rows: T[],
+) {
+  if (!id || rows.length < 2 || rows.length > 8) return;
+  const intent = normalized(text).replaceAll(/\s+/gu, "");
+  const marker = normalized(id);
+  if (
+    !intent.includes(marker) ||
+    !/^(?:请)?(?:帮我)?(?:查找|查询|找出|查看|查)?(?:编号|单号)#(?:对应的?|的)?(?:记录|信息|资料)?[。.?？]?$/u.test(
+      intent.replace(marker, "#"),
+    )
+  )
+    return;
+  // Bound the preview and count each character once to avoid repetition bias.
+  const detail = (row: T) =>
+    new Set(
+      normalized(row.value.slice(0, 128))
+        .replaceAll(marker, "")
+        .match(/[\p{L}\p{N}]/gu) ?? [],
+    ).size;
+  rows.sort((a, b) => detail(b) - detail(a));
+}

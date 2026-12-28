@@ -16,7 +16,7 @@ import {
 import { boundedMode } from "./pg-bounded.ts";
 import { boundedCandidates, memoryReadCurrent as current } from "./pg-lookup.ts";
 import { pgEnabled, pgSearch } from "./pg-memory.ts";
-import { asksForMatches } from "./read-order.ts";
+import { asksForMatches, dayShortlist, idChoices } from "./read-order.ts";
 import { referenceContinuation } from "./reference-continuation.ts";
 import { conflictMatcher, incompatible } from "./suspension-policy.ts";
 import { pageScores } from "./vector-pages.ts";
@@ -640,17 +640,27 @@ async function attemptSuggest(
 
   const top = candidates.sort((a, b) => b.score - a.score).slice(0, 8);
   if (detail === "" && batch?.ambiguous && !restricted && !semantic && !fact) {
-    // For an underspecified day, preserve the shortlist and clarification
-    // requirement. Prefer an observation with a self-contained opening
-    // clause over a derived item or a long tail of boilerplate.
     const layers = new Map(visible.map(({ fact }) => [fact.revision, fact.layer]));
-    const preview = (row: (typeof top)[number]) =>
-      (layers.get(row.revision) === "fact" ? 100 : 0) +
-      row.value
-        .slice(0, 64)
-        .split(/[。；;!?！？\n]/u, 1)[0]
-        .trim().length;
-    top.sort((a, b) => b.score - a.score || preview(b) - preview(a));
+    top.splice(
+      0,
+      top.length,
+      ...dayShortlist(candidates, (row) => layers.get(row.revision) === "fact"),
+    );
+  }
+  if (
+    batch?.ambiguous &&
+    !restricted &&
+    !semantic &&
+    !fact &&
+    !expand &&
+    !batch.constraints.day &&
+    !batch.constraints.dependencies &&
+    !batch.constraints.literals.length &&
+    !batch.constraints.topic &&
+    !candidates.some((c) => c.implicit) &&
+    candidates.length <= 8
+  ) {
+    idChoices(text, batch.constraints.businessId, top);
   }
   if (concise.length) {
     const extra = concise.filter((row) => !top.includes(row));

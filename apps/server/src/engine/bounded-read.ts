@@ -7,6 +7,7 @@ import { boundedMode } from "../pg-bounded.ts";
 import { boundedCandidates, memoryReadCurrent } from "../pg-lookup.ts";
 import { type DisplayRetry, pgEnabled } from "../pg-memory.ts";
 import type { ReadFilters } from "../read-constraints.ts";
+import { dayShortlist, idChoices } from "../read-order.ts";
 
 export async function needsBoundedRead(db: Store, owner: string, agentId: string) {
   if (!pgEnabled() || boundedMode() !== "on") return false;
@@ -117,6 +118,7 @@ export async function boundedReadReply(
     )
     .map((f) => ({
       fact: f,
+      value: f.value,
       label: [f.key, f.value, f.businessId].filter(Boolean).join(" "),
       score: batch.priority.get(f.revision) ?? 0,
     }));
@@ -127,6 +129,13 @@ export async function boundedReadReply(
     if (detail !== "" && score !== undefined && score >= 0.38) item.score += 1.1 + 0.3 * score;
   }
   rows.sort((a, b) => b.score - a.score || b.fact.revision - a.fact.revision);
+  if (batch.ambiguous && detail === "") {
+    const list = dayShortlist(rows, (row) => row.fact.layer === "fact");
+    const shown = new Set(list);
+    rows.splice(0, rows.length, ...list, ...rows.filter((row) => !shown.has(row)));
+  }
+  if (batch.ambiguous && !day && !dependencies && !literals.length && !topic && !key)
+    idChoices(text, batch.constraints.businessId, rows);
   if (!(await memoryReadCurrent(db, owner, agentId, state))) return note + stale;
   const warning = !found || found.incomplete ? "检索结果可能不完整。" : "";
   const prefix = note + warning;
