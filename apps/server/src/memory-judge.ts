@@ -744,20 +744,14 @@ function personalObservation(text: string, prior: Candidate[]) {
   );
 }
 
-const entityScope = `先划清变化的范围。确定实际经历变化的人和直接受影响的资源，保留所有权、方位、楼栋、编号与时段限定。说话者帮别人办事时，不能将别人的变动算到说话者名下。若新旧对象或位置有明确不同的限定，且新信息没有影响旧对象所依赖的共同条件，必须选 compatible，不能仅因它们相邻、属于同一组织或用途类似就选 uncertain。用指代消解核实对象是否一致。不把我经手的他人物品当成我的物品，不把同一幢楼不同住户视作同一家庭。若有证据表明影响覆盖双方、发生替换或共享必要前提，再判断是否需要提示。\n`;
-
-const chineseScope =
-  entityScope.trimEnd() +
-  "例：我代同学办理了他的车辆过户，不影响我自己的用车习惯。另一间分店歇业，不代表常去的门店关门。先区分施事和实际承担变化的对象，分别保留方位修饰语。\n";
-
-const englishState = `Evaluate each saved statement independently for use in the user's next decision. Keep its owner, location, time window, role and object specific. Infer the concrete change conveyed by the new observation, including indirect evidence about a new normal. Ask what fact each statement relies on. Could you still rely on that fact without checking?
-Mark conflict for a direct replacement or clear impossibility. Mark uncertain for a credible implicit change in that same fact or an essential prerequisite, even when neither sentence explicitly denies the other. A changed setting, life transition or recurring outcome can make an old default unreliable. Preserve historical events.
-Mark compatible when a connection requires an extra assumption. Shared topics, adjacent activities, another person's change, a different time slot, or a conceivable inconvenience alone do not justify a warning. Do not assume changes in identity, diagnoses or obligations. Before flagging, identify the specific premise affected; before clearing, check for indirect signs the old premise has already changed. Never infer an exact new value from a hint.`;
-
 const statePolicy = `旧记忆的用途是指导用户下一次真实决定。逐项判断，不把“两句可同时成立”当作判断标准。
 对每项旧陈述检查三个要素：谁在什么情境下，依赖什么事实，才能照常使用这条记忆？对新观察识别已发生的变化和有辨识度的间接线索，包括默认环境、可用资源、相处方式、日常行为、资格与身体条件。比较新旧各自依赖的前提，而非只比较词面。若新情境能具体解释为何旧默认可能不再适用，或一次重要变动使相关旧安排的必要前提值得复核，选 uncertain。即使还不能证明旧项为假，也不能无条件沿用它。
 只有直接替换同一事实或已明确不可执行才选 conflict。若仅为相邻话题、不相关的人物、独立目标或没有实际妨碍的两件事，选 compatible。不编造额外事故、制度、隐藏动机或医学诊断。历史经历保留。观察没有说明新状态的具体值时不得补全。对行动计划先检查实际动作、必要条件与限制；有确凿违规才判 conflict，关键条件未明判 uncertain。
-不要把一个限制无条件扩散到生活的其他方面。只有触及同一主体的同一能力、同一默认状态，或者旧安排明确需要的前提，才有复核价值。检查时间、地点或对象是否确实互斥。若新信息只涉及相似话题、一次偶发行为、可并存的常规或另一段未指明的经历，并未动摇那个具体前提，则选 compatible。最后反向核对准备判 compatible 的旧项：如果今天仍按它给建议，会不会漏掉一项用户刚透露、足以改变同一项决定的具体风险或新常态？明确的行动、持续结果和已经承担的现实约束可以改变风险判断，即使当事人没说偏好改变。此时只提示复核，判 uncertain，不改写用户画像。仅能凭空设想关联时仍判 compatible。
+不要把一个限制无条件扩散到生活的其他方面。只有触及同一主体的同一能力、同一默认状态，或者旧安排明确需要的前提，才有复核价值。检查时间、地点或对象是否确实互斥。若新信息只涉及相似话题、一次偶发行为、可并存的常规或另一段未指明的经历，并未动摇那个具体前提，则选 compatible。最后反向核对准备判 compatible 的旧项：如果今天仍按它给建议，会不会漏掉一项用户刚透露、足以改变同一项决定的具体风险或新常态？明确的行动、持续结果和已经承担的现实约束可以改变风险判断，即使当事人没说偏好改变。此时只提示复核，判 uncertain，不改写用户画像。仅能凭空设想关联时仍判 compatible。`;
+
+// Extra examples were validated only for Han observations. Keep the original
+// instructions for other inputs and for all action/permission decisions.
+const scopedStatePolicy = `先划清变化的范围。确定实际经历变化的人和直接受影响的资源，保留所有权、方位、楼栋、编号与时段限定。说话者帮别人办事时，不能将别人的变动算到说话者名下。若新旧对象或位置有明确不同的限定，且新信息没有影响旧对象所依赖的共同条件，必须选 compatible，不能仅因它们相邻、属于同一组织或用途类似就选 uncertain。用指代消解核实对象是否一致。不把我经手的他人物品当成我的物品，不把同一幢楼不同住户视作同一家庭。若有证据表明影响覆盖双方、发生替换或共享必要前提，再判断是否需要提示。例：我代同学办理了他的车辆过户，不影响我自己的用车习惯。另一间分店歇业，不代表常去的门店关门。先区分施事和实际承担变化的对象，分别保留方位修饰语。\n${statePolicy}
 对每个候选分别比较旧事实最有区分力的主张和新观察最有区分力的信号。尤其留意未明说的关系变化、已开始的生活转折、当前角色与任务重心、惯常选择的改变。用户为新生活所做的准备也可能让旧默认不再可靠。若两者指向同一状态的不同取值，或新证据动摇了旧事实的核心前提，至少选 uncertain，不能要求新观察明说旧状态已结束。若新状态和旧记忆只是同时存在于一个人的生活中，且旧陈述不依赖这次改变，保留 compatible。不要由风险信号推断用户的身份、信仰或诊断发生了确定改变。`;
 
 const executionPolicy = `先问按原计划执行必须具备什么条件，再判定：
@@ -798,10 +792,8 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
     !inventory.some(Boolean) &&
     personalObservation(text, prior)
       ? /\p{Script=Han}/u.test(text)
-        ? chineseScope + statePolicy
-        : /^[\p{Script=Latin}\p{P}\p{N}\s]+$/u.test(text)
-          ? englishState
-          : entityScope + statePolicy
+        ? scopedStatePolicy
+        : statePolicy
       : executionPolicy;
   const signal = AbortSignal.timeout(18000);
   const token = process.env.MYMUSE_MEMORY_API_KEY;
