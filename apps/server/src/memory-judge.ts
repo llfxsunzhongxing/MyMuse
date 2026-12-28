@@ -750,6 +750,10 @@ const chineseScope =
   entityScope.trimEnd() +
   "例：我代同学办理了他的车辆过户，不影响我自己的用车习惯。另一间分店歇业，不代表常去的门店关门。先区分施事和实际承担变化的对象，分别保留方位修饰语。\n";
 
+const englishState = `Evaluate each saved statement independently for use in the user's next decision. Keep its owner, location, time window, role and object specific. Infer the concrete change conveyed by the new observation, including indirect evidence about a new normal. Ask what fact each statement relies on. Could you still rely on that fact without checking?
+Mark conflict for a direct replacement or clear impossibility. Mark uncertain for a credible implicit change in that same fact or an essential prerequisite, even when neither sentence explicitly denies the other. A changed setting, life transition or recurring outcome can make an old default unreliable. Preserve historical events.
+Mark compatible when a connection requires an extra assumption. Shared topics, adjacent activities, another person's change, a different time slot, or a conceivable inconvenience alone do not justify a warning. Do not assume changes in identity, diagnoses or obligations. Before flagging, identify the specific premise affected; before clearing, check for indirect signs the old premise has already changed. Never infer an exact new value from a hint.`;
+
 const statePolicy = `旧记忆的用途是指导用户下一次真实决定。逐项判断，不把“两句可同时成立”当作判断标准。
 对每项旧陈述检查三个要素：谁在什么情境下，依赖什么事实，才能照常使用这条记忆？对新观察识别已发生的变化和有辨识度的间接线索，包括默认环境、可用资源、相处方式、日常行为、资格与身体条件。比较新旧各自依赖的前提，而非只比较词面。若新情境能具体解释为何旧默认可能不再适用，或一次重要变动使相关旧安排的必要前提值得复核，选 uncertain。即使还不能证明旧项为假，也不能无条件沿用它。
 只有直接替换同一事实或已明确不可执行才选 conflict。若仅为相邻话题、不相关的人物、独立目标或没有实际妨碍的两件事，选 compatible。不编造额外事故、制度、隐藏动机或医学诊断。历史经历保留。观察没有说明新状态的具体值时不得补全。对行动计划先检查实际动作、必要条件与限制；有确凿违规才判 conflict，关键条件未明判 uncertain。
@@ -793,7 +797,11 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
     !scope.some(Boolean) &&
     !inventory.some(Boolean) &&
     personalObservation(text, prior)
-      ? (/\p{Script=Han}/u.test(text) ? chineseScope : entityScope) + statePolicy
+      ? /\p{Script=Han}/u.test(text)
+        ? chineseScope + statePolicy
+        : /^[\p{Script=Latin}\p{P}\p{N}\s]+$/u.test(text)
+          ? englishState
+          : entityScope + statePolicy
       : executionPolicy;
   const signal = AbortSignal.timeout(18000);
   const token = process.env.MYMUSE_MEMORY_API_KEY;
