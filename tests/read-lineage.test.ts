@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { orderedRoots } from "../apps/server/src/pg-lookup.ts";
 import type { Fact } from "../apps/server/src/personal.ts";
+import { orderedRoots } from "../apps/server/src/pg-lookup.ts";
 
 test("cover distinct verified origins alongside the current conclusion", () => {
   function row(revision: number, day: number, parent?: Fact) {
