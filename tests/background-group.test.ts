@@ -61,3 +61,34 @@ test("lost transaction reports no success and the scope can admit another job", 
   );
   assert.equal(await write(), 42);
 });
+
+test("a packed boundary validates the lock budget and never runs the following job after a failed release", async () => {
+  let count = 0;
+  const sent: string[] = [];
+  const tx = new Store({
+    query: async () => ({ rows: [] }),
+    exec: async (sql) => {
+      sent.push(sql);
+      if (sql.startsWith("RELEASE")) throw Error("release failed");
+    },
+    close: async () => {},
+  });
+  for (const n of [0, 1.25, -1, Infinity, NaN, 2 ** 31])
+    await assert.rejects(tx.beginLocalEvent(n, false), RangeError);
+  assert.equal(sent.length, 0);
+  const pool = new Store(
+    { query: async () => ({ rows: [] }), exec: async () => {}, close: async () => {} },
+    async (fn) => fn(tx),
+    true,
+  );
+  const put = () => submit(pool, "alice", "default", async () => ++count);
+  const done = await Promise.allSettled([put(), put(), put()]);
+  assert.deepEqual(
+    done.map((r) => r.status),
+    // The first request is admitted immediately in its own transaction.
+    ["fulfilled", "rejected", "rejected"],
+  );
+  assert.equal(count, 2);
+  assert(sent[1].includes("SAVEPOINT local_event"));
+  assert.equal(await put(), 3);
+});

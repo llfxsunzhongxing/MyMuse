@@ -808,6 +808,9 @@ async function runLevel(
         ? {
             postgresCommit: summarize(commits),
             grouping: process.env.MYMUSE_PG_GROUP_WRITES !== "false",
+            packedSavepoints:
+              process.env.MYMUSE_PG_GROUP_WRITES !== "false" &&
+              process.env.MYMUSE_PG_PACK_SAVEPOINTS !== "false",
           }
         : {}),
     },
