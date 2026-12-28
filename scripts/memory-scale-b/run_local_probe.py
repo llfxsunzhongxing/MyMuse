@@ -221,6 +221,13 @@ def run(args):
     rev = capture("git", "rev-parse", "HEAD")
     check(re.fullmatch("[a-f0-9]{40}", rev), "Missing source identity")
     prior, receipt = origin(args.session)
+    if args.new_boot:
+        # A new standalone measurement must never continue an older journal.
+        fresh = datetime.fromisoformat(args.new_boot)
+        check(fresh.tzinfo is not None and fresh > datetime.fromisoformat(prior["boot"])
+              and args.mode != "six", "Expected a separate later PostgreSQL startup")
+        prior = dict(prior, boot=args.new_boot)
+        receipt = sha256((receipt + "/" + args.new_boot).encode()).hexdigest()
     folder = args.output.resolve()
     check(folder.is_dir() and shutil.disk_usage(folder).free >= 2*2**30, "Need report space")
     jobs = stage(args.size, args.mode, args.cues)
@@ -318,4 +325,5 @@ if __name__ == "__main__":
                         help="Explicit shared-host mode with commit and emergency RSS checks")
     memory.add_argument("--min-free-mib", type=int,
                         help="Only increase the startup reserve above 4096/2560/2048 MiB for 1m/100kv4/10k")
+    parser.add_argument("--new-boot", help="Pin an independently verified later PostgreSQL start time for standalone measurements")
     run(parser.parse_args())
