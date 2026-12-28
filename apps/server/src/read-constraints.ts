@@ -33,6 +33,37 @@ function readDays(input: string) {
   };
 }
 
+// A date applied to the record is already enforced on valid_from. Ranking
+// "当天关于 X 的记录是什么" by dates printed in the body (or the word
+// "当天") can favour an incidental footnote over the requested subject.
+// Strip only recognized request framing. A second date, a name, amount,
+// place or restriction in the remaining question stays a real search clue.
+export function datedDetail(text: string, day?: string, topic?: string) {
+  if (!day || !topic) return;
+  const raw = text.normalize("NFKC").toLowerCase();
+  const dates = readDays(raw);
+  if (dates.invalid || dates.day !== day) return;
+  const subject = topic.normalize("NFKC").toLowerCase();
+  const start = dates.stripped.indexOf(subject);
+  if (start < 0) return;
+  const intro = dates.stripped.slice(0, start).replace(/\s+/gu, "");
+  if (
+    !/^(?:(?:请|请问|帮我|我想|查找|查询|核对|看看|确认|检索|找出|关于|有关|在|的)|[,。:])*$/.test(
+      intro,
+    )
+  )
+    return;
+  return dates.stripped
+    .slice(start + subject.length)
+    .replace(/^\s*的?(?:那条|所有|相关|当前)?(?:记录|安排|信息)\s*/u, "")
+    .replace(/^[,，、。:：;；\s]+/u, "")
+    .replace(
+      /^(?:(?:具体)?(?:内容)?(?:是什么|有什么|有哪些|写了什么|提到什么|说了什么|是什么内容)?(?:呢|吗)?)[?？。!！\s]*$/u,
+      "",
+    )
+    .trim();
+}
+
 // The scoped index has no privacy classification. A private/foreign request
 // must not silently become a lookup for a public item with a matching ID.
 // Authorization is still enforced independently in the scope joins.
@@ -137,6 +168,10 @@ export function readConstraints(text: string, extra: ReadFilters = {}) {
     ids,
     businessId,
     day,
+    detail:
+      !extra.key && !parsed.dependencies && !parsed.numbered && !ids.length && !literals.length
+        ? datedDetail(text, day, parsed.topic)
+        : undefined,
     literals,
     key: extra.key,
   };

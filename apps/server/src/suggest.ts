@@ -511,7 +511,8 @@ async function attemptSuggest(
   // Long recurring templates can fill all slots. Reserve up to half for
   // concentrated lexical evidence in expanded, read-only lookups.
   const density = expand && candidates.length > 8 ? new Float64Array(candidates.length) : undefined;
-  rankLocal(lookup, candidates, prepared.get(state), expand, density, anchors);
+  const detail = expand ? undefined : batch?.constraints.detail;
+  rankLocal(detail ?? lookup, candidates, prepared.get(state), expand, density, anchors);
   const concise: typeof candidates = [];
   if (density) {
     if (anchors?.size && /本人|我/.test(text)) {
@@ -547,7 +548,7 @@ async function attemptSuggest(
     let hits = 0;
     for (const item of candidates) {
       const score = found?.scores.get(item.revision);
-      if (score !== undefined && score >= 0.38) {
+      if (detail !== "" && score !== undefined && score >= 0.38) {
         item.score += 1.1 + 0.3 * score;
         hits++;
       }

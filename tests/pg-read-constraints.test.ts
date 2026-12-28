@@ -13,6 +13,14 @@ import {
 } from "../apps/server/src/read-constraints.ts";
 import { suggest } from "../apps/server/src/suggest.ts";
 
+test("a metadata day is not counted again as a clue in the body", () => {
+  const prefix = "2025-04-21 当天关于报销的记录";
+  assert.equal(readConstraints(prefix + "是什么？").detail, "");
+  assert.equal(readConstraints(prefix + "，西楼的发票交给谁？").detail, "西楼的发票交给谁?");
+  assert.equal(readConstraints(prefix + "，2025-04-23 交了300元").detail, "2025-04-23 交了300元");
+  assert.equal(readConstraints("西楼" + prefix).detail, undefined);
+  assert.equal(readConstraints(prefix, { key: "报销" }).detail, undefined);
+});
 test("calendar fields bind only the requested day outside a quotation", () => {
   for (const s of [
     "2024-02-29 当天",

@@ -120,10 +120,11 @@ export async function boundedReadReply(
       label: [f.key, f.value, f.businessId].filter(Boolean).join(" "),
       score: batch.priority.get(f.revision) ?? 0,
     }));
-  rankLocal(text, rows);
+  const detail = batch.constraints.detail;
+  rankLocal(detail ?? text, rows);
   for (const item of rows) {
     const score = found?.scores.get(item.fact.revision);
-    if (score !== undefined && score >= 0.38) item.score += 1.1 + 0.3 * score;
+    if (detail !== "" && score !== undefined && score >= 0.38) item.score += 1.1 + 0.3 * score;
   }
   rows.sort((a, b) => b.score - a.score || b.fact.revision - a.fact.revision);
   if (!(await memoryReadCurrent(db, owner, agentId, state))) return note + stale;

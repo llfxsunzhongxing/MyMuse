@@ -133,7 +133,7 @@ function clauseKeys(text: string) {
 // Keep a complete dependency group together. With recurring titles the
 // effective date and the observation time describe different histories.
 // Cover the head and origin of each time axis before filling by recency.
-function orderedRoots(rows: Fact[], topic?: string) {
+function orderedRoots(rows: Fact[], topic?: string, evidence?: ReadonlyMap<number, Fact>) {
   const byDate = (a: Fact, b: Fact) =>
     Date.parse(b.from) - Date.parse(a.from) || b.revision - a.revision;
   const byKnown = (a: Fact, b: Fact) =>
@@ -152,6 +152,22 @@ function orderedRoots(rows: Fact[], topic?: string) {
     const sorted = rows.filter((f) => title(f.key) === level).sort(byDate);
     if (!sorted.length) continue;
     const learned = sorted.slice().sort(byKnown);
+    // When the user asks for origins AND the current conclusion, an old
+    // source can have been attached to a new root. Cover the original
+    // evidence, the most recent effective conclusion and the first intake
+    // separately. Only compare fully visible and version-matched edges.
+    if (evidence) {
+      const origins = sorted
+        .map((root) => {
+          const parents = root.depends.map((d) => evidence.get(d.revision));
+          if (!parents.length || parents.some((p, i) => !p || p.key !== root.depends[i].key))
+            return undefined;
+          return { root, first: Math.min(...parents.map((p) => Date.parse(p!.known))) };
+        })
+        .filter((p) => p !== undefined)
+        .sort((a, b) => a.first - b.first || byDate(a.root, b.root));
+      if (origins.length) order.add(origins[0].root);
+    }
     order.add(sorted[0]);
     order.add(learned[learned.length - 1]);
     // Backfilled items can be recorded after both of these clocks. Expose
@@ -637,7 +653,12 @@ export async function boundedCandidates(
     const complete = new Set<Fact>();
     // Present each root next to its verified prerequisites. Do not infer
     // upstream evidence from a high vector score.
-    for (const r of orderedRoots(relevant, topic)) {
+    const history =
+      !day &&
+      /(?:原始|上游|前置|依据|来源|前提).{0,18}(?:当前|现在|现有|最新|最终)(?:的)?(?:结论|结果|安排|状态|决定|计划)/u.test(
+        text,
+      );
+    for (const r of orderedRoots(relevant, topic, history ? byRevision : undefined)) {
       const prior = r.depends.map((d) => byRevision.get(d.revision));
       if (prior.some((p, i) => !p || p.key !== r.depends[i].key)) continue;
       roots.add(r.revision);
@@ -661,6 +682,16 @@ export async function boundedCandidates(
       const score = cues.score(f.value);
       if (score) priority.set(f.revision, score);
     }
+  if (constraints.detail && relevant.length > 1) {
+    // Rank by distinct residual clues. The date used for filtering is not
+    // a clue in the body. A second date, time or amount can still be one.
+    const observations = bodyCues(constraints.detail);
+    if (observations)
+      for (const f of relevant) {
+        const extraScore = observations.score(f.value);
+        if (extraScore) priority.set(f.revision, (priority.get(f.revision) ?? 0) + extraScore);
+      }
+  }
   const ambiguous = quoteLimited || (Boolean(strict) && relevant.length > 1);
   return { state, found, priority, ambiguous, roots, constraints, quoteLimited, cancelled };
 }
