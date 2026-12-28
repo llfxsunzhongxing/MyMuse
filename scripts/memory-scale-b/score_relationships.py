@@ -74,6 +74,9 @@ def lineage_bound(path):
 def summarize(root, questions):
     logs, stale = root/"localReports", root/"stale-v1"
     baseline, sql = ordinary(logs, 6002)
+    boots = {json.loads((logs/f"local-raw{i}.jsonl").read_bytes())["after"]["boot"]
+             for i in (6002,6101,6102)}
+    require(len(boots) == 1, "Mismatched PostgreSQL boots")
     ranks = {}
     for n in (6101,6102):
         path, stats = ordinary(logs,n)
@@ -91,6 +94,18 @@ def summarize(root, questions):
         trials = panels["h"+k]["trials"]
         require(len({t["build"] for t in trials + [small["d"+k],small["v"+k]]}) == 1,
                 "Different code across panels")
+    for variant, pair in zip("abc", ("ab","cd","ef")):
+        build = contrasts["zh31"+variant]["build"]
+        require(all(contrasts["transfer31"+t]["build"] == build for t in pair),
+                "Mixed contrast versions")
+        expected = panels["h31"+variant]["trials"][0]["build"]
+        # A added the bilingual fixture after the first public run.
+        require(build == expected or (variant == "a" and
+                build == "2976723d720e4ac69337c3b7ff2bbc342edbf47c" and
+                expected == "a21a72d2f80f80d39c4a9c65fcf9e15c1f8fc886"),
+                "Mismatched variant")
+    require(ranks[6102]["candidate"]["build"]["revision"] == contrasts["zh31c"]["build"],
+            "Mixed delivery builds")
     return dict(lineageBound=lineage_bound(questions), retrieval=ranks, scopes=contrasts, panels=panels, small=small,
                 writes=load_results(logs))
 
