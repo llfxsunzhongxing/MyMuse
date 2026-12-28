@@ -128,7 +128,7 @@ export async function boundedReadReply(
     const score = found?.scores.get(item.fact.revision);
     if (detail !== "" && score !== undefined && score >= 0.38) item.score += 1.1 + 0.3 * score;
   }
-  rows.sort((a, b) => b.score - a.score || b.fact.revision - a.fact.revision);
+  rows.sort((a, b) => b.score - a.score || (detail === "" ? 0 : b.fact.revision - a.fact.revision));
   if (batch.ambiguous && detail === "") {
     const list = dayShortlist(rows, (row) => row.fact.layer === "fact");
     const shown = new Set(list);

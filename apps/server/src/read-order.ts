@@ -104,6 +104,38 @@ export function dayShortlist<T extends { score: number; value: string }>(
   return selected;
 }
 
+// Fuse verified semantic neighbors with evidence from the question. Use
+// relative positions only within a title tier. No new records are admitted.
+export function semanticTies<
+  T extends { revision: number; value: string; known: string; layer: string },
+>(rows: T[], scores: ReadonlyMap<number, number> | undefined, subject: string, dayOnly: boolean) {
+  const topic = normalized(subject);
+  const weights = new Map<number, number>();
+  const similarity = (r: T) => scores?.get(r.revision) ?? -1;
+  const ranked = rows
+    .filter((r) => similarity(r) >= 0.38)
+    .sort((a, b) => similarity(b) - similarity(a));
+  const order = new Map(ranked.map((r, i) => [r.revision, i]));
+  for (const row of rows) {
+    const body = normalized(row.value.slice(0, 192));
+    const rank = order.get(row.revision);
+    const position = body.indexOf(topic);
+    const weight =
+      (rank === undefined ? 0 : 1 / (1 + rank / 4)) +
+      (position < 0 ? 0 : 0.4 / (1 + position / 12)) +
+      (row.layer === "fact" ? 0.35 : 0);
+    weights.set(row.revision, weight);
+  }
+  if (dayOnly && rows.length > 8) {
+    // Within the same effective day cover different intake times and
+    // semantic sources instead of presenting a run of consecutive imports.
+    const byTime = rows.slice().sort((a, b) => Date.parse(a.known) - Date.parse(b.known));
+    const anchors = new Set([byTime[0], byTime.at(-1)!]);
+    for (const row of anchors) weights.set(row.revision, weights.get(row.revision)! + 0.22);
+  }
+  return weights;
+}
+
 // A business ID may be reused. Only reorder an explicit ID-only lookup;
 // a shared ID in the body is not a reason to prefer that record.
 export function idChoices<T extends { value: string }>(

@@ -11,7 +11,7 @@ import { type DisplayRetry, exactKeyCoverage, pgSearch } from "./pg-memory.ts";
 
 import { type ReadFilters, readConstraints } from "./read-constraints.ts";
 import { bodyCues } from "./read-cues.ts";
-import { asksForMatches, quoteRelevance, titleWeight } from "./read-order.ts";
+import { asksForMatches, quoteRelevance, semanticTies, titleWeight } from "./read-order.ts";
 
 export { queryConstraints, requestedBusinessId } from "./read-constraints.ts";
 
@@ -152,6 +152,15 @@ export function orderedRoots(rows: Fact[], topic?: string, evidence?: ReadonlyMa
     const sorted = rows.filter((f) => title(f.key) === level).sort(byDate);
     if (!sorted.length) continue;
     const learned = sorted.slice().sort(byKnown);
+    if (evidence && topic && sorted.length > 4) {
+      // Prefer a source on the same subject. Reserve one early intake
+      // and the current conclusion before filling additional origins.
+      const local = sorted.filter((r) =>
+        r.depends.some((d) => title(d.key) && evidence.get(d.revision)?.key === d.key),
+      );
+      if (local.length) order.add(local[0]);
+      order.add(sorted.reduce((a, b) => (a.revision < b.revision ? a : b)));
+    }
     // When the user asks for origins AND the current conclusion, an old
     // source can have been attached to a new root. Cover the original
     // evidence, the most recent effective conclusion and the first intake
@@ -681,9 +690,21 @@ export async function boundedCandidates(
   } else if (topic || literals.length) {
     const weighQuote =
       literals.length === 1 && relevant.length > 1 ? quoteRelevance(text, literals[0]) : undefined;
+    const ties =
+      topic && !literals.length && !identifiers.length && !numbered && relevant.length > 1
+        ? semanticTies(relevant, found?.scores, topic, constraints.detail === "")
+        : undefined;
     for (const f of relevant) {
       const title = topic ? titleWeight(f.key, topic) : 0;
-      priority.set(f.revision, title + (weighQuote?.(f.value) ?? 0));
+      priority.set(
+        f.revision,
+        title +
+          (constraints.detail === "" ? 0 : (ties?.get(f.revision) ?? 0)) +
+          (weighQuote?.(f.value) ?? 0),
+      );
+    }
+    if (ties && constraints.detail === "") {
+      relevant.sort((a, b) => ties.get(b.revision)! - ties.get(a.revision)!);
     }
   }
   if (cues)
