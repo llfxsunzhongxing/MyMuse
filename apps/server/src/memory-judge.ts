@@ -733,6 +733,23 @@ export function operationDetails(rule: string, plan: string) {
 
 // Use a freshness check for first-person observations. An action, a linked
 // next step or a structured rule still needs the full execution policy.
+// Extra scope checks can suppress genuine indirect changes. Ask for them
+// only with concrete third-party, place or schedule cues. They cannot
+// override the action policy or exempt a decision from evidence checks.
+export function scopeContrast(text: string, prior: Candidate[]) {
+  const actor =
+    /他人|别人|我(?:的)?(?:同事|朋友|邻居|同学|室友|家人|伴侣)|替.{1,10}(?:交|办|取)|帮.{1,10}(?:交|办|取)|\b(?:their|hers?|his|my (?:friend|partner|neighbou?r|roommate|colleague|cousin|sibling))\b/iu;
+  const place =
+    /隔壁|另一(?:栋|处|家|个|扇|座)|楼上|楼下|旁边|对面|邻楼|\b(?:next door|across the street|another building)\b/iu;
+  const time =
+    /周[一二三四五六日天]|星期[一二三四五六日天]|早班|晚班|上午|下午|晚上|\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun|week)days?|weekends?|mornings?|afternoons?|evenings?)\b/iu;
+  return (
+    actor.test(text) ||
+    place.test(text) ||
+    (time.test(text) && prior.some((p) => time.test(p.value)))
+  );
+}
+
 function personalObservation(text: string, prior: Candidate[]) {
   const self = /我|本人|\b(?:I|my|mine|me|we|our)\b/iu;
   const action =
@@ -919,7 +936,7 @@ ${policy}${format}`,
                   },
                 ]
               : []),
-            ...(policy !== executionPolicy
+            ...(policy !== executionPolicy && scopeContrast(text, prior)
               ? [
                   {
                     role: "system",
