@@ -152,15 +152,6 @@ export function orderedRoots(rows: Fact[], topic?: string, evidence?: ReadonlyMa
     const sorted = rows.filter((f) => title(f.key) === level).sort(byDate);
     if (!sorted.length) continue;
     const learned = sorted.slice().sort(byKnown);
-    if (evidence && topic && sorted.length > 4) {
-      // Prefer a source on the same subject. Reserve one early intake
-      // and the current conclusion before filling additional origins.
-      const local = sorted.filter((r) =>
-        r.depends.some((d) => title(d.key) && evidence.get(d.revision)?.key === d.key),
-      );
-      if (local.length) order.add(local[0]);
-      order.add(sorted.reduce((a, b) => (a.revision < b.revision ? a : b)));
-    }
     // When the user asks for origins AND the current conclusion, an old
     // source can have been attached to a new root. Cover the original
     // evidence, the most recent effective conclusion and the first intake
@@ -179,6 +170,18 @@ export function orderedRoots(rows: Fact[], topic?: string, evidence?: ReadonlyMa
       if (origins.length) {
         const source = origins[0].root;
         order.add(source);
+        if (topic && origins.length > 4) {
+          // The date of an upstream fact and its first registration may
+          // disagree after a backfill. Reserve both paths and an early
+          // conclusion before filling the other time and topic slots.
+          const roots = origins.map((o) => o.root);
+          const intake = (r: Fact) => Math.min(...r.depends.map((d) => d.revision));
+          order.add(roots.reduce((a, b) => (intake(a) <= intake(b) ? a : b)));
+          order.add(roots.reduce((a, b) => (a.revision < b.revision ? a : b)));
+          order.add(roots.slice().sort(byDate)[0]);
+          const local = roots.find((r) => r.depends.some((d) => title(d.key)));
+          if (local) order.add(local);
+        }
         // Reused sources can dominate the entire window. Also show an
         // independent origin when the question explicitly asks for lineage.
         const used = new Set(source.depends.map((d) => d.key));
@@ -312,12 +315,14 @@ export async function boundedCandidates(
     isRetired: retired,
   };
   const priority = new Map<number, number>();
+  const dayRank = new Map<number, number>();
   const roots = new Set<number>();
   if (cancelled || due || !w.visible || issue)
     return {
       state,
       cancelled,
       priority,
+      dayRank,
       roots,
       constraints,
       ambiguous: Boolean(issue),
@@ -704,7 +709,7 @@ export async function boundedCandidates(
       );
     }
     if (ties && constraints.detail === "") {
-      relevant.sort((a, b) => ties.get(b.revision)! - ties.get(a.revision)!);
+      for (const [revision, weight] of ties) dayRank.set(revision, weight);
     }
   }
   if (cues)
@@ -723,5 +728,15 @@ export async function boundedCandidates(
       }
   }
   const ambiguous = quoteLimited || (Boolean(strict) && relevant.length > 1);
-  return { state, found, priority, ambiguous, roots, constraints, quoteLimited, cancelled };
+  return {
+    state,
+    found,
+    priority,
+    dayRank,
+    ambiguous,
+    roots,
+    constraints,
+    quoteLimited,
+    cancelled,
+  };
 }

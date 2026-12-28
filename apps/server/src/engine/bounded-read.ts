@@ -130,7 +130,11 @@ export async function boundedReadReply(
   }
   rows.sort((a, b) => b.score - a.score || (detail === "" ? 0 : b.fact.revision - a.fact.revision));
   if (batch.ambiguous && detail === "") {
-    const list = dayShortlist(rows, (row) => row.fact.layer === "fact");
+    const list = dayShortlist(
+      rows,
+      (row) => row.fact.layer === "fact",
+      (row) => batch.dayRank.get(row.fact.revision) ?? 0,
+    );
     const shown = new Set(list);
     rows.splice(0, rows.length, ...list, ...rows.filter((row) => !shown.has(row)));
   }

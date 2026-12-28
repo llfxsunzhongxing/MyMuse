@@ -644,7 +644,11 @@ async function attemptSuggest(
     top.splice(
       0,
       top.length,
-      ...dayShortlist(candidates, (row) => layers.get(row.revision) === "fact"),
+      ...dayShortlist(
+        candidates,
+        (row) => layers.get(row.revision) === "fact",
+        (row) => batch.dayRank.get(row.revision) ?? 0,
+      ),
     );
   }
   if (

@@ -56,6 +56,7 @@ export function titleWeight(key: string, topic: string) {
 export function dayShortlist<T extends { score: number; value: string }>(
   rows: readonly T[],
   observed: (row: T) => boolean,
+  tiebreak: (row: T) => number = () => 0,
 ) {
   const opening = (s: string) =>
     s
@@ -96,6 +97,7 @@ export function dayShortlist<T extends { score: number; value: string }>(
         .sort(
           (a, b) =>
             Number(observed(b)) - Number(observed(a)) ||
+            tiebreak(b) - tiebreak(a) ||
             opening(b.value).length - opening(a.value).length,
         ),
     );
