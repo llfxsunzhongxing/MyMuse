@@ -84,9 +84,11 @@ async function initializePg(db: Store, url: string) {
       ready = await encode(url, ["model"], false, remaining);
       break;
     } catch (err) {
-      const wait = 100 * 2 ** i;
+      // A freshly spawned local encoder can take longer than 3.1s to bind.
+      // Spread retries across application processes without extending the deadline.
+      const wait = Math.min(100 * 2 ** i, 1000) + Math.floor(Math.random() * 80);
       if (
-        i >= 5 ||
+        i >= 18 ||
         (err as NodeJS.ErrnoException | null)?.code !== "ECONNREFUSED" ||
         performance.now() + wait >= until
       )
