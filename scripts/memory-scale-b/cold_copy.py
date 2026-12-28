@@ -45,6 +45,8 @@ def measure(number, folder):
     require(not capture("git", "status", "--porcelain"), "Changed source")
     cid, setup = profile()
     require(not setup["peers"] and shutil.disk_usage(DATA).free > 24*2**30, "Busy or low disk")
+    require(capture("docker", "--context", "desktop-linux", "exec", cid, "id", "-u", "postgres")
+            == "999", "Unexpected volume owner")
     copy = "mymuse_cold_" + secrets.token_hex(8)
     docker = ["docker", "--context", "desktop-linux"]
 
@@ -72,7 +74,7 @@ def measure(number, folder):
                          f"WHERE b.reldatabase={oid} AND r.relnamespace='public'::regnamespace", copy))
         require(blocks == 0, "Application relations are not cold")
         pages = json.loads(subprocess.check_output([
-            *docker, "run", "--rm", "--pull=never", "--network=none", "--read-only",
+            *docker, "run", "--rm", "--pull=never", "--network=none", "--read-only", "--user=999:999",
             "--mount", f"type=volume,source={VOLUME},target=/copy,readonly,volume-subpath=base/{oid}",
             "python:3.12-slim", "python", "-B", "-c", EVICT], timeout=100))
         print("Clone page check", pages, flush=True)
