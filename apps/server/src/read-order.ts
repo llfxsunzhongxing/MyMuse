@@ -97,8 +97,8 @@ export function dayShortlist<T extends { score: number; value: string }>(
         .sort(
           (a, b) =>
             Number(observed(b)) - Number(observed(a)) ||
-            tiebreak(b) - tiebreak(a) ||
-            opening(b.value).length - opening(a.value).length,
+            opening(b.value).length - opening(a.value).length ||
+            tiebreak(b) - tiebreak(a),
         ),
     );
     start = end;
@@ -144,6 +144,7 @@ export function idChoices<T extends { value: string }>(
   text: string,
   id: string | undefined,
   rows: T[],
+  isGoal: (row: T) => boolean = () => false,
 ) {
   if (!id || rows.length < 2 || rows.length > 8) return;
   const intent = normalized(text).replaceAll(/\s+/gu, "");
@@ -161,6 +162,8 @@ export function idChoices<T extends { value: string }>(
       normalized(row.value.slice(0, 128))
         .replaceAll(marker, "")
         .match(/[\p{L}\p{N}]/gu) ?? [],
-    ).size;
+    ).size * (isGoal(row) ? 1.25 : 1);
+  // Prioritize similarly informative active goals in the choice menu.
+  // This never resolves an ambiguous identifier or grants permission.
   rows.sort((a, b) => detail(b) - detail(a));
 }

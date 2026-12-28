@@ -664,7 +664,10 @@ async function attemptSuggest(
     !candidates.some((c) => c.implicit) &&
     candidates.length <= 8
   ) {
-    idChoices(text, batch.constraints.businessId, top);
+    const goals = new Set(
+      visible.filter((r) => r.fact.layer === "goal").map((r) => r.fact.revision),
+    );
+    idChoices(text, batch.constraints.businessId, top, (row) => goals.has(row.revision));
   }
   if (concise.length) {
     const extra = concise.filter((row) => !top.includes(row));

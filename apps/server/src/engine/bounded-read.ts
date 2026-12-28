@@ -139,7 +139,7 @@ export async function boundedReadReply(
     rows.splice(0, rows.length, ...list, ...rows.filter((row) => !shown.has(row)));
   }
   if (batch.ambiguous && !day && !dependencies && !literals.length && !topic && !key)
-    idChoices(text, batch.constraints.businessId, rows);
+    idChoices(text, batch.constraints.businessId, rows, (row) => row.fact.layer === "goal");
   if (!(await memoryReadCurrent(db, owner, agentId, state))) return note + stale;
   const warning = !found || found.incomplete ? "检索结果可能不完整。" : "";
   const prefix = note + warning;
