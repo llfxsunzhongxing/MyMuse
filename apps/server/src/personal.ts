@@ -402,26 +402,26 @@ export function coordinateBackgroundMemory<T>(
     const result = await db.transaction(async (tx) => {
       // One checked-out connection for waiting, refreshing, CAS and publication.
       // Never widen a stricter lock_timeout. SET LOCAL expires at transaction end.
-      const {
-        rows: [settings],
-      } = await tx.query<{ ms: number }>(
-        "SELECT setting::int AS ms FROM pg_settings WHERE name='lock_timeout'",
-      );
-      const limitLockWait = async () => {
-        const left = Math.floor(deadline - performance.now());
-        if (left <= 0) throw expired();
-        await tx.query("SELECT set_config('lock_timeout',$1,true)", [
-          String(Math.min(left, settings.ms || left)),
-        ]);
+      // Set the transaction-local budget before taking the advisory lock.
+      // MATERIALIZED enforces ordering. Read the effective setting in its
+      // native unit (including min/s/ms), with zero meaning unlimited.
+      const remaining = () => {
+        const ms = Math.floor(deadline - performance.now());
+        if (ms <= 0) throw expired();
+        return ms;
       };
+      const limit = `SELECT set_config('lock_timeout',
+        least($1::int,nullif((extract(epoch FROM current_setting('lock_timeout')::interval)*1000)::bigint,0))::text,true) AS budget`;
       let admitted = false;
       try {
-        await limitLockWait();
-        await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 19770502))", [
-          JSON.stringify(["mymuse.background.memory", owner, agentId]),
-        ]);
-        // Bound subsequent row-lock waits too (e.g. for the action receipt).
-        await limitLockWait();
+        await tx.query(
+          `WITH configured AS MATERIALIZED (${limit})
+           SELECT pg_advisory_xact_lock(hashtextextended($2, 19770502))
+           FROM configured WHERE budget IS NOT NULL`,
+          [remaining(), JSON.stringify(["mymuse.background.memory", owner, agentId])],
+        );
+        // Waiting for the scope lock consumed some of the end-to-end budget.
+        await tx.query(limit, [remaining()]);
         if (performance.now() >= deadline) throw expired();
         // The transaction gets a fresh Store on every checkout. Share only
         // the pool's bounded plan hints so a hot stream does not rescan
