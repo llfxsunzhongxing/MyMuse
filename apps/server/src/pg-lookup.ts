@@ -133,7 +133,7 @@ function clauseKeys(text: string) {
 // Keep a complete dependency group together. With recurring titles the
 // effective date and the observation time describe different histories.
 // Cover the head and origin of each time axis before filling by recency.
-function orderedRoots(rows: Fact[], topic?: string, evidence?: ReadonlyMap<number, Fact>) {
+export function orderedRoots(rows: Fact[], topic?: string, evidence?: ReadonlyMap<number, Fact>) {
   const byDate = (a: Fact, b: Fact) =>
     Date.parse(b.from) - Date.parse(a.from) || b.revision - a.revision;
   const byKnown = (a: Fact, b: Fact) =>
@@ -156,6 +156,7 @@ function orderedRoots(rows: Fact[], topic?: string, evidence?: ReadonlyMap<numbe
     // source can have been attached to a new root. Cover the original
     // evidence, the most recent effective conclusion and the first intake
     // separately. Only compare fully visible and version-matched edges.
+    let alternate: Fact | undefined;
     if (evidence) {
       const origins = sorted
         .map((root) => {
@@ -166,10 +167,18 @@ function orderedRoots(rows: Fact[], topic?: string, evidence?: ReadonlyMap<numbe
         })
         .filter((p) => p !== undefined)
         .sort((a, b) => a.first - b.first || byDate(a.root, b.root));
-      if (origins.length) order.add(origins[0].root);
+      if (origins.length) {
+        const source = origins[0].root;
+        order.add(source);
+        // Reused sources can dominate the entire window. Also show an
+        // independent origin when the question explicitly asks for lineage.
+        const used = new Set(source.depends.map((d) => d.key));
+        alternate = origins.find(({ root }) => root.depends.every((d) => !used.has(d.key)))?.root;
+      }
     }
     order.add(sorted[0]);
     order.add(learned[learned.length - 1]);
+    if (alternate) order.add(alternate);
     // Backfilled items can be recorded after both of these clocks. Expose
     // the original lineage and the latest intake as well as business time.
     if (sorted.length > 4) {

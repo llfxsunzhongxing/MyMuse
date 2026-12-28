@@ -639,6 +639,19 @@ async function attemptSuggest(
       (await rankCandidates(url, text, candidates)));
 
   const top = candidates.sort((a, b) => b.score - a.score).slice(0, 8);
+  if (detail === "" && batch?.ambiguous && !restricted && !semantic && !fact) {
+    // For an underspecified day, preserve the shortlist and clarification
+    // requirement. Prefer an observation with a self-contained opening
+    // clause over a derived item or a long tail of boilerplate.
+    const layers = new Map(visible.map(({ fact }) => [fact.revision, fact.layer]));
+    const preview = (row: (typeof top)[number]) =>
+      (layers.get(row.revision) === "fact" ? 100 : 0) +
+      row.value
+        .slice(0, 64)
+        .split(/[。；;!?！？\n]/u, 1)[0]
+        .trim().length;
+    top.sort((a, b) => b.score - a.score || preview(b) - preview(a));
+  }
   if (concise.length) {
     const extra = concise.filter((row) => !top.includes(row));
     for (let i = top.length - 1; i >= 0 && extra.length; i--) {
