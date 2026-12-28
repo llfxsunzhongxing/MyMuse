@@ -24,11 +24,16 @@ const encoded = z.object({
   model: z.string().regex(/^[a-f0-9]{64}$/),
   vectors: z.array(z.array(z.number().min(-1.001).max(1.001)).length(512)),
 });
-async function encode(url: string, texts: string[], query: boolean) {
+async function encode(
+  url: string,
+  texts: string[],
+  query: boolean,
+  timeoutMs = query ? 3500 : 15000,
+) {
   const result = await internalJson(url, "/v1/memory/embed", {
     traceId: randomUUID(),
     spiffeId: runtimeSpiffeId(),
-    timeoutMs: query ? 3500 : 15000,
+    timeoutMs,
     body: { texts, query },
   });
   if (result.status !== 200) throw Error("Embedding unavailable");
@@ -51,8 +56,45 @@ function completeRevision(model: "$1" | "$3") {
     AND min(c.chunk_no)=0 AND max(c.chunk_no)=count(*)-1)`;
 }
 const activeModels = new WeakMap<Store, string>();
-export async function preparePg(db: Store, url: string) {
-  const { model } = await encode(url, ["model"], false);
+// Share only the in-flight model probe and schema initialization. Never
+// cache a query, an embedding, or a failed startup. A Store is one pool.
+const preparing = new WeakMap<Store, { url: string; promise: Promise<string> }>();
+export function preparePg(db: Store, url: string): Promise<string> {
+  const pending = preparing.get(db);
+  if (pending)
+    return pending.url === url
+      ? pending.promise
+      : Promise.reject(new Error("Different embedding service already starting"));
+  const promise = initializePg(db, url).finally(() => {
+    preparing.delete(db);
+  });
+  preparing.set(db, { url, promise });
+  return promise;
+}
+
+async function initializePg(db: Store, url: string) {
+  // Only the idempotent sentinel can wait for an independently starting
+  // encoder. A failed trust check, response or SQL step is never retried.
+  const until = performance.now() + 15000;
+  let ready: Awaited<ReturnType<typeof encode>>;
+  for (let i = 0; ; i++) {
+    const remaining = Math.floor(until - performance.now());
+    if (remaining <= 0) throw Error("Embedding startup deadline");
+    try {
+      ready = await encode(url, ["model"], false, remaining);
+      break;
+    } catch (err) {
+      const wait = 100 * 2 ** i;
+      if (
+        i >= 5 ||
+        (err as NodeJS.ErrnoException | null)?.code !== "ECONNREFUSED" ||
+        performance.now() + wait >= until
+      )
+        throw err;
+      await delay(wait);
+    }
+  }
+  const { model } = ready;
   const bounded = boundedMode();
   // Concurrent CREATE OR REPLACE can race on the same pg_proc tuple.
   // Keep model I/O, legacy scans and backfill outside the migration transaction.
