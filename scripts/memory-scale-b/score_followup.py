@@ -28,7 +28,7 @@ def race(folder, n, model, reboot):
     return report
 
 
-def collect(folder, reboot):
+def collect(folder, reboot, repeat):
     logs = folder / "localReports"
     paths = [logs / f"quality{n}.log" for n in [5803, 5901]]
     raw = compare(*paths)
@@ -52,13 +52,18 @@ def collect(folder, reboot):
     writes = {n: burst(logs / f"burst{n}.json") for n in range(5910, 5914)}
     require(len(set(cell["log"] for cell in writes.values())) == 4, "Reused burst")
     model = raw["candidate"]["model"]
+    first_boot = race(logs, reboot, model, True)
+    second_boot = race(logs, repeat, model, True)
+    require(first_boot["restart"]["after"] == second_boot["restart"]["before"]
+            and first_boot["sha256"] != second_boot["sha256"], "Expected two consecutive boots")
     return dict(raw=raw, stale=stale, writes=writes, delayed=race(logs, 5902, model, False),
-                cold=race(logs, reboot, model, True))
+                cold=first_boot, repeatedCold=second_boot)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("reboot", type=int)
+    parser.add_argument("repeat", type=int)
     args = parser.parse_args()
-    print(json.dumps(collect(args.folder, args.reboot), indent=2, allow_nan=False))
+    print(json.dumps(collect(args.folder, args.reboot, args.repeat), indent=2, allow_nan=False))

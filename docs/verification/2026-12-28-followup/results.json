@@ -1456,5 +1456,72 @@
       "exit": 0
     },
     "sha256": "10252b9920a021f2e5291b44259f2a77573869f070b0ce0cda6d769592f7b039"
+  },
+  "repeatedCold": {
+    "delayMs": 4200,
+    "rows": [
+      {
+        "prepared": 5274.3335,
+        "elapsed": 6525.0061,
+        "vector": {
+          "count": 4,
+          "controls": 0,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 889.297,
+          "p95": 895.48,
+          "p99": 895.48,
+          "max": 895.48
+        },
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd"
+      },
+      {
+        "prepared": 5279.356599999999,
+        "elapsed": 6523.228999999999,
+        "vector": {
+          "count": 4,
+          "controls": 0,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 889.914,
+          "p95": 894.447,
+          "p99": 894.447,
+          "max": 894.447
+        },
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd"
+      },
+      {
+        "prepared": 5274.2396,
+        "elapsed": 6523.3749,
+        "vector": {
+          "count": 4,
+          "controls": 0,
+          "failures": 0,
+          "cancellations": 0,
+          "unbudgeted": 0,
+          "p50": 889.929,
+          "p95": 895.559,
+          "p99": 895.559,
+          "max": 895.559
+        },
+        "model": "d428de4fa22599a07eb3ed7bea96e9f816b6f3b04940eb61a992e69a7b3bd7fd"
+      }
+    ],
+    "restart": {
+      "revision": "de3eb3c8bea759871c2ca1f1c926ada4dbab482e",
+      "before": "2026-12-28 04:24:11.927188+00",
+      "after": "2026-12-28 04:25:22.499692+00",
+      "restartSeconds": 1.5176618000000417,
+      "sharedBlocks": 0,
+      "pages": {
+        "bytes": 10036182039,
+        "resident": 0
+      },
+      "elapsedSeconds": 8.595665700000154,
+      "exit": 0
+    },
+    "sha256": "667efe34f783b140768ad46058f30713b3d90465367eb346f5f6953b2911119c"
   }
 }
