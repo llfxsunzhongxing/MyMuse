@@ -749,6 +749,12 @@ const statePolicy = `旧记忆的用途是指导用户下一次真实决定。�
 只有直接替换同一事实或已明确不可执行才选 conflict。若仅为相邻话题、不相关的人物、独立目标或没有实际妨碍的两件事，选 compatible。不编造额外事故、制度、隐藏动机或医学诊断。历史经历保留。观察没有说明新状态的具体值时不得补全。对行动计划先检查实际动作、必要条件与限制；有确凿违规才判 conflict，关键条件未明判 uncertain。
 不要把一个限制无条件扩散到生活的其他方面。只有触及同一主体的同一能力、同一默认状态，或者旧安排明确需要的前提，才有复核价值。检查时间、地点或对象是否确实互斥。若新信息只涉及相似话题、一次偶发行为、可并存的常规或另一段未指明的经历，并未动摇那个具体前提，则选 compatible。最后反向核对准备判 compatible 的旧项：如果今天仍按它给建议，会不会漏掉一项用户刚透露、足以改变同一项决定的具体风险或新常态？明确的行动、持续结果和已经承担的现实约束可以改变风险判断，即使当事人没说偏好改变。此时只提示复核，判 uncertain，不改写用户画像。仅能凭空设想关联时仍判 compatible。`;
 
+// Distinguish a newly unreliable premise from a mere association. Keep
+// candidate identities independent even when the observation is indirect.
+const premisePolicy = `${statePolicy}
+先从用户观察中定位新的稳定状态或当下情境，再按候选独立做反事实检查。分别设想继续采用旧说法和停止采用旧说法，这两种做法会在哪一项具体决定上产生差异？如果新旧分别给同一生活维度提供了相反的线索，或用户已离开旧活动所依赖的环境，即使没有直说改变，也要提示复核。要识别隐含的环境与角色变化，不必等用户说出旧事物的名字。
+复核前再检查证据是否直接支持这条联系。时间变忙不表示放弃了别的兴趣，有不同活动不代表日程冲突，过去的诊断或身份经历不因近况而抹除。若必须自行补出两者共用的地点、时段、对象或因果关系，判 compatible。不要根据候选的位置、相对强弱或者数量决定类别。`;
+
 // Extra examples were validated only for Han observations. Keep the original
 // instructions for other inputs and for all action/permission decisions.
 const scopedStatePolicy = `先划清变化的范围。确定实际经历变化的人和直接受影响的资源，保留所有权、方位、楼栋、编号与时段限定。说话者帮别人办事时，不能将别人的变动算到说话者名下。若新旧对象或位置有明确不同的限定，且新信息没有影响旧对象所依赖的共同条件，必须选 compatible，不能仅因它们相邻、属于同一组织或用途类似就选 uncertain。用指代消解核实对象是否一致。不把我经手的他人物品当成我的物品，不把同一幢楼不同住户视作同一家庭。若有证据表明影响覆盖双方、发生替换或共享必要前提，再判断是否需要提示。例：我代同学办理了他的车辆过户，不影响我自己的用车习惯。另一间分店歇业，不代表常去的门店关门。先区分施事和实际承担变化的对象，分别保留方位修饰语。\n${statePolicy}
@@ -793,7 +799,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
     personalObservation(text, prior)
       ? /\p{Script=Han}/u.test(text)
         ? scopedStatePolicy
-        : statePolicy
+        : premisePolicy
       : executionPolicy;
   const signal = AbortSignal.timeout(18000);
   const token = process.env.MYMUSE_MEMORY_API_KEY;
