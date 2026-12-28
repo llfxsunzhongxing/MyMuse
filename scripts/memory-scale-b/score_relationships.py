@@ -75,18 +75,18 @@ def summarize(root, questions):
     logs, stale = root/"localReports", root/"stale-v1"
     baseline, sql = ordinary(logs, 6002)
     boots = {json.loads((logs/f"local-raw{i}.jsonl").read_bytes())["after"]["boot"]
-             for i in (6002,6101,6102)}
+             for i in (6002,6101,6102,6103)}
     require(len(boots) == 1, "Mismatched PostgreSQL boots")
     ranks = {}
-    for n in (6101,6102):
+    for n in (6101,6102,6103):
         path, stats = ordinary(logs,n)
         r = compare(baseline, path)
         r["baseline"]["sql"] = sql
         r["candidate"]["sql"] = stats
         ranks[n] = r
     contrasts = {name:transfer(stale,name) for name in
-                 [*(f"transfer31{i}" for i in "abcdef"),*(f"zh31{i}" for i in "abc")]}
-    variants = ["30z","31a","31b","31c"]
+                 [*(f"transfer31{i}" for i in "abcdefgh"),*(f"zh31{i}" for i in "abcd")]}
+    variants = ["30z","31a","31b","31c","31d"]
     panels = repeated(stale,[(f"h{k}",f"h{k}-repeat") for k in variants])
     small = {f"{part}{k}": grade(stale / f"{part}{k}.jsonl")
              for part in "dv" for k in variants}
@@ -94,7 +94,7 @@ def summarize(root, questions):
         trials = panels["h"+k]["trials"]
         require(len({t["build"] for t in trials + [small["d"+k],small["v"+k]]}) == 1,
                 "Different code across panels")
-    for variant, pair in zip("abc", ("ab","cd","ef")):
+    for variant, pair in zip("abcd", ("ab","cd","ef","gh")):
         build = contrasts["zh31"+variant]["build"]
         require(all(contrasts["transfer31"+t]["build"] == build for t in pair),
                 "Mixed contrast versions")
@@ -105,7 +105,9 @@ def summarize(root, questions):
                 expected == "a21a72d2f80f80d39c4a9c65fcf9e15c1f8fc886"),
                 "Mismatched variant")
     require(ranks[6102]["candidate"]["build"]["revision"] == contrasts["zh31c"]["build"],
-            "Mixed delivery builds")
+            "Mixed second-run builds")
+    require(ranks[6103]["candidate"]["build"]["revision"] ==
+            "67bf46e3d24caef38e784d13a773f0042d01fe65", "Unexpected final ranker")
     return dict(lineageBound=lineage_bound(questions), retrieval=ranks, scopes=contrasts, panels=panels, small=small,
                 writes=load_results(logs))
 
