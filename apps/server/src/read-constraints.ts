@@ -17,12 +17,21 @@ function readDays(input: string) {
   // An incidental date in the body is not the effective day. Preserve
   // prompts such as "查询2026年2月3日当天关于订单的记录".
   const stripped = input.replace(
-    /(?:(生效日期?|起效日期?|记录日期)\s*(?:(?:为|是|:)\s*)?)?(?<![\d-])(\d{4})(?:-(\d{1,2})-(\d{1,2})|年(\d{1,2})月(\d{1,2})日)(?!\d)(?:\s*(当天|当日|那天|这一天|生效的?))?/gu,
+    /(?:(生效日期?|起效日期?|记录日期)\s*(?:(?:为|是|:)\s*)?)?(?<![\d-])(\d{4})(?:-(\d{1,2})-(\d{1,2})|年(\d{1,2})月(\d{1,2})日)(?!\d)(?:\s*(当天|当日|那天|这一天|生效的?|的?(?:前一天|后一天|次日|翌日|[前后]第\d{1,3}天)(?=\s*(?:关于|有关|生效|起效|的记录|的安排|的那条))))?/gu,
     (whole, field, year, m, d, cnMonth, cnDate, when) => {
       if (!field && !when) return whole;
       const day = isoDay(year, m ?? cnMonth, d ?? cnDate);
       if (!day) invalid = true;
-      else days.add(day);
+      else if (when && /前|后|次日|翌日/u.test(when)) {
+        // Resolve only an explicit point, never an interval or a date
+        // embedded in quoted evidence. UTC avoids local DST boundaries.
+        const magnitude = Number(when.match(/\d+/u)?.[0] ?? 1);
+        const date = new Date(
+          Date.parse(day) + (when.includes("前") ? -1 : 1) * magnitude * 86400000,
+        );
+        if (!magnitude || date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) invalid = true;
+        else days.add(date.toISOString().slice(0, 10));
+      } else days.add(day);
       return " ";
     },
   );
