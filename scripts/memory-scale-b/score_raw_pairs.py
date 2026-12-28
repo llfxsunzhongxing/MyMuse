@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 
 from prepare_stale import require
@@ -37,9 +38,19 @@ def counts(rows):
             for v in VIEWS}
 
 
+def records_from_log(raw):
+    # Some Node 24 invocations merged stderr. Only accept this exact preamble.
+    lines = raw.splitlines()
+    if len(lines) >= 2 and re.fullmatch(
+            rb"\(node:\d+\) ExperimentalWarning: Transform Types is an experimental feature and might change at any time",
+            lines[0]) and lines[1] == b"(Use `node --trace-warnings ...` to show where the warning was created)":
+        lines = lines[2:]
+    return list(map(json.loads, lines))
+
+
 def read(path):
     raw = path.read_bytes()
-    records = list(map(json.loads, raw.splitlines()))
+    records = records_from_log(raw)
     h, t = records[0], records[-1]
     require(h["stage"] == "start" and t["stage"] == "end" and
             h["size"] == t["size"] and h["n"] == t["n"] == 1200 and

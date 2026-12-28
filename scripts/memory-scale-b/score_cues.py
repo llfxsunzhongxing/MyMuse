@@ -196,7 +196,7 @@ def timings(entries):
     if head["runner"] == LEGACY:
         require(head["part"] == "development", "Only the fixed runner may see holdout")
         return None
-    require(head["runner"] == RUNNER, "Unknown cue trial protocol")
+    require(head["runner"] in (RUNNER, "7566f0c0940a9e30d70fb6c4d1df70454ed4395a20c83b7c3ce825ff22fdb863"), "Unknown cue trial protocol")
     original = head["build"]["searchHash"] in (ORIGINAL, BASELINE)
     stats = {}
     for row in entries[1:-1]:

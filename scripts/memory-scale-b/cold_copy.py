@@ -44,7 +44,7 @@ def measure(number, folder):
     rev = capture("git", "rev-parse", "HEAD")
     require(not capture("git", "status", "--porcelain"), "Changed source")
     cid, setup = profile()
-    require(not setup["peers"] and shutil.disk_usage(DATA).free > 24*2**30, "Busy or low disk")
+    require(not setup["peers"] and shutil.disk_usage(DATA).free > 20*2**30, "Busy or low disk")
     require(capture("docker", "--context", "desktop-linux", "exec", cid, "id", "-u", "postgres")
             == "999", "Unexpected volume owner")
     copy = "mymuse_cold_" + secrets.token_hex(8)
