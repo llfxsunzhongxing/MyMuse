@@ -479,7 +479,8 @@ async function runLocalGroup(db: Store, owner: string, agentId: string, jobs: Lo
         [remaining(), JSON.stringify(["mymuse.background.memory", owner, agentId])],
       );
       // Waiting for the scope lock consumed some of the end-to-end budget.
-      await tx.query(limit, [remaining()]);
+      const packed = jobs.length > 1 && process.env.MYMUSE_PG_PACK_SAVEPOINTS !== "false";
+      if (!packed) await tx.query(limit, [remaining()]);
       if (performance.now() >= deadline) throw expired();
       // The transaction gets a fresh Store on every checkout. Share only
       // the pool's bounded plan hints so a hot stream does not rescan
@@ -490,17 +491,24 @@ async function runLocalGroup(db: Store, owner: string, agentId: string, jobs: Lo
       compactPlans.set(tx, hints);
       admitted = true;
       const outcomes: Array<() => void> = [];
+      let open = false;
       for (const job of jobs) {
         if (performance.now() >= job.deadline) {
           outcomes.push(() => job.reject(expired()));
           continue;
         }
-        if (job !== jobs[0]) {
+        if (packed) {
+          // Release the preceding savepoint and install the next tighter
+          // budget in one round trip. An aborted transaction still fails
+          // at RELEASE, before any following callback can start.
+          await tx.beginLocalEvent(Math.max(1, Math.floor(job.deadline - performance.now())), open);
+          open = true;
+        } else if (job !== jobs[0]) {
           // A previous job may have spent most of the admission budget.
           await tx.query(limit, [Math.max(1, Math.floor(job.deadline - performance.now()))]);
         }
         const mark = pending.onCommit.length;
-        if (jobs.length > 1) await tx.query("SAVEPOINT local_event");
+        if (!packed && jobs.length > 1) await tx.query("SAVEPOINT local_event");
         try {
           if (performance.now() >= job.deadline) throw expired();
           const value = await job.work(tx, (raw) =>
@@ -518,8 +526,9 @@ async function runLocalGroup(db: Store, owner: string, agentId: string, jobs: Lo
           outcomes.push(() => job.reject(cause));
         }
         // Releasing also detects a callback which swallowed a SQL error.
-        if (jobs.length > 1) await tx.query("RELEASE SAVEPOINT local_event");
+        if (!packed && jobs.length > 1) await tx.query("RELEASE SAVEPOINT local_event");
       }
+      if (open) await tx.query("RELEASE SAVEPOINT local_event");
       return outcomes;
     } catch (error) {
       if ((error as { code?: string } | null)?.code === "55P03")

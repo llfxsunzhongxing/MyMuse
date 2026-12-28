@@ -33,6 +33,16 @@ export class Store {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> {
     return this.db.query<T>(sql, params);
   }
+  // Only the local transaction coordinator can supply the bounded clock
+  // value. Use the simple protocol for this fixed sequence, never for data.
+  async beginLocalEvent(ms: number, release: boolean) {
+    if (!Number.isSafeInteger(ms) || ms < 1 || ms > 2147483647)
+      throw RangeError("Invalid lock budget");
+    await this.db.exec(`${release ? "RELEASE SAVEPOINT local_event;" : ""}
+      SELECT set_config('lock_timeout',
+        least(${ms}::int,nullif((extract(epoch FROM current_setting('lock_timeout')::interval)*1000)::bigint,0))::text,true);
+      SAVEPOINT local_event`);
+  }
   async get<T = Record<string, unknown>>(
     owner: string,
     kind: string,
