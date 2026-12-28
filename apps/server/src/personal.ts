@@ -383,64 +383,152 @@ type BackgroundCommit = { agentId: string; onCommit: ((db: Store) => void)[] };
 // Only for a persisted, idempotent local operation such as recording a
 // successful send. The callback must re-read its inputs through tx. Do not
 // send, call a provider, or silently refresh a user-supplied version here.
+type LocalWork<T> = (tx: Store, append: AppendLocalFact) => Promise<T>;
+type LocalJob = {
+  work: LocalWork<unknown>;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+  deadline: number;
+};
+const groups = new WeakMap<Store, Map<string, { count: number; tail?: LocalJob[] }>>();
+
+// Only persisted local work may join. The first request starts immediately.
+// While it runs, collect up to four consecutive jobs for the next commit.
 export function coordinateBackgroundMemory<T>(
   db: Store,
   owner: string,
   agentId: string,
-  work: (tx: Store, append: AppendLocalFact) => Promise<T>,
-) {
-  const deadline = performance.now() + memoryAdmissionMs;
-  return coordinateMemoryWrite(db, owner, agentId, async () => {
-    if (!db.isPostgres) {
-      return work(db, (raw) => {
-        if ((raw.agentId ?? "default") !== agentId) throw new AppError("记忆写入范围已变化。", 409);
+  work: LocalWork<T>,
+): Promise<T> {
+  if (!db.isPostgres)
+    return coordinateMemoryWrite(db, owner, agentId, () =>
+      work(db, (raw) => {
+        if ((raw.agentId ?? "default") !== agentId) throw new AppError("后台写入范围已变化。", 409);
         return remember(db, owner, raw);
-      });
+      }),
+    );
+  const scopes = groups.get(db) ?? new Map<string, { count: number; tail?: LocalJob[] }>();
+  groups.set(db, scopes);
+  const key = JSON.stringify([owner, agentId]);
+  const scope = scopes.get(key) ?? { count: 0, tail: undefined };
+  if (scope.count >= 64) return Promise.reject(new AppError("后台记忆写入繁忙，请稍后重试。", 503));
+  scopes.set(key, scope);
+  return new Promise<T>((resolve, reject) => {
+    const job: LocalJob = {
+      work,
+      resolve: (v) => resolve(v as T),
+      reject,
+      deadline: performance.now() + memoryAdmissionMs,
+    };
+    scope.count++;
+    if (
+      scope.tail &&
+      scope.tail.length < 4 &&
+      process.env.MYMUSE_PG_GROUP_WRITES !== "false" &&
+      job.deadline - scope.tail[0].deadline < 100
+    ) {
+      scope.tail.push(job);
+      return;
     }
-    const pending: BackgroundCommit = { agentId, onCommit: [] };
-    const expired = () => new AppError("等待记忆写入超时，稍后重试。", 503);
-    const result = await db.transaction(async (tx) => {
-      // One checked-out connection for waiting, refreshing, CAS and publication.
-      // Never widen a stricter lock_timeout. SET LOCAL expires at transaction end.
-      // Set the transaction-local budget before taking the advisory lock.
-      // MATERIALIZED enforces ordering. Read the effective setting in its
-      // native unit (including min/s/ms), with zero meaning unlimited.
-      const remaining = () => {
-        const ms = Math.floor(deadline - performance.now());
-        if (ms <= 0) throw expired();
-        return ms;
-      };
-      const limit = `SELECT set_config('lock_timeout',
+    const jobs = [job];
+    scope.tail = jobs;
+    const release = () => {
+      if (scope.tail === jobs) scope.tail = undefined;
+      scope.count -= jobs.length;
+      if (!scope.count) scopes.delete(key);
+    };
+    void coordinateMemoryWrite(db, owner, agentId, async () => {
+      if (scope.tail === jobs) scope.tail = undefined;
+      return runLocalGroup(db, owner, agentId, jobs);
+    }).then(
+      (outcomes) => {
+        release();
+        for (const finish of outcomes) finish();
+      },
+      (error) => {
+        release();
+        for (const j of jobs) j.reject(error);
+      },
+    );
+  });
+}
+
+async function runLocalGroup(db: Store, owner: string, agentId: string, jobs: LocalJob[]) {
+  const deadline = jobs[0].deadline;
+  const pending: BackgroundCommit = { agentId, onCommit: [] };
+  const expired = () => new AppError("等待记忆写入超时，稍后重试。", 503);
+  const result = await db.transaction(async (tx) => {
+    // One checked-out connection for waiting, refreshing, CAS and publication.
+    // Never widen a stricter lock_timeout. SET LOCAL expires at transaction end.
+    // Set the transaction-local budget before taking the advisory lock.
+    // MATERIALIZED enforces ordering. Read the effective setting in its
+    // native unit (including min/s/ms), with zero meaning unlimited.
+    const remaining = () => {
+      const ms = Math.floor(deadline - performance.now());
+      if (ms <= 0) throw expired();
+      return ms;
+    };
+    const limit = `SELECT set_config('lock_timeout',
         least($1::int,nullif((extract(epoch FROM current_setting('lock_timeout')::interval)*1000)::bigint,0))::text,true) AS budget`;
-      let admitted = false;
-      try {
-        await tx.query(
-          `WITH configured AS MATERIALIZED (${limit})
+    let admitted = false;
+    try {
+      await tx.query(
+        `WITH configured AS MATERIALIZED (${limit})
            SELECT pg_advisory_xact_lock(hashtextextended($2, 19770502))
            FROM configured WHERE budget IS NOT NULL`,
-          [remaining(), JSON.stringify(["mymuse.background.memory", owner, agentId])],
-        );
-        // Waiting for the scope lock consumed some of the end-to-end budget.
-        await tx.query(limit, [remaining()]);
-        if (performance.now() >= deadline) throw expired();
-        // The transaction gets a fresh Store on every checkout. Share only
-        // the pool's bounded plan hints so a hot stream does not rescan
-        // all superseded revisions on every refresh. Reads, locks and CAS
-        // stay on tx. A stale hint still runs the complete overflow check.
-        const hints = compactPlans.get(db) ?? new Set<string>();
-        compactPlans.set(db, hints);
-        compactPlans.set(tx, hints);
-        admitted = true;
-        return await work(tx, (raw) => appendFact(tx, owner, raw, undefined, undefined, pending));
-      } catch (error) {
-        if ((error as { code?: string } | null)?.code === "55P03")
-          throw new BackgroundLockError(admitted ? "transaction" : "scope");
-        throw error;
+        [remaining(), JSON.stringify(["mymuse.background.memory", owner, agentId])],
+      );
+      // Waiting for the scope lock consumed some of the end-to-end budget.
+      await tx.query(limit, [remaining()]);
+      if (performance.now() >= deadline) throw expired();
+      // The transaction gets a fresh Store on every checkout. Share only
+      // the pool's bounded plan hints so a hot stream does not rescan
+      // all superseded revisions on every refresh. Reads, locks and CAS
+      // stay on tx. A stale hint still runs the complete overflow check.
+      const hints = compactPlans.get(db) ?? new Set<string>();
+      compactPlans.set(db, hints);
+      compactPlans.set(tx, hints);
+      admitted = true;
+      const outcomes: Array<() => void> = [];
+      for (const job of jobs) {
+        if (performance.now() >= job.deadline) {
+          outcomes.push(() => job.reject(expired()));
+          continue;
+        }
+        if (job !== jobs[0]) {
+          // A previous job may have spent most of the admission budget.
+          await tx.query(limit, [Math.max(1, Math.floor(job.deadline - performance.now()))]);
+        }
+        const mark = pending.onCommit.length;
+        if (jobs.length > 1) await tx.query("SAVEPOINT local_event");
+        try {
+          if (performance.now() >= job.deadline) throw expired();
+          const value = await job.work(tx, (raw) =>
+            appendFact(tx, owner, raw, undefined, undefined, pending),
+          );
+          outcomes.push(() => job.resolve(value));
+        } catch (error) {
+          if (jobs.length === 1) throw error;
+          await tx.query("ROLLBACK TO SAVEPOINT local_event");
+          pending.onCommit.length = mark;
+          const cause =
+            (error as NodeJS.ErrnoException | null)?.code === "55P03"
+              ? new BackgroundLockError("transaction")
+              : error;
+          outcomes.push(() => job.reject(cause));
+        }
+        // Releasing also detects a callback which swallowed a SQL error.
+        if (jobs.length > 1) await tx.query("RELEASE SAVEPOINT local_event");
       }
-    }, deadline);
-    for (const notify of pending.onCommit) notify(db);
-    return result;
-  });
+      return outcomes;
+    } catch (error) {
+      if ((error as { code?: string } | null)?.code === "55P03")
+        throw new BackgroundLockError(admitted ? "transaction" : "scope");
+      throw error;
+    }
+  }, deadline);
+  for (const notify of pending.onCommit) notify(db);
+  return result;
 }
 
 export async function remember(

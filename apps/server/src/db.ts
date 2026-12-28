@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
@@ -5,6 +6,8 @@ import pg from "pg";
 import { AppError } from "./errors.ts";
 import { backgroundFailure } from "./log.ts";
 import { schemaLock } from "./pg-schema.ts";
+
+const commitTime = channel("mymuse.background.pg.commit");
 
 interface Database {
   query: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>;
@@ -266,7 +269,11 @@ export async function createStore(
           close: async () => {},
         });
         const result = await fn(tx);
-        await client.query("COMMIT");
+        const started =
+          admitBy !== undefined && commitTime.hasSubscribers ? performance.now() : undefined;
+        const committed = await client.query("COMMIT");
+        if (committed.command !== "COMMIT") throw Error("Transaction rolled back");
+        if (started !== undefined) commitTime.publish(performance.now() - started);
         return result;
       } catch (error) {
         if (!broken) await client.query("ROLLBACK").catch(lost);

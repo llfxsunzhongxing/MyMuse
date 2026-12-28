@@ -644,6 +644,13 @@ async function runLevel(
     appendStats.freeMiBMin = Math.min(appendStats.freeMiBMin, Math.floor(freemem() / 2 ** 20));
   }, 1000);
   const events = channel("mymuse.memory.append");
+  const commits: number[] = [];
+  const commitTime = channel("mymuse.background.pg.commit");
+  const measureCommit = (ms: unknown) => {
+    if (typeof ms === "number") commits.push(ms);
+  };
+  const trackCommit = process.env.MYMUSE_BENCH_COMMIT_TIMES === "true";
+  if (trackCommit) commitTime.subscribe(measureCommit);
   events.subscribe(onWrite);
   timer.enable();
   const arrivals =
@@ -693,6 +700,7 @@ async function runLevel(
       );
     }
   } finally {
+    if (trackCommit) commitTime.unsubscribe(measureCommit);
     events.unsubscribe(onWrite);
     clearInterval(host);
     timer.disable();
@@ -796,6 +804,12 @@ async function runLevel(
       append: summarize(metrics.commitTimes),
       failures: metrics.failedStages,
       appendStats,
+      ...(trackCommit
+        ? {
+            postgresCommit: summarize(commits),
+            grouping: process.env.MYMUSE_PG_GROUP_WRITES !== "false",
+          }
+        : {}),
     },
     scopeDrainDelay: summarize(metrics.visibilityDelays),
     failureSummary: diagnostics.summary(),
