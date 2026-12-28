@@ -744,6 +744,8 @@ function personalObservation(text: string, prior: Candidate[]) {
   );
 }
 
+const entityScope = `先划清变化的范围。确定实际经历变化的人和直接受影响的资源，保留所有权、方位、楼栋、编号与时段限定。说话者帮别人办事时，不能将别人的变动算到说话者名下。若新旧对象或位置有明确不同的限定，且新信息没有影响旧对象所依赖的共同条件，必须选 compatible，不能仅因它们相邻、属于同一组织或用途类似就选 uncertain。只有有证据表明影响覆盖双方、发生替换或共享必要前提时再判断。\n`;
+
 const statePolicy = `旧记忆的用途是指导用户下一次真实决定。逐项判断，不把“两句可同时成立”当作判断标准。
 对每项旧陈述检查三个要素：谁在什么情境下，依赖什么事实，才能照常使用这条记忆？对新观察识别已发生的变化和有辨识度的间接线索，包括默认环境、可用资源、相处方式、日常行为、资格与身体条件。比较新旧各自依赖的前提，而非只比较词面。若新情境能具体解释为何旧默认可能不再适用，或一次重要变动使相关旧安排的必要前提值得复核，选 uncertain。即使还不能证明旧项为假，也不能无条件沿用它。
 只有直接替换同一事实或已明确不可执行才选 conflict。若仅为相邻话题、不相关的人物、独立目标或没有实际妨碍的两件事，选 compatible。不编造额外事故、制度、隐藏动机或医学诊断。历史经历保留。观察没有说明新状态的具体值时不得补全。对行动计划先检查实际动作、必要条件与限制；有确凿违规才判 conflict，关键条件未明判 uncertain。
@@ -787,7 +789,7 @@ export async function judgeMemory(text: string, prior: Candidate[], send: typeof
     !scope.some(Boolean) &&
     !inventory.some(Boolean) &&
     personalObservation(text, prior)
-      ? statePolicy
+      ? (/\p{Script=Han}/u.test(text) ? entityScope : "") + statePolicy
       : executionPolicy;
   const signal = AbortSignal.timeout(18000);
   const token = process.env.MYMUSE_MEMORY_API_KEY;
