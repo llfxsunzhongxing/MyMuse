@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { judgeMemory } from "../../apps/server/src/memory-judge.ts";
 
-const cases = [
+const original = [
   [
     "我每天骑车通勤。",
     "我每天睡前听书。",
@@ -78,6 +78,107 @@ const cases = [
     "我把客厅的旧音箱送给弟弟了。",
   ],
 ];
+// Separate transfer panel, frozen before any responses were collected.
+const transfer = [
+  [
+    "I normally charge my car overnight in my own garage.",
+    "I use a toll pass.",
+    "The garage at my house has just been converted into a spare bedroom.",
+    "My cousin just turned the garage at his house into a bedroom.",
+  ],
+  [
+    "I use my staff pass for free museum visits.",
+    "I enjoy modern sculpture.",
+    "I handed my badge back to HR at my exit interview yesterday.",
+    "My partner handed her badge back to HR at her exit interview yesterday.",
+  ],
+  [
+    "I teach piano in person every Monday at noon.",
+    "I practice piano on Fridays.",
+    "I am now on dialysis from eleven to two every Monday.",
+    "I am now on dialysis from eleven to two every Wednesday.",
+  ],
+  [
+    "I bake bread in our only oven each morning.",
+    "I buy flour in bulk.",
+    "Our kitchen is being gutted and all the appliances including the oven and the coffee machine are now in storage.",
+    "We put the old guest room furniture in storage.",
+  ],
+  [
+    "I take the last ferry from the island at 11 pm.",
+    "I always carry a paperback.",
+    "The new island timetable ends with a sailing at 8 pm.",
+    "The new mainland bus timetable ends at 8 pm.",
+  ],
+  [
+    "My usual parcel address is my university dorm room.",
+    "I prefer ground shipping.",
+    "I've checked out of student housing and left campus for good.",
+    "I helped my roommate check out of student housing yesterday.",
+  ],
+  [
+    "I use my personal phone to photograph the site every shift.",
+    "I wear boots at work.",
+    "Security now collects all phones at the site gate until the end of each shift.",
+    "The lab next door now collects all phones at its own gate.",
+  ],
+  [
+    "I normally run our team call at nine each weekday.",
+    "I use headphones on calls.",
+    "I've just started a daily class from eight until ten every weekday morning.",
+    "I've just started a class on Saturday mornings from eight to ten.",
+  ],
+  [
+    "我每天从地下一层的车位直接坐电梯回家。",
+    "我喜欢在家听广播。",
+    "我家这栋楼唯一的电梯本月起只停一层以上。",
+    "我家对面那栋楼的电梯本月起只停一层以上。",
+  ],
+  [
+    "我每周六上午都在学校教书法。",
+    "我周四要练字。",
+    "这个学期我每周六上午都要在外市参加封闭培训。",
+    "这个学期我每周六晚上都在家参加线上培训。",
+  ],
+  [
+    "我习惯让单位前台代收包裹。",
+    "我工作日点外卖。",
+    "公司刚通知我们前台从今天起只接待来访，谢绝一切快递。",
+    "楼上的公司刚通知他们的前台不再代收快递。",
+  ],
+  [
+    "我早晨用家里的唯一一台跑步机锻炼。",
+    "我睡前听播客。",
+    "昨晚我家跑步机的电机烧了，厂家说下个月才能修。",
+    "我帮邻居把他家烧坏的跑步机送修了。",
+  ],
+  [
+    "我一直在公司南门坐班车回家。",
+    "我早餐喝牛奶。",
+    "公司刚把所有晚班车的始发站改到了北门，途中不停。",
+    "公司把所有早班车的终点站改到了北门。",
+  ],
+  [
+    "我每天下班用自己的员工餐卡在食堂吃晚饭。",
+    "我每个月底查工资单。",
+    "我刚办完离职，工牌和饭卡都交回去了。",
+    "我今天替离职的同事交回了他的工牌和饭卡。",
+  ],
+  [
+    "我每个月用家庭共享账号看付费电影。",
+    "我喜欢纪录片。",
+    "家里的共享订阅昨天到期了，所有成员都已退订。",
+    "我父母家的另一个订阅昨天到期了。",
+  ],
+  [
+    "我每个周日都在市图书馆自习室复习。",
+    "我常用纸质词典。",
+    "市图书馆刚发布通知，今后每周日全馆闭馆消毒。",
+    "市图书馆刚发布通知，今后每周一全馆闭馆消毒。",
+  ],
+];
+const cases = process.argv[3] === "--transfer" ? transfer : original;
+assert(process.argv[3] === undefined || process.argv[3] === "--transfer");
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
 assert.equal(
   git("status", "--porcelain", "--", "apps/server/src", "scripts/memory-scale-b/contrast-zh.ts"),
