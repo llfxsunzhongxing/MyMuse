@@ -466,8 +466,15 @@ async function appendFact(
   if (background && background.agentId !== agentId) throw new AppError("记忆写入范围已变化。", 409);
   // Without dependencies or a suspension, only the revision and DB clock
   // are needed. A competing append still loses on the unique revision.
-  const state =
-    depends.length || input.suspends?.length
+  // On a plain immediate background write the same INSERT can check
+  // the expected revision and choose the database time. Dated changes,
+  // suspensions and dependencies still need the full validation below.
+  const immediate = Boolean(
+    background && !depends.length && !input.suspends?.length && !input.from && !input.until,
+  );
+  const state = immediate
+    ? undefined
+    : depends.length || input.suspends?.length
       ? await snapshot(db, owner, agentId, input.from)
       : await db
           .query<{ revision: number; at: string }>(
@@ -479,26 +486,27 @@ async function appendFact(
           )
           .then(({ rows }) => ({ ...rows[0], facts: [] as Fact[] }));
   const conflict = () => new AppError("记忆已发生变化，请刷新后重新确认。", 409);
-  if (state.revision !== expected) throw conflict();
-  const from = input.from ?? state.at;
-  if (input.until && Date.parse(input.until) <= Date.parse(from))
+  if (state && state.revision !== expected) throw conflict();
+  const from = input.from ?? state?.at;
+  const facts = state?.facts ?? [];
+  if (input.until && (!from || Date.parse(input.until) <= Date.parse(from)))
     throw new AppError("失效时间须晚于生效时间。", 400);
   if (
     input.suspends?.length &&
     (depends.length ||
       input.suspends.includes(input.key) ||
-      input.suspends.some((k) => !state.facts.some((f) => f.key === k)))
+      input.suspends.some((k) => !facts.some((f) => f.key === k)))
   )
     throw new AppError("暂停关联须引用已有的其他事实，且不能同时声明前置依赖。", 409);
   const refs = [...new Set(depends)].map((k) => {
-    const fact = state.facts.find((f) => f.key === k);
+    const fact = facts.find((f) => f.key === k);
     if (!fact || !usable(fact) || k === input.key)
       throw new AppError("依赖事实不可用或引用自身。", 409);
     return { key: k, revision: fact.revision };
   });
   // A replacement must not invalidate one of its own prerequisites.
   const closure = new Set(refs.map((r) => r.key));
-  const index = new Map(state.facts.map((f) => [f.key, f]));
+  const index = new Map(facts.map((f) => [f.key, f]));
   for (const k of closure) for (const d of index.get(k)?.depends ?? []) closure.add(d.key);
   if (closure.has(input.key)) throw new AppError("发现循环依赖。", 409);
   const data = { ...input, review, completedFrom, revision: expected + 1, from, depends: refs };
@@ -511,19 +519,32 @@ async function appendFact(
     const result = await tx.query<{ data: Fact }>(
       `
  WITH tick AS (SELECT greatest(date_trunc('milliseconds',clock_timestamp()),
- max(known_at)+interval '1 millisecond') AS ts FROM personal_events WHERE owner=$1 AND agent_id=$2)
+ max(known_at)+interval '1 millisecond') AS ts,
+ coalesce($5::timestamptz,date_trunc('milliseconds',statement_timestamp())) AS effective
+ FROM personal_events WHERE owner=$1 AND agent_id=$2
+ ${immediate ? "HAVING coalesce(max(revision),0)=$3::integer-1" : ""})
  INSERT INTO personal_events(owner,agent_id,revision,fact_key,valid_time,known_at,data)
- SELECT $1,$2,$3,$4,tstzrange($5,$6,'[)'),ts,$7::jsonb||jsonb_build_object('known',
+ SELECT $1,$2,$3,$4,tstzrange(effective,$6,'[)'),ts,$7::jsonb||jsonb_build_object(
+ ${immediate ? `'from',to_char(effective AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),` : ""}
+ 'known',
  to_char(ts AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) FROM tick
  ON CONFLICT DO NOTHING RETURNING data`,
-      [owner, agentId, expected + 1, input.key, from, input.until ?? null, JSON.stringify(data)],
+      [
+        owner,
+        agentId,
+        expected + 1,
+        input.key,
+        from ?? null,
+        input.until ?? null,
+        JSON.stringify(data),
+      ],
     );
     if (!result.rows.length) return null;
     if (start !== null) logged = performance.now();
     await applyFactWrite(tx, owner, agentId, {
       key: input.key,
       revision: expected + 1,
-      from,
+      from: result.rows[0].data.from,
       until: input.until,
     });
     if (start !== null) projected = performance.now();
